@@ -1,0 +1,83 @@
+import {
+  LayoutDashboard,
+  Store,
+  FolderOpen,
+  ShoppingBag,
+  ClipboardList,
+  Users,
+  Eye,
+  LogOut,
+} from "lucide-react";
+import { NavLink } from "@/components/NavLink";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarFooter,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import logo from "@/assets/logo-menutize.png";
+
+const menuItems = [
+  { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
+  { title: "Restaurante", url: "/admin/restaurant", icon: Store },
+  { title: "Categorias", url: "/admin/categories", icon: FolderOpen },
+  { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
+  { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
+  { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
+  { title: "Preview", url: "/admin/preview", icon: Eye },
+];
+
+export function AdminSidebar() {
+  const { state } = useSidebar();
+  const collapsed = state === "collapsed";
+  const { signOut } = useAuth();
+
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel className="px-4 py-3">
+            {!collapsed && <img src={logo} alt="Menutize" className="h-8" />}
+            {collapsed && <span className="text-lg font-bold text-primary">M</span>}
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {menuItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild>
+                    <NavLink
+                      to={item.url}
+                      end={item.url === "/admin"}
+                      className="hover:bg-sidebar-accent/50"
+                      activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold"
+                    >
+                      <item.icon className="mr-2 h-4 w-4" />
+                      {!collapsed && <span>{item.title}</span>}
+                    </NavLink>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton onClick={signOut} className="text-sidebar-foreground/70 hover:text-sidebar-foreground">
+              <LogOut className="mr-2 h-4 w-4" />
+              {!collapsed && <span>Sair</span>}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}

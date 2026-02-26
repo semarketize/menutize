@@ -1,14 +1,45 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Store, ShoppingBag, Users } from "lucide-react";
+import logo from "@/assets/logo-menutize.png";
 
-const Index = () => {
+export default function Index() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">Welcome to Your Blank App</h1>
-        <p className="text-xl text-muted-foreground">Start building your amazing project here!</p>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4">
+      <div className="text-center space-y-8 max-w-2xl">
+        <img src={logo} alt="Menutize" className="h-16 mx-auto" />
+        <h1 className="text-4xl font-bold text-foreground">
+          Seu cardápio digital completo
+        </h1>
+        <p className="text-xl text-muted-foreground">
+          Sistema de cardápio digital para delivery, retirada e consumo na mesa.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          <Button asChild size="lg">
+            <Link to="/auth">
+              <Store className="mr-2 h-5 w-5" />
+              Painel Admin
+            </Link>
+          </Button>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-12">
+          <div className="text-center space-y-2">
+            <ShoppingBag className="h-10 w-10 text-primary mx-auto" />
+            <h3 className="font-semibold">Delivery</h3>
+            <p className="text-sm text-muted-foreground">Pedidos online com acompanhamento em tempo real</p>
+          </div>
+          <div className="text-center space-y-2">
+            <Store className="h-10 w-10 text-primary mx-auto" />
+            <h3 className="font-semibold">Mesa</h3>
+            <p className="text-sm text-muted-foreground">QR Code na mesa para pedidos diretos</p>
+          </div>
+          <div className="text-center space-y-2">
+            <Users className="h-10 w-10 text-primary mx-auto" />
+            <h3 className="font-semibold">Garçom</h3>
+            <p className="text-sm text-muted-foreground">Modo garçom para gerenciar pedidos</p>
+          </div>
+        </div>
       </div>
     </div>
   );
-};
-
-export default Index;
+}

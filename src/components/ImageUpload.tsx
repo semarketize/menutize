@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { Upload, X, Loader2 } from "lucide-react";
 import imageCompression from "browser-image-compression";
+import { useToast } from "@/hooks/use-toast";
 
 interface ImageUploadProps {
   value?: string | null;
@@ -25,6 +26,7 @@ export function ImageUpload({
 }: ImageUploadProps) {
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -35,7 +37,7 @@ export function ImageUpload({
       const compressed = await imageCompression(file, {
         maxSizeMB: 1,
         maxWidthOrHeight: maxWidth,
-        useWebWorker: true,
+        useWebWorker: false,
       });
 
       const ext = file.name.split(".").pop();
@@ -52,8 +54,10 @@ export function ImageUpload({
         .getPublicUrl(fileName);
 
       onChange(urlData.publicUrl);
+      toast({ title: "Imagem enviada!" });
     } catch (err: any) {
       console.error("Upload error:", err);
+      toast({ title: "Erro no upload", description: err?.message || "Tente novamente.", variant: "destructive" });
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";

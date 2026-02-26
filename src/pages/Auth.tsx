@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -12,18 +12,28 @@ export default function Auth() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [loading, setLoading] = useState(false);
-  const { signIn, signUp } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
+  const { user, isAdmin, loading, signIn, signUp } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  // Auto-redirect when already authenticated
+  useEffect(() => {
+    if (loading) return;
+    if (user && isAdmin) {
+      navigate("/admin", { replace: true });
+    } else if (user) {
+      navigate("/", { replace: true });
+    }
+  }, [user, isAdmin, loading, navigate]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setSubmitting(true);
     try {
       if (isLogin) {
         await signIn(email, password);
-        navigate("/admin");
+        // Redirect handled by useEffect after state updates
       } else {
         await signUp(email, password, fullName);
         toast({ title: "Conta criada!", description: "Verifique seu email para confirmar." });
@@ -31,9 +41,17 @@ export default function Auth() {
     } catch (error: any) {
       toast({ title: "Erro", description: error.message, variant: "destructive" });
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="animate-pulse text-primary text-lg">Carregando...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
@@ -70,8 +88,8 @@ export default function Auth() {
               required
               minLength={6}
             />
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Carregando..." : isLogin ? "Entrar" : "Criar Conta"}
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? "Carregando..." : isLogin ? "Entrar" : "Criar Conta"}
             </Button>
           </form>
           <p className="text-center text-sm text-muted-foreground mt-4">

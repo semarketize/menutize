@@ -14,6 +14,7 @@ import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
 import WaiterMode from "./pages/admin/WaiterMode";
 import MenuPreview from "./pages/admin/MenuPreview";
+import PublicMenu from "./pages/PublicMenu";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -28,6 +29,8 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
+            <Route path="/menu/:restaurantId/delivery" element={<PublicMenu orderType="delivery" />} />
+            <Route path="/menu/:restaurantId/mesa" element={<PublicMenu orderType="dine_in" />} />
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="restaurant" element={<Restaurant />} />

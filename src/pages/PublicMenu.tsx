@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { CartProvider } from "@/contexts/CartContext";
+import { useCart } from "@/contexts/CartContext";
 import { CartSidebar } from "@/components/menu/CartSidebar";
 import { CategoryNav } from "@/components/menu/CategoryNav";
 import { ProductCard } from "@/components/menu/ProductCard";
@@ -14,7 +14,8 @@ type Product = Tables<"products">;
 type Category = Tables<"categories">;
 type Restaurant = Tables<"restaurants">;
 
-function MenuContent({ orderType }: { orderType: "delivery" | "dine_in" }) {
+function MenuContent() {
+  const { orderType } = useCart();
   const { restaurantId } = useParams<{ restaurantId: string }>();
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -212,13 +213,6 @@ function MenuContent({ orderType }: { orderType: "delivery" | "dine_in" }) {
   );
 }
 
-export default function PublicMenu({ orderType }: { orderType: "delivery" | "dine_in" }) {
-  const { restaurantId } = useParams<{ restaurantId: string }>();
-  if (!restaurantId) return null;
-
-  return (
-    <CartProvider orderType={orderType} restaurantId={restaurantId}>
-      <MenuContent orderType={orderType} />
-    </CartProvider>
-  );
+export default function PublicMenu() {
+  return <MenuContent />;
 }

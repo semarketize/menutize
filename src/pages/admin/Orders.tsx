@@ -1,17 +1,221 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useRestaurant } from "@/hooks/useRestaurant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+import { Loader2, Eye, Printer } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import type { Tables } from "@/integrations/supabase/types";
+
+type Order = Tables<"orders">;
+
+const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+const statusLabels: Record<string, string> = {
+  pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
+  ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+};
+const statusVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
+  pending: "outline", confirmed: "secondary", preparing: "default",
+  ready: "default", delivered: "secondary", cancelled: "destructive",
+};
+const orderTypeLabels: Record<string, string> = {
+  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa",
+};
+const nextStatus: Record<string, string> = {
+  pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "delivered",
+};
 
 export default function Orders() {
+  const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [selected, setSelected] = useState<Order | null>(null);
+
+  const { data: orders = [], isLoading } = useQuery({
+    queryKey: ["admin-orders", restaurant?.id, statusFilter, typeFilter],
+    queryFn: async () => {
+      let q = supabase.from("orders").select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (statusFilter !== "all") q = q.eq("status", statusFilter as any);
+      if (typeFilter !== "all") q = q.eq("order_type", typeFilter as any);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data as Order[];
+    },
+    enabled: !!restaurant,
+    refetchInterval: 10000,
+  });
+
+  const updateStatus = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      const { error } = await supabase.from("orders").update({ status: status as any }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+      toast({ title: "Status atualizado!" });
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
+  const handlePrint = (order: Order) => {
+    const items = (order.items as any[]) || [];
+    const w = window.open("", "_blank", "width=300,height=600");
+    if (!w) return;
+    w.document.write(`<html><head><title>Pedido #${order.order_number}</title>
+      <style>body{font-family:monospace;font-size:12px;padding:10px}h2{text-align:center}hr{border:none;border-top:1px dashed #000}.item{display:flex;justify-content:space-between}.total{font-weight:bold;font-size:14px}</style>
+      </head><body>
+      <h2>Pedido #${order.order_number}</h2>
+      <p>${format(new Date(order.created_at), "dd/MM/yyyy HH:mm")}</p>
+      <p>Tipo: ${orderTypeLabels[order.order_type]}</p>
+      ${order.customer_name ? `<p>Cliente: ${order.customer_name}</p>` : ""}
+      ${order.table_number ? `<p>Mesa: ${order.table_number}</p>` : ""}
+      ${order.delivery_address ? `<p>Endereço: ${order.delivery_address}</p>` : ""}
+      <hr/>
+      ${items.map((i: any) => `<div class="item"><span>${i.quantity}x ${i.name}</span><span>${fmt(i.price * i.quantity)}</span></div>`).join("")}
+      <hr/>
+      <div class="item total"><span>Total</span><span>${fmt(Number(order.total_amount))}</span></div>
+      ${order.notes ? `<hr/><p>Obs: ${order.notes}</p>` : ""}
+      </body></html>`);
+    w.document.close();
+    w.print();
+  };
+
+  if (loadingRestaurant || isLoading) {
+    return <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  }
+
+  if (!restaurant) {
+    return <div className="space-y-6"><h1 className="text-3xl font-bold">Pedidos</h1>
+      <Card><CardContent className="py-10 text-center text-muted-foreground">Configure seu restaurante primeiro.</CardContent></Card></div>;
+  }
+
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold">Pedidos</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>Gerenciar Pedidos</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground">Listagem de pedidos será implementada aqui.</p>
-        </CardContent>
-      </Card>
+
+      <div className="flex gap-3 flex-wrap">
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-40"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos os status</SelectItem>
+            {Object.entries(statusLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={typeFilter} onValueChange={setTypeFilter}>
+          <SelectTrigger className="w-40"><SelectValue placeholder="Tipo" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos os tipos</SelectItem>
+            {Object.entries(orderTypeLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {orders.length === 0 ? (
+        <Card><CardContent className="py-10 text-center text-muted-foreground">Nenhum pedido encontrado.</CardContent></Card>
+      ) : (
+        <Card>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>#</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Tipo</TableHead>
+                <TableHead>Total</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Data</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {orders.map((o) => (
+                <TableRow key={o.id}>
+                  <TableCell className="font-medium">#{o.order_number}</TableCell>
+                  <TableCell>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
+                  <TableCell><Badge variant="outline">{orderTypeLabels[o.order_type]}</Badge></TableCell>
+                  <TableCell className="font-medium">{fmt(Number(o.total_amount))}</TableCell>
+                  <TableCell><Badge variant={statusVariant[o.status]}>{statusLabels[o.status]}</Badge></TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="icon" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
+
+      {/* Order Detail Dialog */}
+      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+        <DialogContent className="max-w-md">
+          {selected && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Pedido #{selected.order_number}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Status</span>
+                  <Badge variant={statusVariant[selected.status]}>{statusLabels[selected.status]}</Badge>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Tipo</span>
+                  <span>{orderTypeLabels[selected.order_type]}</span>
+                </div>
+                {selected.customer_name && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Cliente</span><span>{selected.customer_name}</span></div>}
+                {selected.customer_phone && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Telefone</span><span>{selected.customer_phone}</span></div>}
+                {selected.table_number && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mesa</span><span>{selected.table_number}</span></div>}
+                {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
+                <Separator />
+                {((selected.items as any[]) || []).map((item: any, idx: number) => (
+                  <div key={idx} className="flex justify-between text-sm">
+                    <span>{item.quantity}x {item.name}</span>
+                    <span>{fmt(item.price * item.quantity)}</span>
+                  </div>
+                ))}
+                <Separator />
+                <div className="flex justify-between font-bold">
+                  <span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span>
+                </div>
+                {selected.notes && <><Separator /><p className="text-sm"><span className="text-muted-foreground">Obs:</span> {selected.notes}</p></>}
+              </div>
+              <DialogFooter className="flex-col gap-2 sm:flex-col">
+                {nextStatus[selected.status] && (
+                  <Button className="w-full" onClick={() => {
+                    updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] });
+                    setSelected({ ...selected, status: nextStatus[selected.status] as any });
+                  }} disabled={updateStatus.isPending}>
+                    {updateStatus.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                    Avançar para: {statusLabels[nextStatus[selected.status]]}
+                  </Button>
+                )}
+                {selected.status !== "cancelled" && selected.status !== "delivered" && (
+                  <Button variant="destructive" className="w-full" onClick={() => { updateStatus.mutate({ id: selected.id, status: "cancelled" }); setSelected(null); }}>
+                    Cancelar Pedido
+                  </Button>
+                )}
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

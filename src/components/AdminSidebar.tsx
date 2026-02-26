@@ -1,6 +1,6 @@
 import {
   LayoutDashboard,
-  Store,
+  Settings,
   FolderOpen,
   ShoppingBag,
   ClipboardList,
@@ -26,7 +26,7 @@ import logo from "@/assets/logo-menutize.png";
 
 const menuItems = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
-  { title: "Restaurante", url: "/admin/restaurant", icon: Store },
+  { title: "Configurações", url: "/admin/restaurant", icon: Settings },
   { title: "Categorias", url: "/admin/categories", icon: FolderOpen },
   { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
   { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },

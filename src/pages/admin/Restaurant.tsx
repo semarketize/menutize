@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Clock, UtensilsCrossed, Eye } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const paymentOptions = [
@@ -169,8 +169,8 @@ export default function Restaurant() {
               <TabsTrigger value="general" className="gap-1.5"><Store className="h-4 w-4" /> Geral</TabsTrigger>
               <TabsTrigger value="location" className="gap-1.5"><MapPin className="h-4 w-4" /> Local</TabsTrigger>
               <TabsTrigger value="payment" className="gap-1.5"><CreditCard className="h-4 w-4" /> Pagamento</TabsTrigger>
-              <TabsTrigger value="operations" className="gap-1.5"><Clock className="h-4 w-4" /> Operação</TabsTrigger>
-              <TabsTrigger value="integrations" className="gap-1.5"><Eye className="h-4 w-4" /> Integrações</TabsTrigger>
+              <TabsTrigger value="operations" className="gap-1.5"><Clock className="h-4 w-4" /> Informações</TabsTrigger>
+              <TabsTrigger value="integrations" className="gap-1.5"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
             </TabsList>
 
             {/* GENERAL TAB */}

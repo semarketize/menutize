@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Onboarding } from "@/components/admin/Onboarding";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Loader2 } from "lucide-react";
@@ -48,16 +49,7 @@ export default function Dashboard() {
   }
 
   if (!restaurant) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Dashboard</h1>
-        <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">
-            Configure seu restaurante em "Configurações" para começar a ver os dados aqui.
-          </CardContent>
-        </Card>
-      </div>
-    );
+    return <Onboarding />;
   }
 
   return (

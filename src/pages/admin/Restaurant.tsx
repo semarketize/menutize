@@ -1,17 +1,466 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Separator } from "@/components/ui/separator";
+import { ImageUpload } from "@/components/ImageUpload";
+import { useRestaurant } from "@/hooks/useRestaurant";
+import { Loader2, Save, Store, MapPin, CreditCard, Clock, UtensilsCrossed, Eye } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+const paymentOptions = [
+  { value: "pix", label: "PIX" },
+  { value: "credit_card", label: "Cartão de Crédito" },
+  { value: "debit_card", label: "Cartão de Débito" },
+  { value: "cash", label: "Dinheiro" },
+  { value: "other", label: "Outro" },
+] as const;
+
+const deliveryModeOptions = [
+  { value: "delivery", label: "Apenas Delivery" },
+  { value: "pickup", label: "Apenas Retirada" },
+  { value: "dine_in", label: "Apenas Mesa" },
+  { value: "both", label: "Delivery + Retirada" },
+  { value: "delivery_pickup", label: "Delivery + Retirada" },
+  { value: "pickup_dine_in", label: "Retirada + Mesa" },
+  { value: "all", label: "Todos" },
+] as const;
+
+const schema = z.object({
+  name: z.string().min(1, "Nome obrigatório"),
+  description: z.string().optional(),
+  cnpj: z.string().optional(),
+  phone: z.string().min(1, "Telefone obrigatório"),
+  address: z.string().optional(),
+  logo_url: z.string().nullable().optional(),
+  banner_url: z.string().nullable().optional(),
+  payment_methods: z.array(z.enum(["pix", "credit_card", "debit_card", "cash", "other"])).optional(),
+  custom_payment_method: z.string().optional(),
+  delivery_mode: z.enum(["delivery", "pickup", "dine_in", "both", "delivery_pickup", "pickup_dine_in", "all"]).optional(),
+  minimum_order_value: z.coerce.number().min(0).optional(),
+  delivery_time_min: z.coerce.number().min(0).optional(),
+  delivery_time_max: z.coerce.number().min(0).optional(),
+  pickup_time_min: z.coerce.number().min(0).optional(),
+  pickup_time_max: z.coerce.number().min(0).optional(),
+  total_tables: z.coerce.number().min(0).optional(),
+  waiter_access_enabled: z.boolean().optional(),
+  waiter_access_code: z.string().optional(),
+  manually_closed: z.boolean().optional(),
+  facebook_pixel_id: z.string().optional(),
+  gtm_id: z.string().optional(),
+});
+
+type FormValues = z.infer<typeof schema>;
 
 export default function Restaurant() {
+  const { restaurant, isLoading, isSaving, saveRestaurant } = useRestaurant();
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      name: "",
+      description: "",
+      cnpj: "",
+      phone: "",
+      address: "",
+      logo_url: null,
+      banner_url: null,
+      payment_methods: ["pix", "cash"],
+      custom_payment_method: "",
+      delivery_mode: "both",
+      minimum_order_value: 0,
+      delivery_time_min: 30,
+      delivery_time_max: 60,
+      pickup_time_min: 15,
+      pickup_time_max: 30,
+      total_tables: 10,
+      waiter_access_enabled: true,
+      waiter_access_code: "",
+      manually_closed: false,
+      facebook_pixel_id: "",
+      gtm_id: "",
+    },
+  });
+
+  useEffect(() => {
+    if (restaurant) {
+      form.reset({
+        name: restaurant.name || "",
+        description: restaurant.description || "",
+        cnpj: restaurant.cnpj || "",
+        phone: restaurant.phone || "",
+        address: restaurant.address || "",
+        logo_url: restaurant.logo_url,
+        banner_url: restaurant.banner_url,
+        payment_methods: (restaurant.payment_methods as FormValues["payment_methods"]) || ["pix", "cash"],
+        custom_payment_method: restaurant.custom_payment_method || "",
+        delivery_mode: (restaurant.delivery_mode as FormValues["delivery_mode"]) || "both",
+        minimum_order_value: restaurant.minimum_order_value || 0,
+        delivery_time_min: restaurant.delivery_time_min || 30,
+        delivery_time_max: restaurant.delivery_time_max || 60,
+        pickup_time_min: restaurant.pickup_time_min || 15,
+        pickup_time_max: restaurant.pickup_time_max || 30,
+        total_tables: restaurant.total_tables || 10,
+        waiter_access_enabled: restaurant.waiter_access_enabled ?? true,
+        waiter_access_code: restaurant.waiter_access_code || "",
+        manually_closed: restaurant.manually_closed || false,
+        facebook_pixel_id: restaurant.facebook_pixel_id || "",
+        gtm_id: restaurant.gtm_id || "",
+      });
+    }
+  }, [restaurant]);
+
+  const onSubmit = async (values: FormValues) => {
+    await saveRestaurant({
+      name: values.name,
+      phone: values.phone,
+      description: values.description || null,
+      cnpj: values.cnpj || null,
+      address: values.address || null,
+      logo_url: values.logo_url || null,
+      banner_url: values.banner_url || null,
+      payment_methods: values.payment_methods || [],
+      custom_payment_method: values.custom_payment_method || null,
+      delivery_mode: values.delivery_mode || "both",
+      minimum_order_value: values.minimum_order_value || 0,
+      delivery_time_min: values.delivery_time_min || 30,
+      delivery_time_max: values.delivery_time_max || 60,
+      pickup_time_min: values.pickup_time_min || 15,
+      pickup_time_max: values.pickup_time_max || 30,
+      total_tables: values.total_tables || 10,
+      waiter_access_enabled: values.waiter_access_enabled ?? true,
+      waiter_access_code: values.waiter_access_code || null,
+      manually_closed: values.manually_closed || false,
+      facebook_pixel_id: values.facebook_pixel_id || null,
+      gtm_id: values.gtm_id || null,
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Configurações do Restaurante</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>Em breve</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground">Formulário completo de configurações será implementado aqui.</p>
-        </CardContent>
-      </Card>
+    <div className="space-y-6 max-w-4xl">
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold">Configurações do Restaurante</h1>
+        <Button onClick={form.handleSubmit(onSubmit)} disabled={isSaving}>
+          {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+          Salvar
+        </Button>
+      </div>
+
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <Tabs defaultValue="general" className="w-full">
+            <TabsList className="grid w-full grid-cols-5">
+              <TabsTrigger value="general" className="gap-1.5"><Store className="h-4 w-4" /> Geral</TabsTrigger>
+              <TabsTrigger value="location" className="gap-1.5"><MapPin className="h-4 w-4" /> Local</TabsTrigger>
+              <TabsTrigger value="payment" className="gap-1.5"><CreditCard className="h-4 w-4" /> Pagamento</TabsTrigger>
+              <TabsTrigger value="operations" className="gap-1.5"><Clock className="h-4 w-4" /> Operação</TabsTrigger>
+              <TabsTrigger value="integrations" className="gap-1.5"><Eye className="h-4 w-4" /> Integrações</TabsTrigger>
+            </TabsList>
+
+            {/* GENERAL TAB */}
+            <TabsContent value="general" className="space-y-6 mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Dados Básicos</CardTitle>
+                  <CardDescription>Informações do seu estabelecimento</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="name" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nome do Restaurante *</FormLabel>
+                      <FormControl><Input placeholder="Meu Restaurante" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="description" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Descrição</FormLabel>
+                      <FormControl><Textarea placeholder="Descreva seu restaurante..." {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField control={form.control} name="cnpj" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>CNPJ</FormLabel>
+                        <FormControl><Input placeholder="00.000.000/0000-00" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="phone" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Telefone / WhatsApp *</FormLabel>
+                        <FormControl><Input placeholder="(11) 99999-9999" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Imagens</CardTitle>
+                  <CardDescription>Logo e banner do seu estabelecimento</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 gap-6">
+                    <FormField control={form.control} name="logo_url" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Logo</FormLabel>
+                        <ImageUpload
+                          value={field.value}
+                          onChange={field.onChange}
+                          folder="logos"
+                          label="Upload logo"
+                          aspectRatio="1/1"
+                          maxWidth={400}
+                        />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="banner_url" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Banner</FormLabel>
+                        <ImageUpload
+                          value={field.value}
+                          onChange={field.onChange}
+                          folder="banners"
+                          label="Upload banner"
+                          aspectRatio="16/9"
+                          maxWidth={1200}
+                        />
+                      </FormItem>
+                    )} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Status</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <FormField control={form.control} name="manually_closed" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
+                      <div>
+                        <FormLabel>Restaurante fechado manualmente</FormLabel>
+                        <FormDescription>Quando ativado, o cardápio ficará indisponível para pedidos</FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )} />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* LOCATION TAB */}
+            <TabsContent value="location" className="space-y-6 mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Endereço</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <FormField control={form.control} name="address" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Endereço completo</FormLabel>
+                      <FormControl><Input placeholder="Rua, número, bairro, cidade - UF" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* PAYMENT TAB */}
+            <TabsContent value="payment" className="space-y-6 mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Formas de Pagamento</CardTitle>
+                  <CardDescription>Selecione os métodos aceitos</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="payment_methods" render={() => (
+                    <FormItem>
+                      <div className="grid grid-cols-2 gap-3">
+                        {paymentOptions.map((option) => (
+                          <FormField key={option.value} control={form.control} name="payment_methods" render={({ field }) => (
+                            <FormItem className="flex items-center space-x-3 space-y-0 rounded-lg border p-3">
+                              <FormControl>
+                                <Checkbox
+                                  checked={field.value?.includes(option.value)}
+                                  onCheckedChange={(checked) => {
+                                    const current = field.value || [];
+                                    field.onChange(
+                                      checked
+                                        ? [...current, option.value]
+                                        : current.filter((v) => v !== option.value)
+                                    );
+                                  }}
+                                />
+                              </FormControl>
+                              <FormLabel className="font-normal cursor-pointer">{option.label}</FormLabel>
+                            </FormItem>
+                          )} />
+                        ))}
+                      </div>
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="custom_payment_method" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Método personalizado</FormLabel>
+                      <FormControl><Input placeholder="Ex: VR, Alelo..." {...field} /></FormControl>
+                    </FormItem>
+                  )} />
+                  <Separator />
+                  <FormField control={form.control} name="minimum_order_value" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Pedido mínimo (R$)</FormLabel>
+                      <FormControl><Input type="number" step="0.01" min="0" {...field} /></FormControl>
+                    </FormItem>
+                  )} />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* OPERATIONS TAB */}
+            <TabsContent value="operations" className="space-y-6 mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Modo de Atendimento</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="delivery_mode" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tipos de atendimento</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Selecione" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {deliveryModeOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormItem>
+                  )} />
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Tempos de Entrega / Retirada</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField control={form.control} name="delivery_time_min" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Entrega mín. (min)</FormLabel>
+                        <FormControl><Input type="number" min="0" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="delivery_time_max" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Entrega máx. (min)</FormLabel>
+                        <FormControl><Input type="number" min="0" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="pickup_time_min" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Retirada mín. (min)</FormLabel>
+                        <FormControl><Input type="number" min="0" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="pickup_time_max" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Retirada máx. (min)</FormLabel>
+                        <FormControl><Input type="number" min="0" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Mesas & Modo Garçom</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="total_tables" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Quantidade de mesas</FormLabel>
+                      <FormControl><Input type="number" min="0" {...field} /></FormControl>
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="waiter_access_enabled" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
+                      <div>
+                        <FormLabel>Modo Garçom</FormLabel>
+                        <FormDescription>Permite que garçons façam pedidos via código</FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )} />
+                  {form.watch("waiter_access_enabled") && (
+                    <FormField control={form.control} name="waiter_access_code" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Código de acesso do garçom</FormLabel>
+                        <FormControl><Input placeholder="Ex: 1234" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* INTEGRATIONS TAB */}
+            <TabsContent value="integrations" className="space-y-6 mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Rastreamento</CardTitle>
+                  <CardDescription>Facebook Pixel e Google Tag Manager</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="facebook_pixel_id" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Facebook Pixel ID</FormLabel>
+                      <FormControl><Input placeholder="000000000000000" {...field} /></FormControl>
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="gtm_id" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Google Tag Manager ID</FormLabel>
+                      <FormControl><Input placeholder="GTM-XXXXXXX" {...field} /></FormControl>
+                    </FormItem>
+                  )} />
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        </form>
+      </Form>
     </div>
   );
 }

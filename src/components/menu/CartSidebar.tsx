@@ -80,7 +80,7 @@ export function CartSidebar() {
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-primary">{fmt(subtotal)}</span>
               </div>
-              <Button className="w-full" size="lg" onClick={() => navigate(`/menu/${restaurantId}/checkout`)}>
+              <Button className="w-full" size="lg" onClick={() => navigate(`/menu/${restaurantId}/${orderType === "delivery" ? "delivery" : "mesa"}/checkout`)}>
                 Finalizar Pedido
               </Button>
             </SheetFooter>

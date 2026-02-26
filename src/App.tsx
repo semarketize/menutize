@@ -14,7 +14,10 @@ import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
 import WaiterMode from "./pages/admin/WaiterMode";
 import MenuPreview from "./pages/admin/MenuPreview";
+import MenuLayout from "./pages/MenuLayout";
 import PublicMenu from "./pages/PublicMenu";
+import Checkout from "./pages/Checkout";
+import OrderTracking from "./pages/OrderTracking";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -29,8 +32,22 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
-            <Route path="/menu/:restaurantId/delivery" element={<PublicMenu orderType="delivery" />} />
-            <Route path="/menu/:restaurantId/mesa" element={<PublicMenu orderType="dine_in" />} />
+
+            {/* Public menu routes - delivery */}
+            <Route path="/menu/:restaurantId/delivery" element={<MenuLayout orderType="delivery" />}>
+              <Route index element={<PublicMenu />} />
+              <Route path="checkout" element={<Checkout />} />
+            </Route>
+
+            {/* Public menu routes - mesa */}
+            <Route path="/menu/:restaurantId/mesa" element={<MenuLayout orderType="dine_in" />}>
+              <Route index element={<PublicMenu />} />
+              <Route path="checkout" element={<Checkout />} />
+            </Route>
+
+            {/* Order tracking (no cart needed) */}
+            <Route path="/menu/:restaurantId/pedido/:orderId" element={<OrderTracking />} />
+
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="restaurant" element={<Restaurant />} />

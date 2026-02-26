@@ -1,15 +1,88 @@
+import { useRestaurant } from "@/hooks/useRestaurant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ExternalLink, Copy, Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 export default function MenuPreview() {
+  const { restaurant, isLoading } = useRestaurant();
+  const { toast } = useToast();
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  }
+
+  if (!restaurant) {
+    return <div className="space-y-6"><h1 className="text-3xl font-bold">Preview do Cardápio</h1>
+      <Card><CardContent className="py-10 text-center text-muted-foreground">Configure seu restaurante primeiro.</CardContent></Card></div>;
+  }
+
+  const baseUrl = window.location.origin;
+  const deliveryUrl = `${baseUrl}/menu/${restaurant.id}/delivery`;
+  const mesaUrl = `${baseUrl}/menu/${restaurant.id}/mesa`;
+
+  const copyUrl = (url: string) => {
+    navigator.clipboard.writeText(url);
+    toast({ title: "Link copiado!" });
+  };
+
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold">Preview do Cardápio</h1>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              🛵 Cardápio Delivery
+              <Badge variant="secondary">Público</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground break-all">{deliveryUrl}</p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => copyUrl(deliveryUrl)}>
+                <Copy className="h-4 w-4 mr-1" /> Copiar
+              </Button>
+              <Button size="sm" asChild>
+                <a href={deliveryUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-4 w-4 mr-1" /> Abrir
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              🍽️ Cardápio Mesa
+              <Badge variant="secondary">Público</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground break-all">{mesaUrl}</p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => copyUrl(mesaUrl)}>
+                <Copy className="h-4 w-4 mr-1" /> Copiar
+              </Button>
+              <Button size="sm" asChild>
+                <a href={mesaUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-4 w-4 mr-1" /> Abrir
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       <Card>
-        <CardHeader>
-          <CardTitle>Visualização</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle className="text-base">Visualização</CardTitle></CardHeader>
         <CardContent>
-          <p className="text-muted-foreground">Preview do cardápio público será exibido aqui.</p>
+          <div className="mx-auto max-w-sm border rounded-2xl overflow-hidden shadow-lg" style={{ height: "600px" }}>
+            <iframe src={deliveryUrl} className="w-full h-full" title="Preview do cardápio" />
+          </div>
         </CardContent>
       </Card>
     </div>

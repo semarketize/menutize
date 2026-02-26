@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone } from "lucide-react";
+import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const paymentOptions = [
@@ -199,14 +200,26 @@ export default function Restaurant() {
                     <FormField control={form.control} name="cnpj" render={({ field }) => (
                       <FormItem>
                         <FormLabel>CNPJ</FormLabel>
-                        <FormControl><Input placeholder="00.000.000/0000-00" {...field} /></FormControl>
+                        <FormControl>
+                          <Input
+                            placeholder="00.000.000/0000-00"
+                            value={field.value || ""}
+                            onChange={(e) => field.onChange(maskCNPJ(e.target.value))}
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
                     <FormField control={form.control} name="phone" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Telefone / WhatsApp *</FormLabel>
-                        <FormControl><Input placeholder="(11) 99999-9999" {...field} /></FormControl>
+                        <FormControl>
+                          <Input
+                            placeholder="(11) 99999-9999"
+                            value={field.value || ""}
+                            onChange={(e) => field.onChange(maskPhone(e.target.value))}
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />

@@ -1,0 +1,107 @@
+import { useState, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { Upload, X, Loader2 } from "lucide-react";
+import imageCompression from "browser-image-compression";
+
+interface ImageUploadProps {
+  value?: string | null;
+  onChange: (url: string | null) => void;
+  bucket?: string;
+  folder?: string;
+  label?: string;
+  aspectRatio?: string;
+  maxWidth?: number;
+}
+
+export function ImageUpload({
+  value,
+  onChange,
+  bucket = "restaurant-assets",
+  folder = "uploads",
+  label = "Upload imagem",
+  aspectRatio = "16/9",
+  maxWidth = 800,
+}: ImageUploadProps) {
+  const [uploading, setUploading] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const compressed = await imageCompression(file, {
+        maxSizeMB: 1,
+        maxWidthOrHeight: maxWidth,
+        useWebWorker: true,
+      });
+
+      const ext = file.name.split(".").pop();
+      const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(bucket)
+        .upload(fileName, compressed, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: urlData } = supabase.storage
+        .from(bucket)
+        .getPublicUrl(fileName);
+
+      onChange(urlData.publicUrl);
+    } catch (err: any) {
+      console.error("Upload error:", err);
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  const handleRemove = () => onChange(null);
+
+  return (
+    <div className="space-y-2">
+      {value ? (
+        <div className="relative rounded-lg overflow-hidden border border-border" style={{ aspectRatio }}>
+          <img src={value} alt="" className="w-full h-full object-cover" />
+          <Button
+            type="button"
+            variant="destructive"
+            size="icon"
+            className="absolute top-2 right-2 h-7 w-7"
+            onClick={handleRemove}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={uploading}
+          className="w-full border-2 border-dashed border-border rounded-lg flex flex-col items-center justify-center gap-2 py-8 text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors"
+          style={{ aspectRatio }}
+        >
+          {uploading ? (
+            <Loader2 className="h-8 w-8 animate-spin" />
+          ) : (
+            <>
+              <Upload className="h-8 w-8" />
+              <span className="text-sm font-medium">{label}</span>
+            </>
+          )}
+        </button>
+      )}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleUpload}
+      />
+    </div>
+  );
+}

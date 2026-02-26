@@ -1,43 +1,38 @@
+## Plano: Onboarding + Melhorias de UX no Painel Admin
 
-Objetivo: corrigir fluxo de autenticação para entrar direto no painel admin após login e manter sessão ativa até logout.
+### 1. Renomear itens do menu lateral (`AdminSidebar.tsx`)
 
-Passos de implementação:
+- "Restaurante" → "Configurações" (ícone: Settings)
+- "Operação" (tab em Restaurant.tsx) → "Informações" (ícone: Info)
+- "Integrações" (tab em Restaurant.tsx) → "Marketing" (ícone: Gráfico)
 
-1) Corrigir corrida de estado de autenticação/role
-- Arquivo: `src/contexts/AuthContext.tsx`
-- Centralizar atualização de sessão em uma função assíncrona única (session/user/isAdmin).
-- Remover `setTimeout(() => checkAdmin(...), 0)`.
-- Só finalizar `loading=false` depois de concluir `checkAdmin`.
-- Tratar erro de `has_role` sem quebrar sessão (fallback `isAdmin=false`).
-- Evitar chamadas duplicadas desnecessárias de `has_role` no bootstrap de sessão.
+### 2. Renomear tabs em `Restaurant.tsx`
 
-2) Ajustar redirecionamento na tela de login
-- Arquivo: `src/pages/Auth.tsx`
-- Consumir `user`, `isAdmin` e `loading` do contexto.
-- Adicionar `useEffect` para auto-redirecionar:
-  - usuário autenticado + admin => `/admin`
-  - usuário autenticado sem admin => `/`
-- No submit de login, remover navegação imediata e deixar o redirecionamento depender do estado real do contexto (após role carregada).
+- Tab "operations" label: "Operação" → "Informações"
+- Tab "integrations" label: "Integrações" → "Marketing"
+- Ícone de "Integrações" (Eye) → Megaphone ou BarChart3
 
-3) Evitar forçar usuário logado a passar pela tela de login
-- Arquivo: `src/pages/Index.tsx`
-- Alterar botão “Painel Admin” para `to="/admin"` (em vez de `/auth`), deixando a proteção de rota decidir:
-  - não logado => vai para `/auth`
-  - logado admin => entra direto no painel
+### 3. Criar componente de Onboarding (`src/components/admin/Onboarding.tsx`)
 
-4) Manter sessão estável entre navegações/refresh
-- Arquivo: `src/contexts/AuthContext.tsx`
-- Preservar fluxo com sessão persistente já existente (storage + auto refresh), garantindo que o estado não seja sobrescrito durante checagem de role.
-- Garantir que refresh em `/admin` não redirecione para `/` por `isAdmin` temporariamente falso.
+Wizard em etapas com progress bar, exibido no Dashboard quando `!restaurant` (primeiro acesso):
 
-5) Validação end-to-end (critério de aceite)
-- Login válido deve abrir `/admin` diretamente na primeira tentativa.
-- Refresh em `/admin` deve manter usuário logado.
-- Clicar “Painel Admin” já autenticado deve abrir `/admin` sem novo login.
-- Logout deve invalidar acesso e redirecionar corretamente para `/auth`.
-- Usuário sem role admin não deve acessar `/admin`.
+**Etapa 1 - Dados Básicos:** Nome, telefone, descrição, CNPJ (campos obrigatórios: nome e telefone)
+**Etapa 2 - Imagens:** Upload de logo e banner (opcional, pode pular)
+**Etapa 3 - Endereço:** Endereço completo
+**Etapa 4 - Atendimento:** Modo de delivery (delivery/retirada/mesa/todos), tempos estimados, quantidade de mesas
+**Etapa 5 - Pagamento:** Métodos aceitos, pedido mínimo
 
-Detalhes técnicos (resumo):
-- Não requer migração de banco.
-- Foco em frontend auth state machine + guards de rota.
-- Arquivos impactados: `AuthContext.tsx`, `Auth.tsx`, `Index.tsx` (e ajuste mínimo em `AdminLayout.tsx` apenas se necessário para harmonizar guard).
+Ao finalizar: chama `saveRestaurant()` com todos os dados e redireciona para o Dashboard com dados reais. O onboarding desaparece permanentemente pois `restaurant` passa a existir.
+
+### 4. Atualizar Dashboard (`Dashboard.tsx`)
+
+- Substituir o card vazio "Configure seu restaurante em Configurações..." pelo componente `<Onboarding />`.
+- Quando `restaurant` existe, mostra o dashboard normal (sem mudanças).
+
+### 5. Detalhes técnicos
+
+- Sem migrations necessárias - usa a mesma tabela `restaurants`.
+- O hook `useRestaurant` já tem `saveRestaurant` que faz upsert.
+- O onboarding reutiliza os mesmos campos do formulário de Restaurant.tsx.
+- Componente Progress (já existe) será usado para barra de progresso.
+- Estado das etapas gerenciado localmente com `useState`.

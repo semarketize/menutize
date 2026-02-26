@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { ArrowLeft, ArrowRight, Check, Loader2, Store, Image, MapPin, UtensilsCrossed, CreditCard } from "lucide-react";
 
 const TOTAL_STEPS = 5;
@@ -168,7 +169,7 @@ export function Onboarding() {
                 <Input
                   placeholder="(11) 99999-9999"
                   value={data.phone}
-                  onChange={(e) => update({ phone: e.target.value })}
+                  onChange={(e) => update({ phone: maskPhone(e.target.value) })}
                 />
               </div>
               <div className="space-y-2">
@@ -184,7 +185,7 @@ export function Onboarding() {
                 <Input
                   placeholder="00.000.000/0000-00"
                   value={data.cnpj}
-                  onChange={(e) => update({ cnpj: e.target.value })}
+                  onChange={(e) => update({ cnpj: maskCNPJ(e.target.value) })}
                 />
               </div>
             </>

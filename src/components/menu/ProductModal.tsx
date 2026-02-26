@@ -1,0 +1,198 @@
+import { useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
+import { Minus, Plus } from "lucide-react";
+import { useCart, type CartItemOption } from "@/contexts/CartContext";
+import type { Product } from "@/hooks/useProducts";
+
+const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+interface OptionGroup {
+  name: string;
+  type: "single" | "multiple" | "add_ons";
+  required: boolean;
+  min?: number;
+  max?: number;
+  options: { name: string; price: number }[];
+}
+
+interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  product: Product | null;
+}
+
+export function ProductModal({ open, onOpenChange, product }: Props) {
+  const { addItem } = useCart();
+  const [quantity, setQuantity] = useState(1);
+  const [selections, setSelections] = useState<Record<string, string[]>>({});
+
+  if (!product) return null;
+
+  const groups = (product.option_groups as unknown as OptionGroup[]) || [];
+  const isOnSale = product.is_on_sale && product.sale_price != null;
+  const basePrice = isOnSale ? product.sale_price! : product.price;
+
+  const optionsPrice = Object.entries(selections).reduce((sum, [groupName, selected]) => {
+    const group = groups.find((g) => g.name === groupName);
+    if (!group) return sum;
+    return sum + selected.reduce((s, optName) => {
+      const opt = group.options.find((o) => o.name === optName);
+      return s + (opt?.price || 0);
+    }, 0);
+  }, 0);
+
+  const totalPrice = (basePrice + optionsPrice) * quantity;
+
+  const handleAdd = () => {
+    const cartOptions: CartItemOption[] = [];
+    Object.entries(selections).forEach(([groupName, selected]) => {
+      const group = groups.find((g) => g.name === groupName);
+      if (!group) return;
+      selected.forEach((optName) => {
+        const opt = group.options.find((o) => o.name === optName);
+        cartOptions.push({ groupName, name: optName, price: opt?.price || 0 });
+      });
+    });
+
+    addItem({
+      productId: product.id,
+      name: product.name,
+      price: basePrice,
+      quantity,
+      image_url: product.image_url,
+      options: cartOptions,
+    });
+
+    setQuantity(1);
+    setSelections({});
+    onOpenChange(false);
+  };
+
+  const canAdd = groups.filter((g) => g.required).every((g) => {
+    const sel = selections[g.name] || [];
+    return sel.length >= (g.min || 1);
+  });
+
+  const handleSingleSelect = (groupName: string, value: string) => {
+    setSelections((prev) => ({ ...prev, [groupName]: [value] }));
+  };
+
+  const handleMultiToggle = (groupName: string, optName: string, max?: number) => {
+    setSelections((prev) => {
+      const current = prev[groupName] || [];
+      if (current.includes(optName)) {
+        return { ...prev, [groupName]: current.filter((n) => n !== optName) };
+      }
+      if (max && current.length >= max) return prev;
+      return { ...prev, [groupName]: [...current, optName] };
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg max-h-[90vh] p-0">
+        {product.image_url && (
+          <div className="w-full h-48 overflow-hidden rounded-t-lg">
+            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
+          </div>
+        )}
+        <ScrollArea className="max-h-[calc(90vh-16rem)]">
+          <div className="px-6 py-4 space-y-4">
+            <div>
+              <DialogHeader>
+                <DialogTitle className="text-xl">{product.name}</DialogTitle>
+              </DialogHeader>
+              {product.description && (
+                <p className="text-sm text-muted-foreground mt-2">{product.description}</p>
+              )}
+              <div className="flex items-center gap-2 mt-2">
+                {isOnSale ? (
+                  <>
+                    <span className="text-sm line-through text-muted-foreground">{fmt(product.price)}</span>
+                    <span className="text-lg font-bold text-primary">{fmt(product.sale_price!)}</span>
+                    <Badge className="bg-primary/10 text-primary text-xs">Promo</Badge>
+                  </>
+                ) : (
+                  <span className="text-lg font-bold">{fmt(product.price)}</span>
+                )}
+              </div>
+            </div>
+
+            {groups.map((group) => (
+              <div key={group.name} className="space-y-2">
+                <Separator />
+                <div className="flex items-center justify-between">
+                  <h4 className="font-semibold text-sm">{group.name}</h4>
+                  <div className="flex gap-1">
+                    {group.required && <Badge variant="destructive" className="text-xs">Obrigatório</Badge>}
+                    {group.type !== "single" && group.max && (
+                      <Badge variant="outline" className="text-xs">Máx: {group.max}</Badge>
+                    )}
+                  </div>
+                </div>
+
+                {group.type === "single" ? (
+                  <RadioGroup value={(selections[group.name] || [])[0] || ""} onValueChange={(v) => handleSingleSelect(group.name, v)}>
+                    {group.options.map((opt) => (
+                      <div key={opt.name} className="flex items-center justify-between py-1.5">
+                        <div className="flex items-center gap-2">
+                          <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
+                          <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
+                        </div>
+                        {opt.price > 0 && <span className="text-sm text-muted-foreground">+{fmt(opt.price)}</span>}
+                      </div>
+                    ))}
+                  </RadioGroup>
+                ) : (
+                  <div className="space-y-1.5">
+                    {group.options.map((opt) => {
+                      const checked = (selections[group.name] || []).includes(opt.name);
+                      return (
+                        <div key={opt.name} className="flex items-center justify-between py-1.5">
+                          <div className="flex items-center gap-2">
+                            <Checkbox
+                              id={`${group.name}-${opt.name}`}
+                              checked={checked}
+                              onCheckedChange={() => handleMultiToggle(group.name, opt.name, group.max)}
+                            />
+                            <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
+                          </div>
+                          {opt.price > 0 && <span className="text-sm text-muted-foreground">+{fmt(opt.price)}</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+
+        <div className="px-6 pb-6 pt-2 space-y-3">
+          <Separator />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
+                <Minus className="h-4 w-4" />
+              </Button>
+              <span className="font-medium w-8 text-center">{quantity}</span>
+              <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => q + 1)}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+            <Button onClick={handleAdd} disabled={!canAdd} size="lg">
+              Adicionar {fmt(totalPrice)}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

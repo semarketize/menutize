@@ -1,0 +1,78 @@
+import { createContext, useContext, useState, ReactNode, useCallback } from "react";
+
+export interface CartItemOption {
+  groupName: string;
+  name: string;
+  price: number;
+}
+
+export interface CartItem {
+  id: string; // unique cart line id
+  productId: string;
+  name: string;
+  price: number;
+  quantity: number;
+  image_url?: string | null;
+  options: CartItemOption[];
+  notes?: string;
+}
+
+interface CartContextType {
+  items: CartItem[];
+  orderType: "delivery" | "dine_in";
+  tableNumber?: string;
+  restaurantId: string;
+  addItem: (item: Omit<CartItem, "id">) => void;
+  removeItem: (id: string) => void;
+  updateQuantity: (id: string, quantity: number) => void;
+  clearCart: () => void;
+  subtotal: number;
+  totalItems: number;
+}
+
+const CartContext = createContext<CartContextType>({} as CartContextType);
+
+export const useCart = () => useContext(CartContext);
+
+interface Props {
+  children: ReactNode;
+  orderType: "delivery" | "dine_in";
+  restaurantId: string;
+  tableNumber?: string;
+}
+
+export function CartProvider({ children, orderType, restaurantId, tableNumber }: Props) {
+  const [items, setItems] = useState<CartItem[]>([]);
+
+  const addItem = useCallback((item: Omit<CartItem, "id">) => {
+    const id = `${item.productId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setItems((prev) => [...prev, { ...item, id }]);
+  }, []);
+
+  const removeItem = useCallback((id: string) => {
+    setItems((prev) => prev.filter((i) => i.id !== id));
+  }, []);
+
+  const updateQuantity = useCallback((id: string, quantity: number) => {
+    if (quantity <= 0) {
+      setItems((prev) => prev.filter((i) => i.id !== id));
+    } else {
+      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity } : i)));
+    }
+  }, []);
+
+  const clearCart = useCallback(() => setItems([]), []);
+
+  const subtotal = items.reduce((sum, i) => {
+    const optionsPrice = i.options.reduce((s, o) => s + o.price, 0);
+    return sum + (i.price + optionsPrice) * i.quantity;
+  }, 0);
+
+  const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
+
+  return (
+    <CartContext.Provider value={{ items, orderType, tableNumber, restaurantId, addItem, removeItem, updateQuantity, clearCart, subtotal, totalItems }}>
+      {children}
+    </CartContext.Provider>
+  );
+}

@@ -1,38 +1,24 @@
-## Plano: Onboarding + Melhorias de UX no Painel Admin
 
-### 1. Renomear itens do menu lateral (`AdminSidebar.tsx`)
+## Diagnóstico
 
-- "Restaurante" → "Configurações" (ícone: Settings)
-- "Operação" (tab em Restaurant.tsx) → "Informações" (ícone: Info)
-- "Integrações" (tab em Restaurant.tsx) → "Marketing" (ícone: Gráfico)
+Dois problemas identificados:
 
-### 2. Renomear tabs em `Restaurant.tsx`
+1. **ImageUpload**: Erros de upload são silenciados (`console.error` apenas). Se a compressão travar ou o storage retornar erro RLS, o usuário não vê nada. A lib `browser-image-compression` com `useWebWorker: true` pode travar em alguns navegadores.
 
-- Tab "operations" label: "Operação" → "Informações"
-- Tab "integrations" label: "Integrações" → "Marketing"
-- Ícone de "Integrações" (Eye) → Megaphone ou BarChart3
+2. **Produto não salva**: O `upsertProduct` no hook `useProducts` faz `.insert()` sem `.select()`, e o `onSubmit` do `ProductDialog` chama `await onSave(...)` seguido de `onOpenChange(false)`. Se a mutação falhar, o erro é capturado pelo React Query mas o dialog pode ficar em estado inconsistente. Também não há feedback visual claro de erro no dialog.
 
-### 3. Criar componente de Onboarding (`src/components/admin/Onboarding.tsx`)
+## Plano de correção
 
-Wizard em etapas com progress bar, exibido no Dashboard quando `!restaurant` (primeiro acesso):
+### 1. Corrigir ImageUpload (`src/components/ImageUpload.tsx`)
+- Adicionar `import { useToast }` para mostrar erros ao usuário
+- Desabilitar `useWebWorker` (causa travamento em alguns navegadores preview)
+- Adicionar toast de erro quando upload falha
+- Adicionar toast de sucesso quando upload completa
 
-**Etapa 1 - Dados Básicos:** Nome, telefone, descrição, CNPJ (campos obrigatórios: nome e telefone)
-**Etapa 2 - Imagens:** Upload de logo e banner (opcional, pode pular)
-**Etapa 3 - Endereço:** Endereço completo
-**Etapa 4 - Atendimento:** Modo de delivery (delivery/retirada/mesa/todos), tempos estimados, quantidade de mesas
-**Etapa 5 - Pagamento:** Métodos aceitos, pedido mínimo
+### 2. Melhorar mutação de produtos (`src/hooks/useProducts.ts`)
+- Adicionar `.select()` após `.insert()` e `.update()` para garantir que a operação retorna dados
+- Garantir que erros são propagados corretamente
 
-Ao finalizar: chama `saveRestaurant()` com todos os dados e redireciona para o Dashboard com dados reais. O onboarding desaparece permanentemente pois `restaurant` passa a existir.
-
-### 4. Atualizar Dashboard (`Dashboard.tsx`)
-
-- Substituir o card vazio "Configure seu restaurante em Configurações..." pelo componente `<Onboarding />`.
-- Quando `restaurant` existe, mostra o dashboard normal (sem mudanças).
-
-### 5. Detalhes técnicos
-
-- Sem migrations necessárias - usa a mesma tabela `restaurants`.
-- O hook `useRestaurant` já tem `saveRestaurant` que faz upsert.
-- O onboarding reutiliza os mesmos campos do formulário de Restaurant.tsx.
-- Componente Progress (já existe) será usado para barra de progresso.
-- Estado das etapas gerenciado localmente com `useState`.
+### 3. Melhorar feedback no ProductDialog (`src/components/admin/ProductDialog.tsx`)
+- Envolver `onSubmit` em try/catch com toast de erro
+- Só fechar dialog se salvar com sucesso (mover `onOpenChange(false)` para dentro do try)

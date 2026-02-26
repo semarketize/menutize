@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useToast } from "@/hooks/use-toast";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -99,26 +100,32 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
     if (open) form.reset(getDefaults(product));
   }, [open, product]);
 
+  const { toast } = useToast();
+
   const onSubmit = async (values: FormValues) => {
-    await onSave({
-      ...(product ? { id: product.id } : {}),
-      name: values.name,
-      description: values.description || null,
-      category_id: values.category_id || null,
-      image_url: values.image_url || null,
-      price: values.price,
-      is_on_sale: values.is_on_sale || false,
-      sale_price: values.is_on_sale ? (values.sale_price ?? null) : null,
-      sale_always_active: values.sale_always_active ?? true,
-      sale_days_of_week: values.sale_days_of_week || [],
-      is_combo: values.is_combo || false,
-      is_featured: values.is_featured || false,
-      is_active: values.is_active ?? true,
-      stock_enabled: values.stock_enabled || false,
-      stock_quantity: values.stock_enabled ? (values.stock_quantity ?? 0) : null,
-      option_groups: values.option_groups || [],
-    });
-    onOpenChange(false);
+    try {
+      await onSave({
+        ...(product ? { id: product.id } : {}),
+        name: values.name,
+        description: values.description || null,
+        category_id: values.category_id || null,
+        image_url: values.image_url || null,
+        price: values.price,
+        is_on_sale: values.is_on_sale || false,
+        sale_price: values.is_on_sale ? (values.sale_price ?? null) : null,
+        sale_always_active: values.sale_always_active ?? true,
+        sale_days_of_week: values.sale_days_of_week || [],
+        is_combo: values.is_combo || false,
+        is_featured: values.is_featured || false,
+        is_active: values.is_active ?? true,
+        stock_enabled: values.stock_enabled || false,
+        stock_quantity: values.stock_enabled ? (values.stock_quantity ?? 0) : null,
+        option_groups: values.option_groups || [],
+      });
+      onOpenChange(false);
+    } catch (error: any) {
+      toast({ title: "Erro ao salvar produto", description: error?.message || "Tente novamente.", variant: "destructive" });
+    }
   };
 
   const isOnSale = form.watch("is_on_sale");

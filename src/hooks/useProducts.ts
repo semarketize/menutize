@@ -49,10 +49,10 @@ export function useProducts(categoryFilter?: string | null) {
   const upsert = useMutation({
     mutationFn: async (values: Partial<Product> & { name: string; price: number }) => {
       if (values.id) {
-        const { error } = await supabase.from("products").update(values).eq("id", values.id);
+        const { error } = await supabase.from("products").update(values).eq("id", values.id).select();
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("products").insert({ ...values, restaurant_id: restaurantId! });
+        const { error } = await supabase.from("products").insert({ ...values, restaurant_id: restaurantId! }).select();
         if (error) throw error;
       }
     },

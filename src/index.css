@@ -103,3 +103,24 @@
     font-family: 'Nunito', sans-serif;
   }
 }
+
+/* Menu public page utilities */
+.menu-bg {
+  background: linear-gradient(135deg, #fff7ed 0%, #fffbeb 50%, #ffedd5 100%);
+}
+
+.btn-gradient-orange {
+  background: linear-gradient(135deg, #ea580c 0%, #fb923c 100%);
+  color: white;
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);
+}
+
+.btn-gradient-orange:hover {
+  background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%);
+}
+
+.category-pill-active {
+  background: linear-gradient(135deg, #ea580c 0%, #fb923c 100%);
+  color: white;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
+}

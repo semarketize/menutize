@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus } from "lucide-react";
 import { useCart, type CartItemOption } from "@/contexts/CartContext";
 import type { Product } from "@/hooks/useProducts";
@@ -32,6 +33,7 @@ export function ProductModal({ open, onOpenChange, product }: Props) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
+  const [observations, setObservations] = useState("");
 
   if (!product) return null;
 
@@ -72,6 +74,7 @@ export function ProductModal({ open, onOpenChange, product }: Props) {
 
     setQuantity(1);
     setSelections({});
+    setObservations("");
     onOpenChange(false);
   };
 
@@ -177,6 +180,16 @@ export function ProductModal({ open, onOpenChange, product }: Props) {
 
         <div className="px-6 pb-6 pt-2 space-y-3">
           <Separator />
+          <div>
+            <label className="text-sm font-medium text-foreground">Observações</label>
+            <Textarea
+              placeholder="Ex: sem cebola, bem passado..."
+              value={observations}
+              onChange={(e) => setObservations(e.target.value)}
+              className="mt-1 resize-none"
+              rows={2}
+            />
+          </div>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
@@ -187,7 +200,7 @@ export function ProductModal({ open, onOpenChange, product }: Props) {
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
-            <Button onClick={handleAdd} disabled={!canAdd} size="lg">
+            <Button onClick={handleAdd} disabled={!canAdd} size="lg" className="btn-gradient-orange border-0">
               Adicionar {fmt(totalPrice)}
             </Button>
           </div>

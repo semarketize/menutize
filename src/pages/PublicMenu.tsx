@@ -7,18 +7,23 @@ import { CartSidebar } from "@/components/menu/CartSidebar";
 import { CategoryNav } from "@/components/menu/CategoryNav";
 import { ProductCard } from "@/components/menu/ProductCard";
 import { ProductModal } from "@/components/menu/ProductModal";
-import { Loader2, MapPin, Clock } from "lucide-react";
+import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;
 type Category = Tables<"categories">;
 type Restaurant = Tables<"restaurants">;
 
+const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
 function MenuContent() {
   const { orderType } = useCart();
   const { restaurantId } = useParams<{ restaurantId: string }>();
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [activeCategory, setActiveCategory] = useState<string | null>("__all__");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const { data: restaurant, isLoading: loadingRestaurant } = useQuery({
@@ -66,25 +71,30 @@ function MenuContent() {
     enabled: !!restaurantId,
   });
 
-  useEffect(() => {
-    if (categories.length > 0 && !activeCategory) {
-      setActiveCategory(categories[0].id);
-    }
-  }, [categories]);
-
   const handleCategoryClick = (id: string) => {
     setActiveCategory(id);
-    sectionRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (id !== "__all__" && id !== "__featured__") {
+      sectionRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
 
-  // Products without category
-  const uncategorized = products.filter((p) => !p.category_id);
-  // Featured products
-  const featured = products.filter((p) => p.is_featured);
+  // Filter products based on search
+  const filteredProducts = products.filter((p) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return p.name.toLowerCase().includes(q) || (p.description?.toLowerCase().includes(q));
+  });
+
+  const featured = filteredProducts.filter((p) => p.is_featured);
+  const uncategorized = filteredProducts.filter((p) => !p.category_id);
+  const promoCount = products.filter((p) => p.is_on_sale).length;
+
+  const showAll = activeCategory === "__all__";
+  const showFeatured = activeCategory === "__featured__";
 
   if (loadingRestaurant) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center menu-bg">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
@@ -92,7 +102,7 @@ function MenuContent() {
 
   if (!restaurant) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center menu-bg">
         <div className="text-center space-y-2">
           <h1 className="text-2xl font-bold">Restaurante não encontrado</h1>
           <p className="text-muted-foreground">Este cardápio não está disponível.</p>
@@ -101,41 +111,54 @@ function MenuContent() {
     );
   }
 
-  if (restaurant.manually_closed) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center space-y-2">
-          <h1 className="text-2xl font-bold">{restaurant.name}</h1>
-          <p className="text-muted-foreground">Estamos fechados no momento. Volte mais tarde!</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-background pb-24">
-      {/* Header */}
+    <div className="min-h-screen menu-bg pb-24">
+      {/* Header / Banner */}
       <div className="relative">
         {restaurant.banner_url ? (
-          <div className="h-40 sm:h-52 overflow-hidden">
+          <div className="h-44 sm:h-56 overflow-hidden">
             <img src={restaurant.banner_url} alt="" className="w-full h-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-background/90 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
           </div>
         ) : (
-          <div className="h-28 bg-primary/10" />
+          <div className="h-32 bg-gradient-to-r from-primary/20 to-primary/5" />
         )}
-        <div className="relative -mt-12 px-4 pb-4 flex items-end gap-4">
+
+        {/* Closed badge */}
+        {restaurant.manually_closed && (
+          <div className="absolute top-3 right-3">
+            <Badge variant="destructive" className="text-xs font-bold px-3 py-1">FECHADO</Badge>
+          </div>
+        )}
+
+        {/* Promo badge */}
+        {promoCount > 0 && (
+          <div className="absolute top-3 left-3">
+            <Badge className="bg-primary text-primary-foreground gap-1 px-3 py-1">
+              <Tag className="h-3 w-3" /> {promoCount} promoções
+            </Badge>
+          </div>
+        )}
+
+        {/* Restaurant info overlay */}
+        <div className="relative -mt-14 px-4 pb-4 flex items-end gap-4">
           {restaurant.logo_url ? (
-            <img src={restaurant.logo_url} alt={restaurant.name} className="h-20 w-20 rounded-xl border-4 border-background object-cover shadow-md" />
+            <img
+              src={restaurant.logo_url}
+              alt={restaurant.name}
+              className="h-24 w-24 rounded-2xl border-4 border-white object-cover shadow-lg bg-white"
+            />
           ) : (
-            <div className="h-20 w-20 rounded-xl border-4 border-background bg-primary flex items-center justify-center shadow-md">
-              <span className="text-2xl font-bold text-primary-foreground">{restaurant.name.charAt(0)}</span>
+            <div className="h-24 w-24 rounded-2xl border-4 border-white bg-primary flex items-center justify-center shadow-lg">
+              <span className="text-3xl font-bold text-primary-foreground">{restaurant.name.charAt(0)}</span>
             </div>
           )}
-          <div className="pb-1">
-            <h1 className="text-xl font-bold">{restaurant.name}</h1>
-            {restaurant.description && <p className="text-sm text-muted-foreground">{restaurant.description}</p>}
-            <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+          <div className="pb-2 flex-1 min-w-0">
+            <h1 className="text-xl font-extrabold text-foreground">{restaurant.name}</h1>
+            {restaurant.description && (
+              <p className="text-sm text-muted-foreground truncate">{restaurant.description}</p>
+            )}
+            <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-muted-foreground">
               {restaurant.address && (
                 <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {restaurant.address}</span>
               )}
@@ -143,6 +166,9 @@ function MenuContent() {
                 <span className="flex items-center gap-1">
                   <Clock className="h-3 w-3" /> {restaurant.delivery_time_min}-{restaurant.delivery_time_max} min
                 </span>
+              )}
+              {restaurant.minimum_order_value && restaurant.minimum_order_value > 0 && (
+                <span className="font-medium text-primary">Pedido mín. {fmt(restaurant.minimum_order_value)}</span>
               )}
             </div>
           </div>
@@ -154,31 +180,59 @@ function MenuContent() {
         <CategoryNav categories={categories} activeId={activeCategory} onSelect={handleCategoryClick} />
       )}
 
+      {/* Closed alert */}
+      {restaurant.manually_closed && (
+        <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-yellow-50 border border-yellow-200 p-3">
+          <AlertTriangle className="h-5 w-5 text-yellow-600 shrink-0 mt-0.5" />
+          <p className="text-sm text-yellow-800">
+            Estamos fechados no momento. Você pode visualizar o cardápio e fazer seu pedido quando abrirmos!
+          </p>
+        </div>
+      )}
+
+      {/* Search bar */}
+      <div className="px-4 pt-4">
+        <div className="relative max-w-5xl mx-auto">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar no cardápio..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10 bg-white border-border/60 rounded-xl"
+          />
+        </div>
+      </div>
+
       {/* Products */}
       <div className="px-4 py-6 space-y-8 max-w-5xl mx-auto">
         {/* Featured section */}
-        {featured.length > 0 && (
+        {(showAll || showFeatured) && featured.length > 0 && (
           <section>
-            <h2 className="text-lg font-bold mb-3">⭐ Destaques</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-foreground mb-4 flex items-center gap-2">
+              ⭐ Em Destaque
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {featured.map((p) => (
-                <ProductCard key={p.id} product={p} onClick={() => setSelectedProduct(p)} />
+                <ProductCard key={p.id} product={p} variant="card" onClick={() => setSelectedProduct(p)} />
               ))}
             </div>
           </section>
         )}
 
         {/* By category */}
-        {categories.map((cat) => {
-          const catProducts = products.filter((p) => p.category_id === cat.id);
+        {!showFeatured && categories.map((cat) => {
+          if (!showAll && activeCategory !== cat.id) return null;
+          const catProducts = filteredProducts.filter((p) => p.category_id === cat.id);
           if (catProducts.length === 0) return null;
           return (
             <section key={cat.id} ref={(el: HTMLDivElement | null) => { sectionRefs.current[cat.id] = el; }}>
-              <h2 className="text-lg font-bold mb-3">{cat.name}</h2>
-              {cat.description && <p className="text-sm text-muted-foreground mb-3">{cat.description}</p>}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-foreground mb-4 border-b border-border/50 pb-2">
+                {cat.name}
+              </h2>
+              {cat.description && <p className="text-xs text-muted-foreground mb-3">{cat.description}</p>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {catProducts.map((p) => (
-                  <ProductCard key={p.id} product={p} onClick={() => setSelectedProduct(p)} />
+                  <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} />
                 ))}
               </div>
             </section>
@@ -186,23 +240,40 @@ function MenuContent() {
         })}
 
         {/* Uncategorized */}
-        {uncategorized.length > 0 && (
+        {!showFeatured && uncategorized.length > 0 && (
           <section>
-            <h2 className="text-lg font-bold mb-3">Outros</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-foreground mb-4 border-b border-border/50 pb-2">
+              Outros
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {uncategorized.map((p) => (
-                <ProductCard key={p.id} product={p} onClick={() => setSelectedProduct(p)} />
+                <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} />
               ))}
             </div>
           </section>
         )}
 
-        {products.length === 0 && (
+        {filteredProducts.length === 0 && (
           <div className="text-center py-16 text-muted-foreground">
-            Este cardápio ainda não possui produtos cadastrados.
+            {searchQuery ? "Nenhum produto encontrado." : "Este cardápio ainda não possui produtos cadastrados."}
           </div>
         )}
       </div>
+
+      {/* Footer */}
+      <footer className="text-center pb-28 pt-4">
+        <p className="text-sm text-muted-foreground">
+          Criado com ❤️ pela{" "}
+          <a
+            href="https://instagram.com/marketize"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:text-accent font-medium"
+          >
+            Marketize
+          </a>
+        </p>
+      </footer>
 
       {/* Product Modal */}
       <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} />

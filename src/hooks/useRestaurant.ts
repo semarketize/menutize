@@ -7,7 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 export type Restaurant = Tables<"restaurants">;
 
 export function useRestaurant() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -22,7 +22,7 @@ export function useRestaurant() {
       if (error) throw error;
       return data;
     },
-    enabled: !!user,
+    enabled: !!user && !loading,
   });
 
   const upsertMutation = useMutation({
@@ -59,6 +59,9 @@ export function useRestaurant() {
   return {
     restaurant: query.data,
     isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     isSaving: upsertMutation.isPending,
     saveRestaurant: upsertMutation.mutateAsync,
   };

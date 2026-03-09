@@ -75,6 +75,9 @@ export function useCategories() {
   return {
     categories: query.data || [],
     isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     upsertCategory: upsert.mutateAsync,
     deleteCategory: remove.mutateAsync,
     reorderCategories: reorder.mutateAsync,

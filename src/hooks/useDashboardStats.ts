@@ -109,6 +109,16 @@ export function useDashboardStats() {
     enabled: !!restaurantId,
   });
 
+  const isError = salesToday.isError || pendingOrders.isError || activeProducts.isError || monthTotal.isError || recentOrders.isError || salesChart.isError;
+  const refetchAll = () => {
+    salesToday.refetch();
+    pendingOrders.refetch();
+    activeProducts.refetch();
+    monthTotal.refetch();
+    recentOrders.refetch();
+    salesChart.refetch();
+  };
+
   return {
     salesToday: salesToday.data ?? 0,
     pendingOrders: pendingOrders.data ?? 0,
@@ -117,5 +127,7 @@ export function useDashboardStats() {
     recentOrders: recentOrders.data ?? [],
     chartData: salesChart.data ?? [],
     isLoading: salesToday.isLoading,
+    isError,
+    refetch: refetchAll,
   };
 }

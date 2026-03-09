@@ -33,6 +33,7 @@ export function ProductModal({ open, onOpenChange, product }: Props) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
+  const [observations, setObservations] = useState("");
 
   if (!product) return null;
 
@@ -73,6 +74,7 @@ export function ProductModal({ open, onOpenChange, product }: Props) {
 
     setQuantity(1);
     setSelections({});
+    setObservations("");
     onOpenChange(false);
   };
 

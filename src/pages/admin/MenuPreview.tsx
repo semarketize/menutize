@@ -6,11 +6,20 @@ import { ExternalLink, Copy, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function MenuPreview() {
-  const { restaurant, isLoading } = useRestaurant();
+  const { restaurant, isLoading, isError, refetch } = useRestaurant();
   const { toast } = useToast();
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <p className="text-muted-foreground">Erro ao carregar dados.</p>
+        <Button onClick={() => refetch()} variant="outline">Tentar novamente</Button>
+      </div>
+    );
   }
 
   if (!restaurant) {

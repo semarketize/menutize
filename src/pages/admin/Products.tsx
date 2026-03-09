@@ -13,10 +13,10 @@ import { ProductDialog } from "@/components/admin/ProductDialog";
 import { Plus, Pencil, Trash2, Loader2, Star, Tag } from "lucide-react";
 
 export default function Products() {
-  const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
+  const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
   const { categories } = useCategories();
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  const { products, isLoading, upsertProduct, deleteProduct, toggleProductActive, isSaving } = useProducts(categoryFilter);
+  const { products, isLoading, isError, refetch, upsertProduct, deleteProduct, toggleProductActive, isSaving } = useProducts(categoryFilter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
 
@@ -37,6 +37,15 @@ export default function Products() {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (restaurantError || isError) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <p className="text-muted-foreground">Erro ao carregar dados.</p>
+        <Button onClick={() => { refetchRestaurant(); refetch(); }} variant="outline">Tentar novamente</Button>
       </div>
     );
   }

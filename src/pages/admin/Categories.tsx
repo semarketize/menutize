@@ -12,8 +12,8 @@ import { Plus, Pencil, Trash2, Loader2, ArrowUp, ArrowDown } from "lucide-react"
 import type { Category } from "@/hooks/useCategories";
 
 export default function Categories() {
-  const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
-  const { categories, isLoading, upsertCategory, deleteCategory, reorderCategories, toggleCategoryActive, isSaving } = useCategories();
+  const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
+  const { categories, isLoading, isError, refetch, upsertCategory, deleteCategory, reorderCategories, toggleCategoryActive, isSaving } = useCategories();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
 
@@ -51,6 +51,15 @@ export default function Categories() {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (restaurantError || isError) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <p className="text-muted-foreground">Erro ao carregar dados.</p>
+        <Button onClick={() => { refetchRestaurant(); refetch(); }} variant="outline">Tentar novamente</Button>
       </div>
     );
   }

@@ -3,6 +3,7 @@ import { Onboarding } from "@/components/admin/Onboarding";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 import { useRestaurant } from "@/hooks/useRestaurant";
@@ -37,13 +38,22 @@ const formatCurrency = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export default function Dashboard() {
-  const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
-  const { salesToday, pendingOrders, activeProducts, monthTotal, recentOrders, chartData, isLoading } = useDashboardStats();
+  const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
+  const { salesToday, pendingOrders, activeProducts, monthTotal, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
 
   if (loadingRestaurant || isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (restaurantError || isError) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <p className="text-muted-foreground">Erro ao carregar dados. Verifique sua conexão.</p>
+        <Button onClick={() => { refetchRestaurant(); refetch(); }} variant="outline">Tentar novamente</Button>
       </div>
     );
   }

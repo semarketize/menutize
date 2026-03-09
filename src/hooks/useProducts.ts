@@ -86,6 +86,9 @@ export function useProducts(categoryFilter?: string | null) {
   return {
     products: query.data || [],
     isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     upsertProduct: upsert.mutateAsync,
     deleteProduct: remove.mutateAsync,
     toggleProductActive: toggleActive.mutateAsync,

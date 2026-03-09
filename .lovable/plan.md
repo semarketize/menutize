@@ -1,24 +1,42 @@
 
-## Diagnóstico
 
-Dois problemas identificados:
+## Diagnóstico: Carregamento Infinito nas Páginas Admin
 
-1. **ImageUpload**: Erros de upload são silenciados (`console.error` apenas). Se a compressão travar ou o storage retornar erro RLS, o usuário não vê nada. A lib `browser-image-compression` com `useWebWorker: true` pode travar em alguns navegadores.
+Após analisar o código, dados do banco e logs, identifiquei que os dados existem corretamente (restaurante, role admin, RLS permissiva). O problema provável é uma **race condition na inicialização da autenticação** -- as queries do Supabase podem disparar antes do token estar completamente disponível no client, retornando resultados vazios que são cacheados pelo React Query. Além disso, não há tratamento de erro visível -- se uma query falha, o spinner continua infinitamente.
 
-2. **Produto não salva**: O `upsertProduct` no hook `useProducts` faz `.insert()` sem `.select()`, e o `onSubmit` do `ProductDialog` chama `await onSave(...)` seguido de `onOpenChange(false)`. Se a mutação falhar, o erro é capturado pelo React Query mas o dialog pode ficar em estado inconsistente. Também não há feedback visual claro de erro no dialog.
+## Plano de Correção
 
-## Plano de correção
+### 1. Garantir que queries só disparem quando auth estiver pronta
 
-### 1. Corrigir ImageUpload (`src/components/ImageUpload.tsx`)
-- Adicionar `import { useToast }` para mostrar erros ao usuário
-- Desabilitar `useWebWorker` (causa travamento em alguns navegadores preview)
-- Adicionar toast de erro quando upload falha
-- Adicionar toast de sucesso quando upload completa
+**`src/contexts/AuthContext.tsx`**: Expor `loading` no contexto (já existe).
 
-### 2. Melhorar mutação de produtos (`src/hooks/useProducts.ts`)
-- Adicionar `.select()` após `.insert()` e `.update()` para garantir que a operação retorna dados
-- Garantir que erros são propagados corretamente
+**`src/hooks/useRestaurant.ts`**: Alterar `enabled` para `!!user && !loading`, usando `loading` do AuthContext. Isso garante que o token esteja disponível no client Supabase antes de qualquer query.
 
-### 3. Melhorar feedback no ProductDialog (`src/components/admin/ProductDialog.tsx`)
-- Envolver `onSubmit` em try/catch com toast de erro
-- Só fechar dialog se salvar com sucesso (mover `onOpenChange(false)` para dentro do try)
+### 2. Adicionar tratamento de erro nas páginas admin
+
+**`src/pages/admin/Dashboard.tsx`**, **`Categories.tsx`**, **`Products.tsx`**: Adicionar verificação de erro das queries. Se `isError`, mostrar mensagem com botão "Tentar novamente" ao invés de spinner infinito.
+
+### 3. Configurar retry e staleTime no QueryClient
+
+**`src/App.tsx`**: Configurar o `QueryClient` com defaults mais robustos:
+- `retry: 2` (ao invés do padrão 3)
+- `staleTime: 1000 * 60` (1 minuto, evita refetches desnecessários)
+- `refetchOnWindowFocus: false` para admin
+
+### 4. Adicionar timeout visual no spinner
+
+**`src/hooks/useRestaurant.ts`**: Retornar `isError` e `error` para as páginas consumidoras. Se a query falhar, as páginas mostram mensagem ao invés de spinner eterno.
+
+### Arquivos impactados:
+- `src/hooks/useRestaurant.ts` -- adicionar `loading` check no `enabled`, expor error state
+- `src/hooks/useCategories.ts` -- expor error state  
+- `src/hooks/useProducts.ts` -- expor error state
+- `src/hooks/useDashboardStats.ts` -- expor error state
+- `src/pages/admin/Dashboard.tsx` -- tratar erro
+- `src/pages/admin/Categories.tsx` -- tratar erro
+- `src/pages/admin/Products.tsx` -- tratar erro
+- `src/pages/admin/MenuPreview.tsx` -- tratar erro
+- `src/App.tsx` -- QueryClient defaults
+
+Sem migrations necessárias.
+

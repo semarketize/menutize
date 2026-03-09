@@ -16,7 +16,7 @@ export function CartSidebar() {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-50" size="icon">
+        <Button className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-50 btn-gradient-orange border-0" size="icon">
           <ShoppingCart className="h-6 w-6" />
           {totalItems > 0 && (
             <Badge className="absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs">
@@ -80,7 +80,7 @@ export function CartSidebar() {
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-primary">{fmt(subtotal)}</span>
               </div>
-              <Button className="w-full" size="lg" onClick={() => navigate(`/menu/${restaurantId}/${orderType === "delivery" ? "delivery" : "mesa"}/checkout`)}>
+              <Button className="w-full btn-gradient-orange border-0" size="lg" onClick={() => navigate(`/menu/${restaurantId}/${orderType === "delivery" ? "delivery" : "mesa"}/checkout`)}>
                 Finalizar Pedido
               </Button>
             </SheetFooter>

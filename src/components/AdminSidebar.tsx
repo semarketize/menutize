@@ -39,8 +39,7 @@ const menuItems = [
 export function AdminSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-  const { signOut } = useAuth();
-  const { isSuperAdmin } = useAuth();
+  const { signOut, isSuperAdmin } = useAuth();
 
   return (
     <Sidebar collapsible="icon">

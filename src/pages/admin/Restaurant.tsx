@@ -65,6 +65,7 @@ type FormValues = z.infer<typeof schema>;
 
 export default function Restaurant() {
   const { restaurant, isLoading, isSaving, saveRestaurant } = useRestaurant();
+  const [workingHours, setWorkingHours] = useState<WorkingHourSlot[]>([]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),

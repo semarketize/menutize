@@ -100,9 +100,14 @@ export function WorkingHoursEditor({ value, onChange }: Props) {
                   <span className="font-medium text-sm">{getDayName(day)}</span>
                 </div>
                 {cfg.enabled && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => addSlot(day)} className="text-xs gap-1">
-                    <Plus className="h-3 w-3" /> Turno
-                  </Button>
+                  <div className="flex gap-1">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => copyToAll(day)} className="text-xs gap-1">
+                      <Copy className="h-3 w-3" /> Copiar para todos
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => addSlot(day)} className="text-xs gap-1">
+                      <Plus className="h-3 w-3" /> Turno
+                    </Button>
+                  </div>
                 )}
               </div>
               {cfg.enabled && cfg.slots.map((slot, idx) => (

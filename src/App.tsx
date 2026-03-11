@@ -73,6 +73,7 @@ const App = () => (
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="qrcodes" element={<TableQRCodes />} />
               <Route path="preview" element={<MenuPreview />} />
+              <Route path="reports" element={<Reports />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>

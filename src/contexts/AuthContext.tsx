@@ -30,16 +30,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (newSession?.user) {
       try {
-        const { data } = await supabase.rpc("has_role", {
-          _user_id: newSession.user.id,
-          _role: "admin",
-        });
-        setIsAdmin(!!data);
+        const [adminRes, superRes] = await Promise.all([
+          supabase.rpc("has_role", { _user_id: newSession.user.id, _role: "admin" }),
+          supabase.rpc("has_role", { _user_id: newSession.user.id, _role: "super_admin" }),
+        ]);
+        setIsAdmin(!!adminRes.data);
+        setIsSuperAdmin(!!superRes.data);
       } catch {
         setIsAdmin(false);
+        setIsSuperAdmin(false);
       }
     } else {
       setIsAdmin(false);
+      setIsSuperAdmin(false);
     }
 
     setLoading(false);

@@ -119,6 +119,7 @@ export default function Restaurant() {
         facebook_pixel_id: restaurant.facebook_pixel_id || "",
         gtm_id: restaurant.gtm_id || "",
       });
+      setWorkingHours((restaurant.working_hours as WorkingHourSlot[]) || []);
     }
   }, [restaurant]);
 

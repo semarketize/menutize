@@ -17,6 +17,7 @@ import WaiterMode from "./pages/admin/WaiterMode";
 import TableQRCodes from "./pages/admin/TableQRCodes";
 import MenuPreview from "./pages/admin/MenuPreview";
 import Profile from "./pages/admin/Profile";
+import Reports from "./pages/admin/Reports";
 import SuperDashboard from "./pages/superadmin/SuperDashboard";
 import SuperRestaurants from "./pages/superadmin/SuperRestaurants";
 import SuperUsers from "./pages/superadmin/SuperUsers";
@@ -72,6 +73,7 @@ const App = () => (
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="qrcodes" element={<TableQRCodes />} />
               <Route path="preview" element={<MenuPreview />} />
+              <Route path="reports" element={<Reports />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>

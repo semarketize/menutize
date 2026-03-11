@@ -1,32 +1,24 @@
 
+## Diagnóstico
 
-## Fase 5 - Relatórios de Vendas
+Dois problemas identificados:
 
-### Resumo
-Nova página `/admin/reports` com gráficos de vendas, filtros por período, ranking de produtos mais vendidos e resumo financeiro.
+1. **ImageUpload**: Erros de upload são silenciados (`console.error` apenas). Se a compressão travar ou o storage retornar erro RLS, o usuário não vê nada. A lib `browser-image-compression` com `useWebWorker: true` pode travar em alguns navegadores.
 
-### Arquivos
+2. **Produto não salva**: O `upsertProduct` no hook `useProducts` faz `.insert()` sem `.select()`, e o `onSubmit` do `ProductDialog` chama `await onSave(...)` seguido de `onOpenChange(false)`. Se a mutação falhar, o erro é capturado pelo React Query mas o dialog pode ficar em estado inconsistente. Também não há feedback visual claro de erro no dialog.
 
-1. **Novo**: `src/pages/admin/Reports.tsx` - Página principal de relatórios
-   - Filtro de período com presets (Hoje, 7 dias, 30 dias, Mês atual, Personalizado) usando date inputs
-   - Cards resumo: total vendas, ticket médio, total pedidos, pedidos cancelados
-   - Gráfico de barras (recharts) de vendas por dia no período
-   - Gráfico de pizza por tipo de pedido (delivery/pickup/dine_in)
-   - Tabela ranking dos 10 produtos mais vendidos (extraídos do JSONB `items` dos pedidos)
-   - Tabela de vendas por método de pagamento
+## Plano de correção
 
-2. **Novo**: `src/hooks/useReports.ts` - Hook com queries filtradas por período
-   - Query de pedidos no período selecionado (excluindo cancelados para totais financeiros)
-   - Agregação client-side: vendas por dia, por tipo, por produto, por pagamento
-   - Retorna dados formatados para os gráficos e tabelas
+### 1. Corrigir ImageUpload (`src/components/ImageUpload.tsx`)
+- Adicionar `import { useToast }` para mostrar erros ao usuário
+- Desabilitar `useWebWorker` (causa travamento em alguns navegadores preview)
+- Adicionar toast de erro quando upload falha
+- Adicionar toast de sucesso quando upload completa
 
-3. **Editado**: `src/components/AdminSidebar.tsx` - Adicionar item "Relatórios" com ícone `BarChart3`
+### 2. Melhorar mutação de produtos (`src/hooks/useProducts.ts`)
+- Adicionar `.select()` após `.insert()` e `.update()` para garantir que a operação retorna dados
+- Garantir que erros são propagados corretamente
 
-4. **Editado**: `src/App.tsx` - Adicionar rota `/admin/reports` e import
-
-### Detalhes técnicos
-- Sem migração SQL necessária - tudo baseado em queries à tabela `orders` existente
-- Produtos mais vendidos extraídos do campo JSONB `items` (cada item tem `product_id`, `name`, `quantity`, `price`)
-- Filtro de período usa estado local com `startDate` e `endDate`, passados ao hook
-- Usa recharts (já instalado) para BarChart e PieChart
-
+### 3. Melhorar feedback no ProductDialog (`src/components/admin/ProductDialog.tsx`)
+- Envolver `onSubmit` em try/catch com toast de erro
+- Só fechar dialog se salvar com sucesso (mover `onOpenChange(false)` para dentro do try)

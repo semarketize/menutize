@@ -110,8 +110,8 @@ export function useSuperOrders(filters?: {
         .limit(200);
 
       if (filters?.restaurantId) query = query.eq("restaurant_id", filters.restaurantId);
-      if (filters?.status) query = query.eq("status", filters.status);
-      if (filters?.orderType) query = query.eq("order_type", filters.orderType);
+      if (filters?.status) query = query.eq("status", filters.status as OrderStatus);
+      if (filters?.orderType) query = query.eq("order_type", filters.orderType as OrderType);
 
       const { data, error } = await query;
       if (error) throw error;

@@ -7,6 +7,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import AdminLayout from "./components/AdminLayout";
+import SuperAdminLayout from "./components/SuperAdminLayout";
 import Dashboard from "./pages/admin/Dashboard";
 import Restaurant from "./pages/admin/Restaurant";
 import Categories from "./pages/admin/Categories";
@@ -14,6 +15,10 @@ import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
 import WaiterMode from "./pages/admin/WaiterMode";
 import MenuPreview from "./pages/admin/MenuPreview";
+import SuperDashboard from "./pages/superadmin/SuperDashboard";
+import SuperRestaurants from "./pages/superadmin/SuperRestaurants";
+import SuperUsers from "./pages/superadmin/SuperUsers";
+import SuperOrders from "./pages/superadmin/SuperOrders";
 import MenuLayout from "./pages/MenuLayout";
 import PublicMenu from "./pages/PublicMenu";
 import Checkout from "./pages/Checkout";
@@ -64,6 +69,12 @@ const App = () => (
               <Route path="orders" element={<Orders />} />
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="preview" element={<MenuPreview />} />
+            </Route>
+            <Route path="/superadmin" element={<SuperAdminLayout />}>
+              <Route index element={<SuperDashboard />} />
+              <Route path="restaurants" element={<SuperRestaurants />} />
+              <Route path="users" element={<SuperUsers />} />
+              <Route path="orders" element={<SuperOrders />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

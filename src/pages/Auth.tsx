@@ -13,19 +13,21 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const { user, isAdmin, loading, signIn, signUp } = useAuth();
+  const { user, isAdmin, isSuperAdmin, loading, signIn, signUp } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
   // Auto-redirect when already authenticated
   useEffect(() => {
     if (loading) return;
-    if (user && isAdmin) {
+    if (user && isSuperAdmin) {
+      navigate("/superadmin", { replace: true });
+    } else if (user && isAdmin) {
       navigate("/admin", { replace: true });
     } else if (user) {
       navigate("/", { replace: true });
     }
-  }, [user, isAdmin, loading, navigate]);
+  }, [user, isAdmin, isSuperAdmin, loading, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

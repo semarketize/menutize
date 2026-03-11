@@ -6,6 +6,7 @@ interface AuthContextType {
   session: Session | null;
   user: User | null;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName: string) => Promise<void>;
@@ -20,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const handleSession = useCallback(async (newSession: Session | null) => {
@@ -28,16 +30,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (newSession?.user) {
       try {
-        const { data } = await supabase.rpc("has_role", {
-          _user_id: newSession.user.id,
-          _role: "admin",
-        });
-        setIsAdmin(!!data);
+        const [adminRes, superRes] = await Promise.all([
+          supabase.rpc("has_role", { _user_id: newSession.user.id, _role: "admin" }),
+          supabase.rpc("has_role", { _user_id: newSession.user.id, _role: "super_admin" }),
+        ]);
+        setIsAdmin(!!adminRes.data);
+        setIsSuperAdmin(!!superRes.data);
       } catch {
         setIsAdmin(false);
+        setIsSuperAdmin(false);
       }
     } else {
       setIsAdmin(false);
+      setIsSuperAdmin(false);
     }
 
     setLoading(false);
@@ -83,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, isAdmin, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, user, isAdmin, isSuperAdmin, loading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

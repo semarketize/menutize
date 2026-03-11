@@ -254,7 +254,7 @@ function MenuContent() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {uncategorized.map((p) => (
-                <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} />
+                <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
               ))}
             </div>
           </section>

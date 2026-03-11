@@ -13,9 +13,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone, CalendarClock } from "lucide-react";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
+import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 
 const paymentOptions = [
   { value: "pix", label: "PIX" },

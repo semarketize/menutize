@@ -72,6 +72,17 @@ export function WorkingHoursEditor({ value, onChange }: Props) {
     }
   };
 
+  const copyToAll = (sourceDay: number) => {
+    const source = configs[sourceDay];
+    const newConfigs = { ...configs };
+    for (let d = 0; d < 7; d++) {
+      if (d !== sourceDay) {
+        newConfigs[d] = { enabled: source.enabled, slots: source.slots.map((s) => ({ ...s })) };
+      }
+    }
+    update(newConfigs);
+  };
+
   return (
     <Card>
       <CardHeader>

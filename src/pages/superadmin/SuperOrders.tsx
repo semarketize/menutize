@@ -52,16 +52,16 @@ const typeLabels: Record<string, string> = {
 };
 
 export default function SuperOrders() {
-  const [restaurantId, setRestaurantId] = useState<string>("");
-  const [status, setStatus] = useState<string>("");
-  const [orderType, setOrderType] = useState<string>("");
+  const [restaurantId, setRestaurantId] = useState<string>("all");
+  const [status, setStatus] = useState<string>("all");
+  const [orderType, setOrderType] = useState<string>("all");
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   const { data: restaurants } = useSuperRestaurants();
   const { data: orders, isLoading } = useSuperOrders({
-    restaurantId: restaurantId || undefined,
-    status: status || undefined,
-    orderType: orderType || undefined,
+    restaurantId: restaurantId === "all" ? undefined : restaurantId,
+    status: status === "all" ? undefined : status,
+    orderType: orderType === "all" ? undefined : orderType,
   });
 
   const fmt = (v: number) =>
@@ -77,7 +77,7 @@ export default function SuperOrders() {
             <SelectValue placeholder="Restaurante" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Todos</SelectItem>
+            <SelectItem value="all">Todos</SelectItem>
             {(restaurants || []).map((r) => (
               <SelectItem key={r.id} value={r.id}>
                 {r.name}
@@ -91,7 +91,7 @@ export default function SuperOrders() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Todos</SelectItem>
+            <SelectItem value="all">Todos</SelectItem>
             {Object.entries(statusLabels).map(([k, v]) => (
               <SelectItem key={k} value={k}>
                 {v}
@@ -105,7 +105,7 @@ export default function SuperOrders() {
             <SelectValue placeholder="Tipo" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Todos</SelectItem>
+            <SelectItem value="all">Todos</SelectItem>
             {Object.entries(typeLabels).map(([k, v]) => (
               <SelectItem key={k} value={k}>
                 {v}

@@ -71,6 +71,12 @@ const App = () => (
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="preview" element={<MenuPreview />} />
             </Route>
+            <Route path="/superadmin" element={<SuperAdminLayout />}>
+              <Route index element={<SuperDashboard />} />
+              <Route path="restaurants" element={<SuperRestaurants />} />
+              <Route path="users" element={<SuperUsers />} />
+              <Route path="orders" element={<SuperOrders />} />
+            </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

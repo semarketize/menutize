@@ -9,6 +9,7 @@ import {
   LogOut,
   UserCircle,
   Shield,
+  QrCode,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -34,6 +35,7 @@ const menuItems = [
   { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
   { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
   { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
+  { title: "QR Codes", url: "/admin/qrcodes", icon: QrCode },
   { title: "Preview", url: "/admin/preview", icon: Eye },
 ];
 

@@ -105,7 +105,7 @@ export default function SuperOrders() {
             <SelectValue placeholder="Tipo" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Todos</SelectItem>
+            <SelectItem value="all">Todos</SelectItem>
             {Object.entries(typeLabels).map(([k, v]) => (
               <SelectItem key={k} value={k}>
                 {v}

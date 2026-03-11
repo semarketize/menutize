@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   Settings,
+  BarChart3,
   FolderOpen,
   ShoppingBag,
   ClipboardList,

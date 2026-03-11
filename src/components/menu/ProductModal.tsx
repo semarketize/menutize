@@ -30,7 +30,7 @@ interface Props {
   disabled?: boolean;
 }
 
-export function ProductModal({ open, onOpenChange, product }: Props) {
+export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});

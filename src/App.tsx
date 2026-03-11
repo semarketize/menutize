@@ -14,6 +14,7 @@ import Categories from "./pages/admin/Categories";
 import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
 import WaiterMode from "./pages/admin/WaiterMode";
+import TableQRCodes from "./pages/admin/TableQRCodes";
 import MenuPreview from "./pages/admin/MenuPreview";
 import Profile from "./pages/admin/Profile";
 import SuperDashboard from "./pages/superadmin/SuperDashboard";

@@ -27,9 +27,10 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   product: Product | null;
+  disabled?: boolean;
 }
 
-export function ProductModal({ open, onOpenChange, product }: Props) {
+export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
@@ -200,8 +201,8 @@ export function ProductModal({ open, onOpenChange, product }: Props) {
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
-            <Button onClick={handleAdd} disabled={!canAdd} size="lg" className="btn-gradient-orange border-0">
-              Adicionar {fmt(totalPrice)}
+            <Button onClick={handleAdd} disabled={!canAdd || disabled} size="lg" className="btn-gradient-orange border-0">
+              {disabled ? "Restaurante fechado" : `Adicionar ${fmt(totalPrice)}`}
             </Button>
           </div>
         </div>

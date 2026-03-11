@@ -10,6 +10,7 @@ import { ProductModal } from "@/components/menu/ProductModal";
 import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { isRestaurantOpen } from "@/lib/restaurant-hours";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;
@@ -92,6 +93,12 @@ function MenuContent() {
   const showAll = activeCategory === "__all__";
   const showFeatured = activeCategory === "__featured__";
 
+  const openStatus = restaurant ? isRestaurantOpen(
+    restaurant.working_hours as any,
+    restaurant.manually_closed
+  ) : { open: true };
+  const isClosed = !openStatus.open;
+
   if (loadingRestaurant) {
     return (
       <div className="min-h-screen flex items-center justify-center menu-bg">
@@ -124,8 +131,8 @@ function MenuContent() {
           <div className="h-32 bg-gradient-to-r from-primary/20 to-primary/5" />
         )}
 
-        {/* Closed badge */}
-        {restaurant.manually_closed && (
+      {/* Closed badge */}
+        {isClosed && (
           <div className="absolute top-3 right-3">
             <Badge variant="destructive" className="text-xs font-bold px-3 py-1">FECHADO</Badge>
           </div>
@@ -181,11 +188,11 @@ function MenuContent() {
       )}
 
       {/* Closed alert */}
-      {restaurant.manually_closed && (
+      {isClosed && (
         <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-yellow-50 border border-yellow-200 p-3">
           <AlertTriangle className="h-5 w-5 text-yellow-600 shrink-0 mt-0.5" />
           <p className="text-sm text-yellow-800">
-            Estamos fechados no momento. Você pode visualizar o cardápio e fazer seu pedido quando abrirmos!
+            Estamos fechados no momento.{openStatus.nextOpen ? ` ${openStatus.nextOpen}.` : ""} Você pode visualizar o cardápio e fazer seu pedido quando abrirmos!
           </p>
         </div>
       )}
@@ -213,7 +220,7 @@ function MenuContent() {
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {featured.map((p) => (
-                <ProductCard key={p.id} product={p} variant="card" onClick={() => setSelectedProduct(p)} />
+                <ProductCard key={p.id} product={p} variant="card" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
               ))}
             </div>
           </section>
@@ -232,7 +239,7 @@ function MenuContent() {
               {cat.description && <p className="text-xs text-muted-foreground mb-3">{cat.description}</p>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {catProducts.map((p) => (
-                  <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} />
+                  <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
                 ))}
               </div>
             </section>
@@ -247,7 +254,7 @@ function MenuContent() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {uncategorized.map((p) => (
-                <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} />
+                <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
               ))}
             </div>
           </section>
@@ -276,7 +283,7 @@ function MenuContent() {
       </footer>
 
       {/* Product Modal */}
-      <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} />
+      <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} disabled={isClosed} />
 
       {/* Cart FAB */}
       <CartSidebar />

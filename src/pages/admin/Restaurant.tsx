@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -13,9 +13,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone, CalendarClock } from "lucide-react";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
+import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 
 const paymentOptions = [
   { value: "pix", label: "PIX" },
@@ -63,6 +65,7 @@ type FormValues = z.infer<typeof schema>;
 
 export default function Restaurant() {
   const { restaurant, isLoading, isSaving, saveRestaurant } = useRestaurant();
+  const [workingHours, setWorkingHours] = useState<WorkingHourSlot[]>([]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -116,6 +119,7 @@ export default function Restaurant() {
         facebook_pixel_id: restaurant.facebook_pixel_id || "",
         gtm_id: restaurant.gtm_id || "",
       });
+      setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
     }
   }, [restaurant]);
 
@@ -142,6 +146,7 @@ export default function Restaurant() {
       manually_closed: values.manually_closed || false,
       facebook_pixel_id: values.facebook_pixel_id || null,
       gtm_id: values.gtm_id || null,
+      working_hours: workingHours as unknown as any,
     });
   };
 
@@ -166,11 +171,12 @@ export default function Restaurant() {
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <Tabs defaultValue="general" className="w-full">
-            <TabsList className="grid w-full grid-cols-5">
+            <TabsList className="grid w-full grid-cols-6">
               <TabsTrigger value="general" className="gap-1.5"><Store className="h-4 w-4" /> Geral</TabsTrigger>
               <TabsTrigger value="location" className="gap-1.5"><MapPin className="h-4 w-4" /> Local</TabsTrigger>
               <TabsTrigger value="payment" className="gap-1.5"><CreditCard className="h-4 w-4" /> Pagamento</TabsTrigger>
               <TabsTrigger value="operations" className="gap-1.5"><Clock className="h-4 w-4" /> Informações</TabsTrigger>
+              <TabsTrigger value="hours" className="gap-1.5"><CalendarClock className="h-4 w-4" /> Horários</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
             </TabsList>
 
@@ -446,6 +452,11 @@ export default function Restaurant() {
                   )}
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            {/* HOURS TAB */}
+            <TabsContent value="hours" className="space-y-6 mt-6">
+              <WorkingHoursEditor value={workingHours} onChange={setWorkingHours} />
             </TabsContent>
 
             {/* INTEGRATIONS TAB */}

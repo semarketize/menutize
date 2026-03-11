@@ -2,6 +2,7 @@ import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { AdminSidebar } from "@/components/AdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { OrderNotificationProvider } from "@/contexts/OrderNotificationContext";
 
 export default function AdminLayout() {
   const { user, isAdmin, loading } = useAuth();
@@ -18,19 +19,21 @@ export default function AdminLayout() {
   if (!isAdmin) return <Navigate to="/" replace />;
 
   return (
-    <SidebarProvider>
-      <div className="min-h-screen flex w-full">
-        <AdminSidebar />
-        <div className="flex-1 flex flex-col">
-          <header className="h-14 flex items-center border-b bg-card px-4">
-            <SidebarTrigger className="mr-4" />
-            <h2 className="text-lg font-semibold text-foreground">Painel Administrativo</h2>
-          </header>
-          <main className="flex-1 p-6 overflow-auto">
-            <Outlet />
-          </main>
+    <OrderNotificationProvider>
+      <SidebarProvider>
+        <div className="min-h-screen flex w-full">
+          <AdminSidebar />
+          <div className="flex-1 flex flex-col">
+            <header className="h-14 flex items-center border-b bg-card px-4">
+              <SidebarTrigger className="mr-4" />
+              <h2 className="text-lg font-semibold text-foreground">Painel Administrativo</h2>
+            </header>
+            <main className="flex-1 p-6 overflow-auto">
+              <Outlet />
+            </main>
+          </div>
         </div>
-      </div>
-    </SidebarProvider>
+      </SidebarProvider>
+    </OrderNotificationProvider>
   );
 }

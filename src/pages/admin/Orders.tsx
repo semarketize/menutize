@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,9 +39,15 @@ export default function Orders() {
   const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { clearNotifications } = useOrderNotifications();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selected, setSelected] = useState<Order | null>(null);
+
+  // Clear notification badge when visiting the orders page
+  useEffect(() => {
+    clearNotifications();
+  }, [clearNotifications]);
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["admin-orders", restaurant?.id, statusFilter, typeFilter],
@@ -56,7 +63,6 @@ export default function Orders() {
       return data as Order[];
     },
     enabled: !!restaurant,
-    refetchInterval: 10000,
   });
 
   const updateStatus = useMutation({

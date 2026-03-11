@@ -70,12 +70,14 @@ const App = () => (
               <Route path="orders" element={<Orders />} />
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="preview" element={<MenuPreview />} />
+              <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>
               <Route index element={<SuperDashboard />} />
               <Route path="restaurants" element={<SuperRestaurants />} />
               <Route path="users" element={<SuperUsers />} />
               <Route path="orders" element={<SuperOrders />} />
+              <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

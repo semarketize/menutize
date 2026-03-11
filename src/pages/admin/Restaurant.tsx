@@ -454,6 +454,11 @@ export default function Restaurant() {
               </Card>
             </TabsContent>
 
+            {/* HOURS TAB */}
+            <TabsContent value="hours" className="space-y-6 mt-6">
+              <WorkingHoursEditor value={workingHours} onChange={setWorkingHours} />
+            </TabsContent>
+
             {/* INTEGRATIONS TAB */}
             <TabsContent value="integrations" className="space-y-6 mt-6">
               <Card>

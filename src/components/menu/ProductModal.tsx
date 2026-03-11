@@ -201,8 +201,8 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
-            <Button onClick={handleAdd} disabled={!canAdd} size="lg" className="btn-gradient-orange border-0">
-              Adicionar {fmt(totalPrice)}
+            <Button onClick={handleAdd} disabled={!canAdd || disabled} size="lg" className="btn-gradient-orange border-0">
+              {disabled ? "Restaurante fechado" : `Adicionar ${fmt(totalPrice)}`}
             </Button>
           </div>
         </div>

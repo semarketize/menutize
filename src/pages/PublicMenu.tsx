@@ -283,7 +283,7 @@ function MenuContent() {
       </footer>
 
       {/* Product Modal */}
-      <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} />
+      <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} disabled={isClosed} />
 
       {/* Cart FAB */}
       <CartSidebar />

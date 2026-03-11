@@ -11,7 +11,7 @@ interface Props {
   disabled?: boolean;
 }
 
-export function ProductCard({ product, onClick, variant = "card" }: Props) {
+export function ProductCard({ product, onClick, variant = "card", disabled }: Props) {
   const isOnSale = product.is_on_sale && product.sale_price != null;
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
 

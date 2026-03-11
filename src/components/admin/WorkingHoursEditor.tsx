@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Copy } from "lucide-react";
 import { getDayName, type WorkingHourSlot } from "@/lib/restaurant-hours";
 
 interface Props {
@@ -72,6 +72,17 @@ export function WorkingHoursEditor({ value, onChange }: Props) {
     }
   };
 
+  const copyToAll = (sourceDay: number) => {
+    const source = configs[sourceDay];
+    const newConfigs = { ...configs };
+    for (let d = 0; d < 7; d++) {
+      if (d !== sourceDay) {
+        newConfigs[d] = { enabled: source.enabled, slots: source.slots.map((s) => ({ ...s })) };
+      }
+    }
+    update(newConfigs);
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -89,9 +100,14 @@ export function WorkingHoursEditor({ value, onChange }: Props) {
                   <span className="font-medium text-sm">{getDayName(day)}</span>
                 </div>
                 {cfg.enabled && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => addSlot(day)} className="text-xs gap-1">
-                    <Plus className="h-3 w-3" /> Turno
-                  </Button>
+                  <div className="flex gap-1">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => copyToAll(day)} className="text-xs gap-1">
+                      <Copy className="h-3 w-3" /> Copiar para todos
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => addSlot(day)} className="text-xs gap-1">
+                      <Plus className="h-3 w-3" /> Turno
+                    </Button>
+                  </div>
                 )}
               </div>
               {cfg.enabled && cfg.slots.map((slot, idx) => (

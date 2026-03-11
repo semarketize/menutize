@@ -8,6 +8,7 @@ interface Props {
   product: Product;
   onClick: () => void;
   variant?: "card" | "list";
+  disabled?: boolean;
 }
 
 export function ProductCard({ product, onClick, variant = "card" }: Props) {

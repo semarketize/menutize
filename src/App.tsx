@@ -19,7 +19,6 @@ import SuperDashboard from "./pages/superadmin/SuperDashboard";
 import SuperRestaurants from "./pages/superadmin/SuperRestaurants";
 import SuperUsers from "./pages/superadmin/SuperUsers";
 import SuperOrders from "./pages/superadmin/SuperOrders";
-import MenuPreview from "./pages/admin/MenuPreview";
 import MenuLayout from "./pages/MenuLayout";
 import PublicMenu from "./pages/PublicMenu";
 import Checkout from "./pages/Checkout";

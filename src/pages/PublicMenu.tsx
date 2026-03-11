@@ -93,6 +93,12 @@ function MenuContent() {
   const showAll = activeCategory === "__all__";
   const showFeatured = activeCategory === "__featured__";
 
+  const openStatus = restaurant ? isRestaurantOpen(
+    restaurant.working_hours as any,
+    restaurant.manually_closed
+  ) : { open: true };
+  const isClosed = !openStatus.open;
+
   if (loadingRestaurant) {
     return (
       <div className="min-h-screen flex items-center justify-center menu-bg">

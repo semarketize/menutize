@@ -15,6 +15,7 @@ import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
 import WaiterMode from "./pages/admin/WaiterMode";
 import MenuPreview from "./pages/admin/MenuPreview";
+import Profile from "./pages/admin/Profile";
 import SuperDashboard from "./pages/superadmin/SuperDashboard";
 import SuperRestaurants from "./pages/superadmin/SuperRestaurants";
 import SuperUsers from "./pages/superadmin/SuperUsers";
@@ -69,12 +70,14 @@ const App = () => (
               <Route path="orders" element={<Orders />} />
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="preview" element={<MenuPreview />} />
+              <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>
               <Route index element={<SuperDashboard />} />
               <Route path="restaurants" element={<SuperRestaurants />} />
               <Route path="users" element={<SuperUsers />} />
               <Route path="orders" element={<SuperOrders />} />
+              <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

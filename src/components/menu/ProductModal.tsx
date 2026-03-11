@@ -27,6 +27,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   product: Product | null;
+  disabled?: boolean;
 }
 
 export function ProductModal({ open, onOpenChange, product }: Props) {

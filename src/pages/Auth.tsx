@@ -20,12 +20,14 @@ export default function Auth() {
   // Auto-redirect when already authenticated
   useEffect(() => {
     if (loading) return;
-    if (user && isAdmin) {
+    if (user && isSuperAdmin) {
+      navigate("/superadmin", { replace: true });
+    } else if (user && isAdmin) {
       navigate("/admin", { replace: true });
     } else if (user) {
       navigate("/", { replace: true });
     }
-  }, [user, isAdmin, loading, navigate]);
+  }, [user, isAdmin, isSuperAdmin, loading, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -15,6 +15,7 @@ import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
 import WaiterMode from "./pages/admin/WaiterMode";
 import MenuPreview from "./pages/admin/MenuPreview";
+import Profile from "./pages/admin/Profile";
 import SuperDashboard from "./pages/superadmin/SuperDashboard";
 import SuperRestaurants from "./pages/superadmin/SuperRestaurants";
 import SuperUsers from "./pages/superadmin/SuperUsers";

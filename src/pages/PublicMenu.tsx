@@ -239,7 +239,7 @@ function MenuContent() {
               {cat.description && <p className="text-xs text-muted-foreground mb-3">{cat.description}</p>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {catProducts.map((p) => (
-                  <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} />
+                  <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
                 ))}
               </div>
             </section>

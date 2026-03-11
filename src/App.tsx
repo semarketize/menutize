@@ -7,6 +7,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import AdminLayout from "./components/AdminLayout";
+import SuperAdminLayout from "./components/SuperAdminLayout";
 import Dashboard from "./pages/admin/Dashboard";
 import Restaurant from "./pages/admin/Restaurant";
 import Categories from "./pages/admin/Categories";

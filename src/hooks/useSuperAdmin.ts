@@ -98,6 +98,8 @@ export function useSuperOrders(filters?: {
   status?: string;
   orderType?: string;
 }) {
+  type OrderStatus = "pending" | "confirmed" | "preparing" | "ready" | "delivered" | "cancelled";
+  type OrderType = "delivery" | "pickup" | "dine_in";
   return useQuery({
     queryKey: ["super-orders", filters],
     queryFn: async () => {

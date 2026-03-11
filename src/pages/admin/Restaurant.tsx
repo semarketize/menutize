@@ -146,6 +146,7 @@ export default function Restaurant() {
       manually_closed: values.manually_closed || false,
       facebook_pixel_id: values.facebook_pixel_id || null,
       gtm_id: values.gtm_id || null,
+      working_hours: workingHours,
     });
   };
 

@@ -188,11 +188,11 @@ function MenuContent() {
       )}
 
       {/* Closed alert */}
-      {restaurant.manually_closed && (
+      {isClosed && (
         <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-yellow-50 border border-yellow-200 p-3">
           <AlertTriangle className="h-5 w-5 text-yellow-600 shrink-0 mt-0.5" />
           <p className="text-sm text-yellow-800">
-            Estamos fechados no momento. Você pode visualizar o cardápio e fazer seu pedido quando abrirmos!
+            Estamos fechados no momento.{openStatus.nextOpen ? ` ${openStatus.nextOpen}.` : ""} Você pode visualizar o cardápio e fazer seu pedido quando abrirmos!
           </p>
         </div>
       )}

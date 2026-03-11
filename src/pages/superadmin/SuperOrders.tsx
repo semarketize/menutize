@@ -77,7 +77,7 @@ export default function SuperOrders() {
             <SelectValue placeholder="Restaurante" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Todos</SelectItem>
+            <SelectItem value="all">Todos</SelectItem>
             {(restaurants || []).map((r) => (
               <SelectItem key={r.id} value={r.id}>
                 {r.name}

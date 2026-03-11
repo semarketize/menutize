@@ -40,6 +40,7 @@ export function AdminSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const { signOut } = useAuth();
+  const { isSuperAdmin } = useAuth();
 
   return (
     <Sidebar collapsible="icon">

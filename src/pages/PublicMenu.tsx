@@ -220,7 +220,7 @@ function MenuContent() {
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {featured.map((p) => (
-                <ProductCard key={p.id} product={p} variant="card" onClick={() => setSelectedProduct(p)} />
+                <ProductCard key={p.id} product={p} variant="card" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
               ))}
             </div>
           </section>

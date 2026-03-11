@@ -52,9 +52,9 @@ const typeLabels: Record<string, string> = {
 };
 
 export default function SuperOrders() {
-  const [restaurantId, setRestaurantId] = useState<string>("");
-  const [status, setStatus] = useState<string>("");
-  const [orderType, setOrderType] = useState<string>("");
+  const [restaurantId, setRestaurantId] = useState<string>("all");
+  const [status, setStatus] = useState<string>("all");
+  const [orderType, setOrderType] = useState<string>("all");
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   const { data: restaurants } = useSuperRestaurants();

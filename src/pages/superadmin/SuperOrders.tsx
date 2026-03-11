@@ -59,9 +59,9 @@ export default function SuperOrders() {
 
   const { data: restaurants } = useSuperRestaurants();
   const { data: orders, isLoading } = useSuperOrders({
-    restaurantId: restaurantId || undefined,
-    status: status || undefined,
-    orderType: orderType || undefined,
+    restaurantId: restaurantId === "all" ? undefined : restaurantId,
+    status: status === "all" ? undefined : status,
+    orderType: orderType === "all" ? undefined : orderType,
   });
 
   const fmt = (v: number) =>

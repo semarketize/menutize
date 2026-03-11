@@ -131,8 +131,8 @@ function MenuContent() {
           <div className="h-32 bg-gradient-to-r from-primary/20 to-primary/5" />
         )}
 
-        {/* Closed badge */}
-        {restaurant.manually_closed && (
+      {/* Closed badge */}
+        {isClosed && (
           <div className="absolute top-3 right-3">
             <Badge variant="destructive" className="text-xs font-bold px-3 py-1">FECHADO</Badge>
           </div>

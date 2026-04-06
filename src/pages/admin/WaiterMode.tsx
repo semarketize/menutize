@@ -319,16 +319,16 @@ export default function WaiterMode() {
         options: i.options,
         observations: i.observations || "",
       }));
-      const { error } = await supabase.from("orders").insert({
+      const { error } = await supabase.from("orders").insert([{
         restaurant_id: restaurant.id,
         order_type: "dine_in" as const,
-        items: orderItems,
+        items: orderItems as any,
         subtotal: cartTotal,
         total_amount: cartTotal,
         table_number: selectedTable,
         customer_name: customerName || `Mesa ${selectedTable}`,
         status: "confirmed" as const,
-      });
+      }]);
       if (error) throw error;
       toast({ title: `Pedido criado para Mesa ${selectedTable}!` });
       setCart([]);

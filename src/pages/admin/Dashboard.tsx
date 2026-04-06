@@ -107,8 +107,8 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <Card>
-        <CardHeader><CardTitle>Vendas - Últimos 7 dias</CardTitle></CardHeader>
+      <Card className="border-border/60">
+        <CardHeader><CardTitle className="text-base font-semibold">Vendas — Últimos 7 dias</CardTitle></CardHeader>
         <CardContent>
           {chartData.every((d) => d.total === 0) ? (
             <p className="text-muted-foreground text-center py-8">Nenhuma venda nos últimos 7 dias.</p>

@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Save, KeyRound } from "lucide-react";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export default function Profile() {
   const { user } = useAuth();

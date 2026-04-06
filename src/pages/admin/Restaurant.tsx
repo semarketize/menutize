@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
+import { DeliveryZonesEditor, type DeliveryZone } from "@/components/admin/DeliveryZonesEditor";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 
 const paymentOptions = [

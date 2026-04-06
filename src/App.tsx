@@ -13,6 +13,7 @@ import Restaurant from "./pages/admin/Restaurant";
 import Categories from "./pages/admin/Categories";
 import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
+import Coupons from "./pages/admin/Coupons";
 import WaiterMode from "./pages/admin/WaiterMode";
 import TableQRCodes from "./pages/admin/TableQRCodes";
 import MenuPreview from "./pages/admin/MenuPreview";

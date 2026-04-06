@@ -1,70 +1,84 @@
-## Redesign UI/UX das Paginas Administrativas
 
-### Diagnostico
 
-Apos analisar todos os arquivos, os problemas principais sao:
+## Melhorias no Modo Garcom - Logica de Mesa e Visibilidade Admin
 
-- **Fonte Nunito** (arredondada) usada globalmente - precisa trocar para Poppins/Montserrat
-- **Sidebar**: logo colada nos itens, espacamento insuficiente, visual apertado
-- **Layout geral**: cards sem hierarquia visual clara, falta de breathing room
-- **Consistencia**: MenuPreview ainda usa `<h1>` manual sem PageHeader
-- **Paginas publicas**: manter design atual, apenas trocar fonte
+### Problemas Identificados
+
+1. **Admin nao ve detalhes das mesas**: A pagina `WaiterMode.tsx` so mostra grid de mesas livre/ocupada, sem poder clicar e ver pedidos/itens
+2. **Fechar mesa nao libera**: `TableAccount.tsx` muda status para "delivered" mas o componente `TableSelector` e `WaiterMode` continuam mostrando como ocupada porque o refetch nao propaga corretamente
+3. **Cada envio cria um pedido separado**: O `handleSubmit` em `WaiterPublic.tsx` sempre faz INSERT de um novo pedido. Deveria acumular itens em um unico pedido da mesa (ou pelo menos agrupar como "conta da mesa")
+4. **Logica conceitual errada**: Mesa = sessao de um cliente. Itens adicionados sao acumulados na conta da mesa, nao pedidos independentes
 
 ### Plano de Alteracoes
 
-#### 1. Trocar fonte global de Nunito para um estilo Poppins ou Inter
+#### 1. Logica de pedido unico por mesa (`WaiterPublic.tsx`)
 
-#### 2. Sidebar Admin - melhorar espacamento e visual
+Mudar `handleSubmit` para:
+- Verificar se ja existe um pedido ativo (pending/confirmed/preparing/ready) para aquela mesa
+- Se existir: fazer UPDATE no pedido existente, adicionando os novos itens ao array `items` e recalculando `subtotal`/`total_amount`
+- Se nao existir: INSERT de novo pedido (comportamento atual)
+- Isso faz com que a mesa tenha um unico pedido acumulando todos os itens
 
-- `src/components/AdminSidebar.tsx`:
-  - Aumentar espacamento entre logo e itens de menu (padding/margin no GroupLabel)
-  - Separador visual sutil entre logo e menu
-  - Itens de menu com padding vertical maior (py-2.5 em vez do default)
-  - Footer com separador visual do conteudo principal
-  - Icones com tamanho consistente (h-5 w-5)
+**Problema com RLS**: UPDATE publico nao e permitido pelas policies atuais. Precisamos de uma nova policy ou edge function.
 
-#### 3. AdminLayout - header mais limpo
+**Solucao**: Criar uma migration com policy permitindo UPDATE publico em orders quando `order_type = 'dine_in'` e o status esta em (pending, confirmed, preparing, ready). Limitado a campos: items, subtotal, total_amount, customer_name.
 
-- `src/components/AdminLayout.tsx`:
-  - Header com altura maior (h-16) e melhor espacamento
-  - Subtitulo com nome do restaurante (se disponivel)
+Alternativa mais segura: criar uma database function `security definer` que recebe o order_id e os novos itens, e faz o merge internamente.
 
-#### 4. Dashboard - hierarquia visual
+#### 2. Fechar mesa corretamente (`TableAccount.tsx`)
 
-- `src/pages/admin/Dashboard.tsx`:
-  - Cards de resumo com gradientes sutis nos icones
-  - Separacao visual mais clara entre secoes (gap-8)
-  - Titulos dos cards de graficos com peso visual
+- Ao fechar, mudar status para "delivered" (ja faz isso)
+- Apos o update, chamar `refetch` e tambem invalidar a query `waiter-active-orders` para que o `TableSelector` atualize
+- Usar `queryClient.invalidateQueries` para forcar refresh de todas as queries relacionadas
 
-#### 5. Tabelas e Cards - refinamento
+#### 3. Admin ve detalhes das mesas (`WaiterMode.tsx`)
 
-- Todas as paginas com tabelas: zebra striping sutil, hover rows mais visiveis
-- Cards com border mais sutil e sombra consistente
+- Tornar cada mesa clicavel quando ocupada
+- Ao clicar numa mesa ocupada, abrir um Dialog/Sheet mostrando:
+  - Numero da mesa e nome do cliente
+  - Lista de itens do pedido (acumulados)
+  - Total da mesa
+  - Hora de abertura
+  - Botao "Fechar mesa" (mesma logica do garcom)
+- Buscar pedidos com `select("*")` em vez de so `select("table_number")`
 
-#### 6. MenuPreview - usar PageHeader
+#### 4. Migration: permitir UPDATE publico em orders para dine_in
 
-- `src/pages/admin/MenuPreview.tsx`: substituir h1 manual por PageHeader
-
-#### 7. Formularios - inputs mais respiraveis
-
-- `src/pages/admin/Restaurant.tsx`: TabsList responsiva (scroll horizontal em mobile em vez de grid-cols-6 que fica apertado)
+Criar function `add_items_to_table_order` como security definer:
+```sql
+CREATE OR REPLACE FUNCTION public.add_items_to_table_order(
+  _order_id uuid,
+  _new_items jsonb,
+  _new_subtotal numeric,
+  _new_total numeric,
+  _customer_name text DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+BEGIN
+  UPDATE public.orders
+  SET 
+    items = items || _new_items,
+    subtotal = _new_subtotal,
+    total_amount = _new_total,
+    customer_name = COALESCE(_customer_name, customer_name),
+    updated_at = now()
+  WHERE id = _order_id
+    AND order_type = 'dine_in'
+    AND status IN ('pending', 'confirmed', 'preparing', 'ready');
+END;
+$$;
+```
 
 ### Arquivos Afetados
 
+| Arquivo | Acao |
+|---------|------|
+| Migration SQL | Nova function `add_items_to_table_order` |
+| `src/pages/WaiterPublic.tsx` | Logica de acumular itens em pedido existente |
+| `src/components/waiter/TableAccount.tsx` | Invalidar queries ao fechar mesa |
+| `src/pages/admin/WaiterMode.tsx` | Mesas clicaveis com detalhes do pedido |
 
-| Arquivo                           | Acao                     |
-| --------------------------------- | ------------------------ |
-| `index.html`                      | Trocar font import       |
-| `src/index.css`                   | Trocar Nunito → Poppins  |
-| `tailwind.config.ts`              | Atualizar fontFamily     |
-| `src/components/AdminSidebar.tsx` | Espacamento, separadores |
-| `src/components/AdminLayout.tsx`  | Header refinado          |
-| `src/pages/admin/Dashboard.tsx`   | Hierarquia visual        |
-| `src/pages/admin/MenuPreview.tsx` | Usar PageHeader          |
-| `src/pages/admin/Restaurant.tsx`  | TabsList responsiva      |
-| `src/pages/admin/Orders.tsx`      | Zebra striping, hover    |
-| `src/pages/admin/Products.tsx`    | Zebra striping, hover    |
-| `src/pages/admin/Categories.tsx`  | Zebra striping, hover    |
-
-
-Nenhuma migracao SQL necessaria.

@@ -1,73 +1,87 @@
 
 
-## Melhorias de UI/UX nas Paginas Administrativas
+## Refatoracao Completa do Modo Garcom
 
-### Diagnostico Atual
-As paginas admin funcionam bem mas tem oportunidades claras de melhoria: falta de breadcrumbs/contexto, headers inconsistentes, tabelas sem responsividade mobile, ausencia de empty states visuais, e falta de feedback visual em acoes.
+### Resumo
+Reescrever o Modo Garcom com tres mudancas estruturais: (1) pagina publica acessivel por link sem login, (2) fluxo guiado onde mesa e selecionada antes do cardapio, (3) gestao de mesas com status ocupada/livre e fechamento de conta.
 
-### Plano de Melhorias
+### Problemas Identificados
+- Garcom precisa fazer login no admin para acessar
+- Pode adicionar produtos sem selecionar mesa antes
+- Pedidos da mesa nao mostram nome do cliente nem numero da mesa
+- Nao ha como fechar/liberar mesa
+- Mesas nao indicam se estao ocupadas
+- Fluxo confuso entre abas cardapio/pedidos
 
-#### 1. Componente PageHeader padronizado
-Criar `src/components/admin/PageHeader.tsx` com titulo, descricao opcional, e area de acoes (botoes). Substituir os `<h1>` avulsos em todas as paginas por esse componente, garantindo consistencia visual e espacamento.
+### Arquivos
 
-#### 2. Empty states ilustrados
-Criar `src/components/admin/EmptyState.tsx` com icone grande, titulo, descricao e CTA. Usar em Produtos, Categorias, Pedidos e Relatorios quando nao ha dados - substituindo os textos simples cinza atuais.
+#### 1. Novo: `src/pages/WaiterPublic.tsx` - Pagina publica do modo garcom
+- Rota: `/waiter/:restaurantId` (sem necessidade de login no admin)
+- Tela de codigo de acesso (mesmo codigo atual)
+- Apos autenticacao, exibe a interface completa do garcom
+- Toda logica movida para ca, independente do painel admin
 
-#### 3. Responsividade das tabelas
-- Nas paginas Products, Categories, Orders: envolver `<Table>` em `<ScrollArea>` horizontal para mobile
-- Em telas pequenas, ocultar colunas secundarias (ex: imagem, descricao) com classes `hidden md:table-cell`
-- Adicionar alternativa de layout em cards para mobile nos Pedidos
+#### 2. Editado: `src/App.tsx` - Adicionar rota publica
+- Nova rota `/waiter/:restaurantId` apontando para `WaiterPublic`
 
-#### 4. Cards do Dashboard com micro-animacoes
-- Adicionar `transition-all hover:shadow-md hover:-translate-y-0.5` nos summary cards
-- Icones com cores mais distintas (verde para vendas, amarelo para pendentes, azul para produtos, roxo para total do mes)
-- Adicionar indicador de variacao (seta up/down) quando houver dados comparativos
+#### 3. Editado: `src/pages/admin/WaiterMode.tsx` - Simplificar para painel de gestao
+- Remover toda a logica de cardapio/pedidos
+- Exibir apenas: link do modo garcom para copiar, configuracoes (codigo, numero de mesas), e visao geral de mesas ocupadas
+- Botao "Copiar link do Garcom" para compartilhar
 
-#### 5. Sidebar melhorada
-- Adicionar tooltips nos icones quando sidebar esta colapsada usando `SidebarMenuButton tooltip` prop
-- Melhorar visual do item ativo com borda lateral colorida (`border-l-2 border-primary`)
-- Adicionar avatar do usuario no footer da sidebar
+#### 4. Novo: `src/components/waiter/TableSelector.tsx` - Seletor visual de mesas
+- Grid de mesas com indicador de status (livre = verde, ocupada = laranja/vermelho)
+- Consulta pedidos ativos por mesa para determinar status
+- Ao selecionar mesa ocupada, mostra resumo da conta
+- Ao selecionar mesa livre, abre cardapio para novo pedido
 
-#### 6. Header contextual
-- Atualizar `AdminLayout.tsx` para exibir o titulo da pagina atual no header (breadcrumb simples) em vez do fixo "Painel Administrativo"
-- Adicionar nome do restaurante como subtitulo discreto
+#### 5. Novo: `src/components/waiter/WaiterCart.tsx` - Carrinho do garcom
+- Barra fixa no bottom com total e botao enviar
+- Lista de itens com edicao de quantidade
+- Ao enviar, dialog pede nome do cliente e confirma
 
-#### 7. Pagina de Pedidos com Kanban visual
-- Adicionar toggle entre visualizacao "Tabela" e "Kanban" (colunas por status)
-- Na view Kanban, cards arrastáveis com info resumida do pedido
-- Manter tabela como default, Kanban como alternativa
+#### 6. Novo: `src/components/waiter/TableAccount.tsx` - Conta/fechamento da mesa
+- Lista todos pedidos ativos da mesa agrupados
+- Mostra nome do cliente, itens, total geral da mesa
+- Botao "Fechar mesa" que marca todos pedidos como "delivered" e libera a mesa
+- Opcao de adicionar mais itens (volta ao cardapio)
 
-#### 8. Melhorias em formularios (Restaurant.tsx)
-- Adicionar indicador de progresso nas tabs (check nos tabs ja preenchidos)
-- Toast de confirmacao mais proeminente ao salvar
-- Botao "Salvar" fixo no bottom em mobile (sticky)
+### Fluxo do Garcom (novo)
 
-#### 9. Skeleton loading consistente
-- Substituir o spinner generico `<Loader2>` por Skeletons que espelham o layout real em Dashboard, Products, Categories e Orders
+```text
+Link compartilhado → Codigo de acesso → Grid de Mesas
+                                            │
+                    ┌───────────────────────┼──────────────────┐
+                    ▼                       ▼                  ▼
+              Mesa Livre            Mesa Ocupada         Mesa Ocupada
+              (verde)               (laranja)            (clique)
+                │                       │                    │
+                ▼                       ▼                    ▼
+           Cardapio               Conta da Mesa         Adicionar itens
+           + Carrinho             (todos pedidos)       (volta ao cardapio)
+                │                       │
+                ▼                       ▼
+         Enviar Pedido            Fechar Mesa
+         (mesa fica ocupada)      (liberar)
+```
 
-#### 10. Pagina de Perfil
-- Adicionar card com informacoes da conta (email, data de criacao)
-- Melhorar layout do avatar com preview circular maior
+### Detalhes tecnicos
+- Rota publica `/waiter/:restaurantId` busca restaurante por ID sem autenticacao (RLS ja permite SELECT publico em restaurantes ativos)
+- Cardapio so aparece apos selecionar mesa - sem mesa, mostra overlay com instrucao
+- Mesas ocupadas determinadas por query: pedidos com `table_number = X` e status in (pending, confirmed, preparing, ready)
+- Fechar mesa = UPDATE todos pedidos da mesa para status "delivered"
+- INSERT de pedidos via garcom usa status "confirmed" (ja funciona com RLS existente que permite insert com status pending - precisaremos ajustar)
+- Link do garcom exibido na pagina admin WaiterMode com botao copiar
 
----
+### Sem migracao SQL necessaria
+- RLS de orders ja permite INSERT publico com status pending
+- RLS de orders ja permite SELECT publico
+- Ajustaremos o INSERT do garcom para usar status "pending" em vez de "confirmed" para compatibilidade com RLS, e o admin confirma depois (ou criamos uma RLS policy nova)
 
-### Arquivos Afetados
+### Consideracao sobre RLS
+O INSERT publico de orders exige `status = 'pending'`. O modo garcom atual insere como "confirmed". Duas opcoes:
+- Opcao A: Inserir como "pending" e admin confirma (mais seguro)
+- Opcao B: Criar nova migration com policy permitindo insert com status "confirmed" quando vem de garcom
 
-| Arquivo | Acao |
-|---------|------|
-| `src/components/admin/PageHeader.tsx` | Novo |
-| `src/components/admin/EmptyState.tsx` | Novo |
-| `src/components/AdminLayout.tsx` | Editar - header contextual |
-| `src/components/AdminSidebar.tsx` | Editar - tooltips, borda ativa, avatar |
-| `src/pages/admin/Dashboard.tsx` | Editar - cards, skeletons |
-| `src/pages/admin/Orders.tsx` | Editar - responsividade, PageHeader |
-| `src/pages/admin/Products.tsx` | Editar - responsividade, empty state, PageHeader |
-| `src/pages/admin/Categories.tsx` | Editar - responsividade, empty state, PageHeader |
-| `src/pages/admin/Reports.tsx` | Editar - PageHeader |
-| `src/pages/admin/Restaurant.tsx` | Editar - sticky save, PageHeader |
-| `src/pages/admin/Profile.tsx` | Editar - layout melhorado |
-| `src/pages/admin/TableQRCodes.tsx` | Editar - PageHeader |
-| `src/pages/admin/WaiterMode.tsx` | Editar - PageHeader |
-
-Nenhuma migracao SQL necessaria.
+Recomendo Opcao A por simplicidade.
 

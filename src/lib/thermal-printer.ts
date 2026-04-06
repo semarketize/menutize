@@ -166,7 +166,7 @@ const BT_CHAR_UUID = "00002af1-0000-1000-8000-00805f9b34fb";
 const BT_SPP_UUID = "00001101-0000-1000-8000-00805f9b34fb";
 
 export class ThermalPrinter {
-  private usbDevice: USBDevice | null = null;
+  private usbDevice: any = null;
   private usbEndpoint: number = 0;
   private btCharacteristic: BluetoothRemoteGATTCharacteristic | null = null;
   private btDevice: BluetoothDevice | null = null;

@@ -88,20 +88,20 @@ export default function Dashboard() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader title="Dashboard" description="Visão geral do seu restaurante" />
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         {summaryCards.map((card) => (
-          <Card key={card.title} className="transition-all duration-200 hover:shadow-md hover:-translate-y-0.5">
+          <Card key={card.title} className="transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 border-border/60">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{card.title}</CardTitle>
-              <div className={`rounded-lg p-2 ${card.bgIcon}`}>
-                <card.icon className={`h-4 w-4 ${card.iconColor}`} />
+              <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{card.title}</CardTitle>
+              <div className={`rounded-xl p-2.5 ${card.bgIcon}`}>
+                <card.icon className={`h-5 w-5 ${card.iconColor}`} />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{card.value}</div>
+              <div className="text-2xl font-semibold tracking-tight">{card.value}</div>
             </CardContent>
           </Card>
         ))}

@@ -198,7 +198,7 @@ export class ThermalPrinter {
   async connectUSB(): Promise<void> {
     if (!ThermalPrinter.isUSBSupported) throw new Error("Web USB não suportado neste navegador");
 
-    const device = await navigator.usb.requestDevice({
+    const device = await (navigator as any).usb.requestDevice({
       filters: [],
     });
 

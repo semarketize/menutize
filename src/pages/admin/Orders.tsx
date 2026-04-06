@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { printReceipt } from "@/lib/print-receipt";
 import { exportOrdersCSV } from "@/lib/export-orders";
+import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Order = Tables<"orders">;
@@ -127,12 +128,24 @@ export default function Orders() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const { clearNotifications } = useOrderNotifications();
+  const { isConnected: thermalConnected, printOrder: thermalPrint } = useThermalPrinter();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
+
+  const handlePrint = useCallback((order: Order) => {
+    if (thermalConnected) {
+      thermalPrint(order as any, restaurant?.name).catch(() => {
+        // Fallback to browser print
+        printReceipt(order as any, restaurant?.name);
+      });
+    } else {
+      printReceipt(order as any, restaurant?.name);
+    }
+  }, [thermalConnected, thermalPrint, restaurant?.name]);
 
   useEffect(() => { clearNotifications(); }, [clearNotifications]);
 
@@ -281,7 +294,7 @@ export default function Orders() {
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="icon" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" onClick={() => printReceipt(o as any, restaurant?.name)}><Printer className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
                         {o.customer_phone && (
                           <Button variant="ghost" size="icon" className="text-emerald-600 hover:text-emerald-700" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
                             <MessageCircle className="h-4 w-4" />
@@ -332,7 +345,7 @@ export default function Orders() {
                 <DialogTitle className="flex items-center justify-between">
                   <span>Pedido #{selected.order_number}</span>
                   <div className="flex gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => printReceipt(selected as any, restaurant?.name)}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(selected)}>
                       <Printer className="h-4 w-4" />
                     </Button>
                     {selected.customer_phone && (

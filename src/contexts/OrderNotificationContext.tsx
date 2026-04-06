@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 
 interface OrderNotificationContextType {
   pendingCount: number;
@@ -54,6 +55,7 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
   const { restaurant } = useRestaurant();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { isConnected, autoPrint, printOrder } = useThermalPrinter();
   const [pendingCount, setPendingCount] = useState(0);
   const initialLoadDone = useRef(false);
 
@@ -98,6 +100,21 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
                 title: "🔔 Novo pedido!",
                 description: `Pedido #${newOrder.order_number} recebido`,
               });
+
+              // Auto-print if thermal printer connected and enabled
+              if (isConnected && autoPrint) {
+                // Fetch full order to print
+                supabase
+                  .from("orders")
+                  .select("*")
+                  .eq("id", newOrder.id)
+                  .single()
+                  .then(({ data }) => {
+                    if (data) {
+                      printOrder(data as any, restaurant?.name).catch(() => {});
+                    }
+                  });
+              }
             }
           }
           queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
@@ -132,7 +149,7 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [restaurant?.id, queryClient, toast]);
+  }, [restaurant?.id, queryClient, toast, isConnected, autoPrint, printOrder]);
 
   const clearNotifications = useCallback(() => {
     setPendingCount(0);

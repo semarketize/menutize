@@ -13,12 +13,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone, CalendarClock, Palette, Gift } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone, CalendarClock, Palette, Gift, Printer } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
 import { DeliveryZonesEditor, type DeliveryZone } from "@/components/admin/DeliveryZonesEditor";
+import { PrinterSettings } from "@/components/admin/PrinterSettings";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 
 const paymentOptions = [
@@ -211,6 +212,7 @@ export default function Restaurant() {
               <TabsTrigger value="hours" className="gap-1.5 shrink-0"><CalendarClock className="h-4 w-4" /> Horários</TabsTrigger>
               <TabsTrigger value="theme" className="gap-1.5 shrink-0"><Palette className="h-4 w-4" /> Tema</TabsTrigger>
               <TabsTrigger value="loyalty" className="gap-1.5 shrink-0"><Gift className="h-4 w-4" /> Fidelidade</TabsTrigger>
+              <TabsTrigger value="printer" className="gap-1.5 shrink-0"><Printer className="h-4 w-4" /> Impressora</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
             </TabsList>
 
@@ -597,6 +599,11 @@ export default function Restaurant() {
                   )}
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            {/* PRINTER TAB */}
+            <TabsContent value="printer" className="mt-6">
+              <PrinterSettings />
             </TabsContent>
 
             <TabsContent value="integrations" className="space-y-6 mt-6">

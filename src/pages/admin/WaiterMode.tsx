@@ -146,8 +146,8 @@ export default function WaiterMode() {
     };
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Modo Garçom</h1>
-        <Card className="max-w-sm mx-auto">
+      <PageHeader title="Modo Garçom" />
+      <Card className="max-w-sm mx-auto">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Lock className="h-5 w-5" /> Acesso

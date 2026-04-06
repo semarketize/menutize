@@ -121,12 +121,8 @@ export default function WaiterMode() {
   if (!restaurant) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Modo Garçom</h1>
-        <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">
-            Configure seu restaurante primeiro.
-          </CardContent>
-        </Card>
+        <PageHeader title="Modo Garçom" />
+        <EmptyState icon={<UtensilsCrossed className="h-8 w-8" />} title="Restaurante não configurado" description="Configure seu restaurante primeiro." />
       </div>
     );
   }

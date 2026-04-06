@@ -75,6 +75,7 @@ const App = () => (
               <Route path="categories" element={<Categories />} />
               <Route path="products" element={<Products />} />
               <Route path="orders" element={<Orders />} />
+              <Route path="coupons" element={<Coupons />} />
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="qrcodes" element={<TableQRCodes />} />
               <Route path="preview" element={<MenuPreview />} />

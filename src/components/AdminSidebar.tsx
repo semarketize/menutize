@@ -38,6 +38,7 @@ const menuItems = [
   { title: "Categorias", url: "/admin/categories", icon: FolderOpen },
   { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
   { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
+  { title: "Cupons", url: "/admin/coupons", icon: Ticket },
   { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
   { title: "QR Codes", url: "/admin/qrcodes", icon: QrCode },
   { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },

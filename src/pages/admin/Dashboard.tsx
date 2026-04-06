@@ -129,8 +129,8 @@ export default function Dashboard() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle>Pedidos Recentes</CardTitle></CardHeader>
+      <Card className="border-border/60">
+        <CardHeader><CardTitle className="text-base font-semibold">Pedidos Recentes</CardTitle></CardHeader>
         <CardContent>
           {recentOrders.length === 0 ? (
             <p className="text-muted-foreground text-center py-8">Nenhum pedido ainda. Configure seu cardápio para começar a receber pedidos!</p>

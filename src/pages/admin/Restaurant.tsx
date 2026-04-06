@@ -123,6 +123,7 @@ export default function Restaurant() {
         gtm_id: restaurant.gtm_id || "",
       });
       setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
+      setDeliveryZones((restaurant.delivery_zones as unknown as DeliveryZone[]) || []);
     }
   }, [restaurant]);
 

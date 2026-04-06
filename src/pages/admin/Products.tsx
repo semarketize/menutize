@@ -13,7 +13,7 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import { ProductDialog } from "@/components/admin/ProductDialog";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
-import { Plus, Pencil, Trash2, Star, Tag, ShoppingBag } from "lucide-react";
+import { Plus, Pencil, Trash2, Star, Tag, ShoppingBag, PauseCircle, PlayCircle } from "lucide-react";
 
 function ProductsSkeleton() {
   return (

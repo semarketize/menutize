@@ -9,7 +9,6 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 

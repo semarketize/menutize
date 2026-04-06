@@ -53,10 +53,7 @@ export default function Reports() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Relatórios</h1>
-        <p className="text-muted-foreground">Acompanhe as vendas e o desempenho do seu restaurante.</p>
-      </div>
+      <PageHeader title="Relatórios" description="Acompanhe as vendas e o desempenho do seu restaurante" />
 
       {/* Period filter */}
       <div className="flex flex-wrap items-center gap-2">

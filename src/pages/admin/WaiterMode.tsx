@@ -359,21 +359,14 @@ export default function WaiterMode() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <UtensilsCrossed className="h-6 w-6" /> Modo Garçom
-        </h1>
-        <div className="flex items-center gap-2">
-          {cart.length > 0 && (
-            <Badge variant="secondary" className="text-sm">
-              {fmt(cartTotal)}
-            </Badge>
-          )}
-          <Button onClick={() => setOrderDialogOpen(true)} disabled={cart.length === 0}>
-            <ShoppingCart className="h-4 w-4 mr-2" /> Enviar ({cart.length})
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Modo Garçom" icon={<UtensilsCrossed className="h-6 w-6" />}>
+        {cart.length > 0 && (
+          <Badge variant="secondary" className="text-sm">{fmt(cartTotal)}</Badge>
+        )}
+        <Button onClick={() => setOrderDialogOpen(true)} disabled={cart.length === 0}>
+          <ShoppingCart className="h-4 w-4 mr-2" /> Enviar ({cart.length})
+        </Button>
+      </PageHeader>
 
       {/* Table selection */}
       <Card>

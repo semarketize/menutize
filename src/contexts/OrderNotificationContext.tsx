@@ -55,6 +55,7 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
   const { restaurant } = useRestaurant();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { isConnected, autoPrint, printOrder } = useThermalPrinter();
   const [pendingCount, setPendingCount] = useState(0);
   const initialLoadDone = useRef(false);
 

@@ -151,6 +151,7 @@ export default function Restaurant() {
       facebook_pixel_id: values.facebook_pixel_id || null,
       gtm_id: values.gtm_id || null,
       working_hours: workingHours as unknown as any,
+      delivery_zones: deliveryZones as unknown as any,
     });
   };
 

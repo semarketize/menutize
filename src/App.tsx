@@ -67,6 +67,7 @@ const App = () => (
 
             {/* Order tracking (no cart needed) */}
             <Route path="/menu/:restaurantId/pedido/:orderId" element={<OrderTracking />} />
+            <Route path="/menu/:restaurantId/pedido/:orderId/avaliar" element={<ReviewPage />} />
 
             {/* Public waiter mode */}
             <Route path="/waiter/:restaurantId" element={<WaiterPublic />} />

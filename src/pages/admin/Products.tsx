@@ -13,7 +13,7 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import { ProductDialog } from "@/components/admin/ProductDialog";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
-import { Plus, Pencil, Trash2, Star, Tag, ShoppingBag } from "lucide-react";
+import { Plus, Pencil, Trash2, Star, Tag, ShoppingBag, PauseCircle, PlayCircle } from "lucide-react";
 
 function ProductsSkeleton() {
   return (
@@ -29,7 +29,7 @@ export default function Products() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
   const { categories } = useCategories();
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  const { products, isLoading, isError, refetch, upsertProduct, deleteProduct, toggleProductActive, isSaving } = useProducts(categoryFilter);
+  const { products, isLoading, isError, refetch, upsertProduct, deleteProduct, toggleProductActive, toggleProductPaused, isSaving } = useProducts(categoryFilter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
 
@@ -124,6 +124,11 @@ export default function Products() {
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <div className="flex gap-1 flex-wrap">
+                        {(prod as any).is_paused && (
+                          <Badge variant="destructive" className="text-xs gap-1">
+                            <PauseCircle className="h-3 w-3" />Indisponível
+                          </Badge>
+                        )}
                         {prod.is_on_sale && <Badge className="bg-primary/10 text-primary text-xs"><Tag className="h-3 w-3 mr-1" />Promo</Badge>}
                         {prod.stock_enabled && (
                           <Badge variant={prod.stock_quantity > 0 ? "secondary" : "destructive"} className="text-xs">
@@ -137,6 +142,15 @@ export default function Products() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={(prod as any).is_paused ? "Disponibilizar" : "Pausar (indisponível)"}
+                          onClick={() => toggleProductPaused({ id: prod.id, is_paused: !(prod as any).is_paused })}
+                          className={(prod as any).is_paused ? "text-amber-600 hover:text-amber-700" : "text-muted-foreground"}
+                        >
+                          {(prod as any).is_paused ? <PlayCircle className="h-4 w-4" /> : <PauseCircle className="h-4 w-4" />}
+                        </Button>
                         <Button variant="ghost" size="icon" onClick={() => handleEdit(prod)}><Pencil className="h-4 w-4" /></Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>

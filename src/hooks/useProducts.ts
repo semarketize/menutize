@@ -83,6 +83,18 @@ export function useProducts(categoryFilter?: string | null) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }),
   });
 
+  const togglePaused = useMutation({
+    mutationFn: async ({ id, is_paused }: { id: string; is_paused: boolean }) => {
+      const { error } = await supabase.from("products").update({ is_paused } as any).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["products"] });
+      toast({ title: "Produto atualizado!" });
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
   return {
     products: query.data || [],
     isLoading: query.isLoading,
@@ -92,6 +104,7 @@ export function useProducts(categoryFilter?: string | null) {
     upsertProduct: upsert.mutateAsync,
     deleteProduct: remove.mutateAsync,
     toggleProductActive: toggleActive.mutateAsync,
+    toggleProductPaused: togglePaused.mutateAsync,
     isSaving: upsert.isPending,
   };
 }

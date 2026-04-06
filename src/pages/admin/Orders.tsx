@@ -6,18 +6,21 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
+import { printReceipt } from "@/lib/print-receipt";
+import { exportOrdersCSV } from "@/lib/export-orders";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Order = Tables<"orders">;
@@ -67,16 +70,11 @@ function OrdersSkeleton() {
   );
 }
 
-// Kanban card component
 function KanbanCard({ order, onView, onAdvance, isPending }: {
-  order: Order;
-  onView: () => void;
-  onAdvance?: () => void;
-  isPending: boolean;
+  order: Order; onView: () => void; onAdvance?: () => void; isPending: boolean;
 }) {
   const items = (order.items as any[]) || [];
   const next = nextStatus[order.status];
-
   return (
     <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]}`}>
       <div className="flex items-center justify-between">
@@ -86,30 +84,22 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
           {format(new Date(order.created_at), "HH:mm")}
         </span>
       </div>
-
       {(order.customer_name || order.table_number) && (
         <p className="text-sm font-medium truncate">
           {order.customer_name || "—"}
           {order.table_number ? ` · Mesa ${order.table_number}` : ""}
         </p>
       )}
-
       <div className="space-y-0.5">
         {items.slice(0, 3).map((item: any, idx: number) => (
-          <p key={idx} className="text-xs text-muted-foreground truncate">
-            {item.quantity}x {item.name}
-          </p>
+          <p key={idx} className="text-xs text-muted-foreground truncate">{item.quantity}x {item.name}</p>
         ))}
-        {items.length > 3 && (
-          <p className="text-xs text-muted-foreground">+{items.length - 3} mais...</p>
-        )}
+        {items.length > 3 && <p className="text-xs text-muted-foreground">+{items.length - 3} mais...</p>}
       </div>
-
       <div className="flex items-center justify-between pt-1">
         <span className="font-bold text-sm text-primary">{fmt(Number(order.total_amount))}</span>
         <Badge variant="outline" className="text-[10px] h-5">{orderTypeLabels[order.order_type]}</Badge>
       </div>
-
       <div className="flex gap-1.5 pt-1">
         <Button variant="outline" size="sm" className="flex-1 h-7 text-xs" onClick={onView}>
           <Eye className="h-3 w-3 mr-1" /> Ver
@@ -124,6 +114,14 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
   );
 }
 
+function openWhatsApp(phone: string | null | undefined, orderNumber: number) {
+  if (!phone) return;
+  const clean = phone.replace(/\D/g, "");
+  const num = clean.startsWith("55") ? clean : `55${clean}`;
+  const msg = encodeURIComponent(`Olá! Sobre o pedido #${orderNumber}, como posso ajudar?`);
+  window.open(`https://wa.me/${num}?text=${msg}`, "_blank");
+}
+
 export default function Orders() {
   const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
   const { toast } = useToast();
@@ -131,6 +129,8 @@ export default function Orders() {
   const { clearNotifications } = useOrderNotifications();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState<string>("");
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
 
@@ -142,7 +142,7 @@ export default function Orders() {
       let q = supabase.from("orders").select("*")
         .eq("restaurant_id", restaurant!.id)
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(200);
       if (statusFilter !== "all") q = q.eq("status", statusFilter as any);
       if (typeFilter !== "all") q = q.eq("order_type", typeFilter as any);
       const { data, error } = await q;
@@ -150,6 +150,22 @@ export default function Orders() {
       return data as Order[];
     },
     enabled: !!restaurant,
+  });
+
+  // Client-side filters for search and date
+  const filteredOrders = orders.filter((o) => {
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const matchName = o.customer_name?.toLowerCase().includes(q);
+      const matchPhone = o.customer_phone?.includes(q);
+      const matchNumber = String(o.order_number).includes(q);
+      if (!matchName && !matchPhone && !matchNumber) return false;
+    }
+    if (dateFilter) {
+      const orderDate = format(new Date(o.created_at), "yyyy-MM-dd");
+      if (orderDate !== dateFilter) return false;
+    }
+    return true;
   });
 
   const updateStatus = useMutation({
@@ -163,29 +179,6 @@ export default function Orders() {
     },
     onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
   });
-
-  const handlePrint = (order: Order) => {
-    const items = (order.items as any[]) || [];
-    const w = window.open("", "_blank", "width=300,height=600");
-    if (!w) return;
-    w.document.write(`<html><head><title>Pedido #${order.order_number}</title>
-      <style>body{font-family:monospace;font-size:12px;padding:10px}h2{text-align:center}hr{border:none;border-top:1px dashed #000}.item{display:flex;justify-content:space-between}.total{font-weight:bold;font-size:14px}</style>
-      </head><body>
-      <h2>Pedido #${order.order_number}</h2>
-      <p>${format(new Date(order.created_at), "dd/MM/yyyy HH:mm")}</p>
-      <p>Tipo: ${orderTypeLabels[order.order_type]}</p>
-      ${order.customer_name ? `<p>Cliente: ${order.customer_name}</p>` : ""}
-      ${order.table_number ? `<p>Mesa: ${order.table_number}</p>` : ""}
-      ${order.delivery_address ? `<p>Endereço: ${order.delivery_address}</p>` : ""}
-      <hr/>
-      ${items.map((i: any) => `<div class="item"><span>${i.quantity}x ${i.name}</span><span>${fmt(i.price * i.quantity)}</span></div>`).join("")}
-      <hr/>
-      <div class="item total"><span>Total</span><span>${fmt(Number(order.total_amount))}</span></div>
-      ${order.notes ? `<hr/><p>Obs: ${order.notes}</p>` : ""}
-      </body></html>`);
-    w.document.close();
-    w.print();
-  };
 
   if (loadingRestaurant || isLoading) return <OrdersSkeleton />;
 
@@ -201,30 +194,44 @@ export default function Orders() {
   return (
     <div className="space-y-6">
       <PageHeader title="Pedidos" description="Gerencie os pedidos do seu restaurante">
-        <div className="flex items-center border rounded-lg overflow-hidden">
-          <Button
-            variant={viewMode === "table" ? "default" : "ghost"}
-            size="sm"
-            className="rounded-none h-8 px-3"
-            onClick={() => setViewMode("table")}
-          >
-            <LayoutList className="h-4 w-4 mr-1" /> Tabela
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => exportOrdersCSV(filteredOrders)} className="h-8">
+            <Download className="h-4 w-4 mr-1" /> Exportar
           </Button>
-          <Button
-            variant={viewMode === "kanban" ? "default" : "ghost"}
-            size="sm"
-            className="rounded-none h-8 px-3"
-            onClick={() => setViewMode("kanban")}
-          >
-            <Columns3 className="h-4 w-4 mr-1" /> Kanban
-          </Button>
+          <div className="flex items-center border rounded-lg overflow-hidden">
+            <Button variant={viewMode === "table" ? "default" : "ghost"} size="sm" className="rounded-none h-8 px-3" onClick={() => setViewMode("table")}>
+              <LayoutList className="h-4 w-4 mr-1" /> Tabela
+            </Button>
+            <Button variant={viewMode === "kanban" ? "default" : "ghost"} size="sm" className="rounded-none h-8 px-3" onClick={() => setViewMode("kanban")}>
+              <Columns3 className="h-4 w-4 mr-1" /> Kanban
+            </Button>
+          </div>
         </div>
       </PageHeader>
 
-      <div className="flex gap-3 flex-wrap">
+      {/* Filters */}
+      <div className="flex gap-3 flex-wrap items-center">
+        <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar por nome, telefone ou nº..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 h-9"
+          />
+        </div>
+        <div className="relative">
+          <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+          <Input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="pl-9 h-9 w-40"
+          />
+        </div>
         {viewMode === "table" && (
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-40"><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectTrigger className="w-40 h-9"><SelectValue placeholder="Status" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os status</SelectItem>
               {Object.entries(statusLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
@@ -232,18 +239,22 @@ export default function Orders() {
           </Select>
         )}
         <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-40"><SelectValue placeholder="Tipo" /></SelectTrigger>
+          <SelectTrigger className="w-40 h-9"><SelectValue placeholder="Tipo" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos os tipos</SelectItem>
             {Object.entries(orderTypeLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
           </SelectContent>
         </Select>
+        {(searchQuery || dateFilter) && (
+          <Button variant="ghost" size="sm" onClick={() => { setSearchQuery(""); setDateFilter(""); }} className="h-9 text-xs">
+            Limpar filtros
+          </Button>
+        )}
       </div>
 
-      {orders.length === 0 ? (
+      {filteredOrders.length === 0 ? (
         <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Nenhum pedido encontrado" description="Quando seus clientes fizerem pedidos, eles aparecerão aqui." />
       ) : viewMode === "table" ? (
-        /* TABLE VIEW */
         <Card>
           <div className="w-full overflow-x-auto">
             <Table>
@@ -259,7 +270,7 @@ export default function Orders() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {orders.map((o, idx) => (
+                {filteredOrders.map((o, idx) => (
                   <TableRow key={o.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
                     <TableCell className="font-medium">#{o.order_number}</TableCell>
                     <TableCell>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
@@ -270,7 +281,12 @@ export default function Orders() {
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="icon" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => printReceipt(o as any, restaurant?.name)}><Printer className="h-4 w-4" /></Button>
+                        {o.customer_phone && (
+                          <Button variant="ghost" size="icon" className="text-emerald-600 hover:text-emerald-700" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
+                            <MessageCircle className="h-4 w-4" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -280,38 +296,25 @@ export default function Orders() {
           </div>
         </Card>
       ) : (
-        /* KANBAN VIEW */
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {KANBAN_COLUMNS.map((status) => {
-            const columnOrders = orders.filter((o) => o.status === status);
+            const columnOrders = filteredOrders.filter((o) => o.status === status);
             return (
               <div key={status} className="space-y-3">
                 <div className="flex items-center gap-2">
                   <span className={`h-3 w-3 rounded-full ${statusHeaderColors[status]}`} />
                   <h3 className="font-semibold text-sm">{statusLabels[status]}</h3>
-                  <Badge variant="secondary" className="text-xs h-5 min-w-5 justify-center">
-                    {columnOrders.length}
-                  </Badge>
+                  <Badge variant="secondary" className="text-xs h-5 min-w-5 justify-center">{columnOrders.length}</Badge>
                 </div>
-                <ScrollArea className="h-[calc(100vh-280px)]">
+                <ScrollArea className="h-[calc(100vh-320px)]">
                   <div className="space-y-2 pr-2">
                     {columnOrders.length === 0 ? (
-                      <div className="rounded-lg border-2 border-dashed p-6 text-center text-xs text-muted-foreground">
-                        Nenhum pedido
-                      </div>
-                    ) : (
-                      columnOrders.map((order) => (
-                        <KanbanCard
-                          key={order.id}
-                          order={order}
-                          onView={() => setSelected(order)}
-                          onAdvance={nextStatus[order.status] ? () => {
-                            updateStatus.mutate({ id: order.id, status: nextStatus[order.status] });
-                          } : undefined}
-                          isPending={updateStatus.isPending}
-                        />
-                      ))
-                    )}
+                      <div className="rounded-lg border-2 border-dashed p-6 text-center text-xs text-muted-foreground">Nenhum pedido</div>
+                    ) : columnOrders.map((order) => (
+                      <KanbanCard key={order.id} order={order} onView={() => setSelected(order)}
+                        onAdvance={nextStatus[order.status] ? () => updateStatus.mutate({ id: order.id, status: nextStatus[order.status] }) : undefined}
+                        isPending={updateStatus.isPending} />
+                    ))}
                   </div>
                 </ScrollArea>
               </div>
@@ -320,12 +323,25 @@ export default function Orders() {
         </div>
       )}
 
+      {/* Order Detail Dialog */}
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent className="max-w-md">
           {selected && (
             <>
               <DialogHeader>
-                <DialogTitle>Pedido #{selected.order_number}</DialogTitle>
+                <DialogTitle className="flex items-center justify-between">
+                  <span>Pedido #{selected.order_number}</span>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => printReceipt(selected as any, restaurant?.name)}>
+                      <Printer className="h-4 w-4" />
+                    </Button>
+                    {selected.customer_phone && (
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" onClick={() => openWhatsApp(selected.customer_phone, selected.order_number)}>
+                        <MessageCircle className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </DialogTitle>
               </DialogHeader>
               <div className="space-y-3">
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Status</span><Badge variant={statusVariant[selected.status]}>{statusLabels[selected.status]}</Badge></div>

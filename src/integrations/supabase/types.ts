@@ -141,6 +141,7 @@ export type Database = {
           is_combo: boolean | null
           is_featured: boolean | null
           is_on_sale: boolean | null
+          is_paused: boolean | null
           name: string
           option_groups: Json | null
           price: number
@@ -163,6 +164,7 @@ export type Database = {
           is_combo?: boolean | null
           is_featured?: boolean | null
           is_on_sale?: boolean | null
+          is_paused?: boolean | null
           name: string
           option_groups?: Json | null
           price?: number
@@ -185,6 +187,7 @@ export type Database = {
           is_combo?: boolean | null
           is_featured?: boolean | null
           is_on_sale?: boolean | null
+          is_paused?: boolean | null
           name?: string
           option_groups?: Json | null
           price?: number

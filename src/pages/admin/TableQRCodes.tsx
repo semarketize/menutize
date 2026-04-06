@@ -132,8 +132,8 @@ export default function TableQRCodes() {
   if (!restaurant) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">QR Codes das Mesas</h1>
-        <Card><CardContent className="py-10 text-center text-muted-foreground">Configure seu restaurante primeiro.</CardContent></Card>
+        <PageHeader title="QR Codes das Mesas" />
+        <EmptyState icon={<QrCode className="h-8 w-8" />} title="Restaurante não configurado" description="Configure seu restaurante primeiro." />
       </div>
     );
   }

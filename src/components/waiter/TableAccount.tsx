@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ interface TableAccountProps {
 
 export function TableAccount({ restaurantId, tableNumber, onAddMore, onTableClosed }: TableAccountProps) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [closing, setClosing] = useState(false);
 
   const { data: orders = [], refetch } = useQuery({
@@ -62,6 +63,11 @@ export function TableAccount({ restaurantId, tableNumber, onAddMore, onTableClos
         .in("id", ids);
       if (error) throw error;
       toast({ title: `Mesa ${tableNumber} fechada com sucesso!` });
+      // Invalidate all related queries so table shows as free
+      queryClient.invalidateQueries({ queryKey: ["waiter-active-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["waiter-table-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["waiter-table-occupied"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-waiter-active-orders"] });
       refetch();
       onTableClosed();
     } catch (err: any) {

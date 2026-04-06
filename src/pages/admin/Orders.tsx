@@ -147,7 +147,7 @@ export default function Orders() {
         <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Nenhum pedido encontrado" description="Quando seus clientes fizerem pedidos, eles aparecerão aqui." />
       ) : (
         <Card>
-          <ScrollArea className="w-full" orientation="horizontal">
+          <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -179,7 +179,7 @@ export default function Orders() {
                 ))}
               </TableBody>
             </Table>
-          </ScrollArea>
+          </div>
         </Card>
       )}
 

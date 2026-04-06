@@ -80,7 +80,7 @@ export default function Products() {
         <EmptyState icon={<ShoppingBag className="h-8 w-8" />} title="Nenhum produto cadastrado" description='Clique em "Novo Produto" para começar a montar seu cardápio.' actionLabel="Novo Produto" onAction={handleNew} />
       ) : (
         <Card>
-          <ScrollArea className="w-full" orientation="horizontal">
+          <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -160,7 +160,7 @@ export default function Products() {
                 ))}
               </TableBody>
             </Table>
-          </ScrollArea>
+          </div>
         </Card>
       )}
 

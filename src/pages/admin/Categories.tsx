@@ -80,7 +80,7 @@ export default function Categories() {
         <EmptyState icon={<FolderOpen className="h-8 w-8" />} title="Nenhuma categoria cadastrada" description='Clique em "Nova Categoria" para começar a organizar seu cardápio.' actionLabel="Nova Categoria" onAction={handleNew} />
       ) : (
         <Card>
-          <ScrollArea className="w-full" orientation="horizontal">
+          <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -137,7 +137,7 @@ export default function Categories() {
                 ))}
               </TableBody>
             </Table>
-          </ScrollArea>
+          </div>
         </Card>
       )}
 

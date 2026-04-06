@@ -104,7 +104,9 @@ export default function Profile() {
           </div>
         </CardContent>
       </Card>
+      <Card>
         <CardHeader>
+
           <CardTitle className="text-lg">Dados Pessoais</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">

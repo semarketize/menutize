@@ -148,8 +148,8 @@ export default function Dashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recentOrders.map((order) => (
-                    <TableRow key={order.id}>
+                  {recentOrders.map((order, idx) => (
+                    <TableRow key={order.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
                       <TableCell className="font-medium">#{order.order_number}</TableCell>
                       <TableCell>{order.customer_name || "—"}</TableCell>
                       <TableCell className="hidden md:table-cell">

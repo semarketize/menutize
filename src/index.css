@@ -100,7 +100,7 @@
 
   body {
     @apply bg-background text-foreground font-sans;
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Poppins', sans-serif;
   }
 }
 

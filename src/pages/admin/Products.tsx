@@ -93,8 +93,8 @@ export default function Products() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products.map((prod: any) => (
-                  <TableRow key={prod.id}>
+                {products.map((prod: any, idx: number) => (
+                  <TableRow key={prod.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
                     <TableCell className="hidden sm:table-cell">
                       {prod.image_url ? (
                         <img src={prod.image_url} alt={prod.name} className="h-10 w-10 object-cover rounded" />

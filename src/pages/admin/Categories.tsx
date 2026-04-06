@@ -93,7 +93,7 @@ export default function Categories() {
               </TableHeader>
               <TableBody>
                 {categories.map((cat, idx) => (
-                  <TableRow key={cat.id}>
+                  <TableRow key={cat.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
                     <TableCell>
                       <div className="flex flex-col gap-0.5">
                         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveUp(idx)} disabled={idx === 0}><ArrowUp className="h-3 w-3" /></Button>

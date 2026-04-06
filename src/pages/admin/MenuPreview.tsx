@@ -2,8 +2,9 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ExternalLink, Copy, Loader2 } from "lucide-react";
+import { ExternalLink, Copy, Loader2, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { PageHeader } from "@/components/admin/PageHeader";
 
 export default function MenuPreview() {
   const { restaurant, isLoading, isError, refetch } = useRestaurant();
@@ -23,7 +24,7 @@ export default function MenuPreview() {
   }
 
   if (!restaurant) {
-    return <div className="space-y-6"><h1 className="text-3xl font-bold">Preview do Cardápio</h1>
+    return <div className="space-y-6"><PageHeader title="Preview do Cardápio" icon={<Eye className="h-5 w-5" />} />
       <Card><CardContent className="py-10 text-center text-muted-foreground">Configure seu restaurante primeiro.</CardContent></Card></div>;
   }
 
@@ -38,10 +39,10 @@ export default function MenuPreview() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Preview do Cardápio</h1>
+      <PageHeader title="Preview do Cardápio" description="Links públicos do seu cardápio" icon={<Eye className="h-5 w-5" />} />
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
+        <Card className="border-border/60">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               🛵 Cardápio Delivery
@@ -63,7 +64,7 @@ export default function MenuPreview() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-border/60">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               🍽️ Cardápio Mesa
@@ -86,7 +87,7 @@ export default function MenuPreview() {
         </Card>
       </div>
 
-      <Card>
+      <Card className="border-border/60">
         <CardHeader><CardTitle className="text-base">Visualização</CardTitle></CardHeader>
         <CardContent>
           <div className="mx-auto max-w-sm border rounded-2xl overflow-hidden shadow-lg" style={{ height: "600px" }}>

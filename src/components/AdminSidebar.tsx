@@ -8,7 +8,6 @@ import {
   Users,
   Eye,
   LogOut,
-  UserCircle,
   Shield,
   QrCode,
 } from "lucide-react";
@@ -29,6 +28,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Separator } from "@/components/ui/separator";
 import logo from "@/assets/logo-menutize.png";
 
 const menuItems = [
@@ -55,21 +55,26 @@ export function AdminSidebar() {
     <Sidebar collapsible="icon">
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="px-4 py-3">
-            {!collapsed && <img src={logo} alt="Menutize" className="h-8" />}
+          <SidebarGroupLabel className="px-4 pt-5 pb-4 mb-1">
+            {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
             {collapsed && <span className="text-lg font-bold text-primary">M</span>}
           </SidebarGroupLabel>
+
+          <div className="px-4 mb-3">
+            <Separator className="bg-sidebar-border" />
+          </div>
+
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="space-y-0.5 px-2">
               {menuItems.map((item) => {
                 const link = (
                   <NavLink
                     to={item.url}
                     end={item.url === "/admin"}
-                    className="hover:bg-sidebar-accent/50 relative border-l-2 border-transparent"
+                    className="hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2.5 px-3 rounded-md text-[13px] tracking-wide"
                     activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary"
                   >
-                    <item.icon className="mr-2 h-4 w-4 shrink-0" />
+                    <item.icon className="mr-3 h-[18px] w-[18px] shrink-0" />
                     {!collapsed && <span>{item.title}</span>}
                     {item.url === "/admin/orders" && pendingCount > 0 && (
                       <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground animate-pulse">
@@ -98,13 +103,17 @@ export function AdminSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+
       <SidebarFooter>
-        <SidebarMenu>
+        <div className="px-4 mb-2">
+          <Separator className="bg-sidebar-border" />
+        </div>
+        <SidebarMenu className="space-y-0.5 px-2 pb-3">
           {isSuperAdmin && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
-                <NavLink to="/superadmin" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
-                  <Shield className="mr-2 h-4 w-4" />
+                <NavLink to="/superadmin" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2.5 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
+                  <Shield className="mr-3 h-[18px] w-[18px]" />
                   {!collapsed && <span>Super Admin</span>}
                 </NavLink>
               </SidebarMenuButton>
@@ -112,8 +121,8 @@ export function AdminSidebar() {
           )}
           <SidebarMenuItem>
             <SidebarMenuButton asChild>
-              <NavLink to="/admin/profile" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
-                <Avatar className="h-5 w-5 mr-2">
+              <NavLink to="/admin/profile" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2.5 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
+                <Avatar className="h-5 w-5 mr-3">
                   <AvatarFallback className="text-[10px] bg-primary/10 text-primary">{userInitial}</AvatarFallback>
                 </Avatar>
                 {!collapsed && <span className="truncate">{user?.email || "Meu Perfil"}</span>}
@@ -121,8 +130,8 @@ export function AdminSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={signOut} className="text-sidebar-foreground/70 hover:text-sidebar-foreground">
-              <LogOut className="mr-2 h-4 w-4" />
+            <SidebarMenuButton onClick={signOut} className="text-sidebar-foreground/70 hover:text-sidebar-foreground py-2.5 px-3 text-[13px]">
+              <LogOut className="mr-3 h-[18px] w-[18px]" />
               {!collapsed && <span>Sair</span>}
             </SidebarMenuButton>
           </SidebarMenuItem>

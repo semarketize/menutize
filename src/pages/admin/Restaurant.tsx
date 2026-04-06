@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
+import { DeliveryZonesEditor, type DeliveryZone } from "@/components/admin/DeliveryZonesEditor";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 
 const paymentOptions = [
@@ -67,6 +68,7 @@ type FormValues = z.infer<typeof schema>;
 export default function Restaurant() {
   const { restaurant, isLoading, isSaving, saveRestaurant } = useRestaurant();
   const [workingHours, setWorkingHours] = useState<WorkingHourSlot[]>([]);
+  const [deliveryZones, setDeliveryZones] = useState<DeliveryZone[]>([]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -121,6 +123,7 @@ export default function Restaurant() {
         gtm_id: restaurant.gtm_id || "",
       });
       setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
+      setDeliveryZones((restaurant.delivery_zones as unknown as DeliveryZone[]) || []);
     }
   }, [restaurant]);
 
@@ -148,6 +151,7 @@ export default function Restaurant() {
       facebook_pixel_id: values.facebook_pixel_id || null,
       gtm_id: values.gtm_id || null,
       working_hours: workingHours as unknown as any,
+      delivery_zones: deliveryZones as unknown as any,
     });
   };
 
@@ -306,6 +310,8 @@ export default function Restaurant() {
                   )} />
                 </CardContent>
               </Card>
+
+              <DeliveryZonesEditor value={deliveryZones} onChange={setDeliveryZones} />
             </TabsContent>
 
             {/* PAYMENT TAB */}

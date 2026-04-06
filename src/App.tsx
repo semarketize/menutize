@@ -13,6 +13,7 @@ import Restaurant from "./pages/admin/Restaurant";
 import Categories from "./pages/admin/Categories";
 import Products from "./pages/admin/Products";
 import Orders from "./pages/admin/Orders";
+import Coupons from "./pages/admin/Coupons";
 import WaiterMode from "./pages/admin/WaiterMode";
 import TableQRCodes from "./pages/admin/TableQRCodes";
 import MenuPreview from "./pages/admin/MenuPreview";
@@ -74,6 +75,7 @@ const App = () => (
               <Route path="categories" element={<Categories />} />
               <Route path="products" element={<Products />} />
               <Route path="orders" element={<Orders />} />
+              <Route path="coupons" element={<Coupons />} />
               <Route path="waiter" element={<WaiterMode />} />
               <Route path="qrcodes" element={<TableQRCodes />} />
               <Route path="preview" element={<MenuPreview />} />

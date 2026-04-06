@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +14,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, ArrowLeft } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, ArrowLeft, Ticket, Check, X, MapPin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -41,6 +43,12 @@ const paymentLabels: Record<string, string> = {
   other: "Outro",
 };
 
+interface DeliveryZone {
+  name: string;
+  fee: number;
+  cep_ranges?: string[];
+}
+
 export default function Checkout() {
   const { restaurantId } = useParams<{ restaurantId: string }>();
   const [searchParams] = useSearchParams();
@@ -49,9 +57,45 @@ export default function Checkout() {
   const { items, subtotal, orderType, tableNumber, clearCart } = useCart();
   const [submitting, setSubmitting] = useState(false);
 
+  // Coupon state
+  const [couponCode, setCouponCode] = useState("");
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    coupon_id: string;
+    discount: number;
+    discount_type: string;
+    discount_value: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState("");
+
+  // Delivery fee state
+  const [deliveryFee, setDeliveryFee] = useState<number>(0);
+  const [selectedZone, setSelectedZone] = useState<string>("");
+
   const tableFromUrl = searchParams.get("mesa") || tableNumber || "";
   const isDelivery = orderType === "delivery";
   const schema = isDelivery ? deliverySchema : dineInSchema;
+
+  // Fetch restaurant for delivery zones and payment methods
+  const { data: restaurant } = useQuery({
+    queryKey: ["checkout-restaurant", restaurantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("restaurants")
+        .select("delivery_zones, payment_methods, custom_payment_method")
+        .eq("id", restaurantId!)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!restaurantId,
+  });
+
+  const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
+  const hasZones = isDelivery && deliveryZones.length > 0;
+
+  const discount = appliedCoupon?.discount || 0;
+  const totalAmount = Math.max(0, subtotal - discount + deliveryFee);
 
   const form = useForm<any>({
     resolver: zodResolver(schema),
@@ -59,6 +103,48 @@ export default function Checkout() {
       ? { customer_name: "", customer_phone: "", delivery_address: "", delivery_cep: "", payment_method: "pix", notes: "" }
       : { customer_name: "", table_number: tableFromUrl, notes: "" },
   });
+
+  const handleApplyCoupon = async () => {
+    if (!couponCode.trim()) return;
+    setCouponLoading(true);
+    setCouponError("");
+    setAppliedCoupon(null);
+    try {
+      const { data, error } = await supabase.rpc("validate_coupon", {
+        _restaurant_id: restaurantId!,
+        _code: couponCode.trim(),
+        _order_subtotal: subtotal,
+      });
+      if (error) throw error;
+      const result = data as any;
+      if (result.valid) {
+        setAppliedCoupon({
+          coupon_id: result.coupon_id,
+          discount: result.discount,
+          discount_type: result.discount_type,
+          discount_value: result.discount_value,
+        });
+      } else {
+        setCouponError(result.error);
+      }
+    } catch (err: any) {
+      setCouponError("Erro ao validar cupom");
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponCode("");
+    setCouponError("");
+  };
+
+  const handleZoneChange = (zoneName: string) => {
+    setSelectedZone(zoneName);
+    const zone = deliveryZones.find((z) => z.name === zoneName);
+    setDeliveryFee(zone?.fee || 0);
+  };
 
   if (items.length === 0) {
     return (
@@ -91,7 +177,8 @@ export default function Checkout() {
         order_type: orderType === "delivery" ? "delivery" : "dine_in",
         items: orderItems,
         subtotal,
-        total_amount: subtotal,
+        delivery_fee: deliveryFee,
+        total_amount: totalAmount,
         customer_name: values.customer_name,
         notes: values.notes || null,
         status: "pending",
@@ -113,6 +200,11 @@ export default function Checkout() {
         .single();
 
       if (error) throw error;
+
+      // Increment coupon usage
+      if (appliedCoupon?.coupon_id) {
+        await supabase.rpc("use_coupon", { _coupon_id: appliedCoupon.coupon_id });
+      }
 
       clearCart();
       navigate(`/menu/${restaurantId}/pedido/${data.id}`);
@@ -148,12 +240,102 @@ export default function Checkout() {
               );
             })}
             <Separator />
+            <div className="flex justify-between text-sm">
+              <span>Subtotal</span>
+              <span>{fmt(subtotal)}</span>
+            </div>
+            {discount > 0 && (
+              <div className="flex justify-between text-sm text-emerald-600">
+                <span>Desconto (cupom)</span>
+                <span>-{fmt(discount)}</span>
+              </div>
+            )}
+            {deliveryFee > 0 && (
+              <div className="flex justify-between text-sm">
+                <span>Taxa de entrega</span>
+                <span>{fmt(deliveryFee)}</span>
+              </div>
+            )}
+            <Separator />
             <div className="flex justify-between font-bold">
               <span>Total</span>
-              <span className="text-primary">{fmt(subtotal)}</span>
+              <span className="text-primary">{fmt(totalAmount)}</span>
             </div>
           </CardContent>
         </Card>
+
+        {/* Coupon */}
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Ticket className="h-4 w-4" /> Cupom de Desconto</CardTitle></CardHeader>
+          <CardContent>
+            {appliedCoupon ? (
+              <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200">
+                <div className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-emerald-600" />
+                  <span className="font-mono font-bold text-sm">{couponCode.toUpperCase()}</span>
+                  <Badge variant="secondary" className="text-xs">
+                    {appliedCoupon.discount_type === "percentage" ? `${appliedCoupon.discount_value}% OFF` : `${fmt(appliedCoupon.discount_value)} OFF`}
+                  </Badge>
+                </div>
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleRemoveCoupon}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Digite o código"
+                  value={couponCode}
+                  onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError(""); }}
+                  className="font-mono"
+                  maxLength={20}
+                />
+                <Button variant="outline" onClick={handleApplyCoupon} disabled={couponLoading || !couponCode.trim()}>
+                  {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Aplicar"}
+                </Button>
+              </div>
+            )}
+            {couponError && <p className="text-sm text-destructive mt-2">{couponError}</p>}
+          </CardContent>
+        </Card>
+
+        {/* Delivery Zone Selector */}
+        {hasZones && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2"><MapPin className="h-4 w-4" /> Zona de Entrega</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {deliveryZones.map((zone) => (
+                <label
+                  key={zone.name}
+                  className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
+                    selectedZone === zone.name ? "border-primary bg-primary/5" : "hover:bg-accent/50"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="radio"
+                      name="zone"
+                      checked={selectedZone === zone.name}
+                      onChange={() => handleZoneChange(zone.name)}
+                      className="accent-primary"
+                    />
+                    <div>
+                      <span className="font-medium text-sm">{zone.name}</span>
+                      {zone.cep_ranges && zone.cep_ranges.length > 0 && (
+                        <p className="text-xs text-muted-foreground">CEPs: {zone.cep_ranges.join(", ")}</p>
+                      )}
+                    </div>
+                  </div>
+                  <span className="font-medium text-sm">
+                    {zone.fee > 0 ? fmt(zone.fee) : <Badge variant="secondary" className="text-xs">Grátis</Badge>}
+                  </span>
+                </label>
+              ))}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Form */}
         <Card>

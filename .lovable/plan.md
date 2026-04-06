@@ -1,84 +1,147 @@
+## Analise Completa: O que Falta e o que Pode Melhorar no Menutize
+
+Apos analisar todo o codebase, aqui esta um diagnostico completo do que ja funciona, o que falta para estar "pronto para uso" e o que elevaria o sistema a um nivel de excelencia. SEM ALTERAÇÕES VISUAIS NO DESIGN/LAYOUT PADRÃO DOS CARDÁPIOS
+
+---
+
+### O QUE JA FUNCIONA BEM
+
+- Cadastro de restaurante, categorias e produtos (com combos, opcoes, promocoes)
+- Cardapio publico (delivery e mesa) com carrinho e checkout
+- Acompanhamento de pedido em tempo real (Realtime)
+- Gestao de pedidos com Kanban + tabela
+- Modo garcom com link publico e acumulo de itens por mesa
+- QR Codes para mesas
+- Relatorios com graficos e filtros por periodo
+- Notificacoes sonoras de novos pedidos
+- Horarios de funcionamento com multiplos turnos
+- Super admin para gestao da plataforma
+
+---
+
+### PARTE 1: O QUE FALTA PARA ESTAR PRONTO PARA USO (Prioridade Alta)
+
+#### 1.1 Impressao de Pedidos / Comanda
+
+- O dono de restaurante precisa imprimir pedidos para a cozinha
+- Criar funcao de imprimir comanda (formato compacto 80mm) ao receber pedido
+- Botao "Imprimir" na pagina de pedidos e no dialog de detalhes
+
+#### 1.2 Historico de Pedidos com Filtros Avancados
+
+- Atualmente a pagina Orders so mostra pedidos ativos
+- Falta um filtro por data, por tipo de pedido (delivery/mesa/retirada), e busca por nome/telefone do cliente
+- Opcao de exportar para CSV/Excel
+
+#### 1.3 Notificacao Sonora Configuravel
+
+- O admin deveria poder escolher o som de notificacao ou desativar
+- Configuracao de volume
+
+#### 1.4 Whatsapp como Canal de Comunicacao
+
+- Botao no pedido para abrir conversa no WhatsApp com o cliente (usando o telefone do pedido)
+- Envio automatico de link de acompanhamento do pedido via WhatsApp (numero do restaurante) - isso fica para o futuro
+
+#### 1.5 Pausa de Produto / Indisponivel
+
+- Alem de ativar/desativar, ter um botao rapido "Pausar produto" que marca como indisponivel temporariamente sem desativar
+- Util para quando acaba um ingrediente durante o expediente
+
+---
+
+### PARTE 2: MELHORIAS DE EXPERIENCIA (Prioridade Media)
+
+#### 2.1 Onboarding Guiado (Wizard)
+
+- Quando o admin entra pela primeira vez, mostrar um wizard passo-a-passo:
+  1. Dados do restaurante
+  2. Criar primeira categoria
+  3. Adicionar primeiro produto
+  4. Ativar cardapio
+- Com progress bar e dicas visuais
+
+#### 2.2 Dashboard com Metricas em Tempo Real
+
+- Cards animados atualizando em tempo real (faturamento do dia, pedidos ativos)
+- Grafico de pedidos por hora do dia atual
+- Indicador visual de "restaurante aberto/fechado" no topo
+
+#### 2.3 Avaliacao do Cliente
+
+- Apos pedido entregue, enviar link para avaliacao (1-5 estrelas + comentario)
+- Mostrar media de avaliacoes no dashboard
+- Modulo de avaliacoes no admin para ver feedback
+
+#### 2.4 Cupons de Desconto
+
+- Criar cupons (percentual ou valor fixo) com data de validade
+- Cliente aplica cupom no checkout
+- Tabela de cupons no admin com relatorio de uso
+
+#### 2.5 Programa de Fidelidade Simples
+
+- A cada X pedidos, o cliente ganha desconto no proximo
+- Baseado no telefone do cliente
+- Mostrar progresso para o cliente no acompanhamento
+
+#### 2.6 Taxas de Entrega por Zona/Bairro
+
+- Atualmente delivery_fee e unico
+- Permitir configurar zonas de entrega com taxas diferentes por faixa de CEP ou bairro
+- Calculo automatico no checkout
+- Integração com API de CEP para preenchimento automático e cálculo de frete,
+- Possibilidade de colocar frete padrão com preço fixo ou frete a combinar
+
+#### 2.7 Tempo Estimado Dinamico
+
+- Calcular tempo estimado baseado na quantidade de pedidos na fila
+- Exibir para o cliente: "Tempo estimado: ~45min (3 pedidos na frente)"
+
+---
+
+### PARTE 3: DIFERENCIAIS QUE ENCANTAM (Prioridade Baixa, Alto Impacto)
+
+#### 3.1 Tema/Cores Personalizaveis do Cardapio (essa alteração pode ser feita sem mudar a estrutura padrão atual do layout)
+
+- Admin escolhe cor primaria, secundaria e estilo do cardapio
+- O cardapio publico reflete as cores do restaurante
+- Fortalece a marca do cliente
+
+#### 3.2 Relatorio de Produtos sem Venda
+
+- Mostrar produtos que nao vendem ha X dias
+- Sugestao de remover ou criar promocao
+
+#### 3.4 Integracao com Impressora Termica
+
+- Suporte a impressoras termicas via Web USB/Bluetooth
+- Impressao automatica ao receber pedido
+
+#### 3.5 Multi-idioma
+
+- Suporte a ingles e espanhol no cardapio publico
+- Util para restaurantes em areas turisticas
+
+---
+
+### RECOMENDACAO DE IMPLEMENTACAO POR ORDEM
 
 
-## Melhorias no Modo Garcom - Logica de Mesa e Visibilidade Admin
+| Prioridade | Feature                                 | Impacto                 |
+| ---------- | --------------------------------------- | ----------------------- |
+| 1          | Impressao de comanda                    | Essencial para operacao |
+| 2          | Filtros avancados de pedidos + exportar | Gestao diaria           |
+| 3          | Botao WhatsApp no pedido                | Comunicacao com cliente |
+| 4          | Pausa rapida de produto                 | Operacao do dia-a-dia   |
+| 5          | Onboarding wizard                       | Primeira impressao      |
+| 6          | Cupons de desconto                      | Marketing/retencao      |
+| 7          | Taxas de entrega por zona               | Precisao operacional    |
+| 8          | Avaliacoes de clientes                  | Feedback e melhoria     |
+| 9          | Tema personalizavel                     | Marca do cliente        |
+| 10         | Programa de fidelidade                  | Retencao de clientes    |
 
-### Problemas Identificados
 
-1. **Admin nao ve detalhes das mesas**: A pagina `WaiterMode.tsx` so mostra grid de mesas livre/ocupada, sem poder clicar e ver pedidos/itens
-2. **Fechar mesa nao libera**: `TableAccount.tsx` muda status para "delivered" mas o componente `TableSelector` e `WaiterMode` continuam mostrando como ocupada porque o refetch nao propaga corretamente
-3. **Cada envio cria um pedido separado**: O `handleSubmit` em `WaiterPublic.tsx` sempre faz INSERT de um novo pedido. Deveria acumular itens em um unico pedido da mesa (ou pelo menos agrupar como "conta da mesa")
-4. **Logica conceitual errada**: Mesa = sessao de um cliente. Itens adicionados sao acumulados na conta da mesa, nao pedidos independentes
+---
 
-### Plano de Alteracoes
-
-#### 1. Logica de pedido unico por mesa (`WaiterPublic.tsx`)
-
-Mudar `handleSubmit` para:
-- Verificar se ja existe um pedido ativo (pending/confirmed/preparing/ready) para aquela mesa
-- Se existir: fazer UPDATE no pedido existente, adicionando os novos itens ao array `items` e recalculando `subtotal`/`total_amount`
-- Se nao existir: INSERT de novo pedido (comportamento atual)
-- Isso faz com que a mesa tenha um unico pedido acumulando todos os itens
-
-**Problema com RLS**: UPDATE publico nao e permitido pelas policies atuais. Precisamos de uma nova policy ou edge function.
-
-**Solucao**: Criar uma migration com policy permitindo UPDATE publico em orders quando `order_type = 'dine_in'` e o status esta em (pending, confirmed, preparing, ready). Limitado a campos: items, subtotal, total_amount, customer_name.
-
-Alternativa mais segura: criar uma database function `security definer` que recebe o order_id e os novos itens, e faz o merge internamente.
-
-#### 2. Fechar mesa corretamente (`TableAccount.tsx`)
-
-- Ao fechar, mudar status para "delivered" (ja faz isso)
-- Apos o update, chamar `refetch` e tambem invalidar a query `waiter-active-orders` para que o `TableSelector` atualize
-- Usar `queryClient.invalidateQueries` para forcar refresh de todas as queries relacionadas
-
-#### 3. Admin ve detalhes das mesas (`WaiterMode.tsx`)
-
-- Tornar cada mesa clicavel quando ocupada
-- Ao clicar numa mesa ocupada, abrir um Dialog/Sheet mostrando:
-  - Numero da mesa e nome do cliente
-  - Lista de itens do pedido (acumulados)
-  - Total da mesa
-  - Hora de abertura
-  - Botao "Fechar mesa" (mesma logica do garcom)
-- Buscar pedidos com `select("*")` em vez de so `select("table_number")`
-
-#### 4. Migration: permitir UPDATE publico em orders para dine_in
-
-Criar function `add_items_to_table_order` como security definer:
-```sql
-CREATE OR REPLACE FUNCTION public.add_items_to_table_order(
-  _order_id uuid,
-  _new_items jsonb,
-  _new_subtotal numeric,
-  _new_total numeric,
-  _customer_name text DEFAULT NULL
-)
-RETURNS void
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO 'public'
-AS $$
-BEGIN
-  UPDATE public.orders
-  SET 
-    items = items || _new_items,
-    subtotal = _new_subtotal,
-    total_amount = _new_total,
-    customer_name = COALESCE(_customer_name, customer_name),
-    updated_at = now()
-  WHERE id = _order_id
-    AND order_type = 'dine_in'
-    AND status IN ('pending', 'confirmed', 'preparing', 'ready');
-END;
-$$;
-```
-
-### Arquivos Afetados
-
-| Arquivo | Acao |
-|---------|------|
-| Migration SQL | Nova function `add_items_to_table_order` |
-| `src/pages/WaiterPublic.tsx` | Logica de acumular itens em pedido existente |
-| `src/components/waiter/TableAccount.tsx` | Invalidar queries ao fechar mesa |
-| `src/pages/admin/WaiterMode.tsx` | Mesas clicaveis com detalhes do pedido |
-
+Este nao e um plano de implementacao — e uma analise completa do estado do sistema. Escolha quais features voce quer implementar e eu crio o plano detalhado para cada uma.

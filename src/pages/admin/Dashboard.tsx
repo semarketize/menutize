@@ -61,6 +61,7 @@ const cardStyles = [
   { iconColor: "text-amber-500", bgIcon: "bg-amber-500/10" },
   { iconColor: "text-blue-500", bgIcon: "bg-blue-500/10" },
   { iconColor: "text-violet-500", bgIcon: "bg-violet-500/10" },
+  { iconColor: "text-yellow-500", bgIcon: "bg-yellow-500/10" },
 ];
 
 export default function Dashboard() {

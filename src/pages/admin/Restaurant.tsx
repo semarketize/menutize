@@ -310,6 +310,8 @@ export default function Restaurant() {
                   )} />
                 </CardContent>
               </Card>
+
+              <DeliveryZonesEditor value={deliveryZones} onChange={setDeliveryZones} />
             </TabsContent>
 
             {/* PAYMENT TAB */}

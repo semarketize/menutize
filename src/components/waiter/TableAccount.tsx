@@ -29,6 +29,7 @@ interface TableAccountProps {
 
 export function TableAccount({ restaurantId, tableNumber, onAddMore, onTableClosed }: TableAccountProps) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [closing, setClosing] = useState(false);
 
   const { data: orders = [], refetch } = useQuery({

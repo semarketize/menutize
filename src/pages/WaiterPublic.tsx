@@ -365,7 +365,7 @@ export default function WaiterPublic() {
     if (!selectedTable || cart.length === 0) return;
     setSubmitting(true);
     try {
-      const orderItems = cart.map((i) => ({
+      const newItems = cart.map((i) => ({
         product_id: i.productId,
         name: i.name,
         price: i.price,
@@ -373,18 +373,49 @@ export default function WaiterPublic() {
         options: i.options,
         observations: i.observations || "",
       }));
-      const { error } = await supabase.from("orders").insert([{
-        restaurant_id: restaurant.id,
-        order_type: "dine_in" as const,
-        items: orderItems as any,
-        subtotal: cartTotal,
-        total_amount: cartTotal,
-        table_number: selectedTable,
-        customer_name: customerName || `Mesa ${selectedTable}`,
-        status: "pending" as const,
-      }]);
-      if (error) throw error;
-      toast({ title: `Pedido enviado para Mesa ${selectedTable}!` });
+
+      // Check if there's already an active order for this table
+      const { data: existingOrder } = await supabase
+        .from("orders")
+        .select("id, items, subtotal, total_amount")
+        .eq("restaurant_id", restaurant.id)
+        .eq("table_number", selectedTable)
+        .eq("order_type", "dine_in")
+        .in("status", ["pending", "confirmed", "preparing", "ready"])
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (existingOrder) {
+        // Accumulate items into existing order
+        const existingItems = (existingOrder.items as any[]) || [];
+        const newSubtotal = Number(existingOrder.subtotal) + cartTotal;
+        const newTotal = Number(existingOrder.total_amount) + cartTotal;
+
+        const { error } = await supabase.rpc("add_items_to_table_order", {
+          _order_id: existingOrder.id,
+          _new_items: JSON.stringify(newItems),
+          _new_subtotal: newSubtotal,
+          _new_total: newTotal,
+          _customer_name: customerName || null,
+        });
+        if (error) throw error;
+      } else {
+        // Create new order
+        const { error } = await supabase.from("orders").insert([{
+          restaurant_id: restaurant.id,
+          order_type: "dine_in" as const,
+          items: newItems as any,
+          subtotal: cartTotal,
+          total_amount: cartTotal,
+          table_number: selectedTable,
+          customer_name: customerName || `Mesa ${selectedTable}`,
+          status: "pending" as const,
+        }]);
+        if (error) throw error;
+      }
+
+      toast({ title: `Itens adicionados à Mesa ${selectedTable}!` });
       setCart([]);
       setCustomerName("");
       setOrderDialogOpen(false);

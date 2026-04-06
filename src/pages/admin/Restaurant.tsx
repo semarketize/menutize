@@ -601,6 +601,11 @@ export default function Restaurant() {
               </Card>
             </TabsContent>
 
+            {/* PRINTER TAB */}
+            <TabsContent value="printer" className="mt-6">
+              <PrinterSettings />
+            </TabsContent>
+
             <TabsContent value="integrations" className="space-y-6 mt-6">
               <Card>
                 <CardHeader>

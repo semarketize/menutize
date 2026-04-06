@@ -149,7 +149,7 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [restaurant?.id, queryClient, toast]);
+  }, [restaurant?.id, queryClient, toast, isConnected, autoPrint, printOrder]);
 
   const clearNotifications = useCallback(() => {
     setPendingCount(0);

@@ -101,6 +101,13 @@ export default function Restaurant() {
       manually_closed: false,
       facebook_pixel_id: "",
       gtm_id: "",
+      theme_primary_color: "#ea580c",
+      theme_secondary_color: "#fb923c",
+      theme_bg_color: "#fff7ed",
+      loyalty_enabled: false,
+      loyalty_orders_required: 10,
+      loyalty_discount_type: "percentage" as const,
+      loyalty_discount_value: 10,
     },
   });
 

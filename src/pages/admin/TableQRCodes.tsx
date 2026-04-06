@@ -140,25 +140,15 @@ export default function TableQRCodes() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <QrCode className="h-7 w-7" /> QR Codes das Mesas
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Gere e baixe QR Codes para cada mesa do seu restaurante.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={printAll}>
-            <Printer className="h-4 w-4 mr-2" /> Imprimir Todos
-          </Button>
-          <Button onClick={downloadAll} disabled={generating}>
-            {generating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
-            Baixar Todos ({tables.length})
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="QR Codes das Mesas" description="Gere e baixe QR Codes para cada mesa do seu restaurante.">
+        <Button variant="outline" onClick={printAll}>
+          <Printer className="h-4 w-4 mr-2" /> Imprimir Todos
+        </Button>
+        <Button onClick={downloadAll} disabled={generating}>
+          {generating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
+          Baixar Todos ({tables.length})
+        </Button>
+      </PageHeader>
 
       <Card>
         <CardHeader>

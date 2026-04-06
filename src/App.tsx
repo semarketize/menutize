@@ -26,6 +26,7 @@ import MenuLayout from "./pages/MenuLayout";
 import PublicMenu from "./pages/PublicMenu";
 import Checkout from "./pages/Checkout";
 import OrderTracking from "./pages/OrderTracking";
+import WaiterPublic from "./pages/WaiterPublic";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({
@@ -63,6 +64,9 @@ const App = () => (
 
             {/* Order tracking (no cart needed) */}
             <Route path="/menu/:restaurantId/pedido/:orderId" element={<OrderTracking />} />
+
+            {/* Public waiter mode */}
+            <Route path="/waiter/:restaurantId" element={<WaiterPublic />} />
 
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Dashboard />} />

@@ -28,6 +28,8 @@ import PublicMenu from "./pages/PublicMenu";
 import Checkout from "./pages/Checkout";
 import OrderTracking from "./pages/OrderTracking";
 import WaiterPublic from "./pages/WaiterPublic";
+import ReviewPage from "./pages/ReviewPage";
+import Reviews from "./pages/admin/Reviews";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({
@@ -65,6 +67,7 @@ const App = () => (
 
             {/* Order tracking (no cart needed) */}
             <Route path="/menu/:restaurantId/pedido/:orderId" element={<OrderTracking />} />
+            <Route path="/menu/:restaurantId/pedido/:orderId/avaliar" element={<ReviewPage />} />
 
             {/* Public waiter mode */}
             <Route path="/waiter/:restaurantId" element={<WaiterPublic />} />
@@ -80,6 +83,7 @@ const App = () => (
               <Route path="qrcodes" element={<TableQRCodes />} />
               <Route path="preview" element={<MenuPreview />} />
               <Route path="reports" element={<Reports />} />
+              <Route path="reviews" element={<Reviews />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>

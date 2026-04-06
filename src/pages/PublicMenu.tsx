@@ -119,8 +119,14 @@ function MenuContent() {
     );
   }
 
+  const themeVars = restaurant ? {
+    "--theme-primary": (restaurant as any).theme_primary_color || "#ea580c",
+    "--theme-secondary": (restaurant as any).theme_secondary_color || "#fb923c",
+    "--theme-bg": (restaurant as any).theme_bg_color || "#fff7ed",
+  } as React.CSSProperties : {};
+
   return (
-    <div className="min-h-screen menu-bg pb-24">
+    <div className="min-h-screen pb-24" style={{ background: `linear-gradient(135deg, ${(restaurant as any)?.theme_bg_color || "#fff7ed"} 0%, #fffbeb 50%, ${(restaurant as any)?.theme_bg_color || "#ffedd5"} 100%)`, ...themeVars }}>
       {/* Header / Banner */}
       <div className="relative">
         {restaurant.banner_url ? (

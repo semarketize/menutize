@@ -11,6 +11,7 @@ import {
   Shield,
   QrCode,
   Ticket,
+  Star,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -42,6 +43,7 @@ const menuItems = [
   { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
   { title: "QR Codes", url: "/admin/qrcodes", icon: QrCode },
   { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
+  { title: "Avaliações", url: "/admin/reviews", icon: Star },
   { title: "Preview", url: "/admin/preview", icon: Eye },
 ];
 

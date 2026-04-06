@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone, CalendarClock } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone, CalendarClock, Palette, Gift } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -61,6 +61,13 @@ const schema = z.object({
   manually_closed: z.boolean().optional(),
   facebook_pixel_id: z.string().optional(),
   gtm_id: z.string().optional(),
+  theme_primary_color: z.string().optional(),
+  theme_secondary_color: z.string().optional(),
+  theme_bg_color: z.string().optional(),
+  loyalty_enabled: z.boolean().optional(),
+  loyalty_orders_required: z.coerce.number().min(2).optional(),
+  loyalty_discount_type: z.enum(["percentage", "fixed"]).optional(),
+  loyalty_discount_value: z.coerce.number().min(0).optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -94,6 +101,13 @@ export default function Restaurant() {
       manually_closed: false,
       facebook_pixel_id: "",
       gtm_id: "",
+      theme_primary_color: "#ea580c",
+      theme_secondary_color: "#fb923c",
+      theme_bg_color: "#fff7ed",
+      loyalty_enabled: false,
+      loyalty_orders_required: 10,
+      loyalty_discount_type: "percentage" as const,
+      loyalty_discount_value: 10,
     },
   });
 
@@ -121,6 +135,13 @@ export default function Restaurant() {
         manually_closed: restaurant.manually_closed || false,
         facebook_pixel_id: restaurant.facebook_pixel_id || "",
         gtm_id: restaurant.gtm_id || "",
+        theme_primary_color: (restaurant as any).theme_primary_color || "#ea580c",
+        theme_secondary_color: (restaurant as any).theme_secondary_color || "#fb923c",
+        theme_bg_color: (restaurant as any).theme_bg_color || "#fff7ed",
+        loyalty_enabled: (restaurant as any).loyalty_enabled || false,
+        loyalty_orders_required: (restaurant as any).loyalty_orders_required || 10,
+        loyalty_discount_type: (restaurant as any).loyalty_discount_type || "percentage",
+        loyalty_discount_value: (restaurant as any).loyalty_discount_value || 10,
       });
       setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
       setDeliveryZones((restaurant.delivery_zones as unknown as DeliveryZone[]) || []);
@@ -152,7 +173,14 @@ export default function Restaurant() {
       gtm_id: values.gtm_id || null,
       working_hours: workingHours as unknown as any,
       delivery_zones: deliveryZones as unknown as any,
-    });
+      theme_primary_color: values.theme_primary_color || "#ea580c",
+      theme_secondary_color: values.theme_secondary_color || "#fb923c",
+      theme_bg_color: values.theme_bg_color || "#fff7ed",
+      loyalty_enabled: values.loyalty_enabled || false,
+      loyalty_orders_required: values.loyalty_orders_required || 10,
+      loyalty_discount_type: values.loyalty_discount_type || "percentage",
+      loyalty_discount_value: values.loyalty_discount_value || 10,
+    } as any);
   };
 
   if (isLoading) {
@@ -181,6 +209,8 @@ export default function Restaurant() {
               <TabsTrigger value="payment" className="gap-1.5 shrink-0"><CreditCard className="h-4 w-4" /> Pagamento</TabsTrigger>
               <TabsTrigger value="operations" className="gap-1.5 shrink-0"><Clock className="h-4 w-4" /> Informações</TabsTrigger>
               <TabsTrigger value="hours" className="gap-1.5 shrink-0"><CalendarClock className="h-4 w-4" /> Horários</TabsTrigger>
+              <TabsTrigger value="theme" className="gap-1.5 shrink-0"><Palette className="h-4 w-4" /> Tema</TabsTrigger>
+              <TabsTrigger value="loyalty" className="gap-1.5 shrink-0"><Gift className="h-4 w-4" /> Fidelidade</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
             </TabsList>
 
@@ -465,7 +495,110 @@ export default function Restaurant() {
               <WorkingHoursEditor value={workingHours} onChange={setWorkingHours} />
             </TabsContent>
 
-            {/* INTEGRATIONS TAB */}
+            {/* THEME TAB */}
+            <TabsContent value="theme" className="space-y-6 mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Cores do Cardápio</CardTitle>
+                  <CardDescription>Personalize as cores do seu cardápio público</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-3 gap-4">
+                    <FormField control={form.control} name="theme_primary_color" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Cor Primária</FormLabel>
+                        <div className="flex items-center gap-2">
+                          <input type="color" value={field.value || "#ea580c"} onChange={(e) => field.onChange(e.target.value)} className="h-10 w-10 rounded cursor-pointer border-0" />
+                          <Input value={field.value || "#ea580c"} onChange={field.onChange} className="font-mono text-sm" />
+                        </div>
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="theme_secondary_color" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Cor Secundária</FormLabel>
+                        <div className="flex items-center gap-2">
+                          <input type="color" value={field.value || "#fb923c"} onChange={(e) => field.onChange(e.target.value)} className="h-10 w-10 rounded cursor-pointer border-0" />
+                          <Input value={field.value || "#fb923c"} onChange={field.onChange} className="font-mono text-sm" />
+                        </div>
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="theme_bg_color" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Cor de Fundo</FormLabel>
+                        <div className="flex items-center gap-2">
+                          <input type="color" value={field.value || "#fff7ed"} onChange={(e) => field.onChange(e.target.value)} className="h-10 w-10 rounded cursor-pointer border-0" />
+                          <Input value={field.value || "#fff7ed"} onChange={field.onChange} className="font-mono text-sm" />
+                        </div>
+                      </FormItem>
+                    )} />
+                  </div>
+                  <div className="rounded-xl p-6 border" style={{ background: form.watch("theme_bg_color") || "#fff7ed" }}>
+                    <p className="text-sm font-medium mb-2" style={{ color: form.watch("theme_primary_color") || "#ea580c" }}>Preview do tema</p>
+                    <div className="flex gap-2">
+                      <div className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: form.watch("theme_primary_color") || "#ea580c" }}>Botão primário</div>
+                      <div className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: form.watch("theme_secondary_color") || "#fb923c" }}>Botão secundário</div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* LOYALTY TAB */}
+            <TabsContent value="loyalty" className="space-y-6 mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Programa de Fidelidade</CardTitle>
+                  <CardDescription>Recompense clientes recorrentes automaticamente</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="loyalty_enabled" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
+                      <div>
+                        <FormLabel>Ativar Programa de Fidelidade</FormLabel>
+                        <FormDescription>Clientes acumulam pedidos e ganham desconto</FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )} />
+                  {form.watch("loyalty_enabled") && (
+                    <>
+                      <FormField control={form.control} name="loyalty_orders_required" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Pedidos para ganhar recompensa</FormLabel>
+                          <FormControl><Input type="number" min="2" {...field} /></FormControl>
+                          <FormDescription>Após esse número de pedidos, o cliente ganha o desconto</FormDescription>
+                        </FormItem>
+                      )} />
+                      <div className="grid grid-cols-2 gap-4">
+                        <FormField control={form.control} name="loyalty_discount_type" render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Tipo de desconto</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                              <FormControl>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="percentage">Percentual (%)</SelectItem>
+                                <SelectItem value="fixed">Valor fixo (R$)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </FormItem>
+                        )} />
+                        <FormField control={form.control} name="loyalty_discount_value" render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Valor do desconto</FormLabel>
+                            <FormControl><Input type="number" min="0" step="0.01" {...field} /></FormControl>
+                          </FormItem>
+                        )} />
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
             <TabsContent value="integrations" className="space-y-6 mt-6">
               <Card>
                 <CardHeader>

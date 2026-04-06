@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle } from "lucide-react";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Order = Tables<"orders">;
@@ -171,7 +171,14 @@ export default function OrderTracking() {
           </CardContent>
         </Card>
 
-        <div className="text-center">
+        <div className="text-center space-x-3">
+          {order.status === "delivered" && (
+            <Button asChild>
+              <Link to={`/menu/${restaurantId}/pedido/${orderId}/avaliar`}>
+                <Star className="h-4 w-4 mr-2" /> Avaliar pedido
+              </Link>
+            </Button>
+          )}
           <Button asChild variant="outline">
             <Link to={`/menu/${restaurantId}/delivery`}>Fazer novo pedido</Link>
           </Button>

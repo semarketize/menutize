@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Onboarding } from "@/components/admin/Onboarding";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ShoppingBag, ClipboardList, DollarSign, TrendingUp } from "lucide-react";
+import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -61,11 +61,12 @@ const cardStyles = [
   { iconColor: "text-amber-500", bgIcon: "bg-amber-500/10" },
   { iconColor: "text-blue-500", bgIcon: "bg-blue-500/10" },
   { iconColor: "text-violet-500", bgIcon: "bg-violet-500/10" },
+  { iconColor: "text-yellow-500", bgIcon: "bg-yellow-500/10" },
 ];
 
 export default function Dashboard() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
-  const { salesToday, pendingOrders, activeProducts, monthTotal, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
+  const { salesToday, pendingOrders, activeProducts, monthTotal, avgRating, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
 
   if (loadingRestaurant || isLoading) return <DashboardSkeleton />;
 
@@ -85,6 +86,7 @@ export default function Dashboard() {
     { title: "Pedidos Pendentes", value: String(pendingOrders), icon: ClipboardList, ...cardStyles[1] },
     { title: "Produtos Ativos", value: String(activeProducts), icon: ShoppingBag, ...cardStyles[2] },
     { title: "Total do Mês", value: formatCurrency(monthTotal), icon: TrendingUp, ...cardStyles[3] },
+    { title: "Avaliação Média", value: avgRating > 0 ? avgRating.toFixed(1) + " ⭐" : "—", icon: Star, ...cardStyles[4] },
   ];
 
   return (

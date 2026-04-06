@@ -103,6 +103,36 @@ export type Database = {
         }
         Relationships: []
       }
+      loyalty_progress: {
+        Row: {
+          created_at: string
+          customer_phone: string
+          id: string
+          last_reward_at: string | null
+          orders_count: number
+          restaurant_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          customer_phone: string
+          id?: string
+          last_reward_at?: string | null
+          orders_count?: number
+          restaurant_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_phone?: string
+          id?: string
+          last_reward_at?: string | null
+          orders_count?: number
+          restaurant_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           created_at: string
@@ -305,6 +335,10 @@ export type Database = {
           id: string
           is_active: boolean | null
           logo_url: string | null
+          loyalty_discount_type: string | null
+          loyalty_discount_value: number | null
+          loyalty_enabled: boolean | null
+          loyalty_orders_required: number | null
           manually_closed: boolean | null
           minimum_order_value: number | null
           name: string
@@ -315,6 +349,9 @@ export type Database = {
           phone: string
           pickup_time_max: number | null
           pickup_time_min: number | null
+          theme_bg_color: string | null
+          theme_primary_color: string | null
+          theme_secondary_color: string | null
           total_tables: number | null
           updated_at: string
           waiter_access_code: string | null
@@ -337,6 +374,10 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           logo_url?: string | null
+          loyalty_discount_type?: string | null
+          loyalty_discount_value?: number | null
+          loyalty_enabled?: boolean | null
+          loyalty_orders_required?: number | null
           manually_closed?: boolean | null
           minimum_order_value?: number | null
           name: string
@@ -347,6 +388,9 @@ export type Database = {
           phone: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          theme_bg_color?: string | null
+          theme_primary_color?: string | null
+          theme_secondary_color?: string | null
           total_tables?: number | null
           updated_at?: string
           waiter_access_code?: string | null
@@ -369,6 +413,10 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           logo_url?: string | null
+          loyalty_discount_type?: string | null
+          loyalty_discount_value?: number | null
+          loyalty_enabled?: boolean | null
+          loyalty_orders_required?: number | null
           manually_closed?: boolean | null
           minimum_order_value?: number | null
           name?: string
@@ -379,11 +427,47 @@ export type Database = {
           phone?: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          theme_bg_color?: string | null
+          theme_primary_color?: string | null
+          theme_secondary_color?: string | null
           total_tables?: number | null
           updated_at?: string
           waiter_access_code?: string | null
           waiter_access_enabled?: boolean | null
           working_hours?: Json | null
+        }
+        Relationships: []
+      }
+      reviews: {
+        Row: {
+          comment: string | null
+          created_at: string
+          customer_name: string | null
+          customer_phone: string | null
+          id: string
+          order_id: string
+          rating: number
+          restaurant_id: string
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string | null
+          id?: string
+          order_id: string
+          rating: number
+          restaurant_id: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string | null
+          id?: string
+          order_id?: string
+          rating?: number
+          restaurant_id?: string
         }
         Relationships: []
       }
@@ -420,6 +504,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      check_loyalty: {
+        Args: { _customer_phone: string; _restaurant_id: string }
+        Returns: Json
+      }
       get_user_restaurant_ids: { Args: { _user_id: string }; Returns: string[] }
       has_role: {
         Args: {
@@ -427,6 +515,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      increment_loyalty: {
+        Args: { _customer_phone: string; _restaurant_id: string }
+        Returns: Json
       }
       use_coupon: { Args: { _coupon_id: string }; Returns: undefined }
       validate_coupon: {

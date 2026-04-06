@@ -206,6 +206,24 @@ export default function Checkout() {
         await supabase.rpc("use_coupon", { _coupon_id: appliedCoupon.coupon_id });
       }
 
+      // Increment loyalty if customer has phone
+      const customerPhone = isDelivery ? values.customer_phone : null;
+      if (customerPhone) {
+        try {
+          const { data: loyaltyResult } = await supabase.rpc("increment_loyalty", {
+            _restaurant_id: restaurantId!,
+            _customer_phone: customerPhone,
+          });
+          const lr = loyaltyResult as any;
+          if (lr?.earned_reward) {
+            toast({
+              title: "🎉 Parabéns! Você ganhou uma recompensa!",
+              description: `Desconto de ${lr.discount_type === "percentage" ? lr.discount_value + "%" : "R$ " + lr.discount_value} no próximo pedido!`,
+            });
+          }
+        } catch {}
+      }
+
       clearCart();
       navigate(`/menu/${restaurantId}/pedido/${data.id}`);
     } catch (err: any) {

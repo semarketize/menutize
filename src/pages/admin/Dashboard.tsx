@@ -2,52 +2,73 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Onboarding } from "@/components/admin/Onboarding";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Loader2 } from "lucide-react";
+import { ShoppingBag, ClipboardList, DollarSign, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 const statusLabels: Record<string, string> = {
-  pending: "Pendente",
-  confirmed: "Confirmado",
-  preparing: "Preparando",
-  ready: "Pronto",
-  delivered: "Entregue",
-  cancelled: "Cancelado",
+  pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
+  ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
 };
-
 const statusVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  pending: "outline",
-  confirmed: "secondary",
-  preparing: "default",
-  ready: "default",
-  delivered: "secondary",
-  cancelled: "destructive",
+  pending: "outline", confirmed: "secondary", preparing: "default",
+  ready: "default", delivered: "secondary", cancelled: "destructive",
 };
-
 const orderTypeLabels: Record<string, string> = {
-  delivery: "Delivery",
-  pickup: "Retirada",
-  dine_in: "Mesa",
+  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa",
 };
 
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-8 w-48" />
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {[...Array(4)].map((_, i) => (
+          <Card key={i}>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-4 rounded" />
+            </CardHeader>
+            <CardContent><Skeleton className="h-8 w-20" /></CardContent>
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <CardHeader><Skeleton className="h-5 w-40" /></CardHeader>
+        <CardContent><Skeleton className="h-[300px] w-full" /></CardContent>
+      </Card>
+      <Card>
+        <CardHeader><Skeleton className="h-5 w-36" /></CardHeader>
+        <CardContent className="space-y-3">
+          {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+const cardStyles = [
+  { iconColor: "text-emerald-500", bgIcon: "bg-emerald-500/10" },
+  { iconColor: "text-amber-500", bgIcon: "bg-amber-500/10" },
+  { iconColor: "text-blue-500", bgIcon: "bg-blue-500/10" },
+  { iconColor: "text-violet-500", bgIcon: "bg-violet-500/10" },
+];
+
 export default function Dashboard() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
   const { salesToday, pendingOrders, activeProducts, monthTotal, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
 
-  if (loadingRestaurant || isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
+  if (loadingRestaurant || isLoading) return <DashboardSkeleton />;
 
   if (restaurantError || isError) {
     return (
@@ -58,59 +79,37 @@ export default function Dashboard() {
     );
   }
 
-  if (!restaurant) {
-    return <Onboarding />;
-  }
+  if (!restaurant) return <Onboarding />;
+
+  const summaryCards = [
+    { title: "Vendas Hoje", value: formatCurrency(salesToday), icon: DollarSign, ...cardStyles[0] },
+    { title: "Pedidos Pendentes", value: String(pendingOrders), icon: ClipboardList, ...cardStyles[1] },
+    { title: "Produtos Ativos", value: String(activeProducts), icon: ShoppingBag, ...cardStyles[2] },
+    { title: "Total do Mês", value: formatCurrency(monthTotal), icon: TrendingUp, ...cardStyles[3] },
+  ];
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Dashboard</h1>
+      <PageHeader title="Dashboard" description="Visão geral do seu restaurante" />
 
-      {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Vendas Hoje</CardTitle>
-            <DollarSign className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(salesToday)}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Pedidos Pendentes</CardTitle>
-            <ClipboardList className="h-4 w-4 text-warning" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{pendingOrders}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Produtos Ativos</CardTitle>
-            <ShoppingBag className="h-4 w-4 text-success" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{activeProducts}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total do Mês</CardTitle>
-            <TrendingUp className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(monthTotal)}</div>
-          </CardContent>
-        </Card>
+        {summaryCards.map((card) => (
+          <Card key={card.title} className="transition-all duration-200 hover:shadow-md hover:-translate-y-0.5">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">{card.title}</CardTitle>
+              <div className={`rounded-lg p-2 ${card.bgIcon}`}>
+                <card.icon className={`h-4 w-4 ${card.iconColor}`} />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{card.value}</div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
-      {/* Sales Chart */}
       <Card>
-        <CardHeader>
-          <CardTitle>Vendas - Últimos 7 dias</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>Vendas - Últimos 7 dias</CardTitle></CardHeader>
         <CardContent>
           {chartData.every((d) => d.total === 0) ? (
             <p className="text-muted-foreground text-center py-8">Nenhuma venda nos últimos 7 dias.</p>
@@ -119,19 +118,10 @@ export default function Dashboard() {
               <BarChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                 <XAxis dataKey="date" className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} />
-                <YAxis
-                  tickFormatter={(v) => `R$${v}`}
-                  className="text-xs"
-                  tick={{ fill: "hsl(var(--muted-foreground))" }}
-                />
+                <YAxis tickFormatter={(v) => `R$${v}`} className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} />
                 <Tooltip
                   formatter={(value: number) => [formatCurrency(value), "Vendas"]}
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "var(--radius)",
-                    color: "hsl(var(--foreground))",
-                  }}
+                  contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "var(--radius)", color: "hsl(var(--foreground))" }}
                 />
                 <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -140,49 +130,46 @@ export default function Dashboard() {
         </CardContent>
       </Card>
 
-      {/* Recent Orders */}
       <Card>
-        <CardHeader>
-          <CardTitle>Pedidos Recentes</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>Pedidos Recentes</CardTitle></CardHeader>
         <CardContent>
           {recentOrders.length === 0 ? (
-            <p className="text-muted-foreground text-center py-8">
-              Nenhum pedido ainda. Configure seu cardápio para começar a receber pedidos!
-            </p>
+            <p className="text-muted-foreground text-center py-8">Nenhum pedido ainda. Configure seu cardápio para começar a receber pedidos!</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>#</TableHead>
-                  <TableHead>Cliente</TableHead>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Data</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recentOrders.map((order) => (
-                  <TableRow key={order.id}>
-                    <TableCell className="font-medium">#{order.order_number}</TableCell>
-                    <TableCell>{order.customer_name || "—"}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{orderTypeLabels[order.order_type] || order.order_type}</Badge>
-                    </TableCell>
-                    <TableCell className="font-medium">{formatCurrency(Number(order.total_amount))}</TableCell>
-                    <TableCell>
-                      <Badge variant={statusVariant[order.status] || "outline"}>
-                        {statusLabels[order.status] || order.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
-                      {format(new Date(order.created_at), "dd/MM HH:mm", { locale: ptBR })}
-                    </TableCell>
+            <ScrollArea className="w-full" orientation="horizontal">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead className="hidden md:table-cell">Tipo</TableHead>
+                    <TableHead>Total</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="hidden sm:table-cell">Data</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {recentOrders.map((order) => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-medium">#{order.order_number}</TableCell>
+                      <TableCell>{order.customer_name || "—"}</TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        <Badge variant="outline">{orderTypeLabels[order.order_type] || order.order_type}</Badge>
+                      </TableCell>
+                      <TableCell className="font-medium">{formatCurrency(Number(order.total_amount))}</TableCell>
+                      <TableCell>
+                        <Badge variant={statusVariant[order.status] || "outline"}>
+                          {statusLabels[order.status] || order.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground text-sm hidden sm:table-cell">
+                        {format(new Date(order.created_at), "dd/MM HH:mm", { locale: ptBR })}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ScrollArea>
           )}
         </CardContent>
       </Card>

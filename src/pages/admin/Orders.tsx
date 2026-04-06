@@ -3,17 +3,21 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, Eye, Printer } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Loader2, Eye, Printer, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { EmptyState } from "@/components/admin/EmptyState";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Order = Tables<"orders">;
@@ -35,6 +39,16 @@ const nextStatus: Record<string, string> = {
   pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "delivered",
 };
 
+function OrdersSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-8 w-32" />
+      <div className="flex gap-3"><Skeleton className="h-9 w-40" /><Skeleton className="h-9 w-40" /></div>
+      <Card><div className="p-4 space-y-3">{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div></Card>
+    </div>
+  );
+}
+
 export default function Orders() {
   const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
   const { toast } = useToast();
@@ -44,10 +58,7 @@ export default function Orders() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selected, setSelected] = useState<Order | null>(null);
 
-  // Clear notification badge when visiting the orders page
-  useEffect(() => {
-    clearNotifications();
-  }, [clearNotifications]);
+  useEffect(() => { clearNotifications(); }, [clearNotifications]);
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["admin-orders", restaurant?.id, statusFilter, typeFilter],
@@ -100,18 +111,20 @@ export default function Orders() {
     w.print();
   };
 
-  if (loadingRestaurant || isLoading) {
-    return <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
-  }
+  if (loadingRestaurant || isLoading) return <OrdersSkeleton />;
 
   if (!restaurant) {
-    return <div className="space-y-6"><h1 className="text-3xl font-bold">Pedidos</h1>
-      <Card><CardContent className="py-10 text-center text-muted-foreground">Configure seu restaurante primeiro.</CardContent></Card></div>;
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Pedidos" />
+        <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Restaurante não configurado" description='Configure seu restaurante primeiro em "Configurações".' />
+      </div>
+    );
   }
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Pedidos</h1>
+      <PageHeader title="Pedidos" description="Gerencie os pedidos do seu restaurante" />
 
       <div className="flex gap-3 flex-wrap">
         <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -131,44 +144,45 @@ export default function Orders() {
       </div>
 
       {orders.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-muted-foreground">Nenhum pedido encontrado.</CardContent></Card>
+        <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Nenhum pedido encontrado" description="Quando seus clientes fizerem pedidos, eles aparecerão aqui." />
       ) : (
         <Card>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>#</TableHead>
-                <TableHead>Cliente</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Total</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Data</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {orders.map((o) => (
-                <TableRow key={o.id}>
-                  <TableCell className="font-medium">#{o.order_number}</TableCell>
-                  <TableCell>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
-                  <TableCell><Badge variant="outline">{orderTypeLabels[o.order_type]}</Badge></TableCell>
-                  <TableCell className="font-medium">{fmt(Number(o.total_amount))}</TableCell>
-                  <TableCell><Badge variant={statusVariant[o.status]}>{statusLabels[o.status]}</Badge></TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
-                      <Button variant="ghost" size="icon" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
-                    </div>
-                  </TableCell>
+          <ScrollArea className="w-full" orientation="horizontal">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>#</TableHead>
+                  <TableHead>Cliente</TableHead>
+                  <TableHead className="hidden md:table-cell">Tipo</TableHead>
+                  <TableHead>Total</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="hidden sm:table-cell">Data</TableHead>
+                  <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {orders.map((o) => (
+                  <TableRow key={o.id}>
+                    <TableCell className="font-medium">#{o.order_number}</TableCell>
+                    <TableCell>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
+                    <TableCell className="hidden md:table-cell"><Badge variant="outline">{orderTypeLabels[o.order_type]}</Badge></TableCell>
+                    <TableCell className="font-medium">{fmt(Number(o.total_amount))}</TableCell>
+                    <TableCell><Badge variant={statusVariant[o.status]}>{statusLabels[o.status]}</Badge></TableCell>
+                    <TableCell className="text-sm text-muted-foreground hidden sm:table-cell">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="icon" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </ScrollArea>
         </Card>
       )}
 
-      {/* Order Detail Dialog */}
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent className="max-w-md">
           {selected && (
@@ -177,29 +191,18 @@ export default function Orders() {
                 <DialogTitle>Pedido #{selected.order_number}</DialogTitle>
               </DialogHeader>
               <div className="space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Status</span>
-                  <Badge variant={statusVariant[selected.status]}>{statusLabels[selected.status]}</Badge>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Tipo</span>
-                  <span>{orderTypeLabels[selected.order_type]}</span>
-                </div>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Status</span><Badge variant={statusVariant[selected.status]}>{statusLabels[selected.status]}</Badge></div>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Tipo</span><span>{orderTypeLabels[selected.order_type]}</span></div>
                 {selected.customer_name && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Cliente</span><span>{selected.customer_name}</span></div>}
                 {selected.customer_phone && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Telefone</span><span>{selected.customer_phone}</span></div>}
                 {selected.table_number && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mesa</span><span>{selected.table_number}</span></div>}
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
                 <Separator />
                 {((selected.items as any[]) || []).map((item: any, idx: number) => (
-                  <div key={idx} className="flex justify-between text-sm">
-                    <span>{item.quantity}x {item.name}</span>
-                    <span>{fmt(item.price * item.quantity)}</span>
-                  </div>
+                  <div key={idx} className="flex justify-between text-sm"><span>{item.quantity}x {item.name}</span><span>{fmt(item.price * item.quantity)}</span></div>
                 ))}
                 <Separator />
-                <div className="flex justify-between font-bold">
-                  <span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span>
-                </div>
+                <div className="flex justify-between font-bold"><span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span></div>
                 {selected.notes && <><Separator /><p className="text-sm"><span className="text-muted-foreground">Obs:</span> {selected.notes}</p></>}
               </div>
               <DialogFooter className="flex-col gap-2 sm:flex-col">

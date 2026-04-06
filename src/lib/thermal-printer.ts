@@ -188,11 +188,11 @@ export class ThermalPrinter {
   }
 
   static get isUSBSupported(): boolean {
-    return "usb" in navigator;
+    return "usb" in (navigator as any);
   }
 
   static get isBluetoothSupported(): boolean {
-    return "bluetooth" in navigator;
+    return "bluetooth" in (navigator as any);
   }
 
   async connectUSB(): Promise<void> {

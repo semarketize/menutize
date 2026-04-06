@@ -61,6 +61,13 @@ const schema = z.object({
   manually_closed: z.boolean().optional(),
   facebook_pixel_id: z.string().optional(),
   gtm_id: z.string().optional(),
+  theme_primary_color: z.string().optional(),
+  theme_secondary_color: z.string().optional(),
+  theme_bg_color: z.string().optional(),
+  loyalty_enabled: z.boolean().optional(),
+  loyalty_orders_required: z.coerce.number().min(2).optional(),
+  loyalty_discount_type: z.enum(["percentage", "fixed"]).optional(),
+  loyalty_discount_value: z.coerce.number().min(0).optional(),
 });
 
 type FormValues = z.infer<typeof schema>;

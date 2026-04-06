@@ -294,7 +294,7 @@ export default function Orders() {
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="icon" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" onClick={() => printReceipt(o as any, restaurant?.name)}><Printer className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
                         {o.customer_phone && (
                           <Button variant="ghost" size="icon" className="text-emerald-600 hover:text-emerald-700" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
                             <MessageCircle className="h-4 w-4" />

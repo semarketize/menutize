@@ -142,6 +142,15 @@ export default function Products() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={(prod as any).is_paused ? "Disponibilizar" : "Pausar (indisponível)"}
+                          onClick={() => toggleProductPaused({ id: prod.id, is_paused: !(prod as any).is_paused })}
+                          className={(prod as any).is_paused ? "text-amber-600 hover:text-amber-700" : "text-muted-foreground"}
+                        >
+                          {(prod as any).is_paused ? <PlayCircle className="h-4 w-4" /> : <PauseCircle className="h-4 w-4" />}
+                        </Button>
                         <Button variant="ghost" size="icon" onClick={() => handleEdit(prod)}><Pencil className="h-4 w-4" /></Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>

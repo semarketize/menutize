@@ -130,12 +130,8 @@ export default function WaiterMode() {
   if (!restaurant.waiter_access_enabled) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Modo Garçom</h1>
-        <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">
-            O modo garçom está desativado. Ative em Configurações.
-          </CardContent>
-        </Card>
+        <PageHeader title="Modo Garçom" />
+        <EmptyState icon={<UtensilsCrossed className="h-8 w-8" />} title="Modo garçom desativado" description="Ative o modo garçom em Configurações → Informações." />
       </div>
     );
   }

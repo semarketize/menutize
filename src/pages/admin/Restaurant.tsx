@@ -212,6 +212,7 @@ export default function Restaurant() {
               <TabsTrigger value="hours" className="gap-1.5 shrink-0"><CalendarClock className="h-4 w-4" /> Horários</TabsTrigger>
               <TabsTrigger value="theme" className="gap-1.5 shrink-0"><Palette className="h-4 w-4" /> Tema</TabsTrigger>
               <TabsTrigger value="loyalty" className="gap-1.5 shrink-0"><Gift className="h-4 w-4" /> Fidelidade</TabsTrigger>
+              <TabsTrigger value="printer" className="gap-1.5 shrink-0"><Printer className="h-4 w-4" /> Impressora</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
             </TabsList>
 

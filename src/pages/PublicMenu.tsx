@@ -79,8 +79,9 @@ function MenuContent() {
     }
   };
 
-  // Filter products based on search
-  const filteredProducts = products.filter((p) => {
+  // Filter out paused products and apply search
+  const availableProducts = products.filter((p) => !(p as any).is_paused);
+  const filteredProducts = availableProducts.filter((p) => {
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return p.name.toLowerCase().includes(q) || (p.description?.toLowerCase().includes(q));

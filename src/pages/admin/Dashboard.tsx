@@ -88,27 +88,27 @@ export default function Dashboard() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader title="Dashboard" description="Visão geral do seu restaurante" />
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         {summaryCards.map((card) => (
-          <Card key={card.title} className="transition-all duration-200 hover:shadow-md hover:-translate-y-0.5">
+          <Card key={card.title} className="transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 border-border/60">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{card.title}</CardTitle>
-              <div className={`rounded-lg p-2 ${card.bgIcon}`}>
-                <card.icon className={`h-4 w-4 ${card.iconColor}`} />
+              <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{card.title}</CardTitle>
+              <div className={`rounded-xl p-2.5 ${card.bgIcon}`}>
+                <card.icon className={`h-5 w-5 ${card.iconColor}`} />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{card.value}</div>
+              <div className="text-2xl font-semibold tracking-tight">{card.value}</div>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      <Card>
-        <CardHeader><CardTitle>Vendas - Últimos 7 dias</CardTitle></CardHeader>
+      <Card className="border-border/60">
+        <CardHeader><CardTitle className="text-base font-semibold">Vendas — Últimos 7 dias</CardTitle></CardHeader>
         <CardContent>
           {chartData.every((d) => d.total === 0) ? (
             <p className="text-muted-foreground text-center py-8">Nenhuma venda nos últimos 7 dias.</p>
@@ -129,8 +129,8 @@ export default function Dashboard() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle>Pedidos Recentes</CardTitle></CardHeader>
+      <Card className="border-border/60">
+        <CardHeader><CardTitle className="text-base font-semibold">Pedidos Recentes</CardTitle></CardHeader>
         <CardContent>
           {recentOrders.length === 0 ? (
             <p className="text-muted-foreground text-center py-8">Nenhum pedido ainda. Configure seu cardápio para começar a receber pedidos!</p>
@@ -148,8 +148,8 @@ export default function Dashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recentOrders.map((order) => (
-                    <TableRow key={order.id}>
+                  {recentOrders.map((order, idx) => (
+                    <TableRow key={order.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
                       <TableCell className="font-medium">#{order.order_number}</TableCell>
                       <TableCell>{order.customer_name || "—"}</TableCell>
                       <TableCell className="hidden md:table-cell">

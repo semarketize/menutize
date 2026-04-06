@@ -259,8 +259,8 @@ export default function Orders() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {orders.map((o) => (
-                  <TableRow key={o.id}>
+                {orders.map((o, idx) => (
+                  <TableRow key={o.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
                     <TableCell className="font-medium">#{o.order_number}</TableCell>
                     <TableCell>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
                     <TableCell className="hidden md:table-cell"><Badge variant="outline">{orderTypeLabels[o.order_type]}</Badge></TableCell>

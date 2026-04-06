@@ -100,6 +100,21 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
                 title: "🔔 Novo pedido!",
                 description: `Pedido #${newOrder.order_number} recebido`,
               });
+
+              // Auto-print if thermal printer connected and enabled
+              if (isConnected && autoPrint) {
+                // Fetch full order to print
+                supabase
+                  .from("orders")
+                  .select("*")
+                  .eq("id", newOrder.id)
+                  .single()
+                  .then(({ data }) => {
+                    if (data) {
+                      printOrder(data as any, restaurant?.name).catch(() => {});
+                    }
+                  });
+              }
             }
           }
           queryClient.invalidateQueries({ queryKey: ["admin-orders"] });

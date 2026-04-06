@@ -26,6 +26,7 @@ import MenuLayout from "./pages/MenuLayout";
 import PublicMenu from "./pages/PublicMenu";
 import Checkout from "./pages/Checkout";
 import OrderTracking from "./pages/OrderTracking";
+import WaiterPublic from "./pages/WaiterPublic";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({

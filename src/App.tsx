@@ -28,6 +28,8 @@ import PublicMenu from "./pages/PublicMenu";
 import Checkout from "./pages/Checkout";
 import OrderTracking from "./pages/OrderTracking";
 import WaiterPublic from "./pages/WaiterPublic";
+import ReviewPage from "./pages/ReviewPage";
+import Reviews from "./pages/admin/Reviews";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({

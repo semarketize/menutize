@@ -84,6 +84,20 @@ export function useDashboardStats() {
     enabled: !!restaurantId,
   });
 
+  const avgRatingQuery = useQuery({
+    queryKey: ["dashboard-avg-rating", restaurantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("reviews")
+        .select("rating")
+        .eq("restaurant_id", restaurantId!);
+      if (error) throw error;
+      if (!data || data.length === 0) return 0;
+      return data.reduce((sum, r) => sum + r.rating, 0) / data.length;
+    },
+    enabled: !!restaurantId,
+  });
+
   const salesChart = useQuery({
     queryKey: ["dashboard-chart", restaurantId],
     queryFn: async () => {
@@ -117,6 +131,7 @@ export function useDashboardStats() {
     monthTotal.refetch();
     recentOrders.refetch();
     salesChart.refetch();
+    avgRatingQuery.refetch();
   };
 
   return {
@@ -124,6 +139,7 @@ export function useDashboardStats() {
     pendingOrders: pendingOrders.data ?? 0,
     activeProducts: activeProducts.data ?? 0,
     monthTotal: monthTotal.data ?? 0,
+    avgRating: avgRatingQuery.data ?? 0,
     recentOrders: recentOrders.data ?? [],
     chartData: salesChart.data ?? [],
     isLoading: salesToday.isLoading,

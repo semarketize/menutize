@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { AdminSidebar } from "@/components/AdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { OrderNotificationProvider } from "@/contexts/OrderNotificationContext";
+import { ThermalPrinterProvider } from "@/contexts/ThermalPrinterContext";
 
 const routeTitles: Record<string, string> = {
   "/admin": "Dashboard",

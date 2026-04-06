@@ -82,7 +82,7 @@ export default function Checkout() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method, delivery_fee")
+        .select("delivery_zones, payment_methods, custom_payment_method")
         .eq("id", restaurantId!)
         .single();
       if (error) throw error;

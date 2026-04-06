@@ -135,6 +135,13 @@ export default function Restaurant() {
         manually_closed: restaurant.manually_closed || false,
         facebook_pixel_id: restaurant.facebook_pixel_id || "",
         gtm_id: restaurant.gtm_id || "",
+        theme_primary_color: (restaurant as any).theme_primary_color || "#ea580c",
+        theme_secondary_color: (restaurant as any).theme_secondary_color || "#fb923c",
+        theme_bg_color: (restaurant as any).theme_bg_color || "#fff7ed",
+        loyalty_enabled: (restaurant as any).loyalty_enabled || false,
+        loyalty_orders_required: (restaurant as any).loyalty_orders_required || 10,
+        loyalty_discount_type: (restaurant as any).loyalty_discount_type || "percentage",
+        loyalty_discount_value: (restaurant as any).loyalty_discount_value || 10,
       });
       setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
       setDeliveryZones((restaurant.delivery_zones as unknown as DeliveryZone[]) || []);

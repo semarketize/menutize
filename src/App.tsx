@@ -65,6 +65,9 @@ const App = () => (
             {/* Order tracking (no cart needed) */}
             <Route path="/menu/:restaurantId/pedido/:orderId" element={<OrderTracking />} />
 
+            {/* Public waiter mode */}
+            <Route path="/waiter/:restaurantId" element={<WaiterPublic />} />
+
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="restaurant" element={<Restaurant />} />

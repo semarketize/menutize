@@ -345,7 +345,7 @@ export default function Orders() {
                 <DialogTitle className="flex items-center justify-between">
                   <span>Pedido #{selected.order_number}</span>
                   <div className="flex gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => printReceipt(selected as any, restaurant?.name)}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(selected)}>
                       <Printer className="h-4 w-4" />
                     </Button>
                     {selected.customer_phone && (

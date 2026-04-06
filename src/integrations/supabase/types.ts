@@ -362,6 +362,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_items_to_table_order: {
+        Args: {
+          _customer_name?: string
+          _new_items: Json
+          _new_subtotal: number
+          _new_total: number
+          _order_id: string
+        }
+        Returns: undefined
+      }
       get_user_restaurant_ids: { Args: { _user_id: string }; Returns: string[] }
       has_role: {
         Args: {

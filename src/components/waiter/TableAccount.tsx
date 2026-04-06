@@ -63,6 +63,11 @@ export function TableAccount({ restaurantId, tableNumber, onAddMore, onTableClos
         .in("id", ids);
       if (error) throw error;
       toast({ title: `Mesa ${tableNumber} fechada com sucesso!` });
+      // Invalidate all related queries so table shows as free
+      queryClient.invalidateQueries({ queryKey: ["waiter-active-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["waiter-table-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["waiter-table-occupied"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-waiter-active-orders"] });
       refetch();
       onTableClosed();
     } catch (err: any) {

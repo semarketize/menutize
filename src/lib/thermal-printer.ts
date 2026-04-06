@@ -228,14 +228,14 @@ export class ThermalPrinter {
   async connectBluetooth(): Promise<void> {
     if (!ThermalPrinter.isBluetoothSupported) throw new Error("Web Bluetooth não suportado neste navegador");
 
-    const device = await navigator.bluetooth.requestDevice({
+    const device = await (navigator as any).bluetooth.requestDevice({
       acceptAllDevices: true,
       optionalServices: [BT_SERVICE_UUID, BT_SPP_UUID],
     });
 
     const server = await device.gatt!.connect();
 
-    let characteristic: BluetoothRemoteGATTCharacteristic | null = null;
+    let characteristic: any = null;
 
     // Try primary service first
     try {

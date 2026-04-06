@@ -128,6 +128,7 @@ export default function Orders() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const { clearNotifications } = useOrderNotifications();
+  const { isConnected: thermalConnected, printOrder: thermalPrint } = useThermalPrinter();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");

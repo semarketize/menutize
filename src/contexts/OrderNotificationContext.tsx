@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 
 interface OrderNotificationContextType {
   pendingCount: number;

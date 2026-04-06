@@ -83,6 +83,7 @@ const App = () => (
               <Route path="qrcodes" element={<TableQRCodes />} />
               <Route path="preview" element={<MenuPreview />} />
               <Route path="reports" element={<Reports />} />
+              <Route path="reviews" element={<Reviews />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>

@@ -136,6 +136,17 @@ export default function Orders() {
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
 
+  const handlePrint = useCallback((order: Order) => {
+    if (thermalConnected) {
+      thermalPrint(order as any, restaurant?.name).catch(() => {
+        // Fallback to browser print
+        printReceipt(order as any, restaurant?.name);
+      });
+    } else {
+      printReceipt(order as any, restaurant?.name);
+    }
+  }, [thermalConnected, thermalPrint, restaurant?.name]);
+
   useEffect(() => { clearNotifications(); }, [clearNotifications]);
 
   const { data: orders = [], isLoading } = useQuery({

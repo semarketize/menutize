@@ -86,6 +86,7 @@ export default function Dashboard() {
     { title: "Pedidos Pendentes", value: String(pendingOrders), icon: ClipboardList, ...cardStyles[1] },
     { title: "Produtos Ativos", value: String(activeProducts), icon: ShoppingBag, ...cardStyles[2] },
     { title: "Total do Mês", value: formatCurrency(monthTotal), icon: TrendingUp, ...cardStyles[3] },
+    { title: "Avaliação Média", value: avgRating > 0 ? avgRating.toFixed(1) + " ⭐" : "—", icon: Star, ...cardStyles[4] },
   ];
 
   return (

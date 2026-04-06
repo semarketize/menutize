@@ -124,6 +124,11 @@ export default function Products() {
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <div className="flex gap-1 flex-wrap">
+                        {(prod as any).is_paused && (
+                          <Badge variant="destructive" className="text-xs gap-1">
+                            <PauseCircle className="h-3 w-3" />Indisponível
+                          </Badge>
+                        )}
                         {prod.is_on_sale && <Badge className="bg-primary/10 text-primary text-xs"><Tag className="h-3 w-3 mr-1" />Promo</Badge>}
                         {prod.stock_enabled && (
                           <Badge variant={prod.stock_quantity > 0 ? "secondary" : "destructive"} className="text-xs">

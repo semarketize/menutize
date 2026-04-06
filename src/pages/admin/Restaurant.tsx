@@ -173,7 +173,14 @@ export default function Restaurant() {
       gtm_id: values.gtm_id || null,
       working_hours: workingHours as unknown as any,
       delivery_zones: deliveryZones as unknown as any,
-    });
+      theme_primary_color: values.theme_primary_color || "#ea580c",
+      theme_secondary_color: values.theme_secondary_color || "#fb923c",
+      theme_bg_color: values.theme_bg_color || "#fff7ed",
+      loyalty_enabled: values.loyalty_enabled || false,
+      loyalty_orders_required: values.loyalty_orders_required || 10,
+      loyalty_discount_type: values.loyalty_discount_type || "percentage",
+      loyalty_discount_value: values.loyalty_discount_value || 10,
+    } as any);
   };
 
   if (isLoading) {

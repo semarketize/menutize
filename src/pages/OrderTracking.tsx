@@ -171,7 +171,14 @@ export default function OrderTracking() {
           </CardContent>
         </Card>
 
-        <div className="text-center">
+        <div className="text-center space-x-3">
+          {order.status === "delivered" && (
+            <Button asChild>
+              <Link to={`/menu/${restaurantId}/pedido/${orderId}/avaliar`}>
+                <Star className="h-4 w-4 mr-2" /> Avaliar pedido
+              </Link>
+            </Button>
+          )}
           <Button asChild variant="outline">
             <Link to={`/menu/${restaurantId}/delivery`}>Fazer novo pedido</Link>
           </Button>

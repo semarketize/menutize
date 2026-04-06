@@ -11,7 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2, Eye, Printer, ClipboardList } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -31,6 +32,22 @@ const statusVariant: Record<string, "default" | "secondary" | "destructive" | "o
   pending: "outline", confirmed: "secondary", preparing: "default",
   ready: "default", delivered: "secondary", cancelled: "destructive",
 };
+const statusColors: Record<string, string> = {
+  pending: "border-yellow-400 bg-yellow-50 dark:bg-yellow-950/20",
+  confirmed: "border-blue-400 bg-blue-50 dark:bg-blue-950/20",
+  preparing: "border-orange-400 bg-orange-50 dark:bg-orange-950/20",
+  ready: "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20",
+  delivered: "border-muted bg-muted/30",
+  cancelled: "border-destructive/40 bg-destructive/5",
+};
+const statusHeaderColors: Record<string, string> = {
+  pending: "bg-yellow-500",
+  confirmed: "bg-blue-500",
+  preparing: "bg-orange-500",
+  ready: "bg-emerald-500",
+  delivered: "bg-muted-foreground/50",
+  cancelled: "bg-destructive/70",
+};
 const orderTypeLabels: Record<string, string> = {
   delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa",
 };
@@ -38,12 +55,71 @@ const nextStatus: Record<string, string> = {
   pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "delivered",
 };
 
+const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready"] as const;
+
 function OrdersSkeleton() {
   return (
     <div className="space-y-6">
       <Skeleton className="h-8 w-32" />
       <div className="flex gap-3"><Skeleton className="h-9 w-40" /><Skeleton className="h-9 w-40" /></div>
       <Card><div className="p-4 space-y-3">{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div></Card>
+    </div>
+  );
+}
+
+// Kanban card component
+function KanbanCard({ order, onView, onAdvance, isPending }: {
+  order: Order;
+  onView: () => void;
+  onAdvance?: () => void;
+  isPending: boolean;
+}) {
+  const items = (order.items as any[]) || [];
+  const next = nextStatus[order.status];
+
+  return (
+    <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]}`}>
+      <div className="flex items-center justify-between">
+        <span className="font-bold text-sm">#{order.order_number}</span>
+        <span className="text-xs text-muted-foreground flex items-center gap-1">
+          <Clock className="h-3 w-3" />
+          {format(new Date(order.created_at), "HH:mm")}
+        </span>
+      </div>
+
+      {(order.customer_name || order.table_number) && (
+        <p className="text-sm font-medium truncate">
+          {order.customer_name || "—"}
+          {order.table_number ? ` · Mesa ${order.table_number}` : ""}
+        </p>
+      )}
+
+      <div className="space-y-0.5">
+        {items.slice(0, 3).map((item: any, idx: number) => (
+          <p key={idx} className="text-xs text-muted-foreground truncate">
+            {item.quantity}x {item.name}
+          </p>
+        ))}
+        {items.length > 3 && (
+          <p className="text-xs text-muted-foreground">+{items.length - 3} mais...</p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between pt-1">
+        <span className="font-bold text-sm text-primary">{fmt(Number(order.total_amount))}</span>
+        <Badge variant="outline" className="text-[10px] h-5">{orderTypeLabels[order.order_type]}</Badge>
+      </div>
+
+      <div className="flex gap-1.5 pt-1">
+        <Button variant="outline" size="sm" className="flex-1 h-7 text-xs" onClick={onView}>
+          <Eye className="h-3 w-3 mr-1" /> Ver
+        </Button>
+        {next && (
+          <Button size="sm" className="flex-1 h-7 text-xs" onClick={onAdvance} disabled={isPending}>
+            {statusLabels[next]} <ChevronRight className="h-3 w-3 ml-1" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -56,6 +132,7 @@ export default function Orders() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selected, setSelected] = useState<Order | null>(null);
+  const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
 
   useEffect(() => { clearNotifications(); }, [clearNotifications]);
 
@@ -123,16 +200,37 @@ export default function Orders() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Pedidos" description="Gerencie os pedidos do seu restaurante" />
+      <PageHeader title="Pedidos" description="Gerencie os pedidos do seu restaurante">
+        <div className="flex items-center border rounded-lg overflow-hidden">
+          <Button
+            variant={viewMode === "table" ? "default" : "ghost"}
+            size="sm"
+            className="rounded-none h-8 px-3"
+            onClick={() => setViewMode("table")}
+          >
+            <LayoutList className="h-4 w-4 mr-1" /> Tabela
+          </Button>
+          <Button
+            variant={viewMode === "kanban" ? "default" : "ghost"}
+            size="sm"
+            className="rounded-none h-8 px-3"
+            onClick={() => setViewMode("kanban")}
+          >
+            <Columns3 className="h-4 w-4 mr-1" /> Kanban
+          </Button>
+        </div>
+      </PageHeader>
 
       <div className="flex gap-3 flex-wrap">
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-40"><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os status</SelectItem>
-            {Object.entries(statusLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        {viewMode === "table" && (
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-40"><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os status</SelectItem>
+              {Object.entries(statusLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
         <Select value={typeFilter} onValueChange={setTypeFilter}>
           <SelectTrigger className="w-40"><SelectValue placeholder="Tipo" /></SelectTrigger>
           <SelectContent>
@@ -144,7 +242,8 @@ export default function Orders() {
 
       {orders.length === 0 ? (
         <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Nenhum pedido encontrado" description="Quando seus clientes fizerem pedidos, eles aparecerão aqui." />
-      ) : (
+      ) : viewMode === "table" ? (
+        /* TABLE VIEW */
         <Card>
           <div className="w-full overflow-x-auto">
             <Table>
@@ -180,6 +279,45 @@ export default function Orders() {
             </Table>
           </div>
         </Card>
+      ) : (
+        /* KANBAN VIEW */
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {KANBAN_COLUMNS.map((status) => {
+            const columnOrders = orders.filter((o) => o.status === status);
+            return (
+              <div key={status} className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className={`h-3 w-3 rounded-full ${statusHeaderColors[status]}`} />
+                  <h3 className="font-semibold text-sm">{statusLabels[status]}</h3>
+                  <Badge variant="secondary" className="text-xs h-5 min-w-5 justify-center">
+                    {columnOrders.length}
+                  </Badge>
+                </div>
+                <ScrollArea className="h-[calc(100vh-280px)]">
+                  <div className="space-y-2 pr-2">
+                    {columnOrders.length === 0 ? (
+                      <div className="rounded-lg border-2 border-dashed p-6 text-center text-xs text-muted-foreground">
+                        Nenhum pedido
+                      </div>
+                    ) : (
+                      columnOrders.map((order) => (
+                        <KanbanCard
+                          key={order.id}
+                          order={order}
+                          onView={() => setSelected(order)}
+                          onAdvance={nextStatus[order.status] ? () => {
+                            updateStatus.mutate({ id: order.id, status: nextStatus[order.status] });
+                          } : undefined}
+                          isPending={updateStatus.isPending}
+                        />
+                      ))
+                    )}
+                  </div>
+                </ScrollArea>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>

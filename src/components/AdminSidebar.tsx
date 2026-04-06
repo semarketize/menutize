@@ -27,6 +27,8 @@ import {
   SidebarFooter,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import logo from "@/assets/logo-menutize.png";
 
 const menuItems = [
@@ -44,8 +46,10 @@ const menuItems = [
 export function AdminSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-  const { signOut, isSuperAdmin } = useAuth();
+  const { signOut, isSuperAdmin, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
+
+  const userInitial = user?.email?.[0]?.toUpperCase() || "U";
 
   return (
     <Sidebar collapsible="icon">
@@ -57,26 +61,39 @@ export function AdminSidebar() {
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {menuItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to={item.url}
-                      end={item.url === "/admin"}
-                      className="hover:bg-sidebar-accent/50 relative"
-                      activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold"
-                    >
-                      <item.icon className="mr-2 h-4 w-4" />
-                      {!collapsed && <span>{item.title}</span>}
-                      {item.url === "/admin/orders" && pendingCount > 0 && (
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground animate-pulse">
-                          {pendingCount > 99 ? "99+" : pendingCount}
-                        </span>
+              {menuItems.map((item) => {
+                const link = (
+                  <NavLink
+                    to={item.url}
+                    end={item.url === "/admin"}
+                    className="hover:bg-sidebar-accent/50 relative border-l-2 border-transparent"
+                    activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary"
+                  >
+                    <item.icon className="mr-2 h-4 w-4 shrink-0" />
+                    {!collapsed && <span>{item.title}</span>}
+                    {item.url === "/admin/orders" && pendingCount > 0 && (
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground animate-pulse">
+                        {pendingCount > 99 ? "99+" : pendingCount}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild>
+                      {collapsed ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>{link}</TooltipTrigger>
+                          <TooltipContent side="right">{item.title}</TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        link
                       )}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -86,7 +103,7 @@ export function AdminSidebar() {
           {isSuperAdmin && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
-                <NavLink to="/superadmin" className="hover:bg-sidebar-accent/50" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold">
+                <NavLink to="/superadmin" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
                   <Shield className="mr-2 h-4 w-4" />
                   {!collapsed && <span>Super Admin</span>}
                 </NavLink>
@@ -95,9 +112,11 @@ export function AdminSidebar() {
           )}
           <SidebarMenuItem>
             <SidebarMenuButton asChild>
-              <NavLink to="/admin/profile" className="hover:bg-sidebar-accent/50" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold">
-                <UserCircle className="mr-2 h-4 w-4" />
-                {!collapsed && <span>Meu Perfil</span>}
+              <NavLink to="/admin/profile" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
+                <Avatar className="h-5 w-5 mr-2">
+                  <AvatarFallback className="text-[10px] bg-primary/10 text-primary">{userInitial}</AvatarFallback>
+                </Avatar>
+                {!collapsed && <span className="truncate">{user?.email || "Meu Perfil"}</span>}
               </NavLink>
             </SidebarMenuButton>
           </SidebarMenuItem>

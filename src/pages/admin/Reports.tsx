@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useReports } from "@/hooks/useReports";
+import { PageHeader } from "@/components/admin/PageHeader";
 
 const COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2, 160 60% 45%))", "hsl(var(--chart-3, 30 80% 55%))", "hsl(var(--chart-4, 280 65% 60%))", "hsl(var(--chart-5, 340 75% 55%))"];
 
@@ -52,10 +53,7 @@ export default function Reports() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Relatórios</h1>
-        <p className="text-muted-foreground">Acompanhe as vendas e o desempenho do seu restaurante.</p>
-      </div>
+      <PageHeader title="Relatórios" description="Acompanhe as vendas e o desempenho do seu restaurante" />
 
       {/* Period filter */}
       <div className="flex flex-wrap items-center gap-2">
@@ -226,7 +224,7 @@ export default function Reports() {
 
 function SummaryCard({ icon: Icon, title, value }: { icon: React.ElementType; title: string; value: string }) {
   return (
-    <Card>
+    <Card className="transition-all duration-200 hover:shadow-md hover:-translate-y-0.5">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
         <Icon className="h-4 w-4 text-muted-foreground" />

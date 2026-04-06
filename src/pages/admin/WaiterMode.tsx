@@ -35,6 +35,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { EmptyState } from "@/components/admin/EmptyState";
 import { format } from "date-fns";
 
 const fmt = (v: number) =>
@@ -119,12 +121,8 @@ export default function WaiterMode() {
   if (!restaurant) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Modo Garçom</h1>
-        <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">
-            Configure seu restaurante primeiro.
-          </CardContent>
-        </Card>
+        <PageHeader title="Modo Garçom" />
+        <EmptyState icon={<UtensilsCrossed className="h-8 w-8" />} title="Restaurante não configurado" description="Configure seu restaurante primeiro." />
       </div>
     );
   }
@@ -132,12 +130,8 @@ export default function WaiterMode() {
   if (!restaurant.waiter_access_enabled) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Modo Garçom</h1>
-        <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">
-            O modo garçom está desativado. Ative em Configurações.
-          </CardContent>
-        </Card>
+        <PageHeader title="Modo Garçom" />
+        <EmptyState icon={<UtensilsCrossed className="h-8 w-8" />} title="Modo garçom desativado" description="Ative o modo garçom em Configurações → Informações." />
       </div>
     );
   }
@@ -152,8 +146,8 @@ export default function WaiterMode() {
     };
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Modo Garçom</h1>
-        <Card className="max-w-sm mx-auto">
+      <PageHeader title="Modo Garçom" />
+      <Card className="max-w-sm mx-auto">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Lock className="h-5 w-5" /> Acesso
@@ -365,21 +359,14 @@ export default function WaiterMode() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <UtensilsCrossed className="h-6 w-6" /> Modo Garçom
-        </h1>
-        <div className="flex items-center gap-2">
-          {cart.length > 0 && (
-            <Badge variant="secondary" className="text-sm">
-              {fmt(cartTotal)}
-            </Badge>
-          )}
-          <Button onClick={() => setOrderDialogOpen(true)} disabled={cart.length === 0}>
-            <ShoppingCart className="h-4 w-4 mr-2" /> Enviar ({cart.length})
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Modo Garçom" icon={<UtensilsCrossed className="h-6 w-6" />}>
+        {cart.length > 0 && (
+          <Badge variant="secondary" className="text-sm">{fmt(cartTotal)}</Badge>
+        )}
+        <Button onClick={() => setOrderDialogOpen(true)} disabled={cart.length === 0}>
+          <ShoppingCart className="h-4 w-4 mr-2" /> Enviar ({cart.length})
+        </Button>
+      </PageHeader>
 
       {/* Table selection */}
       <Card>

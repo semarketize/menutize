@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Save, KeyRound } from "lucide-react";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export default function Profile() {
   const { user } = useAuth();
@@ -82,10 +84,29 @@ export default function Profile() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <h1 className="text-2xl font-bold text-foreground">Meu Perfil</h1>
+      <PageHeader title="Meu Perfil" description="Gerencie seus dados pessoais e senha" />
 
+      {/* Account info card */}
       <Card>
         <CardHeader>
+          <CardTitle className="text-lg">Informações da Conta</CardTitle>
+        </CardHeader>
+        <CardContent className="flex items-center gap-4">
+          <Avatar className="h-16 w-16">
+            {avatarUrl && <AvatarImage src={avatarUrl} alt={fullName} />}
+            <AvatarFallback className="text-lg bg-primary/10 text-primary">
+              {fullName?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "U"}
+            </AvatarFallback>
+          </Avatar>
+          <div>
+            <p className="font-medium">{fullName || "Sem nome"}</p>
+            <p className="text-sm text-muted-foreground">{user?.email}</p>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+
           <CardTitle className="text-lg">Dados Pessoais</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">

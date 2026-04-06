@@ -29,7 +29,7 @@ export default function Products() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
   const { categories } = useCategories();
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  const { products, isLoading, isError, refetch, upsertProduct, deleteProduct, toggleProductActive, isSaving } = useProducts(categoryFilter);
+  const { products, isLoading, isError, refetch, upsertProduct, deleteProduct, toggleProductActive, toggleProductPaused, isSaving } = useProducts(categoryFilter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
 

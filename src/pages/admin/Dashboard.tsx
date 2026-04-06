@@ -66,7 +66,7 @@ const cardStyles = [
 
 export default function Dashboard() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
-  const { salesToday, pendingOrders, activeProducts, monthTotal, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
+  const { salesToday, pendingOrders, activeProducts, monthTotal, avgRating, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
 
   if (loadingRestaurant || isLoading) return <DashboardSkeleton />;
 

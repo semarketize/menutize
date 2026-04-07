@@ -1,12 +1,15 @@
-import { useCart } from "@/contexts/CartContext";
+import { useCart, type CartItem } from "@/contexts/CartContext";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { ShoppingBag, Plus, Minus, Trash2, Truck, Store, Loader2 } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Trash2, Truck, Store, Loader2, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { ProductModal } from "@/components/menu/ProductModal";
+import type { Product } from "@/hooks/useProducts";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -20,6 +23,28 @@ export function CartSidebar() {
   const prevCount = useRef(totalItems);
   const [navigating, setNavigating] = useState(false);
   const [nudge, setNudge] = useState(false);
+  const [editingItem, setEditingItem] = useState<CartItem | null>(null);
+  const [editProduct, setEditProduct] = useState<Product | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState<string | null>(null);
+
+  const handleEditItem = useCallback(async (item: CartItem) => {
+    setLoadingEdit(item.id);
+    try {
+      const { data } = await supabase
+        .from("products")
+        .select("*")
+        .eq("id", item.productId)
+        .single();
+      if (data) {
+        setEditProduct(data as Product);
+        setEditingItem(item);
+        setEditModalOpen(true);
+      }
+    } finally {
+      setLoadingEdit(null);
+    }
+  }, []);
 
   const handleCheckout = () => {
     setNavigating(true);
@@ -53,6 +78,7 @@ export function CartSidebar() {
   const isPickup = orderType === "pickup";
 
   return (
+    <>
     <Sheet open={open} onOpenChange={setOpen}>
       {totalItems > 0 && !navigating && (
         <SheetTrigger asChild>
@@ -132,7 +158,10 @@ export function CartSidebar() {
                             <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => updateQuantity(item.id, item.quantity + 1)}>
                               <Plus className="h-3 w-3" />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:bg-red-50 ml-auto" onClick={() => removeItem(item.id)}>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground ml-auto" onClick={() => handleEditItem(item)} disabled={loadingEdit === item.id}>
+                              {loadingEdit === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-red-50" onClick={() => removeItem(item.id)}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
@@ -157,5 +186,19 @@ export function CartSidebar() {
         )}
       </SheetContent>
     </Sheet>
+
+    <ProductModal
+      open={editModalOpen}
+      onOpenChange={(v) => {
+        setEditModalOpen(v);
+        if (!v) {
+          setEditingItem(null);
+          setEditProduct(null);
+        }
+      }}
+      product={editProduct}
+      editingItem={editingItem}
+    />
+    </>
   );
 }

@@ -34,6 +34,7 @@ interface CartContextType {
   addItem: (item: Omit<CartItem, "id">) => void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
+  updateItem: (id: string, updates: Partial<Omit<CartItem, "id">>) => void;
   clearCart: () => void;
   subtotal: number;
   totalItems: number;
@@ -95,6 +96,9 @@ export function CartProvider({ children, orderType: initialOrderType, restaurant
     }
   }, []);
 
+  const updateItem = useCallback((id: string, updates: Partial<Omit<CartItem, "id">>) => {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...updates } : i)));
+  }, []);
   const clearCart = useCallback(() => {
     setItems([]);
     localStorage.removeItem(getStorageKey(restaurantId));
@@ -108,7 +112,7 @@ export function CartProvider({ children, orderType: initialOrderType, restaurant
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ items, orderType, setOrderType, tableNumber, restaurantId, slug, addItem, removeItem, updateQuantity, clearCart, subtotal, totalItems }}>
+    <CartContext.Provider value={{ items, orderType, setOrderType, tableNumber, restaurantId, slug, addItem, removeItem, updateQuantity, updateItem, clearCart, subtotal, totalItems }}>
       {children}
     </CartContext.Provider>
   );

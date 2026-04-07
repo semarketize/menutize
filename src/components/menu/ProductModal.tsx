@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Percent, Package } from "lucide-react";
-import { useCart, type CartItemOption, type ComboCartItem } from "@/contexts/CartContext";
+import { useCart, type CartItem, type CartItemOption, type ComboCartItem } from "@/contexts/CartContext";
 import type { Product, OptionGroup, ComboGroup } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 
@@ -22,10 +22,11 @@ interface Props {
   product: Product | null;
   disabled?: boolean;
   viewOnly?: boolean;
+  editingItem?: CartItem | null;
 }
 
-export function ProductModal({ open, onOpenChange, product, disabled, viewOnly }: Props) {
-  const { addItem } = useCart();
+export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, editingItem }: Props) {
+  const { addItem, updateItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [comboSelections, setComboSelections] = useState<Record<string, string[]>>({});
@@ -34,6 +35,35 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly }
   const [isSwiping, setIsSwiping] = useState(false);
   const touchStartY = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const isEditing = !!editingItem;
+
+  // Pre-fill state when editing an existing cart item
+  useEffect(() => {
+    if (!open) return;
+    if (editingItem) {
+      setQuantity(editingItem.quantity);
+      setObservations(editingItem.notes || "");
+      // Rebuild selections from cart item options
+      const sel: Record<string, string[]> = {};
+      editingItem.options.forEach((o) => {
+        if (!sel[o.groupName]) sel[o.groupName] = [];
+        sel[o.groupName].push(o.name);
+      });
+      setSelections(sel);
+      // Rebuild combo selections
+      const cSel: Record<string, string[]> = {};
+      editingItem.comboItems?.forEach((c) => {
+        if (!cSel[c.groupName]) cSel[c.groupName] = [];
+        cSel[c.groupName].push(c.productId);
+      });
+      setComboSelections(cSel);
+    } else {
+      setQuantity(1);
+      setSelections({});
+      setComboSelections({});
+      setObservations("");
+    }
+  }, [open, editingItem]);
 
   const groups = product ? (product.option_groups as unknown as OptionGroup[]) || [] : [];
   const comboGroups = product ? (product.combo_groups as unknown as ComboGroup[]) || [] : [];
@@ -115,7 +145,7 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly }
       });
     }
 
-    addItem({
+    const itemData = {
       productId: product.id,
       name: product.name,
       price: basePrice,
@@ -124,12 +154,14 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly }
       options: cartOptions,
       comboItems: cartComboItems.length > 0 ? cartComboItems : undefined,
       notes: observations.trim() || undefined,
-    });
+    };
 
-    setQuantity(1);
-    setSelections({});
-    setComboSelections({});
-    setObservations("");
+    if (isEditing && editingItem) {
+      updateItem(editingItem.id, itemData);
+    } else {
+      addItem(itemData);
+    }
+
     onOpenChange(false);
   };
 
@@ -283,7 +315,7 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly }
               disabled={!canAdd || disabled}
               className="w-full h-12 text-lg font-semibold bg-orange-600 hover:bg-orange-700 border-0"
             >
-              {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : "Adicionar ao Carrinho"}
+              {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : isEditing ? "Salvar Alterações" : "Adicionar ao Carrinho"}
             </Button>
           </div>
         )}

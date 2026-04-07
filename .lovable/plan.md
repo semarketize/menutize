@@ -1,22 +1,21 @@
 
 
-## Fix: Preview do cardápio piscando sem carregar
+## Trocar Poppins por font stack do sistema
 
-### Causa raiz
+Remover todas as referências ao Google Fonts (Poppins) e usar uma stack de fontes nativas do sistema operacional — Inter/system-ui no macOS, Segoe UI no Windows, Roboto no Android. Resultado: zero requisições externas para fontes, carregamento instantâneo.
 
-O componente `MenuPreview` re-renderiza toda vez que o `AdminLayout` atualiza (notificações de pedidos via realtime, mudanças de estado do auth, etc.). Cada re-render recria o elemento `<iframe>`, que reinicia o carregamento da página inteira — causando o "piscar" infinito.
+### Mudanças
 
-### Solução
+**1. `tailwind.config.ts` (linha 17)**
+- Trocar `['Poppins', 'sans-serif']` por:
+  `['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif']`
 
-1. **Extrair o iframe para um componente `React.memo`** que só re-renderiza se a URL mudar
-2. **Estabilizar a URL com `useMemo`** para evitar recriação desnecessária
-3. **Adicionar estado de loading no iframe** com skeleton enquanto carrega, e `onLoad` para mostrar quando pronto
+**2. `index.html` (linhas 11-14)**
+- Remover as 4 linhas de `<link>` do Google Fonts (preconnect + preload + stylesheet)
 
-### Mudanças em `src/pages/admin/MenuPreview.tsx`
+**3. `src/index.css` (linhas 1, 103)**
+- Remover comentário sobre Poppins (linha 1)
+- Remover `font-family: 'Poppins', sans-serif;` (linha 103) — o Tailwind `font-sans` já cobre
 
-- Criar `PreviewFrame = React.memo(({ url }) => ...)` com estado `loaded` + skeleton
-- Usar `useMemo` para `deliveryUrl` e `mesaUrl`
-- O iframe recebe `onLoad` para esconder o skeleton quando pronto
-
-Arquivo único: `MenuPreview.tsx`.
+3 arquivos, ~8 linhas removidas/alteradas. Nenhuma requisição externa para fontes.
 

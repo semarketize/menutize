@@ -7,7 +7,7 @@ export default function Index() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4">
       <div className="text-center space-y-8 max-w-2xl">
-        <img src={logo} alt="Menutize" className="h-16 mx-auto" width={865} height={185} />
+        <img src={logo} alt="Menutize" className="h-16 mx-auto" />
         <h1 className="text-4xl font-bold text-foreground">
           Seu cardápio digital completo
         </h1>

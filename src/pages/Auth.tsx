@@ -82,7 +82,7 @@ export default function Auth() {
       <div className="hidden lg:flex lg:w-1/2 bg-primary relative overflow-hidden items-center justify-center">
         <div className="absolute inset-0 bg-gradient-to-br from-primary via-accent to-primary opacity-90" />
         <div className="relative z-10 text-center px-12 max-w-md">
-          <img src={logo} alt="Menutize" className="h-16 mx-auto mb-8 brightness-0 invert" width={865} height={185} />
+          <img src={logo} alt="Menutize" className="h-16 mx-auto mb-8 brightness-0 invert" />
           <h2 className="text-3xl font-bold text-primary-foreground mb-4">
             Gerencie seu restaurante de forma simples
           </h2>
@@ -101,7 +101,7 @@ export default function Auth() {
         <div className="w-full max-w-md">
           {/* Mobile logo */}
           <div className="lg:hidden text-center mb-8">
-            <img src={logo} alt="Menutize" className="h-12 mx-auto mb-2" width={865} height={185} />
+            <img src={logo} alt="Menutize" className="h-12 mx-auto mb-2" />
           </div>
 
           {view === "login" && (

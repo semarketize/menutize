@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { ShoppingBag, Plus, Minus, Trash2, Truck, Store, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 

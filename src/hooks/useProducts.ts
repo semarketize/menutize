@@ -6,13 +6,20 @@ import { useToast } from "@/hooks/use-toast";
 
 export type Product = Tables<"products">;
 
+export interface OptionChoice {
+  name: string;
+  price: number;
+  image_url?: string | null;
+  description?: string;
+}
+
 export interface OptionGroup {
   name: string;
   type: "single" | "multiple" | "add_ons";
   required: boolean;
   min?: number;
   max?: number;
-  options: { name: string; price: number }[];
+  options: OptionChoice[];
 }
 
 export interface ComboGroup {

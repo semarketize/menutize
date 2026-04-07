@@ -6,6 +6,12 @@ export interface CartItemOption {
   price: number;
 }
 
+export interface ComboCartItem {
+  productId: string;
+  name: string;
+  groupName: string;
+}
+
 export interface CartItem {
   id: string; // unique cart line id
   productId: string;
@@ -14,6 +20,7 @@ export interface CartItem {
   quantity: number;
   image_url?: string | null;
   options: CartItemOption[];
+  comboItems?: ComboCartItem[];
   notes?: string;
 }
 

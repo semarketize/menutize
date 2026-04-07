@@ -289,7 +289,7 @@ function MenuContent() {
         {/* Featured section - horizontal scroll */}
         {(showAll || showFeatured) && featured.length > 0 && (
           <section>
-            <h2 className="text-xl font-bold text-gray-800 mt-2 mb-4">⭐ Em Destaque</h2>
+            <h2 className="text-xl font-bold text-gray-800 mt-2 mb-4">Em Destaque</h2>
             <div className="overflow-x-auto scrollbar-hide snap-x">
               <div className="flex gap-4">
                 {featured.map((p) => (

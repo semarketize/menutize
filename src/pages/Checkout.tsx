@@ -237,7 +237,7 @@ export default function Checkout() {
       }
 
       // Increment loyalty if customer has phone
-      const customerPhone = isDelivery ? values.customer_phone : null;
+      const customerPhone = (isDelivery || isPickup) ? values.customer_phone : null;
       if (customerPhone) {
         try {
           const { data: loyaltyResult } = await supabase.rpc("increment_loyalty", {

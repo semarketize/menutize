@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer } from "lucide-react";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, MessageCircle } from "lucide-react";
+import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Order = Tables<"orders">;
@@ -25,6 +26,12 @@ const statusConfig: Record<string, { label: string; icon: any; color: string; st
 
 const steps = ["pending", "confirmed", "preparing", "ready", "delivered"];
 
+const orderTypeLabels: Record<string, string> = {
+  delivery: "Delivery",
+  pickup: "Retirada",
+  dine_in: "Mesa",
+};
+
 function EstimatedTimeCard({ order, restaurant }: { order: Order; restaurant: any }) {
   const [now, setNow] = useState(Date.now());
 
@@ -34,36 +41,27 @@ function EstimatedTimeCard({ order, restaurant }: { order: Order; restaurant: an
   }, []);
 
   const isDelivery = order.order_type === "delivery";
-  const isPickup = order.order_type === "pickup";
-  const isDineIn = order.order_type === "dine_in";
 
   const estimatedMinMin = isDelivery
     ? (restaurant?.delivery_time_min || 30)
-    : isPickup
-      ? (restaurant?.pickup_time_min || 15)
-      : (restaurant?.pickup_time_min || 15);
+    : (restaurant?.pickup_time_min || 15);
 
   const estimatedMinMax = isDelivery
     ? (restaurant?.delivery_time_max || 60)
-    : isPickup
-      ? (restaurant?.pickup_time_max || 30)
-      : (restaurant?.pickup_time_max || 30);
+    : (restaurant?.pickup_time_max || 30);
 
   const orderCreated = new Date(order.created_at).getTime();
   const elapsedMs = now - orderCreated;
   const elapsedMin = Math.floor(elapsedMs / 60000);
   const elapsedSec = Math.floor((elapsedMs % 60000) / 1000);
 
-  // Progress based on max estimate
   const progress = Math.min(100, (elapsedMin / estimatedMinMax) * 100);
-
   const remainingMin = Math.max(0, estimatedMinMax - elapsedMin);
   const isOverdue = elapsedMin > estimatedMinMax;
 
-  // Don't show for delivered/cancelled
   if (order.status === "delivered" || order.status === "cancelled") return null;
 
-  const typeLabel = isDelivery ? "entrega" : isPickup ? "retirada" : "preparo";
+  const typeLabel = isDelivery ? "entrega" : order.order_type === "pickup" ? "retirada" : "preparo";
 
   return (
     <Card>
@@ -107,18 +105,25 @@ function EstimatedTimeCard({ order, restaurant }: { order: Order; restaurant: an
   );
 }
 
+function WhatsAppIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
+    </svg>
+  );
+}
+
 export default function OrderTracking() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Fetch restaurant info for estimated times
   const { data: restaurant } = useQuery({
     queryKey: ["tracking-restaurant", order?.restaurant_id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max, name")
+        .select("delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max, name, phone")
         .eq("id", order!.restaurant_id)
         .single();
       if (error) throw error;
@@ -156,6 +161,15 @@ export default function OrderTracking() {
     return () => { supabase.removeChannel(channel); };
   }, [orderId]);
 
+  const copyTrackingLink = () => {
+    navigator.clipboard.writeText(window.location.href);
+    toast.success("Link do pedido copiado!");
+  };
+
+  const whatsappUrl = restaurant?.phone
+    ? `https://wa.me/${restaurant.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Olá! Gostaria de informações sobre o pedido #${order?.order_number}`)}`
+    : null;
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -187,12 +201,19 @@ export default function OrderTracking() {
   return (
     <div className="min-h-screen bg-background p-4">
       <div className="max-w-lg mx-auto space-y-4">
+        {/* Header */}
         <div className="text-center space-y-2 py-6">
+          {restaurant?.name && (
+            <p className="text-sm text-muted-foreground font-medium">{restaurant.name}</p>
+          )}
           <div className={`inline-flex p-4 rounded-full bg-muted ${config.color}`}>
             <StatusIcon className="h-10 w-10" />
           </div>
           <h1 className="text-2xl font-bold">Pedido #{order.order_number}</h1>
-          <Badge variant="outline" className="text-base px-4 py-1">{config.label}</Badge>
+          <div className="flex items-center justify-center gap-2">
+            <Badge variant="outline" className="text-base px-4 py-1">{config.label}</Badge>
+            <Badge variant="secondary" className="text-xs">{orderTypeLabels[order.order_type] || order.order_type}</Badge>
+          </div>
         </div>
 
         {/* Estimated Time */}
@@ -203,9 +224,7 @@ export default function OrderTracking() {
           <Card>
             <CardContent className="py-6">
               <div className="relative flex items-start justify-between">
-                {/* Background line */}
                 <div className="absolute top-4 left-4 right-4 h-0.5 bg-muted" />
-                {/* Active progress line */}
                 <div
                   className="absolute top-4 left-4 h-0.5 bg-primary transition-all duration-500"
                   style={{ width: `calc(${(currentStep / (steps.length - 1)) * 100}% - 32px + ${currentStep === steps.length - 1 ? '32px' : '0px'})` }}
@@ -293,15 +312,29 @@ export default function OrderTracking() {
           </CardContent>
         </Card>
 
-        <div className="text-center space-x-3">
+        {/* Action Buttons */}
+        <div className="space-y-2">
+          {whatsappUrl && (
+            <Button asChild className="w-full bg-[#25D366] hover:bg-[#1da851] text-white">
+              <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
+                <WhatsAppIcon className="h-4 w-4 mr-2" /> Falar com o restaurante
+              </a>
+            </Button>
+          )}
+
+          <Button variant="outline" className="w-full" onClick={copyTrackingLink}>
+            <Copy className="h-4 w-4 mr-2" /> Copiar link do pedido
+          </Button>
+
           {order.status === "delivered" && (
-            <Button asChild>
+            <Button asChild className="w-full">
               <Link to={`/menu/${slugOrId}/pedido/${orderId}/avaliar`}>
                 <Star className="h-4 w-4 mr-2" /> Avaliar pedido
               </Link>
             </Button>
           )}
-          <Button asChild variant="outline">
+
+          <Button asChild variant="ghost" className="w-full">
             <Link to={`/menu/${slugOrId}/delivery`}>Fazer novo pedido</Link>
           </Button>
         </div>

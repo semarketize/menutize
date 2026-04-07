@@ -20,8 +20,7 @@ type Restaurant = Tables<"restaurants">;
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 function MenuContent() {
-  const { orderType } = useCart();
-  const { restaurantId } = useParams<{ restaurantId: string }>();
+  const { orderType, restaurantId } = useCart();
   const [activeCategory, setActiveCategory] = useState<string | null>("__all__");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -33,7 +32,7 @@ function MenuContent() {
       const { data, error } = await supabase
         .from("restaurants")
         .select("*")
-        .eq("id", restaurantId!)
+        .eq("id", restaurantId)
         .eq("is_active", true)
         .single();
       if (error) throw error;

@@ -315,7 +315,7 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
               disabled={!canAdd || disabled}
               className="w-full h-12 text-lg font-semibold bg-orange-600 hover:bg-orange-700 border-0"
             >
-              {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : "Adicionar ao Carrinho"}
+              {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : isEditing ? "Salvar Alterações" : "Adicionar ao Carrinho"}
             </Button>
           </div>
         )}

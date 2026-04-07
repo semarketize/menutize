@@ -106,7 +106,7 @@ export default function ResetPassword() {
           <img src={logo} alt="Menutize" className="h-12 mx-auto mb-4" />
           {success ? (
             <>
-              <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto mb-4" />
+              <CheckCircle2 className="h-16 w-16 text-primary mx-auto mb-4" />
               <CardTitle className="text-2xl font-bold text-foreground">Senha redefinida!</CardTitle>
               <CardDescription>
                 Sua senha foi atualizada com sucesso. Você será redirecionado para o login...

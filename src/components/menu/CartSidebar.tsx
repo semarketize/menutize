@@ -181,6 +181,14 @@ export function CartSidebar() {
               <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" disabled={navigating} onClick={handleCheckout}>
                 {navigating ? <><Loader2 className="h-5 w-5 animate-spin" /> Aguarde...</> : "Finalizar Pedido"}
               </Button>
+              <Button
+                variant="ghost"
+                className="w-full text-sm text-muted-foreground hover:text-foreground"
+                onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/my-orders`); }}
+              >
+                <ClipboardList className="h-4 w-4 mr-1.5" />
+                Meus Pedidos
+              </Button>
             </SheetFooter>
           </>
         )}

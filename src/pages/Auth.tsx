@@ -192,73 +192,7 @@ export default function Auth() {
             </Card>
           )}
 
-          {view === "register" && (
-            <Card className="border-border/50 shadow-lg">
-              <CardHeader className="text-center pb-4">
-                <CardTitle className="text-2xl font-bold text-foreground">Crie sua conta</CardTitle>
-                <CardDescription>Comece a gerenciar seu restaurante em minutos</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleRegister} className="space-y-4">
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Nome completo"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      required
-                      className="pl-10"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      type="email"
-                      placeholder="Seu email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      className="pl-10"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      type={showPassword ? "text" : "password"}
-                      placeholder="Crie uma senha (mín. 6 caracteres)"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      minLength={6}
-                      className="pl-10 pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
 
-                  <Button type="submit" className="w-full h-11 text-base font-semibold" disabled={submitting}>
-                    {submitting ? "Criando conta..." : "Criar conta"}
-                  </Button>
-                </form>
-
-                <p className="text-center text-sm text-muted-foreground mt-6">
-                  Já tem uma conta?{" "}
-                  <button
-                    type="button"
-                    className="text-primary hover:underline font-semibold"
-                    onClick={() => setView("login")}
-                  >
-                    Entrar
-                  </button>
-                </p>
-              </CardContent>
-            </Card>
-          )}
 
           {view === "forgot" && (
             <Card className="border-border/50 shadow-lg">

@@ -37,7 +37,8 @@ export default function MenuPreview() {
   const { restaurant, isLoading, isError, refetch } = useRestaurant();
   const { toast } = useToast();
 
-  const slug = useMemo(() => (restaurant as any)?.slug || restaurant?.id, [restaurant]);
+  // Extract slug as a stable string primitive
+  const slug = (restaurant as any)?.slug || restaurant?.id || "";
   const baseUrl = window.location.origin;
   const deliveryUrl = useMemo(() => slug ? `${baseUrl}/menu/${slug}/delivery` : "", [slug, baseUrl]);
   const mesaUrl = useMemo(() => slug ? `${baseUrl}/menu/${slug}/mesa` : "", [slug, baseUrl]);
@@ -118,7 +119,7 @@ export default function MenuPreview() {
       <Card className="border-border/60">
         <CardHeader><CardTitle className="text-base">Visualização</CardTitle></CardHeader>
         <CardContent>
-          {deliveryUrl && <PreviewFrame url={deliveryUrl} />}
+          {deliveryUrl && <PreviewFrame key={deliveryUrl} url={deliveryUrl} />}
         </CardContent>
       </Card>
     </div>

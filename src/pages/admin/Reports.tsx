@@ -93,26 +93,26 @@ export default function Reports() {
           {/* Charts row */}
           <div className="grid gap-4 lg:grid-cols-3">
             {/* Bar chart - sales by day */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle className="text-base">Vendas por Dia</CardTitle>
+            <Card className="lg:col-span-2 border-border/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">Vendas por Dia</CardTitle>
               </CardHeader>
               <CardContent className="h-72">
                 {dailySales.length > 0 ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={dailySales}>
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                      <XAxis dataKey="date" className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} />
-                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => `R$${v}`} />
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                      <XAxis dataKey="date" className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
                       <Tooltip
                         formatter={(value: number) => [formatCurrency(value), "Vendas"]}
-                        contentStyle={{ backgroundColor: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }}
+                        contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }}
                       />
-                      <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="total" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="flex h-full items-center justify-center text-muted-foreground">Sem dados no período</div>
+                  <div className="flex h-full items-center justify-center text-muted-foreground text-sm">Sem dados no período</div>
                 )}
               </CardContent>
             </Card>

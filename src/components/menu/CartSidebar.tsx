@@ -24,7 +24,7 @@ export function CartSidebar() {
   const handleCheckout = () => {
     setNavigating(true);
     setOpen(false);
-    setTimeout(() => navigate(`/menu/${slugOrId}/delivery/checkout`), 300);
+    navigate(`/menu/${slugOrId}/delivery/checkout`);
   };
 
   // Periodic nudge every 5s on mobile when cart has items and sheet is closed

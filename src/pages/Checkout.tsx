@@ -30,6 +30,13 @@ const deliverySchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
+const pickupSchema = z.object({
+  customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
+  customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
+  payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  notes: z.string().max(500).optional(),
+});
+
 const dineInSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   table_number: z.string().trim().min(1, "Mesa obrigatória").max(10),

@@ -30,6 +30,7 @@ import OrderTracking from "./pages/OrderTracking";
 import WaiterPublic from "./pages/WaiterPublic";
 import ReviewPage from "./pages/ReviewPage";
 import Reviews from "./pages/admin/Reviews";
+import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({
@@ -52,6 +53,8 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
+
+            <Route path="/reset-password" element={<ResetPassword />} />
 
             {/* Public menu routes - delivery */}
             <Route path="/menu/:restaurantId/delivery" element={<MenuLayout orderType="delivery" />}>

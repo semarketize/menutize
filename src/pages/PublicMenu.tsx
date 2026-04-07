@@ -124,7 +124,7 @@ function MenuContent() {
 
   const featured = filteredProducts.filter((p) => p.is_featured);
   const uncategorized = filteredProducts.filter((p) => !p.category_id);
-  const promoCount = products.filter((p) => p.is_on_sale).length;
+  const promoCount = availableProducts.filter((p) => isSaleActiveToday(p)).length;
 
   const showAll = activeCategory === "__all__";
   const showFeatured = activeCategory === "__featured__";

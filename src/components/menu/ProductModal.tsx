@@ -40,7 +40,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   if (!product) return null;
 
   const groups = (product.option_groups as unknown as OptionGroup[]) || [];
-  const isOnSale = product.is_on_sale && product.sale_price != null;
+  const isOnSale = isSaleActiveToday(product);
   const basePrice = isOnSale ? product.sale_price! : product.price;
 
   const optionsPrice = Object.entries(selections).reduce((sum, [groupName, selected]) => {

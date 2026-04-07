@@ -18,43 +18,43 @@ export function ProductCard({ product, onClick, variant = "card", disabled }: Pr
   if (variant === "list") {
     return (
       <div
-        className={`flex gap-3 bg-white rounded-xl border border-border/60 p-3 cursor-pointer transition-all duration-200 hover:shadow-md hover:border-primary/30 ${outOfStock ? "opacity-50 pointer-events-none" : ""}`}
+        className={`group flex gap-3 bg-white rounded-lg border border-gray-200 p-4 cursor-pointer transition-all duration-300 hover:border-gray-400 hover:shadow-md ${outOfStock ? "opacity-50 pointer-events-none" : ""}`}
         onClick={onClick}
       >
         <div className="flex-1 min-w-0 flex flex-col justify-between">
           <div>
-            <h3 className="font-bold text-sm text-foreground truncate">{product.name}</h3>
+            <h3 className="font-semibold text-gray-800 text-base group-hover:text-orange-600 line-clamp-2">{product.name}</h3>
             {product.description && (
-              <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5 leading-relaxed">{product.description}</p>
+              <p className="text-sm text-gray-500 line-clamp-2 mt-0.5 leading-relaxed">{product.description}</p>
             )}
           </div>
           <div className="mt-2 flex items-center gap-2">
             {isOnSale ? (
               <>
-                <span className="text-xs line-through text-muted-foreground">{fmt(product.price)}</span>
-                <span className="font-bold text-sm text-primary">{fmt(product.sale_price!)}</span>
+                <span className="text-sm line-through text-red-500">{fmt(product.price)}</span>
+                <span className="font-bold text-base text-green-700">{fmt(product.sale_price!)}</span>
               </>
             ) : (
-              <span className="font-bold text-sm text-foreground">{fmt(product.price)}</span>
+              <span className="font-bold text-base text-green-700">{fmt(product.price)}</span>
             )}
           </div>
         </div>
-        <div className="relative h-20 w-20 shrink-0 rounded-lg overflow-hidden">
+        <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-lg overflow-hidden">
           {product.image_url ? (
-            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
+            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
           ) : (
-            <div className="w-full h-full bg-muted flex items-center justify-center">
+            <div className="w-full h-full bg-gray-100 flex items-center justify-center">
               <span className="text-2xl">🍽️</span>
             </div>
           )}
           {isOnSale && (
-            <div className="absolute top-1 left-1 bg-primary text-primary-foreground rounded-md px-1.5 py-0.5 flex items-center gap-0.5">
+            <div className="absolute top-1 left-1 bg-red-600 text-white rounded-md px-1.5 py-0.5 flex items-center gap-0.5">
               <Percent className="h-2.5 w-2.5" />
-              <span className="text-[10px] font-bold">OFERTA</span>
+              <span className="text-[10px] font-bold uppercase">Oferta</span>
             </div>
           )}
           {outOfStock && (
-            <div className="absolute inset-0 bg-background/60 flex items-center justify-center">
+            <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
               <Badge variant="destructive" className="text-[10px]">Esgotado</Badge>
             </div>
           )}
@@ -66,42 +66,42 @@ export function ProductCard({ product, onClick, variant = "card", disabled }: Pr
   // variant === "card"
   return (
     <div
-      className={`bg-white rounded-xl border border-border/60 overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:border-primary/30 ${outOfStock ? "opacity-50 pointer-events-none" : ""}`}
+      className={`group bg-white rounded-lg border border-gray-200 overflow-hidden cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${outOfStock ? "opacity-50 pointer-events-none" : ""}`}
       onClick={onClick}
     >
-      <div className="relative h-36 overflow-hidden">
+      <div className="relative aspect-[4/3] overflow-hidden">
         {product.image_url ? (
-          <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
+          <img src={product.image_url} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
         ) : (
-          <div className="w-full h-full bg-muted flex items-center justify-center">
+          <div className="w-full h-full bg-gray-100 flex items-center justify-center">
             <span className="text-3xl">🍽️</span>
           </div>
         )}
         {isOnSale && (
-          <div className="absolute top-2 left-2 bg-primary text-primary-foreground rounded-lg px-2 py-1 flex items-center gap-1">
+          <div className="absolute top-1.5 left-1.5 bg-red-600 text-white rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md">
             <Percent className="h-3 w-3" />
-            <span className="text-xs font-bold">OFERTA</span>
+            <span className="text-xs font-semibold uppercase">Oferta</span>
           </div>
         )}
         {outOfStock && (
-          <div className="absolute inset-0 bg-background/60 flex items-center justify-center">
+          <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
             <Badge variant="destructive">Esgotado</Badge>
           </div>
         )}
       </div>
-      <div className="p-3">
-        <h3 className="font-bold text-sm text-foreground truncate">{product.name}</h3>
+      <div className="p-3 md:p-4">
+        <h3 className="font-bold text-base md:text-lg text-gray-900 mb-1.5 line-clamp-2">{product.name}</h3>
         {product.description && (
-          <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{product.description}</p>
+          <p className="text-xs md:text-sm text-gray-600 line-clamp-2 mb-2">{product.description}</p>
         )}
-        <div className="mt-2 flex items-center gap-2">
+        <div className="flex items-baseline justify-between">
           {isOnSale ? (
             <>
-              <span className="text-xs line-through text-muted-foreground">{fmt(product.price)}</span>
-              <span className="font-bold text-primary">{fmt(product.sale_price!)}</span>
+              <span className="text-lg md:text-xl font-bold text-green-700">{fmt(product.sale_price!)}</span>
+              <span className="text-sm line-through text-red-500">{fmt(product.price)}</span>
             </>
           ) : (
-            <span className="font-bold text-foreground">{fmt(product.price)}</span>
+            <span className="text-lg md:text-xl font-bold text-green-700">{fmt(product.price)}</span>
           )}
         </div>
       </div>

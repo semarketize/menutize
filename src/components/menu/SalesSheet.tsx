@@ -19,7 +19,7 @@ export function SalesSheet({ open, onOpenChange, products, onProductClick, disab
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[90vw] max-w-md sm:max-w-2xl max-h-[90vh] flex flex-col p-0 rounded-2xl">
         <DialogHeader className="px-6 pt-6 pb-2">
-          <DialogTitle className="flex items-center gap-2 text-pink-600 text-xl">
+          <DialogTitle className="flex items-center gap-2 text-pink-600 text-xl leading-none">
             <Gift className="h-5 w-5 animate-bounce" />
             Promoções
           </DialogTitle>

@@ -11,8 +11,9 @@ import { useState } from "react";
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export function CartSidebar() {
-  const { items, subtotal, totalItems, updateQuantity, removeItem, slug, orderType } = useCart();
+  const { items, subtotal, totalItems, updateQuantity, removeItem, orderType } = useCart();
   const navigate = useNavigate();
+  const { slugOrId } = useParams<{ slugOrId: string }>();
   const [open, setOpen] = useState(false);
 
   const isPickup = orderType === "pickup";

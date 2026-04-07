@@ -24,7 +24,7 @@ export function CartSidebar() {
       {totalItems > 0 && (
         <SheetTrigger asChild>
           <Button
-            className="fixed bottom-20 right-4 md:bottom-6 md:right-6 h-14 w-14 rounded-full shadow-lg z-50 btn-gradient-orange border-0"
+            className="fixed bottom-[6.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-lg z-50 btn-gradient-orange border-0"
             size="icon"
           >
             <ShoppingBag className="h-6 w-6" />

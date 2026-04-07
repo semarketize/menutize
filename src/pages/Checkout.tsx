@@ -117,13 +117,15 @@ export default function Checkout() {
   const belowMinimum = isDelivery && minimumOrder > 0 && subtotal < minimumOrder;
 
   const discount = appliedCoupon?.discount || 0;
-  const totalAmount = Math.max(0, subtotal - discount + deliveryFee);
+  const totalAmount = Math.max(0, subtotal - discount + (isDelivery ? deliveryFee : 0));
 
   const form = useForm<any>({
     resolver: zodResolver(schema),
     defaultValues: isDelivery
       ? { customer_name: "", customer_phone: "", delivery_address: "", delivery_cep: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
-      : { customer_name: "", table_number: tableFromUrl, notes: "" },
+      : isPickup
+        ? { customer_name: "", customer_phone: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
+        : { customer_name: "", table_number: tableFromUrl, notes: "" },
   });
 
   const handleApplyCoupon = async () => {

@@ -90,6 +90,7 @@ const App = () => (
 
               {/* Order tracking (no cart needed) */}
               <Route path="/menu/:slugOrId/pedido/:orderId" element={<OrderTracking />} />
+              <Route path="/menu/:slugOrId/meus-pedidos" element={<MyOrders />} />
               <Route path="/menu/:slugOrId/pedido/:orderId/avaliar" element={<ReviewPage />} />
 
               {/* Public waiter mode */}

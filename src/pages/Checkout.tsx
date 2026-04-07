@@ -339,6 +339,14 @@ export default function Checkout() {
         } catch { /* ignore */ }
       }
 
+      // Save to localStorage for "My Orders" quick access
+      try {
+        const storageKey = `recent_orders_${slugOrId}`;
+        const existing = JSON.parse(localStorage.getItem(storageKey) || "[]");
+        const newEntry = { orderId: data.id, orderNumber: data.order_number, slugOrId, createdAt: new Date().toISOString() };
+        localStorage.setItem(storageKey, JSON.stringify([newEntry, ...existing].slice(0, 10)));
+      } catch { /* ignore storage errors */ }
+
       clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {

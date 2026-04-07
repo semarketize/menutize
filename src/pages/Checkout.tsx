@@ -488,8 +488,6 @@ export default function Checkout() {
                       <FormControl><Input placeholder="Ex: 5" {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>
-                  )} />
-                  )} />
                 )}
 
                 <FormField control={form.control} name="notes" render={({ field }) => (

@@ -35,7 +35,7 @@ export function CartSidebar() {
       {totalItems > 0 && (
         <SheetTrigger asChild>
           <Button
-            className="fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2"
+            className={`fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2 transition-transform ${pulse ? "animate-[pulse_0.6s_ease-in-out]" : ""}`}
             size="icon"
           >
             <ShoppingBag className="h-6 w-6" />

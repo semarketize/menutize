@@ -29,6 +29,7 @@ function MenuContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchVisible, setSearchVisible] = useState(false);
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
+  const [salesOpen, setSalesOpen] = useState(false);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const searchRef = useRef<HTMLInputElement>(null);
 

@@ -222,7 +222,10 @@ export default function Auth() {
           )}
 
           <p className="text-center text-xs text-muted-foreground mt-6">
-            Ao continuar, você concorda com nossos Termos de Uso e Política de Privacidade.
+            Ao continuar, você concorda com nossos{" "}
+            <Link to="/termos" className="underline underline-offset-2 hover:text-foreground">Termos de Uso</Link>
+            {" "}e{" "}
+            <Link to="/privacidade" className="underline underline-offset-2 hover:text-foreground">Política de Privacidade</Link>.
           </p>
         </div>
       </div>

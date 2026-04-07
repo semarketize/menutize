@@ -51,10 +51,8 @@ interface DeliveryZone {
 
 export default function Checkout() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
-  const { restaurantId, orderType, tableNumber, items, subtotal, clearCart } = useCart();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { items, subtotal, orderType, tableNumber, clearCart } = useCart();
   const [submitting, setSubmitting] = useState(false);
 
   // Coupon state

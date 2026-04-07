@@ -1,4 +1,3 @@
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Star } from "lucide-react";
 import type { Category } from "@/hooks/useCategories";
 
@@ -11,14 +10,14 @@ interface Props {
 export function CategoryNav({ categories, activeId, onSelect }: Props) {
   const allItems: { id: string; name: string; icon?: React.ReactNode }[] = [
     { id: "__all__", name: "Todos" },
-    { id: "__featured__", name: "Destaques", icon: <Star className="h-3.5 w-3.5" /> },
+    { id: "__featured__", name: "Destaques", icon: <Star className="h-4 w-4" /> },
     ...categories.map((c) => ({ id: c.id, name: c.name })),
   ];
 
   return (
-    <div className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-border/50">
-      <ScrollArea className="w-full">
-        <div className="flex gap-2 px-4 py-3">
+    <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm shadow-sm border-b border-gray-100">
+      <div className="overflow-x-auto scrollbar-hide">
+        <div className="flex gap-2 px-4 py-3 snap-x">
           {allItems.map((item) => {
             const isActive = activeId === item.id;
             return (
@@ -26,10 +25,10 @@ export function CategoryNav({ categories, activeId, onSelect }: Props) {
                 key={item.id}
                 onClick={() => onSelect(item.id)}
                 className={`
-                  inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-200
+                  inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap shrink-0 min-w-[80px] justify-center transition-all duration-200 snap-start
                   ${isActive
-                    ? "category-pill-active"
-                    : "bg-white border border-border text-foreground hover:border-primary/40 hover:bg-primary/5"
+                    ? "bg-orange-600 hover:bg-orange-700 text-white shadow-lg"
+                    : "bg-white border border-gray-200 text-gray-700 hover:bg-orange-50 hover:text-orange-600"
                   }
                 `}
               >
@@ -39,8 +38,7 @@ export function CategoryNav({ categories, activeId, onSelect }: Props) {
             );
           })}
         </div>
-        <ScrollBar orientation="horizontal" />
-      </ScrollArea>
+      </div>
     </div>
   );
 }

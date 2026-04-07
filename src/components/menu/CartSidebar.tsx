@@ -110,8 +110,17 @@ export function CartSidebar() {
         </SheetHeader>
 
         {items.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground">
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground">
+            <ShoppingBag className="h-10 w-10 opacity-30" />
             Seu carrinho está vazio
+            <Button
+              variant="ghost"
+              className="text-sm text-muted-foreground hover:text-foreground"
+              onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/my-orders`); }}
+            >
+              <ClipboardList className="h-4 w-4 mr-1.5" />
+              Meus Pedidos
+            </Button>
           </div>
         ) : (
           <>

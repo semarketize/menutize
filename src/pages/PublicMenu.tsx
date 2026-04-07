@@ -8,6 +8,7 @@ import { CategoryNav } from "@/components/menu/CategoryNav";
 import { ProductCard } from "@/components/menu/ProductCard";
 import { ProductModal } from "@/components/menu/ProductModal";
 import { MobileBottomNav } from "@/components/menu/MobileBottomNav";
+import { RestaurantInfoSheet } from "@/components/menu/RestaurantInfoSheet";
 import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,7 @@ function MenuContent() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchVisible, setSearchVisible] = useState(false);
+  const [infoSheetOpen, setInfoSheetOpen] = useState(false);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -198,7 +200,7 @@ function MenuContent() {
         <div className="pt-2 flex-1 min-w-0">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-800 truncate">{restaurant.name}</h1>
           <div className="flex items-center gap-2 mt-2 text-xs">
-            <button className="flex items-center gap-0.5 text-gray-600 hover:text-orange-600 transition-colors font-medium">
+            <button onClick={() => setInfoSheetOpen(true)} className="flex items-center gap-0.5 text-gray-600 hover:text-orange-600 transition-colors font-medium">
               Ver mais <ChevronRight className="h-3 w-3" />
             </button>
             <div className="h-4 w-px bg-gray-300" />
@@ -345,6 +347,9 @@ function MenuContent() {
           </a>
         </p>
       </footer>
+
+      {/* Restaurant Info Sheet */}
+      <RestaurantInfoSheet open={infoSheetOpen} onOpenChange={setInfoSheetOpen} restaurant={restaurant} />
 
       {/* Product Modal */}
       <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} disabled={isClosed} />

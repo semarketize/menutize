@@ -70,7 +70,7 @@ export default function Checkout() {
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [selectedZone, setSelectedZone] = useState<string>("");
 
-  const tableFromUrl = searchParams.get("mesa") || tableNumber || "";
+  const tableFromUrl = tableNumber || "";
   const isDelivery = orderType === "delivery";
   const schema = isDelivery ? deliverySchema : dineInSchema;
 

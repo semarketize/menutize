@@ -15,14 +15,18 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ImageUpload } from "@/components/ImageUpload";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2, Package, Image as ImageIcon } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import type { Category } from "@/hooks/useCategories";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
+import { useProducts } from "@/hooks/useProducts";
 
 const optionSchema = z.object({
   name: z.string().min(1, "Nome obrigatório"),
   price: z.coerce.number().min(0),
+  image_url: z.string().nullable().optional(),
+  description: z.string().optional(),
 });
 
 const optionGroupSchema = z.object({
@@ -32,6 +36,13 @@ const optionGroupSchema = z.object({
   min: z.coerce.number().min(0).optional(),
   max: z.coerce.number().min(0).optional(),
   options: z.array(optionSchema).min(1, "Pelo menos uma opção"),
+});
+
+const comboGroupSchema = z.object({
+  name: z.string().min(1, "Nome obrigatório"),
+  min: z.coerce.number().min(1),
+  max: z.coerce.number().min(1),
+  product_ids: z.array(z.string()).min(1, "Selecione pelo menos um produto"),
 });
 
 const dayLabels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -52,6 +63,7 @@ const schema = z.object({
   stock_enabled: z.boolean().optional(),
   stock_quantity: z.coerce.number().min(0).nullable().optional(),
   option_groups: z.array(optionGroupSchema).optional(),
+  combo_groups: z.array(comboGroupSchema).optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -76,6 +88,15 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
     name: "option_groups",
   });
 
+  const { fields: comboGroupFields, append: addComboGroup, remove: removeComboGroup } = useFieldArray({
+    control: form.control,
+    name: "combo_groups",
+  });
+
+  // Get all products for combo selection (excluding current product)
+  const { products: allProducts } = useProducts();
+  const comboProductOptions = allProducts.filter((p) => p.id !== product?.id && p.is_active);
+
   function getDefaults(p?: Product | null): FormValues {
     return {
       name: p?.name || "",
@@ -93,6 +114,7 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
       stock_enabled: p?.stock_enabled || false,
       stock_quantity: p?.stock_quantity ?? null,
       option_groups: (p?.option_groups as any[]) || [],
+      combo_groups: (p?.combo_groups as any[]) || [],
     };
   }
 
@@ -121,6 +143,7 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
         stock_enabled: values.stock_enabled || false,
         stock_quantity: values.stock_enabled ? (values.stock_quantity ?? 0) : null,
         option_groups: values.option_groups || [],
+        combo_groups: values.is_combo ? (values.combo_groups || []) : [],
       });
       onOpenChange(false);
     } catch (error: any) {
@@ -131,6 +154,7 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   const isOnSale = form.watch("is_on_sale");
   const saleAlwaysActive = form.watch("sale_always_active");
   const stockEnabled = form.watch("stock_enabled");
+  const isCombo = form.watch("is_combo");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -142,10 +166,11 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 px-6 pb-6">
               <Tabs defaultValue="basic" className="w-full">
-                <TabsList className="grid w-full grid-cols-4">
+                <TabsList className={`grid w-full ${isCombo ? "grid-cols-5" : "grid-cols-4"}`}>
                   <TabsTrigger value="basic">Básico</TabsTrigger>
                   <TabsTrigger value="promo">Promoção</TabsTrigger>
                   <TabsTrigger value="options">Opções</TabsTrigger>
+                  {isCombo && <TabsTrigger value="combo">Combo</TabsTrigger>}
                   <TabsTrigger value="stock">Estoque</TabsTrigger>
                 </TabsList>
 
@@ -274,7 +299,9 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
 
                 {/* OPTIONS TAB */}
                 <TabsContent value="options" className="space-y-4 mt-4">
-                  <p className="text-sm text-muted-foreground">Grupos de opções como tamanho, sabor, adicionais, etc.</p>
+                  <p className="text-sm text-muted-foreground">
+                    Grupos de opções como tamanho, ponto da carne, adicionais, etc. Você pode adicionar imagens e descrições a cada opção.
+                  </p>
                   {optionGroupFields.map((groupField, groupIdx) => (
                     <Card key={groupField.id}>
                       <CardHeader className="pb-3">
@@ -290,7 +317,7 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                           <FormField control={form.control} name={`option_groups.${groupIdx}.name`} render={({ field }) => (
                             <FormItem>
                               <FormLabel>Nome do grupo</FormLabel>
-                              <FormControl><Input placeholder="Ex: Tamanho" {...field} /></FormControl>
+                              <FormControl><Input placeholder="Ex: Ponto da Carne" {...field} /></FormControl>
                               <FormMessage />
                             </FormItem>
                           )} />
@@ -333,10 +360,67 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                       </CardContent>
                     </Card>
                   ))}
-                  <Button type="button" variant="outline" className="w-full" onClick={() => addOptionGroup({ name: "", type: "single", required: false, min: 0, max: 1, options: [{ name: "", price: 0 }] })}>
+                  <Button type="button" variant="outline" className="w-full" onClick={() => addOptionGroup({ name: "", type: "single", required: false, min: 0, max: 1, options: [{ name: "", price: 0, image_url: null, description: "" }] })}>
                     <Plus className="h-4 w-4 mr-2" /> Adicionar grupo de opções
                   </Button>
                 </TabsContent>
+
+                {/* COMBO TAB */}
+                {isCombo && (
+                  <TabsContent value="combo" className="space-y-4 mt-4">
+                    <p className="text-sm text-muted-foreground">
+                      Configure os grupos do combo. Cada grupo permite ao cliente escolher entre produtos do cardápio.
+                    </p>
+                    {comboGroupFields.map((groupField, groupIdx) => (
+                      <Card key={groupField.id}>
+                        <CardHeader className="pb-3">
+                          <div className="flex items-center justify-between">
+                            <CardTitle className="text-base flex items-center gap-2">
+                              <Package className="h-4 w-4" />
+                              Grupo {groupIdx + 1}
+                            </CardTitle>
+                            <Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => removeComboGroup(groupIdx)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          <FormField control={form.control} name={`combo_groups.${groupIdx}.name`} render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Nome do grupo</FormLabel>
+                              <FormControl><Input placeholder="Ex: Escolha seu lanche" {...field} /></FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                          <div className="grid grid-cols-2 gap-3">
+                            <FormField control={form.control} name={`combo_groups.${groupIdx}.min`} render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Mín. seleções</FormLabel>
+                                <FormControl><Input type="number" min="1" {...field} /></FormControl>
+                              </FormItem>
+                            )} />
+                            <FormField control={form.control} name={`combo_groups.${groupIdx}.max`} render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Máx. seleções</FormLabel>
+                                <FormControl><Input type="number" min="1" {...field} /></FormControl>
+                              </FormItem>
+                            )} />
+                          </div>
+                          <Separator />
+                          <ComboProductSelector
+                            control={form.control}
+                            groupIdx={groupIdx}
+                            products={comboProductOptions}
+                            categories={categories}
+                          />
+                        </CardContent>
+                      </Card>
+                    ))}
+                    <Button type="button" variant="outline" className="w-full" onClick={() => addComboGroup({ name: "", min: 1, max: 1, product_ids: [] })}>
+                      <Plus className="h-4 w-4 mr-2" /> Adicionar grupo do combo
+                    </Button>
+                  </TabsContent>
+                )}
 
                 {/* STOCK TAB */}
                 <TabsContent value="stock" className="space-y-4 mt-4">
@@ -375,7 +459,7 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   );
 }
 
-// Sub-component for options within a group
+// Sub-component for options within a group — now with image + description
 function OptionsList({ control, groupIdx }: { control: any; groupIdx: number }) {
   const { fields, append, remove } = useFieldArray({
     control,
@@ -383,30 +467,161 @@ function OptionsList({ control, groupIdx }: { control: any; groupIdx: number }) 
   });
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <p className="text-sm font-medium">Opções</p>
       {fields.map((opt, optIdx) => (
-        <div key={opt.id} className="flex gap-2 items-end">
-          <FormField control={control} name={`option_groups.${groupIdx}.options.${optIdx}.name`} render={({ field }) => (
-            <FormItem className="flex-1">
-              {optIdx === 0 && <FormLabel className="text-xs">Nome</FormLabel>}
-              <FormControl><Input placeholder="Ex: Grande" {...field} /></FormControl>
-            </FormItem>
-          )} />
-          <FormField control={control} name={`option_groups.${groupIdx}.options.${optIdx}.price`} render={({ field }) => (
-            <FormItem className="w-24">
-              {optIdx === 0 && <FormLabel className="text-xs">Preço</FormLabel>}
-              <FormControl><Input type="number" step="0.01" min="0" placeholder="0.00" {...field} /></FormControl>
-            </FormItem>
-          )} />
-          <Button type="button" variant="ghost" size="icon" className="text-destructive shrink-0" onClick={() => remove(optIdx)} disabled={fields.length <= 1}>
-            <Trash2 className="h-4 w-4" />
-          </Button>
+        <div key={opt.id} className="rounded-lg border p-3 space-y-2 bg-muted/30">
+          <div className="flex gap-3 items-start">
+            {/* Mini image upload */}
+            <FormField control={control} name={`option_groups.${groupIdx}.options.${optIdx}.image_url`} render={({ field }) => (
+              <div className="shrink-0">
+                {field.value ? (
+                  <div className="relative w-12 h-12 rounded-lg overflow-hidden border">
+                    <img src={field.value} alt="" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => field.onChange(null)}
+                      className="absolute -top-1 -right-1 bg-destructive text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : (
+                  <ImageUpload
+                    value={null}
+                    onChange={(url) => field.onChange(url)}
+                    folder="option-images"
+                    label=""
+                    aspectRatio="1/1"
+                    maxWidth={200}
+                  />
+                )}
+              </div>
+            )} />
+            <div className="flex-1 space-y-2">
+              <div className="flex gap-2">
+                <FormField control={control} name={`option_groups.${groupIdx}.options.${optIdx}.name`} render={({ field }) => (
+                  <FormItem className="flex-1">
+                    <FormControl><Input placeholder="Ex: Mal passado" {...field} /></FormControl>
+                  </FormItem>
+                )} />
+                <FormField control={control} name={`option_groups.${groupIdx}.options.${optIdx}.price`} render={({ field }) => (
+                  <FormItem className="w-24">
+                    <FormControl><Input type="number" step="0.01" min="0" placeholder="R$ 0" {...field} /></FormControl>
+                  </FormItem>
+                )} />
+                <Button type="button" variant="ghost" size="icon" className="text-destructive shrink-0 h-10 w-10" onClick={() => remove(optIdx)} disabled={fields.length <= 1}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+              <FormField control={control} name={`option_groups.${groupIdx}.options.${optIdx}.description`} render={({ field }) => (
+                <FormItem>
+                  <FormControl>
+                    <Input placeholder="Descrição (opcional)" {...field} value={field.value || ""} className="text-xs h-8" />
+                  </FormControl>
+                </FormItem>
+              )} />
+            </div>
+          </div>
         </div>
       ))}
-      <Button type="button" variant="ghost" size="sm" onClick={() => append({ name: "", price: 0 })}>
+      <Button type="button" variant="ghost" size="sm" onClick={() => append({ name: "", price: 0, image_url: null, description: "" })}>
         <Plus className="h-3 w-3 mr-1" /> Opção
       </Button>
+    </div>
+  );
+}
+
+// Sub-component for combo product selection
+function ComboProductSelector({
+  control,
+  groupIdx,
+  products,
+  categories,
+}: {
+  control: any;
+  groupIdx: number;
+  products: Product[];
+  categories: Category[];
+}) {
+  const { field } = { field: control._getWatch(`combo_groups.${groupIdx}.product_ids`) };
+  const [filterCategory, setFilterCategory] = useState<string>("");
+  const [search, setSearch] = useState("");
+
+  // Use watch + setValue pattern
+  const selectedIds: string[] = control._formValues?.combo_groups?.[groupIdx]?.product_ids || [];
+
+  const filtered = products.filter((p) => {
+    if (filterCategory && p.category_id !== filterCategory) return false;
+    if (search && !p.name.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  const toggleProduct = (productId: string) => {
+    const current = [...selectedIds];
+    const idx = current.indexOf(productId);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+    } else {
+      current.push(productId);
+    }
+    control.setValue(`combo_groups.${groupIdx}.product_ids`, current, { shouldValidate: true });
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Input
+          placeholder="Buscar produto..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="h-8 text-sm"
+        />
+        <Select value={filterCategory} onValueChange={setFilterCategory}>
+          <SelectTrigger className="w-40 h-8 text-sm">
+            <SelectValue placeholder="Categoria" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Todas</SelectItem>
+            {categories.map((c) => (
+              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {selectedIds.length > 0 && (
+        <p className="text-xs text-muted-foreground">{selectedIds.length} produto(s) selecionado(s)</p>
+      )}
+      <ScrollArea className="max-h-48">
+        <div className="space-y-1">
+          {filtered.map((p) => {
+            const isSelected = selectedIds.includes(p.id);
+            return (
+              <label
+                key={p.id}
+                className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
+                  isSelected ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/50 border border-transparent"
+                }`}
+              >
+                <Checkbox
+                  checked={isSelected}
+                  onCheckedChange={() => toggleProduct(p.id)}
+                />
+                {p.image_url && (
+                  <img src={p.image_url} alt="" className="w-8 h-8 rounded object-cover shrink-0" />
+                )}
+                <span className="text-sm flex-1 truncate">{p.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  R$ {p.price.toFixed(2)}
+                </span>
+              </label>
+            );
+          })}
+          {filtered.length === 0 && (
+            <p className="text-sm text-muted-foreground text-center py-4">Nenhum produto encontrado</p>
+          )}
+        </div>
+      </ScrollArea>
     </div>
   );
 }

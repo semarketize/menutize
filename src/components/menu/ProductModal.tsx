@@ -1,28 +1,20 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Minus, Plus, Percent } from "lucide-react";
-import { useCart, type CartItemOption } from "@/contexts/CartContext";
-import type { Product } from "@/hooks/useProducts";
+import { Minus, Plus, Percent, Package } from "lucide-react";
+import { useCart, type CartItemOption, type ComboCartItem } from "@/contexts/CartContext";
+import type { Product, OptionGroup, ComboGroup } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
-
-interface OptionGroup {
-  name: string;
-  type: "single" | "multiple" | "add_ons";
-  required: boolean;
-  min?: number;
-  max?: number;
-  options: { name: string; price: number }[];
-}
 
 interface Props {
   open: boolean;
@@ -35,11 +27,29 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
+  const [comboSelections, setComboSelections] = useState<Record<string, string[]>>({});
   const [observations, setObservations] = useState("");
+
+  const groups = product ? (product.option_groups as unknown as OptionGroup[]) || [] : [];
+  const comboGroups = product ? (product.combo_groups as unknown as ComboGroup[]) || [] : [];
+  const isCombo = product?.is_combo && comboGroups.length > 0;
+  const comboProductIds = comboGroups.flatMap((g) => g.product_ids);
+
+  // Fetch combo products — must be before any early return
+  const { data: comboProducts } = useQuery({
+    queryKey: ["combo-products", comboProductIds],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("products")
+        .select("id, name, price, image_url")
+        .in("id", comboProductIds);
+      return data || [];
+    },
+    enabled: !!isCombo && comboProductIds.length > 0,
+  });
 
   if (!product) return null;
 
-  const groups = (product.option_groups as unknown as OptionGroup[]) || [];
   const isOnSale = isSaleActiveToday(product);
   const basePrice = isOnSale ? product.sale_price! : product.price;
 
@@ -65,6 +75,18 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
       });
     });
 
+    const cartComboItems: ComboCartItem[] = [];
+    if (isCombo) {
+      Object.entries(comboSelections).forEach(([groupName, productIds]) => {
+        productIds.forEach((pid) => {
+          const p = comboProducts?.find((cp) => cp.id === pid);
+          if (p) {
+            cartComboItems.push({ productId: p.id, name: p.name, groupName });
+          }
+        });
+      });
+    }
+
     addItem({
       productId: product.id,
       name: product.name,
@@ -72,19 +94,30 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
       quantity,
       image_url: product.image_url,
       options: cartOptions,
+      comboItems: cartComboItems.length > 0 ? cartComboItems : undefined,
       notes: observations.trim() || undefined,
     });
 
     setQuantity(1);
     setSelections({});
+    setComboSelections({});
     setObservations("");
     onOpenChange(false);
   };
 
-  const canAdd = groups.filter((g) => g.required).every((g) => {
+  // Validation: option groups
+  const optionsValid = groups.filter((g) => g.required).every((g) => {
     const sel = selections[g.name] || [];
     return sel.length >= (g.min || 1);
   });
+
+  // Validation: combo groups
+  const combosValid = !isCombo || comboGroups.every((g) => {
+    const sel = comboSelections[g.name] || [];
+    return sel.length >= g.min;
+  });
+
+  const canAdd = optionsValid && combosValid;
 
   const handleSingleSelect = (groupName: string, value: string) => {
     setSelections((prev) => ({ ...prev, [groupName]: [value] }));
@@ -101,9 +134,20 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
     });
   };
 
+  const handleComboToggle = (groupName: string, productId: string, max: number) => {
+    setComboSelections((prev) => {
+      const current = prev[groupName] || [];
+      if (current.includes(productId)) {
+        return { ...prev, [groupName]: current.filter((id) => id !== productId) };
+      }
+      if (current.length >= max) return prev;
+      return { ...prev, [groupName]: [...current, productId] };
+    });
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full sm:w-[95vw] max-w-2xl max-h-[100dvh] sm:max-h-[90vh] h-full sm:h-auto p-0 overflow-hidden fixed top-auto bottom-0 left-0 right-0 translate-x-0 translate-y-0 sm:top-[50%] sm:left-[50%] sm:right-auto sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] rounded-t-2xl sm:rounded-lg flex flex-col data-[state=open]:slide-in-from-bottom-[100%] data-[state=closed]:slide-out-to-bottom-[100%] data-[state=open]:sm:slide-in-from-bottom-0 data-[state=closed]:sm:slide-out-to-bottom-0 data-[state=open]:slide-in-from-left-0 data-[state=closed]:slide-out-to-left-0 data-[state=open]:sm:slide-in-from-left-1/2 data-[state=closed]:sm:slide-out-to-left-1/2 data-[state=open]:sm:slide-in-from-top-[48%] data-[state=closed]:sm:slide-out-to-top-[48%]">
+      <DialogContent className="w-full sm:w-[95vw] max-w-2xl max-h-[100dvh] sm:max-h-[90vh] h-full sm:h-auto p-0 overflow-hidden fixed top-auto bottom-0 left-0 right-0 translate-x-0 translate-y-0 sm:top-[50%] sm:left-[50%] sm:right-auto sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] rounded-t-2xl sm:rounded-lg flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-bottom-[100%] data-[state=closed]:slide-out-to-bottom-[100%] data-[state=open]:sm:slide-in-from-bottom-2 data-[state=closed]:sm:slide-out-to-bottom-2 data-[state=open]:sm:zoom-in-95 data-[state=closed]:sm:zoom-out-95 data-[state=open]:slide-in-from-left-0 data-[state=closed]:slide-out-to-left-0 data-[state=open]:sm:slide-in-from-left-1/2 data-[state=closed]:sm:slide-out-to-left-1/2">
         <div className="flex-1 overflow-auto">
           {product.image_url && (
             <div className="relative w-full h-48 sm:h-64 overflow-hidden shrink-0">
@@ -112,6 +156,12 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
                 <div className="absolute top-4 left-4 bg-red-600 text-white rounded-lg px-3 py-1.5 flex items-center gap-1.5 shadow-md">
                   <Percent className="h-4 w-4" />
                   <span className="text-sm font-semibold uppercase">Oferta Especial</span>
+                </div>
+              )}
+              {isCombo && (
+                <div className="absolute top-4 right-4 bg-orange-600 text-white rounded-lg px-3 py-1.5 flex items-center gap-1.5 shadow-md">
+                  <Package className="h-4 w-4" />
+                  <span className="text-sm font-semibold uppercase">Combo</span>
                 </div>
               )}
             </div>
@@ -132,55 +182,26 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
               </div>
             </div>
 
+            {/* Option Groups */}
             {groups.map((group) => (
-              <div key={group.name} className="space-y-3">
-                <Separator />
-                <div className="flex items-center justify-between">
-                  <h4 className="font-semibold text-lg">{group.name}</h4>
-                  <div className="flex gap-1">
-                    {group.required && <Badge variant="destructive" className="text-xs">Obrigatório</Badge>}
-                    {group.type !== "single" && group.max && (
-                      <Badge variant="outline" className="text-xs">Máx: {group.max}</Badge>
-                    )}
-                  </div>
-                </div>
+              <OptionGroupSection
+                key={group.name}
+                group={group}
+                selections={selections}
+                onSingleSelect={handleSingleSelect}
+                onMultiToggle={handleMultiToggle}
+              />
+            ))}
 
-                {group.type === "single" ? (
-                  <RadioGroup value={(selections[group.name] || [])[0] || ""} onValueChange={(v) => handleSingleSelect(group.name, v)}>
-                    {group.options.map((opt) => {
-                      const isSelected = (selections[group.name] || [])[0] === opt.name;
-                      return (
-                        <div key={opt.name} className={`flex items-center justify-between p-4 rounded-lg border-2 transition-colors cursor-pointer ${isSelected ? "border-orange-500 bg-orange-50" : "border-gray-200 hover:border-orange-300"}`}>
-                          <div className="flex items-center gap-2">
-                            <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
-                            <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
-                          </div>
-                          {opt.price > 0 && <span className="text-sm font-medium text-green-700">+{fmt(opt.price)}</span>}
-                        </div>
-                      );
-                    })}
-                  </RadioGroup>
-                ) : (
-                  <div className="space-y-2">
-                    {group.options.map((opt) => {
-                      const checked = (selections[group.name] || []).includes(opt.name);
-                      return (
-                        <div key={opt.name} className={`flex items-center justify-between p-4 rounded-lg border-2 transition-colors ${checked ? "border-orange-500 bg-orange-50" : "border-gray-200"}`}>
-                          <div className="flex items-center gap-2">
-                            <Checkbox
-                              id={`${group.name}-${opt.name}`}
-                              checked={checked}
-                              onCheckedChange={() => handleMultiToggle(group.name, opt.name, group.max)}
-                            />
-                            <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
-                          </div>
-                          {opt.price > 0 && <span className="text-sm font-medium text-green-700">+{fmt(opt.price)}</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+            {/* Combo Groups */}
+            {isCombo && comboGroups.map((group) => (
+              <ComboGroupSection
+                key={group.name}
+                group={group}
+                comboProducts={comboProducts || []}
+                selections={comboSelections[group.name] || []}
+                onToggle={(productId) => handleComboToggle(group.name, productId, group.max)}
+              />
             ))}
 
             <div>
@@ -226,5 +247,136 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// Option group with image support
+function OptionGroupSection({
+  group,
+  selections,
+  onSingleSelect,
+  onMultiToggle,
+}: {
+  group: OptionGroup;
+  selections: Record<string, string[]>;
+  onSingleSelect: (groupName: string, value: string) => void;
+  onMultiToggle: (groupName: string, optName: string, max?: number) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <Separator />
+      <div className="flex items-center justify-between">
+        <h4 className="font-semibold text-lg">{group.name}</h4>
+        <div className="flex gap-1">
+          {group.required && <Badge variant="destructive" className="text-xs">Obrigatório</Badge>}
+          {group.type !== "single" && group.max && (
+            <Badge variant="outline" className="text-xs">Máx: {group.max}</Badge>
+          )}
+        </div>
+      </div>
+
+      {group.type === "single" ? (
+        <RadioGroup value={(selections[group.name] || [])[0] || ""} onValueChange={(v) => onSingleSelect(group.name, v)}>
+          {group.options.map((opt) => {
+            const isSelected = (selections[group.name] || [])[0] === opt.name;
+            return (
+              <div key={opt.name} className={`flex items-center justify-between p-3 rounded-lg border-2 transition-colors cursor-pointer ${isSelected ? "border-orange-500 bg-orange-50" : "border-gray-200 hover:border-orange-300"}`}>
+                <div className="flex items-center gap-3">
+                  <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
+                  {opt.image_url && (
+                    <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                  )}
+                  <div>
+                    <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
+                    {opt.description && <p className="text-xs text-gray-500 mt-0.5">{opt.description}</p>}
+                  </div>
+                </div>
+                {opt.price > 0 && <span className="text-sm font-medium text-green-700 shrink-0">+{fmt(opt.price)}</span>}
+              </div>
+            );
+          })}
+        </RadioGroup>
+      ) : (
+        <div className="space-y-2">
+          {group.options.map((opt) => {
+            const checked = (selections[group.name] || []).includes(opt.name);
+            return (
+              <div key={opt.name} className={`flex items-center justify-between p-3 rounded-lg border-2 transition-colors ${checked ? "border-orange-500 bg-orange-50" : "border-gray-200"}`}>
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id={`${group.name}-${opt.name}`}
+                    checked={checked}
+                    onCheckedChange={() => onMultiToggle(group.name, opt.name, group.max)}
+                  />
+                  {opt.image_url && (
+                    <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                  )}
+                  <div>
+                    <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
+                    {opt.description && <p className="text-xs text-gray-500 mt-0.5">{opt.description}</p>}
+                  </div>
+                </div>
+                {opt.price > 0 && <span className="text-sm font-medium text-green-700 shrink-0">+{fmt(opt.price)}</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Combo group section
+function ComboGroupSection({
+  group,
+  comboProducts,
+  selections,
+  onToggle,
+}: {
+  group: ComboGroup;
+  comboProducts: { id: string; name: string; price: number; image_url: string | null }[];
+  selections: string[];
+  onToggle: (productId: string) => void;
+}) {
+  const groupProducts = comboProducts.filter((p) => group.product_ids.includes(p.id));
+
+  return (
+    <div className="space-y-3">
+      <Separator />
+      <div className="flex items-center justify-between">
+        <h4 className="font-semibold text-lg flex items-center gap-2">
+          <Package className="h-5 w-5 text-orange-600" />
+          {group.name}
+        </h4>
+        <div className="flex gap-1">
+          <Badge variant="destructive" className="text-xs">Obrigatório</Badge>
+          <Badge variant="outline" className="text-xs">
+            {group.min === group.max ? `Escolha ${group.min}` : `${group.min}-${group.max}`}
+          </Badge>
+        </div>
+      </div>
+      <div className="space-y-2">
+        {groupProducts.map((p) => {
+          const isSelected = selections.includes(p.id);
+          return (
+            <div
+              key={p.id}
+              onClick={() => onToggle(p.id)}
+              className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-colors cursor-pointer ${
+                isSelected ? "border-orange-500 bg-orange-50" : "border-gray-200 hover:border-orange-300"
+              }`}
+            >
+              <Checkbox checked={isSelected} onCheckedChange={() => onToggle(p.id)} />
+              {p.image_url && (
+                <img src={p.image_url} alt={p.name} className="w-12 h-12 rounded-lg object-cover shrink-0" />
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm">{p.name}</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }

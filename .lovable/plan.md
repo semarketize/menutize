@@ -1,49 +1,22 @@
 
 
-## Adicionar dropdown de mudança de status direto na tabela de pedidos
+## Fix: Remove overly permissive RLS INSERT policy on `loyalty_progress`
 
-### O que muda
+### Problem
+The `loyalty_progress` table has a `Public can upsert loyalty` INSERT policy with `WITH CHECK (true)`, allowing anyone to insert arbitrary rows directly. This triggers the `SUPA_rls_policy_always_true` warning.
 
-Na coluna "Status" da tabela de pedidos (`src/pages/admin/Orders.tsx`), o texto estático do status será substituído por um `Select` inline. Ao clicar, o admin vê todos os status possíveis e pode mudar diretamente, sem precisar abrir o modal de detalhes.
+### Why it's safe to remove
+All loyalty operations go through two `SECURITY DEFINER` functions — `increment_loyalty()` and `check_loyalty()` — which bypass RLS entirely. No client code inserts into `loyalty_progress` directly. The permissive INSERT policy is unused and unnecessary.
 
-### Alteração em `src/pages/admin/Orders.tsx`
+### Change
+One database migration:
 
-**Substituir o conteúdo da célula de Status (linhas 428-432)** de:
-```tsx
-<TableCell>
-  <div className="flex items-center text-xs">
-    <span className={`status-dot status-dot-${o.status}`} />
-    {statusLabels[o.status]}
-  </div>
-</TableCell>
+```sql
+DROP POLICY "Public can upsert loyalty" ON public.loyalty_progress;
 ```
 
-Para um `Select` compacto:
-```tsx
-<TableCell>
-  <Select
-    value={o.status}
-    onValueChange={(newStatus) => updateStatus.mutate({ id: o.id, status: newStatus })}
-    disabled={isOrderBusy(o.id)}
-  >
-    <SelectTrigger className="h-7 w-[130px] text-xs border-none bg-transparent px-1 gap-1">
-      <span className={`status-dot status-dot-${o.status}`} />
-      {statusLabels[o.status]}
-    </SelectTrigger>
-    <SelectContent>
-      {Object.entries(statusLabels).map(([key, label]) => (
-        <SelectItem key={key} value={key} className="text-xs">
-          <span className={`status-dot status-dot-${key}`} />
-          {label}
-        </SelectItem>
-      ))}
-    </SelectContent>
-  </Select>
-</TableCell>
-```
+This removes the only `WITH CHECK (true)` write policy flagged by the scanner. The SELECT policy (`USING (true)`) is intentionally excluded from this warning per the scanner's own rules, and the admin/super_admin policies remain unchanged.
 
-O componente `Select` já está importado no arquivo. A mutation `updateStatus` já existe e será reutilizada. O `disabled` previne cliques durante atualizações em andamento.
-
-### Arquivo alterado
-- `src/pages/admin/Orders.tsx` — trocar texto estático por Select inline na coluna Status
+### Files changed
+- Database migration only (1 SQL statement). No frontend code changes needed.
 

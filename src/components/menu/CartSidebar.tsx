@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { ShoppingBag, Plus, Minus, Trash2, Truck, Store, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -19,12 +19,23 @@ export function CartSidebar() {
   const [badgePop, setBadgePop] = useState(false);
   const prevCount = useRef(totalItems);
   const [navigating, setNavigating] = useState(false);
+  const [nudge, setNudge] = useState(false);
 
   const handleCheckout = () => {
     setNavigating(true);
     setOpen(false);
     setTimeout(() => navigate(`/menu/${slugOrId}/delivery/checkout`), 300);
   };
+
+  // Periodic nudge every 5s on mobile when cart has items and sheet is closed
+  useEffect(() => {
+    if (totalItems === 0 || open) return;
+    const id = setInterval(() => {
+      setNudge(true);
+      setTimeout(() => setNudge(false), 700);
+    }, 5000);
+    return () => clearInterval(id);
+  }, [totalItems, open]);
 
   useEffect(() => {
     if (totalItems !== prevCount.current) {
@@ -43,11 +54,10 @@ export function CartSidebar() {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      {/* Unified FAB - mobile: bottom-20 right-4, desktop: bottom-6 right-6 */}
       {totalItems > 0 && (
         <SheetTrigger asChild>
           <Button
-            className={`fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2 transition-transform ${pulse ? "animate-[pulse_0.6s_ease-in-out]" : ""}`}
+            className={`fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2 transition-transform ${pulse ? "animate-[pulse_0.6s_ease-in-out]" : ""} ${nudge ? "md:animate-none animate-cart-nudge" : ""}`}
             size="icon"
           >
             <ShoppingBag className="h-6 w-6" />

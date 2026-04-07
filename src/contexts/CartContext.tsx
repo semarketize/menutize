@@ -112,7 +112,7 @@ export function CartProvider({ children, orderType: initialOrderType, restaurant
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ items, orderType, setOrderType, tableNumber, restaurantId, slug, addItem, removeItem, updateQuantity, clearCart, subtotal, totalItems }}>
+    <CartContext.Provider value={{ items, orderType, setOrderType, tableNumber, restaurantId, slug, addItem, removeItem, updateQuantity, updateItem, clearCart, subtotal, totalItems }}>
       {children}
     </CartContext.Provider>
   );

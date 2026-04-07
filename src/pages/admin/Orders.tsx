@@ -404,7 +404,6 @@ export default function Orders() {
                 {nextStatus[selected.status] && (
                   <Button className="w-full" onClick={() => {
                     updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] });
-                    setSelected({ ...selected, status: nextStatus[selected.status] as any });
                   }} disabled={updateStatus.isPending}>
                     {updateStatus.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                     Avançar para: {statusLabels[nextStatus[selected.status]]}

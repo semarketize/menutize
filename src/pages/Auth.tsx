@@ -44,18 +44,8 @@ export default function Auth() {
     }
   };
 
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      await signUp(email, password, fullName);
-      toast({ title: "Conta criada!", description: "Verifique seu email para confirmar." });
-    } catch (error: any) {
-      toast({ title: "Erro ao criar conta", description: error.message, variant: "destructive" });
-    } finally {
-      setSubmitting(false);
-    }
-  };
+
+
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();

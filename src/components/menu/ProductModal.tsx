@@ -71,6 +71,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
       quantity,
       image_url: product.image_url,
       options: cartOptions,
+      notes: observations.trim() || undefined,
     });
 
     setQuantity(1);

@@ -93,27 +93,27 @@ export default function Reviews() {
       </div>
 
       {/* Reviews list */}
-      <Card>
+      <Card className="border-border/40">
         <CardHeader>
-          <CardTitle className="text-base">Todas as Avaliações</CardTitle>
+          <CardTitle className="text-sm font-semibold">Todas as Avaliações</CardTitle>
         </CardHeader>
         <CardContent>
           {reviews.length === 0 ? (
-            <p className="text-muted-foreground text-center py-8">Nenhuma avaliação ainda.</p>
+            <p className="text-muted-foreground text-center py-8 text-sm">Nenhuma avaliação ainda.</p>
           ) : (
             <div className="w-full overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Avaliação</TableHead>
-                    <TableHead>Comentário</TableHead>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="text-xs">Data</TableHead>
+                    <TableHead className="text-xs">Avaliação</TableHead>
+                    <TableHead className="text-xs">Comentário</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {reviews.map((review) => (
-                    <TableRow key={review.id}>
-                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                    <TableRow key={review.id} className="admin-table-row">
+                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                         {format(new Date(review.created_at), "dd/MM/yy HH:mm", { locale: ptBR })}
                       </TableCell>
                       <TableCell>
@@ -121,13 +121,13 @@ export default function Reviews() {
                           {[1, 2, 3, 4, 5].map((s) => (
                             <Star
                               key={s}
-                              className={`h-4 w-4 ${s <= review.rating ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground/20"}`}
+                              className={`h-3.5 w-3.5 ${s <= review.rating ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground/20"}`}
                             />
                           ))}
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-xs truncate">
-                        {review.comment || <span className="text-muted-foreground italic">Sem comentário</span>}
+                      <TableCell className="max-w-xs truncate text-sm">
+                        {review.comment || <span className="text-muted-foreground italic text-xs">Sem comentário</span>}
                       </TableCell>
                     </TableRow>
                   ))}

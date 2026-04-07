@@ -223,14 +223,24 @@ export default function Reports() {
 }
 
 function SummaryCard({ icon: Icon, title, value }: { icon: React.ElementType; title: string; value: string }) {
+  const configs: Record<string, { gradient: string; iconBg: string; iconColor: string }> = {
+    "Total em Vendas": { gradient: "from-emerald-500/10 to-emerald-600/5", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600" },
+    "Ticket Médio": { gradient: "from-blue-500/10 to-blue-600/5", iconBg: "bg-blue-500/10", iconColor: "text-blue-600" },
+    "Total de Pedidos": { gradient: "from-violet-500/10 to-violet-600/5", iconBg: "bg-violet-500/10", iconColor: "text-violet-600" },
+    "Cancelados": { gradient: "from-red-500/10 to-red-600/5", iconBg: "bg-destructive/10", iconColor: "text-destructive" },
+  };
+  const c = configs[title] || configs["Total em Vendas"];
   return (
-    <Card className="transition-all duration-200 hover:shadow-md hover:-translate-y-0.5">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
+    <Card className="admin-card border-border/40 overflow-hidden relative">
+      <div className={`absolute inset-0 bg-gradient-to-br ${c.gradient} pointer-events-none`} />
+      <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-1 pt-4 px-4">
+        <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">{title}</CardTitle>
+        <div className={`admin-stat-icon ${c.iconBg}`}>
+          <Icon className={`h-4 w-4 ${c.iconColor}`} />
+        </div>
       </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-bold">{value}</div>
+      <CardContent className="relative pb-4 px-4">
+        <div className="text-xl font-bold">{value}</div>
       </CardContent>
     </Card>
   );

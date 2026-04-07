@@ -16,15 +16,20 @@ export function CartSidebar() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const [open, setOpen] = useState(false);
   const [pulse, setPulse] = useState(false);
+  const [badgePop, setBadgePop] = useState(false);
   const prevCount = useRef(totalItems);
 
   useEffect(() => {
-    if (totalItems > prevCount.current) {
-      setPulse(true);
-      const t = setTimeout(() => setPulse(false), 600);
+    if (totalItems !== prevCount.current) {
+      if (totalItems > prevCount.current) {
+        setPulse(true);
+        setTimeout(() => setPulse(false), 600);
+      }
+      setBadgePop(true);
+      const t = setTimeout(() => setBadgePop(false), 300);
+      prevCount.current = totalItems;
       return () => clearTimeout(t);
     }
-    prevCount.current = totalItems;
   }, [totalItems]);
 
   const isPickup = orderType === "pickup";
@@ -39,7 +44,7 @@ export function CartSidebar() {
             size="icon"
           >
             <ShoppingBag className="h-6 w-6" />
-            <Badge className="absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white text-orange-600 border-2 border-white font-bold">
+            <Badge className={`absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white text-orange-600 border-2 border-white font-bold transition-transform duration-300 ${badgePop ? "scale-125" : "scale-100"}`}>
               {totalItems}
             </Badge>
           </Button>

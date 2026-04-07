@@ -9,6 +9,7 @@ import { ProductModal } from "@/components/menu/ProductModal";
 import { MobileBottomNav } from "@/components/menu/MobileBottomNav";
 import { RestaurantInfoSheet } from "@/components/menu/RestaurantInfoSheet";
 import { SalesSheet } from "@/components/menu/SalesSheet";
+import { WhatsAppFAB } from "@/components/menu/WhatsAppFAB";
 import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store, UtensilsCrossed } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";

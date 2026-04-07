@@ -160,12 +160,20 @@ export default function WaiterPublic() {
   }
 
   // Auth screen
-  if (!authenticated) {
-    const handleAuth = () => {
-      if (code === restaurant.waiter_access_code) {
-        setAuthenticated(true);
-      } else {
-        toast({ title: "Código incorreto", variant: "destructive" });
+   if (!authenticated) {
+    const handleAuth = async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("verify-waiter-code", {
+          body: { restaurant_id: restaurant.id, code },
+        });
+        if (error) throw error;
+        if (data?.valid) {
+          setAuthenticated(true);
+        } else {
+          toast({ title: "Código incorreto", variant: "destructive" });
+        }
+      } catch {
+        toast({ title: "Erro ao verificar código", variant: "destructive" });
       }
     };
     return (

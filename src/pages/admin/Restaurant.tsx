@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Clock, Megaphone, CalendarClock, Palette, Gift, Printer } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";

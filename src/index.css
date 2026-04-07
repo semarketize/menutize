@@ -199,3 +199,7 @@
   @apply flex gap-3 flex-wrap items-center rounded-xl bg-card/60 border border-border/50 p-3;
   backdrop-filter: blur(8px);
 }
+
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

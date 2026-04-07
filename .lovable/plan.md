@@ -1,59 +1,47 @@
 
 
-## Sincronizar horários e tempos de entrega entre admin e cardápio público
+## Ajustar botão do carrinho mobile + adicionar botão flutuante do WhatsApp
 
-### Problema raiz
+### Problema atual
+1. No mobile, o botão "Ver sacola" é uma barra larga (`fixed bottom-[4.5rem]`) que sobrepõe o `MobileBottomNav` e só aparece quando há itens — mas fica posicionado de forma que pode ficar escondido ou cobrir conteúdo
+2. Não existe botão flutuante de WhatsApp no cardápio delivery
+3. O texto diz "Ver sacola" mas deveria ser "Carrinho"
 
-Há um **descompasso de formato de dados** entre o que é salvo pelo admin e o que o cardápio público espera:
+### Solução
 
-- O **WorkingHoursEditor** (admin) salva os horários no formato `WorkingHourSlot[]`:
-  ```json
-  [{ "day": 1, "open": "08:00", "close": "22:00" }, ...]
-  ```
-- O **RestaurantInfoSheet** (cardápio público) tenta ler como `WorkingHourDay[]`:
-  ```json
-  [{ "day_of_week": "monday", "is_open": true, "slots": [...] }]
-  ```
+**1. `src/components/menu/CartSidebar.tsx` — Trocar barra mobile por FAB compacto**
+- Remover a barra larga mobile (linhas 36-50)
+- No mobile, usar um botão circular (FAB) fixo no canto inferior direito, acima do `MobileBottomNav` (aprox. `bottom-20 right-4`)
+- O FAB mostra o ícone `ShoppingBag` + badge com quantidade (similar ao desktop FAB que já existe)
+- Unificar: um único FAB fixo para mobile e desktop, posicionado `bottom-20 right-4` no mobile e `bottom-6 right-6` no desktop
+- O FAB só aparece quando `totalItems > 0`
+- Renomear "Seu carrinho está vazio" mantém, e o título do sheet fica "Carrinho"
 
-Como os dados nunca têm `day_of_week`, o sheet mostra tudo como "Fechado". A função `isRestaurantOpen()` funciona corretamente porque usa o formato `WorkingHourSlot[]`, por isso o badge "ABERTO" aparece certo mas o modal mostra errado.
+**2. `src/components/menu/WhatsAppFAB.tsx` — Novo componente de botão flutuante WhatsApp**
+- Botão circular verde (WhatsApp brand color `#25D366`) fixo no canto inferior esquerdo
+- Posição: `bottom-20 left-4` no mobile, `bottom-6 left-6` no desktop
+- Ícone de `MessageCircle` (lucide) com cor branca
+- Recebe `phone` como prop; se vazio, não renderiza
+- Link abre `https://wa.me/55{phone}` em nova aba
 
-Os tempos de entrega (`delivery_time_min/max`, `pickup_time_min/max`) já são lidos corretamente do banco de dados no `PublicMenu.tsx` (linhas 182-190) — se aparecem "30-60 min" é porque esses são os valores default no DB. Precisamos garantir que o RestaurantInfoSheet também mostre esses tempos.
+**3. `src/pages/PublicMenu.tsx` — Integrar WhatsAppFAB**
+- Importar e renderizar `<WhatsAppFAB phone={restaurant.phone} />` ao lado do `<CartSidebar />`
+- Só exibir no modo delivery (não no dine_in)
 
-### Alterações
-
-**1. `src/components/menu/RestaurantInfoSheet.tsx` — Corrigir leitura dos horários**
-- Remover as interfaces `WorkingHourDay`/`WorkingHourSlot` antigas
-- Importar `WorkingHourSlot` e `getDayName` de `@/lib/restaurant-hours`
-- Converter o array `WorkingHourSlot[]` (formato real do DB) para exibição por dia da semana:
-  - Agrupar slots por `day` (0-6)
-  - Iterar na ordem [1,2,3,4,5,6,0] (Segunda a Domingo)
-  - Se o dia tem slots → mostrar horários; senão → "Fechado"
-- Adicionar seção de **Tempo estimado de entrega/retirada** usando `delivery_time_min/max` e `pickup_time_min/max` do restaurante
-
-**2. Nenhuma migração necessária** — os campos `delivery_time_min`, `delivery_time_max`, `pickup_time_min`, `pickup_time_max` já existem na tabela `restaurants` com defaults (30/60 e 15/30).
-
-### Detalhes técnicos
-
-No `RestaurantInfoSheet`, a lógica de exibição dos horários será:
-
-```typescript
-import { WorkingHourSlot, getDayName } from "@/lib/restaurant-hours";
-
-const slots = (restaurant.working_hours as unknown as WorkingHourSlot[]) || [];
-const dayOrder = [1, 2, 3, 4, 5, 6, 0]; // Seg-Dom
-
-// Para cada dia, filtrar slots daquele dia
-dayOrder.map(day => {
-  const daySlots = slots.filter(s => s.day === day);
-  // Se daySlots.length > 0: mostrar horários
-  // Senão: "Fechado"
-});
+### Layout dos FABs no mobile
+```text
+┌──────────────────────────┐
+│       (conteúdo)         │
+│                          │
+│  [WhatsApp]    [Carrinho]│  ← bottom-20
+│  left-4         right-4  │
+├──────────────────────────┤
+│  Início  Buscar  Promos  │  ← MobileBottomNav (h-14, bottom-0)
+└──────────────────────────┘
 ```
 
-Para os tempos de entrega, adicionar uma nova seção com ícone Truck/Store:
-- "Entrega: X-Y min" (se delivery_time_min/max configurados)
-- "Retirada: X-Y min" (se pickup_time_min/max configurados)
-
-### Arquivo alterado
-1. `src/components/menu/RestaurantInfoSheet.tsx`
+### Arquivos alterados
+1. `src/components/menu/CartSidebar.tsx` — FAB compacto unificado, sem barra larga
+2. `src/components/menu/WhatsAppFAB.tsx` — Novo componente
+3. `src/pages/PublicMenu.tsx` — Integrar WhatsAppFAB
 

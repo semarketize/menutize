@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, Settings } from "lucide-react";
-import { useMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 const routeTitles: Record<string, string> = {
   "/admin": "Dashboard",

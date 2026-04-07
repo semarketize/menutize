@@ -1,29 +1,59 @@
 
 
-## Corrigir carregamento infinito ao clicar "Finalizar Pedido"
+## Sincronizar horários e tempos de entrega entre admin e cardápio público
 
-### Diagnóstico
+### Problema raiz
 
-O botão "Finalizar Pedido" no `CartSidebar` navega para `/menu/${slug}/delivery/checkout`. O problema provável é um **mismatch de cache do React Query**: se o usuário acessou o cardápio via UUID (ex: `/menu/53be36a9.../delivery`), o cache da query está com a chave `["resolved-restaurant", "UUID"]`. Ao navegar para checkout, o `slug` usado vem do `CartContext` (ex: `pizzaria-de-teste-53be`), gerando a URL `/menu/pizzaria-de-teste-53be/delivery/checkout`. O `MenuLayout` então tenta resolver `"pizzaria-de-teste-53be"` como `slugOrId`, criando uma nova query que pode causar um flash de loading.
+Há um **descompasso de formato de dados** entre o que é salvo pelo admin e o que o cardápio público espera:
 
-Além disso, há um problema potencial de **re-render desnecessário**: o `MenuLayout` usa `useResolvedRestaurant` que faz um novo fetch cada vez que o `slugOrId` muda, mesmo quando o restaurante já está carregado no `CartProvider`.
-
-### Solução
-
-**Arquivo: `src/components/menu/CartSidebar.tsx`**
-- No botão "Finalizar Pedido", usar o `slugOrId` do `useParams()` ao invés do `slug` do `CartContext` para manter consistência na URL e evitar re-fetch:
-  ```tsx
-  const { slugOrId } = useParams<{ slugOrId: string }>();
-  // ...
-  navigate(`/menu/${slugOrId}/delivery/checkout`);
+- O **WorkingHoursEditor** (admin) salva os horários no formato `WorkingHourSlot[]`:
+  ```json
+  [{ "day": 1, "open": "08:00", "close": "22:00" }, ...]
   ```
-- Isso garante que a URL do checkout use o mesmo identificador da URL atual, mantendo o cache do React Query válido
+- O **RestaurantInfoSheet** (cardápio público) tenta ler como `WorkingHourDay[]`:
+  ```json
+  [{ "day_of_week": "monday", "is_open": true, "slots": [...] }]
+  ```
 
-**Arquivo: `src/pages/Checkout.tsx`**  
-- Adicionar um timeout de segurança no `onSubmit` para evitar loading infinito caso a inserção do pedido nunca responda
-- Garantir que erros de rede sejam capturados e exibidos ao usuário
+Como os dados nunca têm `day_of_week`, o sheet mostra tudo como "Fechado". A função `isRestaurantOpen()` funciona corretamente porque usa o formato `WorkingHourSlot[]`, por isso o badge "ABERTO" aparece certo mas o modal mostra errado.
 
-### Arquivos alterados
-1. `src/components/menu/CartSidebar.tsx` — Usar `slugOrId` do params ao invés de `slug` do cart
-2. `src/pages/Checkout.tsx` — Adicionar proteção contra timeout na submissão
+Os tempos de entrega (`delivery_time_min/max`, `pickup_time_min/max`) já são lidos corretamente do banco de dados no `PublicMenu.tsx` (linhas 182-190) — se aparecem "30-60 min" é porque esses são os valores default no DB. Precisamos garantir que o RestaurantInfoSheet também mostre esses tempos.
+
+### Alterações
+
+**1. `src/components/menu/RestaurantInfoSheet.tsx` — Corrigir leitura dos horários**
+- Remover as interfaces `WorkingHourDay`/`WorkingHourSlot` antigas
+- Importar `WorkingHourSlot` e `getDayName` de `@/lib/restaurant-hours`
+- Converter o array `WorkingHourSlot[]` (formato real do DB) para exibição por dia da semana:
+  - Agrupar slots por `day` (0-6)
+  - Iterar na ordem [1,2,3,4,5,6,0] (Segunda a Domingo)
+  - Se o dia tem slots → mostrar horários; senão → "Fechado"
+- Adicionar seção de **Tempo estimado de entrega/retirada** usando `delivery_time_min/max` e `pickup_time_min/max` do restaurante
+
+**2. Nenhuma migração necessária** — os campos `delivery_time_min`, `delivery_time_max`, `pickup_time_min`, `pickup_time_max` já existem na tabela `restaurants` com defaults (30/60 e 15/30).
+
+### Detalhes técnicos
+
+No `RestaurantInfoSheet`, a lógica de exibição dos horários será:
+
+```typescript
+import { WorkingHourSlot, getDayName } from "@/lib/restaurant-hours";
+
+const slots = (restaurant.working_hours as unknown as WorkingHourSlot[]) || [];
+const dayOrder = [1, 2, 3, 4, 5, 6, 0]; // Seg-Dom
+
+// Para cada dia, filtrar slots daquele dia
+dayOrder.map(day => {
+  const daySlots = slots.filter(s => s.day === day);
+  // Se daySlots.length > 0: mostrar horários
+  // Senão: "Fechado"
+});
+```
+
+Para os tempos de entrega, adicionar uma nova seção com ícone Truck/Store:
+- "Entrega: X-Y min" (se delivery_time_min/max configurados)
+- "Retirada: X-Y min" (se pickup_time_min/max configurados)
+
+### Arquivo alterado
+1. `src/components/menu/RestaurantInfoSheet.tsx`
 

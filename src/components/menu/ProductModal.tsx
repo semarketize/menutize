@@ -35,6 +35,35 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
   const [isSwiping, setIsSwiping] = useState(false);
   const touchStartY = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const isEditing = !!editingItem;
+
+  // Pre-fill state when editing an existing cart item
+  useEffect(() => {
+    if (!open) return;
+    if (editingItem) {
+      setQuantity(editingItem.quantity);
+      setObservations(editingItem.notes || "");
+      // Rebuild selections from cart item options
+      const sel: Record<string, string[]> = {};
+      editingItem.options.forEach((o) => {
+        if (!sel[o.groupName]) sel[o.groupName] = [];
+        sel[o.groupName].push(o.name);
+      });
+      setSelections(sel);
+      // Rebuild combo selections
+      const cSel: Record<string, string[]> = {};
+      editingItem.comboItems?.forEach((c) => {
+        if (!cSel[c.groupName]) cSel[c.groupName] = [];
+        cSel[c.groupName].push(c.productId);
+      });
+      setComboSelections(cSel);
+    } else {
+      setQuantity(1);
+      setSelections({});
+      setComboSelections({});
+      setObservations("");
+    }
+  }, [open, editingItem]);
 
   const groups = product ? (product.option_groups as unknown as OptionGroup[]) || [] : [];
   const comboGroups = product ? (product.combo_groups as unknown as ComboGroup[]) || [] : [];

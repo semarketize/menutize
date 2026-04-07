@@ -74,20 +74,8 @@ export default function WaiterPublic() {
   const [searchQuery, setSearchQuery] = useState("");
 
   // Fetch restaurant
-  const { data: restaurant, isLoading: loadingRestaurant } = useQuery({
-    queryKey: ["waiter-restaurant", restaurantId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("restaurants")
-        .select("*")
-        .eq("id", restaurantId!)
-        .eq("is_active", true)
-        .single();
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!restaurantId,
-  });
+  const { data: restaurant, isLoading: loadingRestaurant } = useResolvedRestaurant(slugOrId);
+  const restaurantId = restaurant?.id;
 
   // Fetch categories
   const { data: categories = [] } = useQuery({

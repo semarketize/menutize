@@ -18,6 +18,13 @@ export function CartSidebar() {
   const [pulse, setPulse] = useState(false);
   const [badgePop, setBadgePop] = useState(false);
   const prevCount = useRef(totalItems);
+  const [navigating, setNavigating] = useState(false);
+
+  const handleCheckout = () => {
+    setNavigating(true);
+    setOpen(false);
+    setTimeout(() => navigate(`/menu/${slugOrId}/delivery/checkout`), 300);
+  };
 
   useEffect(() => {
     if (totalItems !== prevCount.current) {

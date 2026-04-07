@@ -10,10 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -27,6 +28,12 @@ import type { Tables } from "@/integrations/supabase/types";
 type Order = Tables<"orders">;
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+const withTimeout = <T,>(promise: Promise<T>, ms = 10000): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Tempo esgotado. Tente novamente.")), ms)),
+  ]);
 
 const statusLabels: Record<string, string> = {
   pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
@@ -150,11 +157,11 @@ export default function Orders() {
   const [dateFilter, setDateFilter] = useState<string>("");
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
+  const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
 
   const handlePrint = useCallback((order: Order) => {
     if (thermalConnected) {
       thermalPrint(order as any, restaurant?.name).catch(() => {
-        // Fallback to browser print
         printReceipt(order as any, restaurant?.name);
       });
     } else {
@@ -180,7 +187,6 @@ export default function Orders() {
     enabled: !!restaurant,
   });
 
-  // Client-side filters for search and date
   const filteredOrders = orders.filter((o) => {
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
@@ -198,7 +204,9 @@ export default function Orders() {
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const { error } = await supabase.from("orders").update({ status: status as any }).eq("id", id);
+      const { error } = await withTimeout(
+        supabase.from("orders").update({ status: status as any }).eq("id", id)
+      );
       if (error) throw error;
       return { id, status };
     },
@@ -214,6 +222,27 @@ export default function Orders() {
     onError: (e) => {
       toast({ title: "Erro ao atualizar status", description: e.message, variant: "destructive" });
       qc.invalidateQueries({ queryKey: ["admin-orders"] });
+    },
+  });
+
+  const deleteOrder = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await withTimeout(
+        supabase.from("orders").delete().eq("id", id)
+      );
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+      toast({ title: "Pedido excluído!" });
+      if (selected && deleteTarget && selected.id === deleteTarget.id) {
+        setSelected(null);
+      }
+      setDeleteTarget(null);
+    },
+    onError: (e) => {
+      toast({ title: "Erro ao excluir pedido", description: e.message, variant: "destructive" });
+      setDeleteTarget(null);
     },
   });
 
@@ -329,6 +358,9 @@ export default function Orders() {
                             <MessageCircle className="h-4 w-4" />
                           </Button>
                         )}
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive opacity-70 hover:opacity-100" onClick={() => setDeleteTarget(o)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -410,15 +442,41 @@ export default function Orders() {
                   </Button>
                 )}
                 {selected.status !== "cancelled" && selected.status !== "delivered" && (
-                  <Button variant="destructive" className="w-full" onClick={() => { updateStatus.mutate({ id: selected.id, status: "cancelled" }); setSelected(null); }}>
+                  <Button variant="destructive" className="w-full" onClick={() => { updateStatus.mutate({ id: selected.id, status: "cancelled" }); }}>
                     Cancelar Pedido
                   </Button>
                 )}
+                <Button variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setDeleteTarget(selected)}>
+                  <Trash2 className="h-4 w-4 mr-2" /> Excluir Pedido
+                </Button>
               </DialogFooter>
             </>
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Delete Confirmation */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir pedido #{deleteTarget?.order_number}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação não pode ser desfeita. O pedido será removido permanentemente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteOrder.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteOrder.isPending}
+              onClick={() => deleteTarget && deleteOrder.mutate(deleteTarget.id)}
+            >
+              {deleteOrder.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

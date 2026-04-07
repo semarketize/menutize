@@ -34,6 +34,7 @@ interface CartContextType {
   addItem: (item: Omit<CartItem, "id">) => void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
+  updateItem: (id: string, updates: Partial<Omit<CartItem, "id">>) => void;
   clearCart: () => void;
   subtotal: number;
   totalItems: number;

@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Percent, Package } from "lucide-react";
-import { useCart, type CartItemOption, type ComboCartItem } from "@/contexts/CartContext";
+import { useCart, type CartItem, type CartItemOption, type ComboCartItem } from "@/contexts/CartContext";
 import type { Product, OptionGroup, ComboGroup } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 
@@ -22,10 +22,11 @@ interface Props {
   product: Product | null;
   disabled?: boolean;
   viewOnly?: boolean;
+  editingItem?: CartItem | null;
 }
 
-export function ProductModal({ open, onOpenChange, product, disabled, viewOnly }: Props) {
-  const { addItem } = useCart();
+export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, editingItem }: Props) {
+  const { addItem, updateItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [comboSelections, setComboSelections] = useState<Record<string, string[]>>({});

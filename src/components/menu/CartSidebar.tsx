@@ -5,14 +5,15 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { ShoppingBag, Plus, Minus, Trash2, Truck, Store } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useState } from "react";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export function CartSidebar() {
-  const { items, subtotal, totalItems, updateQuantity, removeItem, slug, orderType } = useCart();
+  const { items, subtotal, totalItems, updateQuantity, removeItem, orderType } = useCart();
   const navigate = useNavigate();
+  const { slugOrId } = useParams<{ slugOrId: string }>();
   const [open, setOpen] = useState(false);
 
   const isPickup = orderType === "pickup";
@@ -121,7 +122,7 @@ export function CartSidebar() {
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-green-700">{fmt(subtotal)}</span>
               </div>
-              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" onClick={() => { setOpen(false); navigate(`/menu/${slug}/delivery/checkout`); }}>
+              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/delivery/checkout`); }}>
                 Finalizar Pedido
               </Button>
             </SheetFooter>

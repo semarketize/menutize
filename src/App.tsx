@@ -30,6 +30,7 @@ import OrderTracking from "./pages/OrderTracking";
 import WaiterPublic from "./pages/WaiterPublic";
 import ReviewPage from "./pages/ReviewPage";
 import Reviews from "./pages/admin/Reviews";
+import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({

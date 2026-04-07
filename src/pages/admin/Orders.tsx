@@ -204,10 +204,10 @@ export default function Orders() {
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const { error } = await withTimeout(
-        supabase.from("orders").update({ status: status as any }).eq("id", id)
+      const result = await withTimeout(
+        supabase.from("orders").update({ status: status as any }).eq("id", id).then(r => r)
       );
-      if (error) throw error;
+      if (result.error) throw result.error;
       return { id, status };
     },
     retry: 2,

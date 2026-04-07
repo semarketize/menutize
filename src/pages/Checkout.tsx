@@ -201,10 +201,10 @@ export default function Checkout() {
 
       const orderData: any = {
         restaurant_id: restaurantId!,
-        order_type: orderType === "delivery" ? "delivery" : "dine_in",
+        order_type: isDelivery ? "delivery" : isPickup ? "pickup" : "dine_in",
         items: orderItems,
         subtotal,
-        delivery_fee: deliveryFee,
+        delivery_fee: isDelivery ? deliveryFee : 0,
         total_amount: totalAmount,
         customer_name: values.customer_name,
         notes: values.notes || null,
@@ -215,6 +215,9 @@ export default function Checkout() {
         orderData.customer_phone = values.customer_phone;
         orderData.delivery_address = values.delivery_address;
         orderData.delivery_cep = values.delivery_cep || null;
+        orderData.payment_method = values.payment_method;
+      } else if (isPickup) {
+        orderData.customer_phone = values.customer_phone;
         orderData.payment_method = values.payment_method;
       } else {
         orderData.table_number = values.table_number;

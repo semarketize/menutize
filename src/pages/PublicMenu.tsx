@@ -96,8 +96,7 @@ function MenuContent() {
   };
 
   const handlePromosClick = () => {
-    setActiveCategory("__featured__");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSalesOpen(true);
   };
 
   // Filter out paused products and apply search

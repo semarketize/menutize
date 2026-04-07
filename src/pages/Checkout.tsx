@@ -406,7 +406,9 @@ export default function Checkout() {
         {/* Form */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{isDelivery ? "Dados de Entrega" : "Dados da Mesa"}</CardTitle>
+            <CardTitle className="text-base">
+              {isDelivery ? "Dados de Entrega" : isPickup ? "Dados para Retirada" : "Dados da Mesa"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <Form {...form}>
@@ -419,21 +421,24 @@ export default function Checkout() {
                   </FormItem>
                 )} />
 
-                {isDelivery ? (
+                {(isDelivery || isPickup) && (
+                  <FormField control={form.control} name="customer_phone" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Telefone / WhatsApp *</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="(11) 99999-9999"
+                          {...field}
+                          onChange={(e) => field.onChange(maskPhone(e.target.value))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
+
+                {isDelivery && (
                   <>
-                    <FormField control={form.control} name="customer_phone" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Telefone / WhatsApp *</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="(11) 99999-9999"
-                            {...field}
-                            onChange={(e) => field.onChange(maskPhone(e.target.value))}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
                     <FormField control={form.control} name="delivery_address" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Endereço completo *</FormLabel>
@@ -454,30 +459,36 @@ export default function Checkout() {
                         <FormMessage />
                       </FormItem>
                     )} />
-                    <FormField control={form.control} name="payment_method" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Forma de pagamento *</FormLabel>
-                        <FormControl>
-                          <RadioGroup onValueChange={field.onChange} value={field.value} className="space-y-2">
-                            {availablePayments.map(({ value, label }) => (
-                              <div key={value} className="flex items-center gap-2">
-                                <RadioGroupItem value={value} id={`pay-${value}`} />
-                                <Label htmlFor={`pay-${value}`} className="font-normal cursor-pointer">{label}</Label>
-                              </div>
-                            ))}
-                          </RadioGroup>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
                   </>
-                ) : (
+                )}
+
+                {(isDelivery || isPickup) && (
+                  <FormField control={form.control} name="payment_method" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Forma de pagamento *</FormLabel>
+                      <FormControl>
+                        <RadioGroup onValueChange={field.onChange} value={field.value} className="space-y-2">
+                          {availablePayments.map(({ value, label }) => (
+                            <div key={value} className="flex items-center gap-2">
+                              <RadioGroupItem value={value} id={`pay-${value}`} />
+                              <Label htmlFor={`pay-${value}`} className="font-normal cursor-pointer">{label}</Label>
+                            </div>
+                          ))}
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
+
+                {isDineIn && (
                   <FormField control={form.control} name="table_number" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Número da mesa *</FormLabel>
                       <FormControl><Input placeholder="Ex: 5" {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>
+                  )} />
                   )} />
                 )}
 

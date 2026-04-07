@@ -44,7 +44,7 @@ export function CartSidebar() {
             size="icon"
           >
             <ShoppingBag className="h-6 w-6" />
-            <Badge className="absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white text-orange-600 border-2 border-white font-bold">
+            <Badge className={`absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white text-orange-600 border-2 border-white font-bold transition-transform duration-300 ${badgePop ? "scale-125" : "scale-100"}`}>
               {totalItems}
             </Badge>
           </Button>

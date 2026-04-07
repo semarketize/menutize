@@ -202,17 +202,24 @@ export default function OrderTracking() {
         {currentStep >= 0 && (
           <Card>
             <CardContent className="py-6">
-              <div className="flex items-center justify-between">
+              <div className="relative flex items-start justify-between">
+                {/* Background line */}
+                <div className="absolute top-4 left-4 right-4 h-0.5 bg-muted" />
+                {/* Active progress line */}
+                <div
+                  className="absolute top-4 left-4 h-0.5 bg-primary transition-all duration-500"
+                  style={{ width: `calc(${(currentStep / (steps.length - 1)) * 100}% - 32px + ${currentStep === steps.length - 1 ? '32px' : '0px'})` }}
+                />
                 {steps.map((step, idx) => {
                   const s = statusConfig[step];
                   const Icon = s.icon;
                   const active = idx <= currentStep;
                   return (
-                    <div key={step} className="flex flex-col items-center gap-1 flex-1">
-                      <div className={`h-8 w-8 rounded-full flex items-center justify-center ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                    <div key={step} className="relative z-10 flex flex-col items-center gap-1.5 w-14">
+                      <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
                         <Icon className="h-4 w-4" />
                       </div>
-                      <span className={`text-xs ${active ? "font-medium" : "text-muted-foreground"}`}>{s.label}</span>
+                      <span className={`text-[10px] leading-tight text-center ${active ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{s.label}</span>
                     </div>
                   );
                 })}
@@ -244,16 +251,32 @@ export default function OrderTracking() {
               </div>
             )}
             <Separator />
-            {items.map((item: any, idx: number) => (
-              <div key={idx} className="flex justify-between text-sm">
-                <span>{item.quantity}x {item.name}
-                  {item.options?.length > 0 && (
-                    <span className="text-muted-foreground"> ({item.options.map((o: any) => o.name).join(", ")})</span>
+            {items.map((item: any, idx: number) => {
+              const optionsTotal = (item.options || []).reduce((s: number, o: any) => s + (o.price || 0), 0);
+              const grouped = (item.options || []).reduce((acc: Record<string, any[]>, o: any) => {
+                const key = o.groupName || "Opções";
+                if (!acc[key]) acc[key] = [];
+                acc[key].push(o);
+                return acc;
+              }, {} as Record<string, any[]>);
+              return (
+                <div key={idx} className="space-y-0.5">
+                  <div className="flex justify-between text-sm">
+                    <span className="font-medium">{item.quantity}x {item.name}</span>
+                    <span className="shrink-0">{fmt((item.price + optionsTotal) * item.quantity)}</span>
+                  </div>
+                  {Object.entries(grouped).map(([group, opts]: [string, any[]]) => (
+                    <p key={group} className="text-xs text-muted-foreground pl-4">
+                      <span className="font-medium">{group}:</span>{" "}
+                      {opts.map((o: any) => o.name + (o.price > 0 ? ` (+${fmt(o.price)})` : "")).join(", ")}
+                    </p>
+                  ))}
+                  {item.notes && (
+                    <p className="text-xs text-muted-foreground pl-4 italic">Obs: {item.notes}</p>
                   )}
-                </span>
-                <span>{fmt((item.price + (item.options || []).reduce((s: number, o: any) => s + (o.price || 0), 0)) * item.quantity)}</span>
-              </div>
-            ))}
+                </div>
+              );
+            })}
             <Separator />
             <div className="flex justify-between font-bold">
               <span>Total</span>

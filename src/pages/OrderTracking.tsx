@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Order = Tables<"orders">;
@@ -23,10 +25,107 @@ const statusConfig: Record<string, { label: string; icon: any; color: string; st
 
 const steps = ["pending", "confirmed", "preparing", "ready", "delivered"];
 
+function EstimatedTimeCard({ order, restaurant }: { order: Order; restaurant: any }) {
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const isDelivery = order.order_type === "delivery";
+  const isPickup = order.order_type === "pickup";
+  const isDineIn = order.order_type === "dine_in";
+
+  const estimatedMinMin = isDelivery
+    ? (restaurant?.delivery_time_min || 30)
+    : isPickup
+      ? (restaurant?.pickup_time_min || 15)
+      : (restaurant?.pickup_time_min || 15);
+
+  const estimatedMinMax = isDelivery
+    ? (restaurant?.delivery_time_max || 60)
+    : isPickup
+      ? (restaurant?.pickup_time_max || 30)
+      : (restaurant?.pickup_time_max || 30);
+
+  const orderCreated = new Date(order.created_at).getTime();
+  const elapsedMs = now - orderCreated;
+  const elapsedMin = Math.floor(elapsedMs / 60000);
+  const elapsedSec = Math.floor((elapsedMs % 60000) / 1000);
+
+  // Progress based on max estimate
+  const progress = Math.min(100, (elapsedMin / estimatedMinMax) * 100);
+
+  const remainingMin = Math.max(0, estimatedMinMax - elapsedMin);
+  const isOverdue = elapsedMin > estimatedMinMax;
+
+  // Don't show for delivered/cancelled
+  if (order.status === "delivered" || order.status === "cancelled") return null;
+
+  const typeLabel = isDelivery ? "entrega" : isPickup ? "retirada" : "preparo";
+
+  return (
+    <Card>
+      <CardContent className="py-5 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+            <Timer className="h-5 w-5 text-primary" />
+          </div>
+          <div className="flex-1">
+            <p className="text-sm font-medium">Tempo estimado de {typeLabel}</p>
+            <p className="text-lg font-bold text-primary">
+              {estimatedMinMin}–{estimatedMinMax} min
+            </p>
+          </div>
+        </div>
+
+        <Progress value={progress} className="h-2" />
+
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">
+            Tempo decorrido: <span className="font-medium text-foreground">{elapsedMin}:{elapsedSec.toString().padStart(2, "0")}</span>
+          </span>
+          {isOverdue ? (
+            <span className="font-medium text-amber-600">Atrasado</span>
+          ) : (
+            <span className="text-muted-foreground">
+              Faltam ~<span className="font-medium text-foreground">{remainingMin} min</span>
+            </span>
+          )}
+        </div>
+
+        {order.status === "ready" && (
+          <div className="text-center py-2 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg border border-emerald-200 dark:border-emerald-800">
+            <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+              🎉 Seu pedido está pronto!
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function OrderTracking() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Fetch restaurant info for estimated times
+  const { data: restaurant } = useQuery({
+    queryKey: ["tracking-restaurant", order?.restaurant_id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("restaurants")
+        .select("delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max, name")
+        .eq("id", order!.restaurant_id)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!order?.restaurant_id,
+  });
 
   useEffect(() => {
     if (!orderId) return;
@@ -96,6 +195,9 @@ export default function OrderTracking() {
           <Badge variant="outline" className="text-base px-4 py-1">{config.label}</Badge>
         </div>
 
+        {/* Estimated Time */}
+        {restaurant && <EstimatedTimeCard order={order} restaurant={restaurant} />}
+
         {/* Progress Steps */}
         {currentStep >= 0 && (
           <Card>
@@ -111,9 +213,6 @@ export default function OrderTracking() {
                         <Icon className="h-4 w-4" />
                       </div>
                       <span className={`text-xs ${active ? "font-medium" : "text-muted-foreground"}`}>{s.label}</span>
-                      {idx < steps.length - 1 && (
-                        <div className={`absolute h-0.5 w-full ${active ? "bg-primary" : "bg-muted"}`} style={{ display: "none" }} />
-                      )}
                     </div>
                   );
                 })}

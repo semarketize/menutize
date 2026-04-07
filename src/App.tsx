@@ -38,6 +38,8 @@ const MyOrders = lazy(() => import("./pages/MyOrders"));
 const WaiterPublic = lazy(() => import("./pages/WaiterPublic"));
 const ReviewPage = lazy(() => import("./pages/ReviewPage"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({

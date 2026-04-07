@@ -1,21 +1,11 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { CheckCircle, XCircle, MapPin, Clock, CreditCard, Phone } from "lucide-react";
+import { CheckCircle, XCircle, MapPin, Clock, CreditCard, Truck, Store } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
-import { isRestaurantOpen } from "@/lib/restaurant-hours";
+import { isRestaurantOpen, getDayName, type WorkingHourSlot } from "@/lib/restaurant-hours";
 
 type Restaurant = Tables<"restaurants">;
-
-const dayNames: Record<string, string> = {
-  monday: "Segunda-feira",
-  tuesday: "Terça-feira",
-  wednesday: "Quarta-feira",
-  thursday: "Quinta-feira",
-  friday: "Sexta-feira",
-  saturday: "Sábado",
-  sunday: "Domingo",
-};
 
 const paymentLabels: Record<string, string> = {
   pix: "Pix",
@@ -24,17 +14,6 @@ const paymentLabels: Record<string, string> = {
   cash: "Dinheiro",
   other: "Outro",
 };
-
-interface WorkingHourSlot {
-  open: string;
-  close: string;
-}
-
-interface WorkingHourDay {
-  day_of_week: string;
-  is_open: boolean;
-  slots: WorkingHourSlot[];
-}
 
 interface Props {
   open: boolean;
@@ -48,9 +27,13 @@ export function RestaurantInfoSheet({ open, onOpenChange, restaurant }: Props) {
     restaurant.manually_closed
   );
 
-  const workingHours = (restaurant.working_hours as unknown as WorkingHourDay[]) || [];
+  const slots = (restaurant.working_hours as unknown as WorkingHourSlot[]) || [];
   const payments = (restaurant.payment_methods as string[]) || [];
   const whatsappNumber = restaurant.phone?.replace(/\D/g, "");
+  const dayOrder = [1, 2, 3, 4, 5, 6, 0]; // Seg-Dom
+
+  const hasDelivery = restaurant.delivery_mode && ["delivery", "both", "delivery_pickup", "all"].includes(restaurant.delivery_mode);
+  const hasPickup = restaurant.delivery_mode && ["pickup", "both", "delivery_pickup", "pickup_dine_in", "all"].includes(restaurant.delivery_mode);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -77,21 +60,43 @@ export function RestaurantInfoSheet({ open, onOpenChange, restaurant }: Props) {
             </span>
           </div>
 
+          {/* Estimated times */}
+          {(hasDelivery || hasPickup) && (
+            <div className="flex flex-wrap gap-3">
+              {hasDelivery && restaurant.delivery_time_min && restaurant.delivery_time_max && (
+                <div className="flex items-center gap-2 bg-gray-50 px-4 py-2.5 rounded-lg">
+                  <Truck className="h-4 w-4 text-gray-500" />
+                  <span className="text-sm text-gray-700">
+                    Entrega: {restaurant.delivery_time_min}-{restaurant.delivery_time_max} min
+                  </span>
+                </div>
+              )}
+              {hasPickup && restaurant.pickup_time_min && restaurant.pickup_time_max && (
+                <div className="flex items-center gap-2 bg-gray-50 px-4 py-2.5 rounded-lg">
+                  <Store className="h-4 w-4 text-gray-500" />
+                  <span className="text-sm text-gray-700">
+                    Retirada: {restaurant.pickup_time_min}-{restaurant.pickup_time_max} min
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Working hours */}
-          {workingHours.length > 0 && (
+          {slots.length > 0 && (
             <div>
               <h3 className="font-semibold text-gray-800 flex items-center gap-2 mb-3">
                 <Clock className="h-4 w-4" /> Horário de Funcionamento
               </h3>
               <div className="space-y-1.5">
-                {["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => {
-                  const dayData = workingHours.find((d) => d.day_of_week === day);
+                {dayOrder.map((day) => {
+                  const daySlots = slots.filter((s) => s.day === day);
                   return (
                     <div key={day} className="flex justify-between text-sm py-1">
-                      <span className="text-gray-600">{dayNames[day]}</span>
-                      <span className={dayData?.is_open ? "text-gray-900 font-medium" : "text-gray-400"}>
-                        {dayData?.is_open && dayData.slots.length > 0
-                          ? dayData.slots.map((s) => `${s.open} - ${s.close}`).join(", ")
+                      <span className="text-gray-600">{getDayName(day)}</span>
+                      <span className={daySlots.length > 0 ? "text-gray-900 font-medium" : "text-gray-400"}>
+                        {daySlots.length > 0
+                          ? daySlots.map((s) => `${s.open} - ${s.close}`).join(", ")
                           : "Fechado"}
                       </span>
                     </div>

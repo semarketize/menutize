@@ -61,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!initializedRef.current) return;
 
         // TOKEN_REFRESHED and INITIAL_SESSION should not trigger full loading state
-        const isBackground = event === "TOKEN_REFRESHED";
+        const isBackground = true; // after bootstrap, never show loading spinner
         await handleSession(session, isBackground);
       }
     );

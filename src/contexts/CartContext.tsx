@@ -22,6 +22,7 @@ interface CartContextType {
   orderType: "delivery" | "dine_in";
   tableNumber?: string;
   restaurantId: string;
+  slug: string;
   addItem: (item: Omit<CartItem, "id">) => void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;

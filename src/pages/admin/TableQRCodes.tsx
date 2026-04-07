@@ -20,7 +20,8 @@ export default function TableQRCodes() {
 
   const getTableUrl = useCallback((tableNum: number) => {
     if (!restaurant) return "";
-    return `${window.location.origin}/menu/${restaurant.id}/mesa?table=${tableNum}`;
+    const slug = (restaurant as any).slug || restaurant.id;
+    return `${window.location.origin}/menu/${slug}/mesa?table=${tableNum}`;
   }, [restaurant]);
 
   useEffect(() => {

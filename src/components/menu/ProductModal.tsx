@@ -145,7 +145,7 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
       });
     }
 
-    addItem({
+    const itemData = {
       productId: product.id,
       name: product.name,
       price: basePrice,
@@ -154,12 +154,14 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
       options: cartOptions,
       comboItems: cartComboItems.length > 0 ? cartComboItems : undefined,
       notes: observations.trim() || undefined,
-    });
+    };
 
-    setQuantity(1);
-    setSelections({});
-    setComboSelections({});
-    setObservations("");
+    if (isEditing && editingItem) {
+      updateItem(editingItem.id, itemData);
+    } else {
+      addItem(itemData);
+    }
+
     onOpenChange(false);
   };
 

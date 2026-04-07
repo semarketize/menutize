@@ -352,6 +352,15 @@ function MenuContent() {
       {/* Restaurant Info Sheet */}
       <RestaurantInfoSheet open={infoSheetOpen} onOpenChange={setInfoSheetOpen} restaurant={restaurant} />
 
+      {/* Sales Sheet */}
+      <SalesSheet
+        open={salesOpen}
+        onOpenChange={setSalesOpen}
+        products={availableProducts.filter((p) => p.is_on_sale)}
+        onProductClick={setSelectedProduct}
+        disabled={isClosed}
+      />
+
       {/* Product Modal */}
       <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} disabled={isClosed} />
 

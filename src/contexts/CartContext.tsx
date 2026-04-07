@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode, useCallback } from "react";
+import { createContext, useContext, useState, ReactNode, useCallback, useEffect } from "react";
 
 export interface CartItemOption {
   groupName: string;
@@ -43,8 +43,27 @@ interface Props {
   tableNumber?: string;
 }
 
+function getStorageKey(restaurantId: string) {
+  return `cart_${restaurantId}`;
+}
+
+function loadCart(restaurantId: string): CartItem[] {
+  try {
+    const raw = localStorage.getItem(getStorageKey(restaurantId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export function CartProvider({ children, orderType, restaurantId, slug, tableNumber }: Props) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<CartItem[]>(() => loadCart(restaurantId));
+
+  useEffect(() => {
+    localStorage.setItem(getStorageKey(restaurantId), JSON.stringify(items));
+  }, [items, restaurantId]);
 
   const addItem = useCallback((item: Omit<CartItem, "id">) => {
     const id = `${item.productId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -63,7 +82,10 @@ export function CartProvider({ children, orderType, restaurantId, slug, tableNum
     }
   }, []);
 
-  const clearCart = useCallback(() => setItems([]), []);
+  const clearCart = useCallback(() => {
+    setItems([]);
+    localStorage.removeItem(getStorageKey(restaurantId));
+  }, [restaurantId]);
 
   const subtotal = items.reduce((sum, i) => {
     const optionsPrice = i.options.reduce((s, o) => s + o.price, 0);

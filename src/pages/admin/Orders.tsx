@@ -426,10 +426,24 @@ export default function Orders() {
                       <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
                       <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
                       <TableCell>
-                        <div className="flex items-center text-xs">
-                          <span className={`status-dot status-dot-${o.status}`} />
-                          {statusLabels[o.status]}
-                        </div>
+                        <Select
+                          value={o.status}
+                          onValueChange={(newStatus) => updateStatus.mutate({ id: o.id, status: newStatus })}
+                          disabled={isOrderBusy(o.id)}
+                        >
+                          <SelectTrigger className="h-7 w-[130px] text-xs border-none bg-transparent px-1 gap-1 shadow-none">
+                            <span className={`status-dot status-dot-${o.status}`} />
+                            {statusLabels[o.status]}
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(statusLabels).map(([key, label]) => (
+                              <SelectItem key={key} value={key} className="text-xs">
+                                <span className={`status-dot status-dot-${key}`} />
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground hidden sm:table-cell">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
                       <TableCell className="text-right">

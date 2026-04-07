@@ -102,18 +102,26 @@ export function CartSidebar() {
                         )}
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-sm">{item.name}</p>
-                          {item.options.length > 0 && (
-                            <p className="text-xs text-gray-500 truncate">
-                              {item.options.map((o) => o.name).join(", ")}
-                            </p>
-                          )}
+                          {item.options.length > 0 && (() => {
+                            const grouped = item.options.reduce((acc, o) => {
+                              if (!acc[o.groupName]) acc[o.groupName] = [];
+                              acc[o.groupName].push(o);
+                              return acc;
+                            }, {} as Record<string, typeof item.options>);
+                            return Object.entries(grouped).map(([group, opts]) => (
+                              <p key={group} className="text-xs text-gray-500">
+                                <span className="font-medium">{group}:</span>{" "}
+                                {opts.map(o => o.name + (o.price > 0 ? ` (+${fmt(o.price)})` : "")).join(", ")}
+                              </p>
+                            ));
+                          })()}
                           {item.comboItems && item.comboItems.length > 0 && (
-                            <p className="text-xs text-orange-600 truncate">
+                            <p className="text-xs text-orange-600">
                               Combo: {item.comboItems.map((c) => c.name).join(", ")}
                             </p>
                           )}
                           {item.notes && (
-                            <p className="text-xs text-gray-400 italic truncate">Obs: {item.notes}</p>
+                            <p className="text-xs text-gray-400 italic">Obs: {item.notes}</p>
                           )}
                           <p className="text-sm font-bold text-green-700 mt-1">{fmt(lineTotal)}</p>
                           <div className="flex items-center gap-1.5 mt-2">

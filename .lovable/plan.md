@@ -1,32 +1,57 @@
 
 
-## Mover bloco do restaurante para abaixo do separador + scroll na sidebar
+## Otimização de Performance + Padronização de Fontes
 
-### Mudança
+### Diagnóstico de Performance
 
-No `AdminSidebar.tsx`, mover o bloco de nome/status do restaurante (linhas 133-157) para **depois** do `Separator` (linha 159-161), e fora do `SidebarGroup` da logo. Isso cria separação visual clara entre a marca e os dados do restaurante.
+O dashboard faz **8 queries paralelas** ao banco toda vez que carrega, além de o `useRestaurant` ser chamado em cascata (AdminLayout, OrderNotificationContext, Dashboard). Cada hook depende de `restaurant?.id`, mas o restaurante precisa carregar primeiro — criando uma cascata de waterfall. Além disso, não há lazy loading das páginas.
 
-### Implementação — `src/components/AdminSidebar.tsx` (linhas 125-162)
+### Problemas identificados
 
-Reorganizar para:
+1. **Waterfall de queries**: `useRestaurant` carrega → depois `useDashboardStats` faz 8 queries separadas → `OrderNotificationContext` faz mais 1 query + subscription
+2. **Sem lazy loading**: Todas as 20+ páginas são importadas no `App.tsx` de uma vez, aumentando o bundle inicial
+3. **Dashboard faz queries individuais**: 8 `useQuery` separados quando poderiam ser consolidados em 2-3
+4. **Fonte inconsistente**: O CSS importa Poppins via Google Fonts (render-blocking), mas o Tailwind config pode não estar alinhado
 
-```text
-┌─────────────────┐
-│  menutize (logo) │
-│─────────────────│  ← Separator
-│ ┌─────────────┐ │
-│ │ P  Pizzaria  │ │  ← Agora abaixo do divisor
-│ │    • Aberto  │ │
-│ └─────────────┘ │
-│─────────────────│
-│ PRINCIPAL       │
-│   Dashboard     │
-```
+---
 
-Estrutura:
-1. `SidebarGroup` da logo: apenas logo + separator
-2. Bloco do restaurante como item separado abaixo do separator, com `px-3 pt-1 pb-2`
-3. O `SidebarContent` já tem `overflow-auto` nativo, garantindo scroll se o conteúdo exceder a altura — nenhuma mudança extra necessária para scroll
+### Plano de Implementação
 
-Arquivo único: `AdminSidebar.tsx`, ~15 linhas reordenadas.
+**1. Lazy loading de rotas (`src/App.tsx`)**
+- Converter todos os imports de páginas para `React.lazy()` + `Suspense`
+- Reduz o bundle inicial significativamente
+- Apenas Dashboard e Auth carregam eager (mais usados)
+
+**2. Consolidar queries do Dashboard (`src/hooks/useDashboardStats.ts`)**
+- Agrupar as 8 queries em 2-3 queries consolidadas usando `Promise.all`
+- Uma query para dados de hoje + ontem + mês (3 em 1)
+- Uma query para pedidos recentes + chart data
+- Reduz de 8 roundtrips para 2-3
+
+**3. Cache do restaurante mais agressivo**
+- Aumentar `staleTime` do `useRestaurant` para 5 minutos (dados que mudam raramente)
+- O `QueryClient` global já tem `staleTime: 60s`, mas o restaurante pode ser maior
+
+**4. Preload da fonte Poppins (`index.html` + `src/index.css`)**
+- Adicionar `<link rel="preconnect">` e `<link rel="preload">` no `index.html` para eliminar render-blocking
+- Garantir que o `font-display: swap` está ativo
+- Padronizar no `tailwind.config.ts` a fonte Poppins como `fontFamily.sans`
+
+**5. Padronizar fontes no Tailwind (`tailwind.config.ts`)**
+- Definir `fontFamily: { sans: ['Poppins', ...defaultTheme.fontFamily.sans] }`
+- Remover declarações `font-family` manuais do CSS
+- Garantir consistência em todo o sistema
+
+---
+
+### Arquivos afetados
+
+| Arquivo | Mudança |
+|---|---|
+| `src/App.tsx` | Lazy imports + Suspense wrapper |
+| `src/hooks/useDashboardStats.ts` | Consolidar 8 queries em 2-3 |
+| `src/hooks/useRestaurant.ts` | Aumentar staleTime para 5min |
+| `index.html` | Preconnect + preload da fonte |
+| `src/index.css` | Limpar font-family redundante, font-display: swap |
+| `tailwind.config.ts` | Padronizar fontFamily.sans com Poppins |
 

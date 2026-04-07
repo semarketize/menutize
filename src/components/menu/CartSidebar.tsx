@@ -11,7 +11,7 @@ import { useState } from "react";
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export function CartSidebar() {
-  const { items, subtotal, totalItems, updateQuantity, removeItem, restaurantId, orderType } = useCart();
+  const { items, subtotal, totalItems, updateQuantity, removeItem, slug, orderType } = useCart();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 

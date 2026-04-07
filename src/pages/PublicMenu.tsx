@@ -240,6 +240,18 @@ function MenuContent() {
             <button onClick={() => setInfoSheetOpen(true)} className="flex items-center gap-0.5 text-gray-600 hover:text-orange-600 transition-colors font-medium">
               Ver mais <ChevronRight className="h-3 w-3" />
             </button>
+            {promoCount > 0 && !isDineIn && (
+              <>
+                <div className="h-4 w-px bg-gray-300" />
+                <button
+                  onClick={() => setSalesOpen(true)}
+                  className="flex items-center gap-1 px-3 py-1 rounded-full bg-pink-600 text-white text-xs font-semibold shadow-sm hover:bg-pink-700 transition-colors"
+                >
+                  <Tag className="h-3 w-3" />
+                  {promoCount} Promoções
+                </button>
+              </>
+            )}
             <div className="h-4 w-px bg-gray-300" />
             {!isDineIn && orderType === "delivery" && restaurant.minimum_order_value && restaurant.minimum_order_value > 0 ? (
               <span className="text-gray-500">Pedido Mínimo {fmt(restaurant.minimum_order_value)}</span>

@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { ShoppingBag, Plus, Minus, Trash2, Truck, Store } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -15,6 +15,17 @@ export function CartSidebar() {
   const navigate = useNavigate();
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const [open, setOpen] = useState(false);
+  const [pulse, setPulse] = useState(false);
+  const prevCount = useRef(totalItems);
+
+  useEffect(() => {
+    if (totalItems > prevCount.current) {
+      setPulse(true);
+      const t = setTimeout(() => setPulse(false), 600);
+      return () => clearTimeout(t);
+    }
+    prevCount.current = totalItems;
+  }, [totalItems]);
 
   const isPickup = orderType === "pickup";
 
@@ -24,7 +35,7 @@ export function CartSidebar() {
       {totalItems > 0 && (
         <SheetTrigger asChild>
           <Button
-            className="fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2"
+            className={`fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2 transition-transform ${pulse ? "animate-[pulse_0.6s_ease-in-out]" : ""}`}
             size="icon"
           >
             <ShoppingBag className="h-6 w-6" />

@@ -117,7 +117,8 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
     return sel.length >= g.min;
   });
 
-  const canAdd = optionsValid && combosValid;
+  const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
+  const canAdd = optionsValid && combosValid && !outOfStock;
 
   const handleSingleSelect = (groupName: string, value: string) => {
     setSelections((prev) => ({ ...prev, [groupName]: [value] }));

@@ -34,6 +34,7 @@ const MenuLayout = lazy(() => import("./pages/MenuLayout"));
 const PublicMenu = lazy(() => import("./pages/PublicMenu"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const OrderTracking = lazy(() => import("./pages/OrderTracking"));
+const MyOrders = lazy(() => import("./pages/MyOrders"));
 const WaiterPublic = lazy(() => import("./pages/WaiterPublic"));
 const ReviewPage = lazy(() => import("./pages/ReviewPage"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -89,6 +90,7 @@ const App = () => (
 
               {/* Order tracking (no cart needed) */}
               <Route path="/menu/:slugOrId/pedido/:orderId" element={<OrderTracking />} />
+              <Route path="/menu/:slugOrId/meus-pedidos" element={<MyOrders />} />
               <Route path="/menu/:slugOrId/pedido/:orderId/avaliar" element={<ReviewPage />} />
 
               {/* Public waiter mode */}

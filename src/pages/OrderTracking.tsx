@@ -334,6 +334,12 @@ export default function OrderTracking() {
             </Button>
           )}
 
+          <Button asChild variant="outline" className="w-full">
+            <Link to={`/menu/${slugOrId}/meus-pedidos`}>
+              <Package className="h-4 w-4 mr-2" /> Meus pedidos
+            </Link>
+          </Button>
+
           <Button asChild variant="ghost" className="w-full">
             <Link to={`/menu/${slugOrId}/delivery`}>Fazer novo pedido</Link>
           </Button>

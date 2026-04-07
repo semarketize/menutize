@@ -16,15 +16,20 @@ export function CartSidebar() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const [open, setOpen] = useState(false);
   const [pulse, setPulse] = useState(false);
+  const [badgePop, setBadgePop] = useState(false);
   const prevCount = useRef(totalItems);
 
   useEffect(() => {
-    if (totalItems > prevCount.current) {
-      setPulse(true);
-      const t = setTimeout(() => setPulse(false), 600);
+    if (totalItems !== prevCount.current) {
+      if (totalItems > prevCount.current) {
+        setPulse(true);
+        setTimeout(() => setPulse(false), 600);
+      }
+      setBadgePop(true);
+      const t = setTimeout(() => setBadgePop(false), 300);
+      prevCount.current = totalItems;
       return () => clearTimeout(t);
     }
-    prevCount.current = totalItems;
   }, [totalItems]);
 
   const isPickup = orderType === "pickup";

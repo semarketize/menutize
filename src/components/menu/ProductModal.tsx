@@ -8,7 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, Percent } from "lucide-react";
 import { useCart, type CartItemOption } from "@/contexts/CartContext";
 import type { Product } from "@/hooks/useProducts";
 
@@ -101,39 +101,40 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] p-0">
+      <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] p-0 overflow-hidden">
         {product.image_url && (
-          <div className="w-full h-48 overflow-hidden rounded-t-lg">
+          <div className="relative w-full h-64 sm:h-80 overflow-hidden">
             <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
+            {isOnSale && (
+              <div className="absolute top-4 left-4 bg-red-600 text-white rounded-lg px-3 py-1.5 flex items-center gap-1.5 shadow-md">
+                <Percent className="h-4 w-4" />
+                <span className="text-sm font-semibold uppercase">Oferta Especial</span>
+              </div>
+            )}
           </div>
         )}
         <ScrollArea className="max-h-[calc(90vh-16rem)]">
-          <div className="px-6 py-4 space-y-4">
+          <div className="p-6 space-y-6">
             <div>
               <DialogHeader>
-                <DialogTitle className="text-xl">{product.name}</DialogTitle>
+                <DialogTitle className="text-2xl font-bold">{product.name}</DialogTitle>
               </DialogHeader>
               {product.description && (
-                <p className="text-sm text-muted-foreground mt-2">{product.description}</p>
+                <p className="text-gray-600 mt-2">{product.description}</p>
               )}
-              <div className="flex items-center gap-2 mt-2">
-                {isOnSale ? (
-                  <>
-                    <span className="text-sm line-through text-muted-foreground">{fmt(product.price)}</span>
-                    <span className="text-lg font-bold text-primary">{fmt(product.sale_price!)}</span>
-                    <Badge className="bg-primary/10 text-primary text-xs">Promo</Badge>
-                  </>
-                ) : (
-                  <span className="text-lg font-bold">{fmt(product.price)}</span>
+              <div className="flex items-baseline gap-3 mt-3">
+                <span className="text-2xl font-bold text-green-700">{fmt(basePrice)}</span>
+                {isOnSale && (
+                  <span className="text-sm line-through text-red-500">{fmt(product.price)}</span>
                 )}
               </div>
             </div>
 
             {groups.map((group) => (
-              <div key={group.name} className="space-y-2">
+              <div key={group.name} className="space-y-3">
                 <Separator />
                 <div className="flex items-center justify-between">
-                  <h4 className="font-semibold text-sm">{group.name}</h4>
+                  <h4 className="font-semibold text-lg">{group.name}</h4>
                   <div className="flex gap-1">
                     {group.required && <Badge variant="destructive" className="text-xs">Obrigatório</Badge>}
                     {group.type !== "single" && group.max && (
@@ -144,22 +145,25 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
 
                 {group.type === "single" ? (
                   <RadioGroup value={(selections[group.name] || [])[0] || ""} onValueChange={(v) => handleSingleSelect(group.name, v)}>
-                    {group.options.map((opt) => (
-                      <div key={opt.name} className="flex items-center justify-between py-1.5">
-                        <div className="flex items-center gap-2">
-                          <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
-                          <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
+                    {group.options.map((opt) => {
+                      const isSelected = (selections[group.name] || [])[0] === opt.name;
+                      return (
+                        <div key={opt.name} className={`flex items-center justify-between p-4 rounded-lg border-2 transition-colors cursor-pointer ${isSelected ? "border-orange-500 bg-orange-50" : "border-gray-200 hover:border-orange-300"}`}>
+                          <div className="flex items-center gap-2">
+                            <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
+                            <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
+                          </div>
+                          {opt.price > 0 && <span className="text-sm font-medium text-green-700">+{fmt(opt.price)}</span>}
                         </div>
-                        {opt.price > 0 && <span className="text-sm text-muted-foreground">+{fmt(opt.price)}</span>}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </RadioGroup>
                 ) : (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {group.options.map((opt) => {
                       const checked = (selections[group.name] || []).includes(opt.name);
                       return (
-                        <div key={opt.name} className="flex items-center justify-between py-1.5">
+                        <div key={opt.name} className={`flex items-center justify-between p-4 rounded-lg border-2 transition-colors ${checked ? "border-orange-500 bg-orange-50" : "border-gray-200"}`}>
                           <div className="flex items-center gap-2">
                             <Checkbox
                               id={`${group.name}-${opt.name}`}
@@ -168,7 +172,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
                             />
                             <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
                           </div>
-                          {opt.price > 0 && <span className="text-sm text-muted-foreground">+{fmt(opt.price)}</span>}
+                          {opt.price > 0 && <span className="text-sm font-medium text-green-700">+{fmt(opt.price)}</span>}
                         </div>
                       );
                     })}
@@ -176,35 +180,47 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
                 )}
               </div>
             ))}
+
+            <div>
+              <Separator className="mb-4" />
+              <Label className="text-sm font-medium">Observações</Label>
+              <Textarea
+                placeholder="Ex: sem cebola, bem passado..."
+                value={observations}
+                onChange={(e) => setObservations(e.target.value)}
+                className="mt-1.5 resize-none"
+                rows={3}
+              />
+            </div>
           </div>
         </ScrollArea>
 
-        <div className="px-6 pb-6 pt-2 space-y-3">
-          <Separator />
-          <div>
-            <label className="text-sm font-medium text-foreground">Observações</label>
-            <Textarea
-              placeholder="Ex: sem cebola, bem passado..."
-              value={observations}
-              onChange={(e) => setObservations(e.target.value)}
-              className="mt-1 resize-none"
-              rows={2}
-            />
-          </div>
+        <div className="px-6 pb-6 pt-4 border-t space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
-                <Minus className="h-4 w-4" />
-              </Button>
-              <span className="font-medium w-8 text-center">{quantity}</span>
-              <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => q + 1)}>
-                <Plus className="h-4 w-4" />
-              </Button>
+            <div>
+              <Label className="text-sm text-gray-600">Quantidade</Label>
+              <div className="flex items-center gap-2 mt-1">
+                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
+                  <Minus className="h-4 w-4" />
+                </Button>
+                <span className="font-medium w-8 text-center">{quantity}</span>
+                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => q + 1)}>
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
-            <Button onClick={handleAdd} disabled={!canAdd || disabled} size="lg" className="btn-gradient-orange border-0">
-              {disabled ? "Restaurante fechado" : `Adicionar ${fmt(totalPrice)}`}
-            </Button>
+            <div className="text-right">
+              <Label className="text-sm text-gray-600">Total</Label>
+              <p className="text-2xl font-bold text-green-700">{fmt(totalPrice)}</p>
+            </div>
           </div>
+          <Button
+            onClick={handleAdd}
+            disabled={!canAdd || disabled}
+            className="w-full h-12 text-lg font-semibold bg-orange-600 hover:bg-orange-700 border-0"
+          >
+            {disabled ? "Restaurante fechado" : "Adicionar ao Carrinho"}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

@@ -543,7 +543,7 @@ export default function Orders() {
                     onClick={() => updateStatus.mutate({ id: selected.id, status: "cancelled" })}
                     disabled={isOrderBusy(selected.id)}
                   >
-                    {updatingOrderIds.includes(selected.id) && selected.status !== "cancelled" && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                    {updatingOrderIds.includes(selected.id) && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                     Cancelar Pedido
                   </Button>
                 )}

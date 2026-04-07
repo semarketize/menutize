@@ -371,7 +371,7 @@ function MenuContent() {
       <SalesSheet
         open={salesOpen}
         onOpenChange={setSalesOpen}
-        products={availableProducts.filter((p) => p.is_on_sale)}
+        products={availableProducts.filter((p) => isSaleActiveToday(p))}
         onProductClick={setSelectedProduct}
         disabled={isClosed}
       />

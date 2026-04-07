@@ -228,7 +228,7 @@ export default function Orders() {
   const deleteOrder = useMutation({
     mutationFn: async (id: string) => {
       const result = await withTimeout(
-        supabase.from("orders").delete().eq("id", id).then(r => r)
+        Promise.resolve(supabase.from("orders").delete().eq("id", id))
       );
       if (result.error) throw result.error;
     },

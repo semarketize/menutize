@@ -58,7 +58,7 @@ export default function ReviewPage() {
             <h2 className="text-xl font-bold">Obrigado pela avaliação!</h2>
             <p className="text-muted-foreground">Sua opinião é muito importante para nós.</p>
             <Button asChild variant="outline">
-              <Link to={`/menu/${restaurantId}/delivery`}>Voltar ao cardápio</Link>
+              <Link to={`/menu/${slugOrId}/delivery`}>Voltar ao cardápio</Link>
             </Button>
           </CardContent>
         </Card>

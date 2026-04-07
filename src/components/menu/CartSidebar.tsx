@@ -24,7 +24,7 @@ export function CartSidebar() {
   const handleCheckout = () => {
     setNavigating(true);
     setOpen(false);
-    setTimeout(() => navigate(`/menu/${slugOrId}/delivery/checkout`), 300);
+    navigate(`/menu/${slugOrId}/delivery/checkout`);
   };
 
   // Periodic nudge every 5s on mobile when cart has items and sheet is closed
@@ -54,7 +54,7 @@ export function CartSidebar() {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      {totalItems > 0 && (
+      {totalItems > 0 && !navigating && (
         <SheetTrigger asChild>
           <Button
             className={`fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2 transition-transform ${pulse ? "animate-[pulse_0.6s_ease-in-out]" : ""} ${nudge ? "md:animate-none animate-cart-nudge" : ""}`}

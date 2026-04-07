@@ -1,47 +1,30 @@
 
 
-## Ajustar botão do carrinho mobile + adicionar botão flutuante do WhatsApp
+## Corrigir botão do carrinho invisível
 
-### Problema atual
-1. No mobile, o botão "Ver sacola" é uma barra larga (`fixed bottom-[4.5rem]`) que sobrepõe o `MobileBottomNav` e só aparece quando há itens — mas fica posicionado de forma que pode ficar escondido ou cobrir conteúdo
-2. Não existe botão flutuante de WhatsApp no cardápio delivery
-3. O texto diz "Ver sacola" mas deveria ser "Carrinho"
+### Causa raiz
+O botão do carrinho usa classes CSS que **não existem**:
+- `h-13 w-13` — Tailwind não tem `h-13`/`w-13` por padrão (vai de `h-12` para `h-14`)
+- `animate-bounce-once` — não está definida no `tailwind.config.ts` nem no CSS
 
-### Solução
+Sem dimensões válidas, o botão fica com tamanho zero e invisível.
 
-**1. `src/components/menu/CartSidebar.tsx` — Trocar barra mobile por FAB compacto**
-- Remover a barra larga mobile (linhas 36-50)
-- No mobile, usar um botão circular (FAB) fixo no canto inferior direito, acima do `MobileBottomNav` (aprox. `bottom-20 right-4`)
-- O FAB mostra o ícone `ShoppingBag` + badge com quantidade (similar ao desktop FAB que já existe)
-- Unificar: um único FAB fixo para mobile e desktop, posicionado `bottom-20 right-4` no mobile e `bottom-6 right-6` no desktop
-- O FAB só aparece quando `totalItems > 0`
-- Renomear "Seu carrinho está vazio" mantém, e o título do sheet fica "Carrinho"
+### Correção
 
-**2. `src/components/menu/WhatsAppFAB.tsx` — Novo componente de botão flutuante WhatsApp**
-- Botão circular verde (WhatsApp brand color `#25D366`) fixo no canto inferior esquerdo
-- Posição: `bottom-20 left-4` no mobile, `bottom-6 left-6` no desktop
-- Ícone de `MessageCircle` (lucide) com cor branca
-- Recebe `phone` como prop; se vazio, não renderiza
-- Link abre `https://wa.me/55{phone}` em nova aba
+**`src/components/menu/CartSidebar.tsx`**
+- Trocar `h-13 w-13` → `h-12 w-12` (48px, tamanho adequado)
+- Remover `animate-bounce-once` (classe inexistente)
+- Manter o `ring-2 ring-orange-300 ring-offset-2` para destaque
 
-**3. `src/pages/PublicMenu.tsx` — Integrar WhatsAppFAB**
-- Importar e renderizar `<WhatsAppFAB phone={restaurant.phone} />` ao lado do `<CartSidebar />`
-- Só exibir no modo delivery (não no dine_in)
+**`src/components/menu/WhatsAppFAB.tsx`**
+- Manter `h-11 w-11` (44px, levemente menor que o carrinho para hierarquia visual)
 
-### Layout dos FABs no mobile
-```text
-┌──────────────────────────┐
-│       (conteúdo)         │
-│                          │
-│  [WhatsApp]    [Carrinho]│  ← bottom-20
-│  left-4         right-4  │
-├──────────────────────────┤
-│  Início  Buscar  Promos  │  ← MobileBottomNav (h-14, bottom-0)
-└──────────────────────────┘
-```
+### Posicionamento final (sem sobreposição)
+- **Carrinho**: `bottom-[8.5rem] right-4` mobile / `bottom-[4.5rem] right-6` desktop
+- **WhatsApp**: `bottom-20 right-4` mobile / `bottom-6 right-6` desktop
 
-### Arquivos alterados
-1. `src/components/menu/CartSidebar.tsx` — FAB compacto unificado, sem barra larga
-2. `src/components/menu/WhatsAppFAB.tsx` — Novo componente
-3. `src/pages/PublicMenu.tsx` — Integrar WhatsAppFAB
+Isso dá ~1rem de gap entre os dois botões no mobile.
+
+### Arquivo alterado
+1. `src/components/menu/CartSidebar.tsx` — corrigir classes inválidas
 

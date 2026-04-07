@@ -1,59 +1,40 @@
 
 
-## Corrigir travamento ao mudar status do pedido (confirmado → preparando)
+## Corrigir travamento de status + adicionar exclusão de pedidos
 
-### Diagnóstico
+### Diagnóstico do travamento
 
-Investiguei os triggers do banco, o enum `order_status`, e o código do componente. O banco está correto — triggers, enum e RLS não bloqueiam a atualização. O problema está no frontend:
-
-1. **Erro de auth detectado**: O console mostra `Lock broken by another request with the 'steal' option` — isso é um conflito no refresh do token de autenticação do Supabase, que pode fazer requisições subsequentes falharem silenciosamente
-2. **Estado `isPending` compartilhado**: A mutation `updateStatus` é única para toda a página. Se uma chamada fica "presa" por erro de auth, `isPending` permanece `true` e todos os botões de avançar ficam desabilitados indefinidamente
-3. **Estado local do dialog desincronizado**: Ao clicar "Avançar" no dialog, o `selected` é atualizado localmente mas não reflete o resultado real da mutation — se a mutation falhar, o dialog mostra o status errado
+Não há triggers no UPDATE da tabela `orders` — o banco está limpo. O problema é que o client Supabase às vezes trava quando o token de autenticação está sendo renovado simultaneamente (erro `Lock broken by another request with the 'steal' option` visível nos logs). Quando isso acontece, a Promise do `.update()` nunca resolve, e `isPending` fica `true` para sempre, bloqueando todos os botões.
 
 ### Correções em `src/pages/admin/Orders.tsx`
 
-1. **Adicionar retry na mutation**: Configurar `retry: 2` no `useMutation` para que erros transientes de auth sejam recuperados automaticamente
-
-2. **Resetar estado do dialog no `onSuccess`**: Atualizar o `selected` com os dados reais após a mutation confirmar sucesso, em vez de atualizar otimistamente antes da confirmação
-
-3. **Tratar falha com rollback**: No `onError`, reverter o estado local do `selected` para o status anterior e mostrar o erro claramente
-
-4. **Adicionar `onSettled`**: Garantir que o botão seja desbloqueado independentemente do resultado
-
-### Detalhes técnicos
+#### 1. Timeout no mutationFn
+Envolver a chamada do Supabase em um `Promise.race` com timeout de 10 segundos. Se o Supabase não responder, a Promise rejeita, o `onError` dispara, e o botão é liberado.
 
 ```typescript
-// Mutation com retry e estado controlado
-const updateStatus = useMutation({
-  mutationFn: async ({ id, status }: { id: string; status: string }) => {
-    const { error } = await supabase.from("orders").update({ status: status as any }).eq("id", id);
-    if (error) throw error;
-    return { id, status };
-  },
-  retry: 2,
-  retryDelay: 1000,
-  onSuccess: (data) => {
-    qc.invalidateQueries({ queryKey: ["admin-orders"] });
-    toast({ title: "Status atualizado!" });
-    // Atualizar selected com o status confirmado
-    if (selected && selected.id === data.id) {
-      setSelected(prev => prev ? { ...prev, status: data.status as any } : null);
-    }
-  },
-  onError: (e) => {
-    toast({ title: "Erro ao atualizar status", description: e.message, variant: "destructive" });
-    // Forçar refetch para garantir estado correto
-    qc.invalidateQueries({ queryKey: ["admin-orders"] });
-  },
-});
-
-// No botão do dialog — remover a atualização otimista
-onClick={() => {
-  updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] });
-  // NÃO mais: setSelected({ ...selected, status: ... })
-}}
+const withTimeout = <T,>(promise: Promise<T>, ms = 10000): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout")), ms)),
+  ]);
 ```
 
+#### 2. Mutation de exclusão de pedidos
+Adicionar uma nova `useMutation` para deletar pedidos com confirmação via `AlertDialog` (não `window.confirm`). O botão de excluir aparecerá:
+- Na tabela: como ícone de lixeira na coluna de ações
+- No dialog de detalhes: como botão "Excluir Pedido" abaixo do "Cancelar Pedido"
+- No Kanban card: acessível pelo dialog de detalhes
+
+#### 3. Importações adicionais
+- `Trash2` do lucide-react
+- `AlertDialog` components do shadcn
+
+#### 4. Fluxo da exclusão
+- Clicar em excluir abre um AlertDialog perguntando "Tem certeza que deseja excluir o pedido #{number}? Esta ação não pode ser desfeita."
+- Ao confirmar, chama `supabase.from("orders").delete().eq("id", id)`
+- Se o pedido estava selecionado no dialog, fecha o dialog
+- Invalida a query para atualizar a lista
+
 ### Arquivo alterado
-1. `src/pages/admin/Orders.tsx` — mutation com retry, remoção de update otimista, melhor tratamento de erros
+1. `src/pages/admin/Orders.tsx` — timeout na mutation de status, nova mutation de exclusão, AlertDialog de confirmação, botão de excluir na tabela e no dialog
 

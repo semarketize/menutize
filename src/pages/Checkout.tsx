@@ -401,7 +401,7 @@ export default function Checkout() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-28">
+    <div className="animate-fade-up min-h-screen bg-background pb-28">
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         {/* Header */}
         <div className="flex items-center gap-3">

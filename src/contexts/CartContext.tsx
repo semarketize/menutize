@@ -39,6 +39,7 @@ interface Props {
   children: ReactNode;
   orderType: "delivery" | "dine_in";
   restaurantId: string;
+  slug: string;
   tableNumber?: string;
 }
 

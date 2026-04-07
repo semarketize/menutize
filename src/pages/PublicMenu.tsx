@@ -10,6 +10,7 @@ import { MobileBottomNav } from "@/components/menu/MobileBottomNav";
 import { RestaurantInfoSheet } from "@/components/menu/RestaurantInfoSheet";
 import { SalesSheet } from "@/components/menu/SalesSheet";
 import { WhatsAppFAB } from "@/components/menu/WhatsAppFAB";
+import { PublicFooter } from "@/components/menu/PublicFooter";
 import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store, UtensilsCrossed } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -450,6 +451,9 @@ function MenuContent() {
       {/* Cart + WhatsApp FABs - hide in dine_in mode */}
       {!isDineIn && <CartSidebar />}
       {!isDineIn && restaurant && <WhatsAppFAB phone={restaurant.phone} />}
+
+      {/* Footer */}
+      <PublicFooter />
 
       {/* Mobile Bottom Nav - hide in dine_in mode */}
       {!isDineIn && (

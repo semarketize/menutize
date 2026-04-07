@@ -124,3 +124,78 @@
   color: white;
   box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
 }
+
+/* Admin UI utilities */
+@keyframes admin-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.admin-fade-in {
+  animation: admin-fade-in 0.4s ease-out both;
+}
+
+.admin-card {
+  @apply rounded-lg border bg-card text-card-foreground transition-all duration-200;
+  box-shadow: 0 1px 3px 0 hsl(var(--foreground) / 0.04), 0 1px 2px -1px hsl(var(--foreground) / 0.04);
+}
+
+.admin-card:hover {
+  box-shadow: 0 4px 12px -2px hsl(var(--foreground) / 0.08), 0 2px 6px -2px hsl(var(--foreground) / 0.04);
+  transform: translateY(-1px);
+}
+
+.admin-table-row {
+  @apply transition-colors duration-150;
+}
+
+.admin-table-row:hover {
+  background: hsl(var(--muted) / 0.5);
+}
+
+.admin-header-gradient {
+  background: linear-gradient(135deg, hsl(var(--card)) 0%, hsl(var(--background)) 100%);
+  border-bottom: 1px solid hsl(var(--border) / 0.6);
+}
+
+.admin-stat-icon {
+  @apply rounded-xl p-2.5 transition-transform duration-200;
+}
+
+.admin-card:hover .admin-stat-icon {
+  transform: scale(1.05);
+}
+
+.status-dot {
+  @apply inline-block h-2 w-2 rounded-full mr-1.5 shrink-0;
+}
+
+.status-dot-pending { background: hsl(38 92% 50%); }
+.status-dot-confirmed { background: hsl(217 91% 60%); }
+.status-dot-preparing { background: hsl(24 85% 55%); }
+.status-dot-ready { background: hsl(142 70% 45%); }
+.status-dot-delivered { background: hsl(var(--muted-foreground)); }
+.status-dot-cancelled { background: hsl(var(--destructive)); }
+
+.sidebar-item-glow {
+  position: relative;
+}
+
+.sidebar-item-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background: hsl(var(--sidebar-primary) / 0.08);
+  transition: opacity 0.2s;
+}
+
+.sidebar-item-glow:hover::before {
+  opacity: 1;
+}
+
+.filter-bar {
+  @apply flex gap-3 flex-wrap items-center rounded-xl bg-card/60 border border-border/50 p-3;
+  backdrop-filter: blur(8px);
+}

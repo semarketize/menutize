@@ -1,0 +1,1 @@
+DROP POLICY "Public can upsert loyalty" ON public.loyalty_progress;

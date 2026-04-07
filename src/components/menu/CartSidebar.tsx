@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { ShoppingBag, Plus, Minus, Trash2, Truck, Store } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Trash2, Truck, Store, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
@@ -18,6 +18,13 @@ export function CartSidebar() {
   const [pulse, setPulse] = useState(false);
   const [badgePop, setBadgePop] = useState(false);
   const prevCount = useRef(totalItems);
+  const [navigating, setNavigating] = useState(false);
+
+  const handleCheckout = () => {
+    setNavigating(true);
+    setOpen(false);
+    setTimeout(() => navigate(`/menu/${slugOrId}/delivery/checkout`), 300);
+  };
 
   useEffect(() => {
     if (totalItems !== prevCount.current) {
@@ -124,8 +131,8 @@ export function CartSidebar() {
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-green-700">{fmt(subtotal)}</span>
               </div>
-              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/delivery/checkout`); }}>
-                Finalizar Pedido
+              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" disabled={navigating} onClick={handleCheckout}>
+                {navigating ? <><Loader2 className="h-5 w-5 animate-spin" /> Aguarde...</> : "Finalizar Pedido"}
               </Button>
             </SheetFooter>
           </>

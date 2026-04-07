@@ -52,11 +52,12 @@ export default function Reviews() {
 
       {/* Summary */}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Média Geral</CardTitle>
+        <Card className="admin-card border-border/40 overflow-hidden relative">
+          <div className="absolute inset-0 bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 pointer-events-none" />
+          <CardHeader className="relative">
+            <CardTitle className="text-sm font-semibold">Média Geral</CardTitle>
           </CardHeader>
-          <CardContent className="flex items-center gap-4">
+          <CardContent className="relative flex items-center gap-4">
             <div className="text-4xl font-bold text-primary">{fmt(avgRating)}</div>
             <div>
               <div className="flex gap-0.5">
@@ -72,19 +73,19 @@ export default function Reviews() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-border/40">
           <CardHeader>
-            <CardTitle className="text-base">Distribuição</CardTitle>
+            <CardTitle className="text-sm font-semibold">Distribuição</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {ratingCounts.map(({ star, count, pct }) => (
               <div key={star} className="flex items-center gap-2 text-sm">
-                <span className="w-4 text-right">{star}</span>
+                <span className="w-4 text-right text-xs">{star}</span>
                 <Star className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
                 <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full rounded-full bg-yellow-400" style={{ width: `${pct}%` }} />
+                  <div className="h-full rounded-full bg-yellow-400 transition-all duration-500" style={{ width: `${pct}%` }} />
                 </div>
-                <span className="w-8 text-right text-muted-foreground">{count}</span>
+                <span className="w-8 text-right text-muted-foreground text-xs">{count}</span>
               </div>
             ))}
           </CardContent>
@@ -92,27 +93,27 @@ export default function Reviews() {
       </div>
 
       {/* Reviews list */}
-      <Card>
+      <Card className="border-border/40">
         <CardHeader>
-          <CardTitle className="text-base">Todas as Avaliações</CardTitle>
+          <CardTitle className="text-sm font-semibold">Todas as Avaliações</CardTitle>
         </CardHeader>
         <CardContent>
           {reviews.length === 0 ? (
-            <p className="text-muted-foreground text-center py-8">Nenhuma avaliação ainda.</p>
+            <p className="text-muted-foreground text-center py-8 text-sm">Nenhuma avaliação ainda.</p>
           ) : (
             <div className="w-full overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Avaliação</TableHead>
-                    <TableHead>Comentário</TableHead>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="text-xs">Data</TableHead>
+                    <TableHead className="text-xs">Avaliação</TableHead>
+                    <TableHead className="text-xs">Comentário</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {reviews.map((review) => (
-                    <TableRow key={review.id}>
-                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                    <TableRow key={review.id} className="admin-table-row">
+                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                         {format(new Date(review.created_at), "dd/MM/yy HH:mm", { locale: ptBR })}
                       </TableCell>
                       <TableCell>
@@ -120,13 +121,13 @@ export default function Reviews() {
                           {[1, 2, 3, 4, 5].map((s) => (
                             <Star
                               key={s}
-                              className={`h-4 w-4 ${s <= review.rating ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground/20"}`}
+                              className={`h-3.5 w-3.5 ${s <= review.rating ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground/20"}`}
                             />
                           ))}
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-xs truncate">
-                        {review.comment || <span className="text-muted-foreground italic">Sem comentário</span>}
+                      <TableCell className="max-w-xs truncate text-sm">
+                        {review.comment || <span className="text-muted-foreground italic text-xs">Sem comentário</span>}
                       </TableCell>
                     </TableRow>
                   ))}

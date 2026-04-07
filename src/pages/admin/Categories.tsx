@@ -78,22 +78,22 @@ export default function Categories() {
       {categories.length === 0 ? (
         <EmptyState icon={<FolderOpen className="h-8 w-8" />} title="Nenhuma categoria cadastrada" description='Clique em "Nova Categoria" para começar a organizar seu cardápio.' actionLabel="Nova Categoria" onAction={handleNew} />
       ) : (
-        <Card>
+        <Card className="border-border/40">
           <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">Ordem</TableHead>
-                  <TableHead className="hidden sm:table-cell">Imagem</TableHead>
-                  <TableHead>Nome</TableHead>
-                  <TableHead className="hidden md:table-cell">Descrição</TableHead>
-                  <TableHead className="w-20">Ativa</TableHead>
-                  <TableHead className="w-24 text-right">Ações</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="text-xs w-12">Ordem</TableHead>
+                  <TableHead className="text-xs hidden sm:table-cell">Imagem</TableHead>
+                  <TableHead className="text-xs">Nome</TableHead>
+                  <TableHead className="text-xs hidden md:table-cell">Descrição</TableHead>
+                  <TableHead className="text-xs w-20">Ativa</TableHead>
+                  <TableHead className="text-xs w-24 text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {categories.map((cat, idx) => (
-                  <TableRow key={cat.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
+                  <TableRow key={cat.id} className="admin-table-row">
                     <TableCell>
                       <div className="flex flex-col gap-0.5">
                         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleMoveUp(idx)} disabled={idx === 0}><ArrowUp className="h-3 w-3" /></Button>
@@ -102,22 +102,24 @@ export default function Categories() {
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       {cat.image_url ? (
-                        <img src={cat.image_url} alt={cat.name} className="h-10 w-16 object-cover rounded" />
+                        <img src={cat.image_url} alt={cat.name} className="h-10 w-16 object-cover rounded-lg ring-1 ring-border/50" />
                       ) : (
-                        <div className="h-10 w-16 bg-muted rounded flex items-center justify-center text-xs text-muted-foreground">Sem img</div>
+                        <div className="h-10 w-16 bg-muted/60 rounded-lg flex items-center justify-center">
+                          <FolderOpen className="h-4 w-4 text-muted-foreground/40" />
+                        </div>
                       )}
                     </TableCell>
-                    <TableCell className="font-medium">{cat.name}</TableCell>
-                    <TableCell className="text-muted-foreground text-sm max-w-[200px] truncate hidden md:table-cell">{cat.description || "—"}</TableCell>
+                    <TableCell className="font-medium text-sm">{cat.name}</TableCell>
+                    <TableCell className="text-muted-foreground text-xs max-w-[200px] truncate hidden md:table-cell">{cat.description || "—"}</TableCell>
                     <TableCell>
                       <Switch checked={cat.is_active ?? true} onCheckedChange={(checked) => toggleCategoryActive({ id: cat.id, is_active: checked })} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => handleEdit(cat)}><Pencil className="h-4 w-4" /></Button>
+                      <div className="flex justify-end gap-0.5">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handleEdit(cat)}><Pencil className="h-4 w-4" /></Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive opacity-70 hover:opacity-100"><Trash2 className="h-4 w-4" /></Button>
                           </AlertDialogTrigger>
                           <AlertDialogContent>
                             <AlertDialogHeader>

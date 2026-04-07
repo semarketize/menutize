@@ -157,7 +157,10 @@ export function CartSidebar() {
                             <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => updateQuantity(item.id, item.quantity + 1)}>
                               <Plus className="h-3 w-3" />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:bg-red-50 ml-auto" onClick={() => removeItem(item.id)}>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground ml-auto" onClick={() => handleEditItem(item)} disabled={loadingEdit === item.id}>
+                              {loadingEdit === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-red-50" onClick={() => removeItem(item.id)}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>

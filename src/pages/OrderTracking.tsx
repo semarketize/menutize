@@ -132,6 +132,27 @@ export default function OrderTracking() {
     enabled: !!order?.restaurant_id,
   });
 
+  const prevStatusRef = useRef<string | null>(null);
+
+  const playStatusSound = useCallback(() => {
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      // Two-tone chime
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(587, ctx.currentTime); // D5
+      osc.frequency.setValueAtTime(784, ctx.currentTime + 0.15); // G5
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.4);
+    } catch {}
+  }, []);
+
   useEffect(() => {
     if (!orderId) return;
 
@@ -141,7 +162,10 @@ export default function OrderTracking() {
         .select("*")
         .eq("id", orderId)
         .single();
-      if (!error && data) setOrder(data);
+      if (!error && data) {
+        prevStatusRef.current = data.status;
+        setOrder(data);
+      }
       setLoading(false);
     };
 
@@ -153,13 +177,22 @@ export default function OrderTracking() {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` },
         (payload) => {
-          setOrder(payload.new as Order);
+          const updated = payload.new as Order;
+          if (prevStatusRef.current && updated.status !== prevStatusRef.current) {
+            playStatusSound();
+            const cfg = statusConfig[updated.status];
+            if (cfg) {
+              toast.info(`Pedido atualizado: ${cfg.label}`, { duration: 4000 });
+            }
+          }
+          prevStatusRef.current = updated.status;
+          setOrder(updated);
         }
       )
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [orderId]);
+  }, [orderId, playStatusSound]);
 
   const copyTrackingLink = () => {
     navigator.clipboard.writeText(window.location.href);

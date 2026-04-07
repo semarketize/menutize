@@ -1,27 +1,21 @@
 
 
-## Corrigir layout do bloco Logo + Restaurante na Sidebar
+## Mover bloco do restaurante para abaixo do separador + scroll na sidebar
 
-### Problema
-O nome do restaurante e o status (Aberto/Fechado) estão colados na logo "menutize", sem separação visual clara. Ambos compartilham o mesmo `SidebarGroup` e o `SidebarGroupLabel` que contém a logo tem padding insuficiente, fazendo tudo parecer um bloco único e desorganizado.
+### Mudança
 
-### Solução
+No `AdminSidebar.tsx`, mover o bloco de nome/status do restaurante (linhas 133-157) para **depois** do `Separator` (linha 159-161), e fora do `SidebarGroup` da logo. Isso cria separação visual clara entre a marca e os dados do restaurante.
 
-Separar visualmente a logo do bloco de informações do restaurante, adicionando espaçamento e um card sutil para o restaurante.
+### Implementação — `src/components/AdminSidebar.tsx` (linhas 125-162)
 
-**Mudanças em `src/components/AdminSidebar.tsx` (linhas 125-161):**
-
-1. Aumentar o padding inferior da logo (`pb-4` ao invés de `pb-2`)
-2. Envolver o bloco do restaurante em um container com background sutil (`bg-sidebar-accent/40 rounded-lg p-2.5`) para criar separação visual
-3. Adicionar um `Separator` entre a logo e o bloco do restaurante
-4. Resultado visual:
+Reorganizar para:
 
 ```text
 ┌─────────────────┐
 │  menutize (logo) │
-│─────────────────│
+│─────────────────│  ← Separator
 │ ┌─────────────┐ │
-│ │ P  Pizzaria  │ │
+│ │ P  Pizzaria  │ │  ← Agora abaixo do divisor
 │ │    • Aberto  │ │
 │ └─────────────┘ │
 │─────────────────│
@@ -29,5 +23,10 @@ Separar visualmente a logo do bloco de informações do restaurante, adicionando
 │   Dashboard     │
 ```
 
-Arquivo unico: `AdminSidebar.tsx`, ~10 linhas alteradas no bloco de logo/restaurante.
+Estrutura:
+1. `SidebarGroup` da logo: apenas logo + separator
+2. Bloco do restaurante como item separado abaixo do separator, com `px-3 pt-1 pb-2`
+3. O `SidebarContent` já tem `overflow-auto` nativo, garantindo scroll se o conteúdo exceder a altura — nenhuma mudança extra necessária para scroll
+
+Arquivo único: `AdminSidebar.tsx`, ~15 linhas reordenadas.
 

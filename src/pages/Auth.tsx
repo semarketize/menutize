@@ -101,7 +101,7 @@ export default function Auth() {
         <div className="w-full max-w-md">
           {/* Mobile logo */}
           <div className="lg:hidden text-center mb-8">
-            <img src={logo} alt="Menutize" className="h-12 mx-auto mb-2" />
+            <img src={logo} alt="Menutize" className="h-12 mx-auto mb-2" width={865} height={185} />
           </div>
 
           {view === "login" && (

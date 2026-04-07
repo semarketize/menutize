@@ -103,7 +103,7 @@ export default function ResetPassword() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md border-border/50 shadow-lg">
         <CardHeader className="text-center">
-          <img src={logo} alt="Menutize" className="h-12 mx-auto mb-4" />
+          <img src={logo} alt="Menutize" className="h-12 mx-auto mb-4" width={865} height={185} />
           {success ? (
             <>
               <CheckCircle2 className="h-16 w-16 text-primary mx-auto mb-4" />

@@ -200,12 +200,21 @@ export default function Orders() {
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
       const { error } = await supabase.from("orders").update({ status: status as any }).eq("id", id);
       if (error) throw error;
+      return { id, status };
     },
-    onSuccess: () => {
+    retry: 2,
+    retryDelay: 1000,
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["admin-orders"] });
       toast({ title: "Status atualizado!" });
+      if (selected && selected.id === data.id) {
+        setSelected(prev => prev ? { ...prev, status: data.status as any } : null);
+      }
     },
-    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+    onError: (e) => {
+      toast({ title: "Erro ao atualizar status", description: e.message, variant: "destructive" });
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+    },
   });
 
   if (loadingRestaurant || isLoading) return <OrdersSkeleton />;
@@ -395,7 +404,6 @@ export default function Orders() {
                 {nextStatus[selected.status] && (
                   <Button className="w-full" onClick={() => {
                     updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] });
-                    setSelected({ ...selected, status: nextStatus[selected.status] as any });
                   }} disabled={updateStatus.isPending}>
                     {updateStatus.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                     Avançar para: {statusLabels[nextStatus[selected.status]]}

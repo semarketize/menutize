@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -23,9 +23,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
+  const initializedRef = useRef(false);
 
-  const handleSession = useCallback(async (newSession: Session | null) => {
-    setLoading(true);
+  const handleSession = useCallback(async (newSession: Session | null, isBackground = false) => {
+    // Only show loading spinner during initial bootstrap
+    if (!isBackground) {
+      setLoading(true);
+    }
+
     setSession(newSession);
     setUser(newSession?.user ?? null);
 
@@ -50,21 +55,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    let bootstrapped = false;
-
     // Listen first
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
-        if (bootstrapped) {
-          await handleSession(session);
-        }
+      async (event, session) => {
+        if (!initializedRef.current) return;
+
+        // TOKEN_REFRESHED and INITIAL_SESSION should not trigger full loading state
+        const isBackground = event === "TOKEN_REFRESHED";
+        await handleSession(session, isBackground);
       }
     );
 
     // Bootstrap
     supabase.auth.getSession().then(async ({ data: { session } }) => {
-      await handleSession(session);
-      bootstrapped = true;
+      await handleSession(session, false);
+      initializedRef.current = true;
     });
 
     return () => subscription.unsubscribe();

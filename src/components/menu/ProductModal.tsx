@@ -117,7 +117,8 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
     return sel.length >= g.min;
   });
 
-  const canAdd = optionsValid && combosValid;
+  const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
+  const canAdd = optionsValid && combosValid && !outOfStock;
 
   const handleSingleSelect = (groupName: string, value: string) => {
     setSelections((prev) => ({ ...prev, [groupName]: [value] }));
@@ -242,7 +243,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
             disabled={!canAdd || disabled}
             className="w-full h-12 text-lg font-semibold bg-orange-600 hover:bg-orange-700 border-0"
           >
-            {disabled ? "Restaurante fechado" : "Adicionar ao Carrinho"}
+            {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : "Adicionar ao Carrinho"}
           </Button>
         </div>
       </DialogContent>

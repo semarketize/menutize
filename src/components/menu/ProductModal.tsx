@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Percent } from "lucide-react";
 import { useCart, type CartItemOption } from "@/contexts/CartContext";
 import type { Product } from "@/hooks/useProducts";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 

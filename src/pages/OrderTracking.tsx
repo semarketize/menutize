@@ -202,17 +202,24 @@ export default function OrderTracking() {
         {currentStep >= 0 && (
           <Card>
             <CardContent className="py-6">
-              <div className="flex items-center justify-between">
+              <div className="relative flex items-start justify-between">
+                {/* Background line */}
+                <div className="absolute top-4 left-4 right-4 h-0.5 bg-muted" />
+                {/* Active progress line */}
+                <div
+                  className="absolute top-4 left-4 h-0.5 bg-primary transition-all duration-500"
+                  style={{ width: `calc(${(currentStep / (steps.length - 1)) * 100}% - 32px + ${currentStep === steps.length - 1 ? '32px' : '0px'})` }}
+                />
                 {steps.map((step, idx) => {
                   const s = statusConfig[step];
                   const Icon = s.icon;
                   const active = idx <= currentStep;
                   return (
-                    <div key={step} className="flex flex-col items-center gap-1 flex-1">
-                      <div className={`h-8 w-8 rounded-full flex items-center justify-center ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                    <div key={step} className="relative z-10 flex flex-col items-center gap-1.5 w-14">
+                      <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
                         <Icon className="h-4 w-4" />
                       </div>
-                      <span className={`text-xs ${active ? "font-medium" : "text-muted-foreground"}`}>{s.label}</span>
+                      <span className={`text-[10px] leading-tight text-center ${active ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{s.label}</span>
                     </div>
                   );
                 })}

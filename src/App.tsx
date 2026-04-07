@@ -77,6 +77,8 @@ const App = () => (
               <Route path="/auth" element={<Auth />} />
 
               <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/termos" element={<TermsOfUse />} />
+              <Route path="/privacidade" element={<PrivacyPolicy />} />
 
               {/* Public menu routes - delivery */}
               <Route path="/menu/:slugOrId/delivery" element={<MenuLayout orderType="delivery" />}>

@@ -452,6 +452,9 @@ function MenuContent() {
       {!isDineIn && <CartSidebar />}
       {!isDineIn && restaurant && <WhatsAppFAB phone={restaurant.phone} />}
 
+      {/* Footer */}
+      <PublicFooter />
+
       {/* Mobile Bottom Nav - hide in dine_in mode */}
       {!isDineIn && (
         <MobileBottomNav

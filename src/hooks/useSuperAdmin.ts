@@ -138,6 +138,7 @@ export function useSuperUsers() {
         email: string;
         created_at: string;
         last_sign_in_at: string | null;
+        banned_until: string | null;
       }> = [];
       try {
         const { data } = await supabase.functions.invoke("admin-users");

@@ -6,19 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, User, ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
 
-type AuthView = "login" | "register" | "forgot";
+type AuthView = "login" | "forgot";
 
 export default function Auth() {
   const [view, setView] = useState<AuthView>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const { user, isAdmin, isSuperAdmin, loading, signIn, signUp } = useAuth();
+  const { user, isAdmin, isSuperAdmin, loading, signIn } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -45,18 +44,8 @@ export default function Auth() {
     }
   };
 
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      await signUp(email, password, fullName);
-      toast({ title: "Conta criada!", description: "Verifique seu email para confirmar." });
-    } catch (error: any) {
-      toast({ title: "Erro ao criar conta", description: error.message, variant: "destructive" });
-    } finally {
-      setSubmitting(false);
-    }
-  };
+
+
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,86 +167,21 @@ export default function Auth() {
                 </div>
 
                 <p className="text-center text-sm text-muted-foreground">
-                  Não tem uma conta?{" "}
-                  <button
-                    type="button"
+                  Quer criar uma conta?{" "}
+                  <a
+                    href="https://wa.me/5575992794737"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="text-primary hover:underline font-semibold"
-                    onClick={() => setView("register")}
                   >
-                    Criar conta grátis
-                  </button>
+                    Fale com nosso time no WhatsApp
+                  </a>
                 </p>
               </CardContent>
             </Card>
           )}
 
-          {view === "register" && (
-            <Card className="border-border/50 shadow-lg">
-              <CardHeader className="text-center pb-4">
-                <CardTitle className="text-2xl font-bold text-foreground">Crie sua conta</CardTitle>
-                <CardDescription>Comece a gerenciar seu restaurante em minutos</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleRegister} className="space-y-4">
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Nome completo"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      required
-                      className="pl-10"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      type="email"
-                      placeholder="Seu email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      className="pl-10"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      type={showPassword ? "text" : "password"}
-                      placeholder="Crie uma senha (mín. 6 caracteres)"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      minLength={6}
-                      className="pl-10 pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
 
-                  <Button type="submit" className="w-full h-11 text-base font-semibold" disabled={submitting}>
-                    {submitting ? "Criando conta..." : "Criar conta"}
-                  </Button>
-                </form>
-
-                <p className="text-center text-sm text-muted-foreground mt-6">
-                  Já tem uma conta?{" "}
-                  <button
-                    type="button"
-                    className="text-primary hover:underline font-semibold"
-                    onClick={() => setView("login")}
-                  >
-                    Entrar
-                  </button>
-                </p>
-              </CardContent>
-            </Card>
-          )}
 
           {view === "forgot" && (
             <Card className="border-border/50 shadow-lg">

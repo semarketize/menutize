@@ -88,7 +88,7 @@ export default function Dashboard() {
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         {cardConfigs.map((card, i) => (
-          <Card key={card.title} className="admin-card border-border/40 overflow-hidden" style={{ animationDelay: `${i * 60}ms` }}>
+          <Card key={card.title} className="admin-card border-border/40 overflow-hidden relative" style={{ animationDelay: `${i * 60}ms` }}>
             <div className={`absolute inset-0 bg-gradient-to-br ${card.gradient} pointer-events-none`} />
             <CardHeader className="relative flex flex-row items-center justify-between pb-1 pt-4 px-4">
               <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">{card.title}</CardTitle>

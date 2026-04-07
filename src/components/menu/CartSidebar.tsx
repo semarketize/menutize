@@ -23,6 +23,28 @@ export function CartSidebar() {
   const prevCount = useRef(totalItems);
   const [navigating, setNavigating] = useState(false);
   const [nudge, setNudge] = useState(false);
+  const [editingItem, setEditingItem] = useState<CartItem | null>(null);
+  const [editProduct, setEditProduct] = useState<Product | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState<string | null>(null);
+
+  const handleEditItem = useCallback(async (item: CartItem) => {
+    setLoadingEdit(item.id);
+    try {
+      const { data } = await supabase
+        .from("products")
+        .select("*")
+        .eq("id", item.productId)
+        .single();
+      if (data) {
+        setEditProduct(data as Product);
+        setEditingItem(item);
+        setEditModalOpen(true);
+      }
+    } finally {
+      setLoadingEdit(null);
+    }
+  }, []);
 
   const handleCheckout = () => {
     setNavigating(true);

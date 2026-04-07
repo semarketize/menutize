@@ -101,19 +101,19 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] p-0 overflow-hidden">
-        {product.image_url && (
-          <div className="relative w-full h-64 sm:h-80 overflow-hidden">
-            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
-            {isOnSale && (
-              <div className="absolute top-4 left-4 bg-red-600 text-white rounded-lg px-3 py-1.5 flex items-center gap-1.5 shadow-md">
-                <Percent className="h-4 w-4" />
-                <span className="text-sm font-semibold uppercase">Oferta Especial</span>
-              </div>
-            )}
-          </div>
-        )}
-        <ScrollArea className="max-h-[calc(90vh-16rem)]">
+      <DialogContent className="w-full sm:w-[95vw] max-w-2xl max-h-[100dvh] sm:max-h-[90vh] h-full sm:h-auto p-0 overflow-hidden inset-auto bottom-0 left-0 right-0 sm:left-[50%] sm:top-[50%] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:bottom-auto sm:right-auto rounded-t-2xl sm:rounded-lg flex flex-col">
+        <div className="flex-1 overflow-auto">
+          {product.image_url && (
+            <div className="relative w-full h-48 sm:h-64 overflow-hidden shrink-0">
+              <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
+              {isOnSale && (
+                <div className="absolute top-4 left-4 bg-red-600 text-white rounded-lg px-3 py-1.5 flex items-center gap-1.5 shadow-md">
+                  <Percent className="h-4 w-4" />
+                  <span className="text-sm font-semibold uppercase">Oferta Especial</span>
+                </div>
+              )}
+            </div>
+          )}
           <div className="p-6 space-y-6">
             <div>
               <DialogHeader>
@@ -193,9 +193,9 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
               />
             </div>
           </div>
-        </ScrollArea>
+        </div>
 
-        <div className="px-6 pb-6 pt-4 border-t space-y-4">
+        <div className="px-6 pb-6 pt-4 border-t space-y-4 mt-auto shrink-0">
           <div className="flex items-center justify-between">
             <div>
               <Label className="text-sm text-gray-600">Quantidade</Label>

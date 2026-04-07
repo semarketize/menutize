@@ -8,7 +8,7 @@ import { Star, Check, ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function ReviewPage() {
-  const { restaurantId, orderId } = useParams<{ restaurantId: string; orderId: string }>();
+  const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const { toast } = useToast();
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);

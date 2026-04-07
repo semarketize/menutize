@@ -24,7 +24,7 @@ const statusConfig: Record<string, { label: string; icon: any; color: string; st
 const steps = ["pending", "confirmed", "preparing", "ready", "delivered"];
 
 export default function OrderTracking() {
-  const { restaurantId, orderId } = useParams<{ restaurantId: string; orderId: string }>();
+  const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
 

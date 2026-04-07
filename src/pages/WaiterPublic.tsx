@@ -50,7 +50,7 @@ const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export default function WaiterPublic() {
-  const { restaurantId } = useParams<{ restaurantId: string }>();
+  const { slugOrId } = useParams<{ slugOrId: string }>();
   const { toast } = useToast();
 
   const [authenticated, setAuthenticated] = useState(false);

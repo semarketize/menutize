@@ -50,8 +50,8 @@ interface DeliveryZone {
 }
 
 export default function Checkout() {
-  const { restaurantId } = useParams<{ restaurantId: string }>();
-  const [searchParams] = useSearchParams();
+  const { slugOrId } = useParams<{ slugOrId: string }>();
+  const { restaurantId, orderType, tableNumber, items, subtotal, clearCart } = useCart();
   const navigate = useNavigate();
   const { toast } = useToast();
   const { items, subtotal, orderType, tableNumber, clearCart } = useCart();

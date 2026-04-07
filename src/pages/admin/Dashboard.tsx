@@ -2,16 +2,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Onboarding } from "@/components/admin/Onboarding";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Star } from "lucide-react";
+import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Star, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { useNavigate } from "react-router-dom";
 
 const statusLabels: Record<string, string> = {
   pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
@@ -33,8 +34,8 @@ function DashboardSkeleton() {
   return (
     <div className="space-y-6">
       <Skeleton className="h-8 w-48" />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {[...Array(4)].map((_, i) => (
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+        {[...Array(5)].map((_, i) => (
           <Card key={i}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <Skeleton className="h-4 w-24" />
@@ -49,16 +50,17 @@ function DashboardSkeleton() {
 }
 
 const cardConfigs = [
-  { title: "Vendas Hoje", icon: DollarSign, gradient: "from-emerald-500/10 to-emerald-600/5", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600" },
-  { title: "Pedidos Pendentes", icon: ClipboardList, gradient: "from-amber-500/10 to-amber-600/5", iconBg: "bg-amber-500/10", iconColor: "text-amber-600" },
-  { title: "Produtos Ativos", icon: ShoppingBag, gradient: "from-blue-500/10 to-blue-600/5", iconBg: "bg-blue-500/10", iconColor: "text-blue-600" },
-  { title: "Total do Mês", icon: TrendingUp, gradient: "from-violet-500/10 to-violet-600/5", iconBg: "bg-violet-500/10", iconColor: "text-violet-600" },
-  { title: "Avaliação Média", icon: Star, gradient: "from-yellow-500/10 to-yellow-600/5", iconBg: "bg-yellow-500/10", iconColor: "text-yellow-600" },
+  { title: "Vendas Hoje", icon: DollarSign, gradient: "from-emerald-500/10 to-emerald-600/5", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600", link: null },
+  { title: "Pedidos Pendentes", icon: ClipboardList, gradient: "from-amber-500/10 to-amber-600/5", iconBg: "bg-amber-500/10", iconColor: "text-amber-600", link: "/admin/orders" },
+  { title: "Produtos Ativos", icon: ShoppingBag, gradient: "from-blue-500/10 to-blue-600/5", iconBg: "bg-blue-500/10", iconColor: "text-blue-600", link: "/admin/products" },
+  { title: "Total do Mês", icon: TrendingUp, gradient: "from-violet-500/10 to-violet-600/5", iconBg: "bg-violet-500/10", iconColor: "text-violet-600", link: "/admin/reports" },
+  { title: "Avaliação Média", icon: Star, gradient: "from-yellow-500/10 to-yellow-600/5", iconBg: "bg-yellow-500/10", iconColor: "text-yellow-600", link: "/admin/reviews" },
 ];
 
 export default function Dashboard() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
-  const { salesToday, pendingOrders, activeProducts, monthTotal, avgRating, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
+  const { salesToday, salesYesterday, pendingOrders, activeProducts, monthTotal, avgRating, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
+  const navigate = useNavigate();
 
   if (loadingRestaurant || isLoading) return <DashboardSkeleton />;
 
@@ -81,6 +83,19 @@ export default function Dashboard() {
     avgRating > 0 ? avgRating.toFixed(1) + " ⭐" : "—",
   ];
 
+  // Calculate sales variation vs yesterday
+  const salesVariation = salesYesterday > 0
+    ? ((salesToday - salesYesterday) / salesYesterday) * 100
+    : salesToday > 0 ? 100 : 0;
+
+  const variations: (number | null)[] = [
+    salesVariation, // Vendas Hoje vs ontem
+    null, // Pedidos pendentes - no comparison
+    null, // Produtos ativos - no comparison
+    null, // Total do mês - no comparison
+    null, // Avaliação - no comparison
+  ];
+
   return (
     <div className="space-y-6">
       <PageHeader title="Dashboard" description="Visão geral do seu restaurante" />
@@ -88,7 +103,12 @@ export default function Dashboard() {
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         {cardConfigs.map((card, i) => (
-          <Card key={card.title} className="admin-card border-border/40 overflow-hidden relative" style={{ animationDelay: `${i * 60}ms` }}>
+          <Card
+            key={card.title}
+            className={`admin-card border-border/40 overflow-hidden relative ${card.link ? "cursor-pointer" : ""}`}
+            style={{ animationDelay: `${i * 60}ms` }}
+            onClick={card.link ? () => navigate(card.link!) : undefined}
+          >
             <div className={`absolute inset-0 bg-gradient-to-br ${card.gradient} pointer-events-none`} />
             <CardHeader className="relative flex flex-row items-center justify-between pb-1 pt-4 px-4">
               <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">{card.title}</CardTitle>
@@ -98,6 +118,15 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent className="relative pb-4 px-4">
               <div className="text-xl font-bold tracking-tight">{values[i]}</div>
+              {variations[i] !== null && variations[i] !== 0 && (
+                <div className={`flex items-center gap-0.5 mt-1 text-[11px] font-medium ${variations[i]! > 0 ? "text-success" : "text-destructive"}`}>
+                  {variations[i]! > 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+                  {Math.abs(variations[i]!).toFixed(0)}% vs ontem
+                </div>
+              )}
+              {card.link && (
+                <p className="text-[10px] text-muted-foreground/60 mt-1">Clique para ver detalhes →</p>
+              )}
             </CardContent>
           </Card>
         ))}
@@ -136,8 +165,11 @@ export default function Dashboard() {
 
       {/* Recent Orders */}
       <Card className="border-border/40">
-        <CardHeader className="pb-2">
+        <CardHeader className="pb-2 flex flex-row items-center justify-between">
           <CardTitle className="text-sm font-semibold">Pedidos Recentes</CardTitle>
+          <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => navigate("/admin/orders")}>
+            Ver todos →
+          </Button>
         </CardHeader>
         <CardContent>
           {recentOrders.length === 0 ? (
@@ -157,7 +189,7 @@ export default function Dashboard() {
                 </TableHeader>
                 <TableBody>
                   {recentOrders.map((order) => (
-                    <TableRow key={order.id} className="admin-table-row">
+                    <TableRow key={order.id} className="admin-table-row cursor-pointer" onClick={() => navigate("/admin/orders")}>
                       <TableCell className="font-medium text-sm">#{order.order_number}</TableCell>
                       <TableCell className="text-sm">
                         <div className="flex items-center gap-2">

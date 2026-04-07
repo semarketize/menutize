@@ -8,6 +8,7 @@ export function useDashboardStats() {
   const restaurantId = restaurant?.id;
 
   const today = startOfDay(new Date()).toISOString();
+  const yesterday = startOfDay(subDays(new Date(), 1)).toISOString();
   const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
   const sevenDaysAgo = startOfDay(subDays(new Date(), 6)).toISOString();
 
@@ -19,6 +20,22 @@ export function useDashboardStats() {
         .select("total_amount")
         .eq("restaurant_id", restaurantId!)
         .gte("created_at", today)
+        .neq("status", "cancelled");
+      if (error) throw error;
+      return (data || []).reduce((sum, o) => sum + Number(o.total_amount), 0);
+    },
+    enabled: !!restaurantId,
+  });
+
+  const salesYesterdayQuery = useQuery({
+    queryKey: ["dashboard-sales-yesterday", restaurantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("total_amount")
+        .eq("restaurant_id", restaurantId!)
+        .gte("created_at", yesterday)
+        .lt("created_at", today)
         .neq("status", "cancelled");
       if (error) throw error;
       return (data || []).reduce((sum, o) => sum + Number(o.total_amount), 0);
@@ -126,6 +143,7 @@ export function useDashboardStats() {
   const isError = salesToday.isError || pendingOrders.isError || activeProducts.isError || monthTotal.isError || recentOrders.isError || salesChart.isError;
   const refetchAll = () => {
     salesToday.refetch();
+    salesYesterdayQuery.refetch();
     pendingOrders.refetch();
     activeProducts.refetch();
     monthTotal.refetch();
@@ -136,6 +154,7 @@ export function useDashboardStats() {
 
   return {
     salesToday: salesToday.data ?? 0,
+    salesYesterday: salesYesterdayQuery.data ?? 0,
     pendingOrders: pendingOrders.data ?? 0,
     activeProducts: activeProducts.data ?? 0,
     monthTotal: monthTotal.data ?? 0,

@@ -15,8 +15,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, ArrowLeft, Ticket, Check, X, MapPin } from "lucide-react";
+import { Loader2, ArrowLeft, Ticket, Check, X, MapPin, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { maskPhone, maskCEP } from "@/lib/masks";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -75,13 +76,13 @@ export default function Checkout() {
   const isDelivery = orderType === "delivery";
   const schema = isDelivery ? deliverySchema : dineInSchema;
 
-  // Fetch restaurant for delivery zones and payment methods
+  // Fetch restaurant for delivery zones, payment methods, and minimum order
   const { data: restaurant } = useQuery({
     queryKey: ["checkout-restaurant", restaurantId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method")
+        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value")
         .eq("id", restaurantId!)
         .single();
       if (error) throw error;
@@ -93,13 +94,26 @@ export default function Checkout() {
   const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
   const hasZones = isDelivery && deliveryZones.length > 0;
 
+  // Filter payment methods based on restaurant config
+  const restaurantPaymentMethods = (restaurant?.payment_methods as string[] | null) || Object.keys(paymentLabels);
+  const availablePayments = restaurantPaymentMethods.map((method) => ({
+    value: method,
+    label: method === "other" && restaurant?.custom_payment_method
+      ? restaurant.custom_payment_method
+      : paymentLabels[method] || method,
+  }));
+
+  // Minimum order validation
+  const minimumOrder = restaurant?.minimum_order_value || 0;
+  const belowMinimum = isDelivery && minimumOrder > 0 && subtotal < minimumOrder;
+
   const discount = appliedCoupon?.discount || 0;
   const totalAmount = Math.max(0, subtotal - discount + deliveryFee);
 
   const form = useForm<any>({
     resolver: zodResolver(schema),
     defaultValues: isDelivery
-      ? { customer_name: "", customer_phone: "", delivery_address: "", delivery_cep: "", payment_method: "pix", notes: "" }
+      ? { customer_name: "", customer_phone: "", delivery_address: "", delivery_cep: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
       : { customer_name: "", table_number: tableFromUrl, notes: "" },
   });
 
@@ -161,6 +175,7 @@ export default function Checkout() {
   }
 
   const onSubmit = async (values: any) => {
+    if (belowMinimum) return;
     setSubmitting(true);
     try {
       const orderItems = items.map((i) => ({
@@ -169,6 +184,7 @@ export default function Checkout() {
         price: i.price,
         quantity: i.quantity,
         options: i.options,
+        notes: i.notes || null,
       }));
 
       const orderData: any = {
@@ -241,6 +257,16 @@ export default function Checkout() {
 
         <h1 className="text-2xl font-bold">Finalizar Pedido</h1>
 
+        {/* Minimum order warning */}
+        {belowMinimum && (
+          <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0" />
+            <p className="text-sm">
+              Pedido mínimo de <strong>{fmt(minimumOrder)}</strong>. Faltam {fmt(minimumOrder - subtotal)}.
+            </p>
+          </div>
+        )}
+
         {/* Order Summary */}
         <Card>
           <CardHeader><CardTitle className="text-base">Resumo</CardTitle></CardHeader>
@@ -248,11 +274,16 @@ export default function Checkout() {
             {items.map((item) => {
               const optTotal = item.options.reduce((s, o) => s + o.price, 0);
               return (
-                <div key={item.id} className="flex justify-between text-sm">
-                  <span>{item.quantity}x {item.name}
-                    {item.options.length > 0 && <span className="text-muted-foreground"> ({item.options.map(o => o.name).join(", ")})</span>}
-                  </span>
-                  <span className="font-medium">{fmt((item.price + optTotal) * item.quantity)}</span>
+                <div key={item.id} className="space-y-0.5">
+                  <div className="flex justify-between text-sm">
+                    <span>{item.quantity}x {item.name}
+                      {item.options.length > 0 && <span className="text-muted-foreground"> ({item.options.map(o => o.name).join(", ")})</span>}
+                    </span>
+                    <span className="font-medium">{fmt((item.price + optTotal) * item.quantity)}</span>
+                  </div>
+                  {item.notes && (
+                    <p className="text-xs text-muted-foreground italic pl-4">Obs: {item.notes}</p>
+                  )}
                 </div>
               );
             })}
@@ -375,7 +406,13 @@ export default function Checkout() {
                     <FormField control={form.control} name="customer_phone" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Telefone / WhatsApp *</FormLabel>
-                        <FormControl><Input placeholder="(11) 99999-9999" {...field} /></FormControl>
+                        <FormControl>
+                          <Input
+                            placeholder="(11) 99999-9999"
+                            {...field}
+                            onChange={(e) => field.onChange(maskPhone(e.target.value))}
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
@@ -389,7 +426,13 @@ export default function Checkout() {
                     <FormField control={form.control} name="delivery_cep" render={({ field }) => (
                       <FormItem>
                         <FormLabel>CEP</FormLabel>
-                        <FormControl><Input placeholder="00000-000" {...field} /></FormControl>
+                        <FormControl>
+                          <Input
+                            placeholder="00000-000"
+                            {...field}
+                            onChange={(e) => field.onChange(maskCEP(e.target.value))}
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
@@ -398,10 +441,10 @@ export default function Checkout() {
                         <FormLabel>Forma de pagamento *</FormLabel>
                         <FormControl>
                           <RadioGroup onValueChange={field.onChange} value={field.value} className="space-y-2">
-                            {Object.entries(paymentLabels).map(([val, label]) => (
-                              <div key={val} className="flex items-center gap-2">
-                                <RadioGroupItem value={val} id={`pay-${val}`} />
-                                <Label htmlFor={`pay-${val}`} className="font-normal cursor-pointer">{label}</Label>
+                            {availablePayments.map(({ value, label }) => (
+                              <div key={value} className="flex items-center gap-2">
+                                <RadioGroupItem value={value} id={`pay-${value}`} />
+                                <Label htmlFor={`pay-${value}`} className="font-normal cursor-pointer">{label}</Label>
                               </div>
                             ))}
                           </RadioGroup>
@@ -428,9 +471,9 @@ export default function Checkout() {
                   </FormItem>
                 )} />
 
-                <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+                <Button type="submit" className="w-full" size="lg" disabled={submitting || belowMinimum}>
                   {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                  Enviar Pedido
+                  {belowMinimum ? `Pedido mínimo: ${fmt(minimumOrder)}` : "Enviar Pedido"}
                 </Button>
               </form>
             </Form>

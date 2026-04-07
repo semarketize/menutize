@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Percent } from "lucide-react";
 import { useCart, type CartItemOption } from "@/contexts/CartContext";
 import type { Product } from "@/hooks/useProducts";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -39,7 +40,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   if (!product) return null;
 
   const groups = (product.option_groups as unknown as OptionGroup[]) || [];
-  const isOnSale = product.is_on_sale && product.sale_price != null;
+  const isOnSale = isSaleActiveToday(product);
   const basePrice = isOnSale ? product.sale_price! : product.price;
 
   const optionsPrice = Object.entries(selections).reduce((sum, [groupName, selected]) => {
@@ -71,6 +72,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
       quantity,
       image_url: product.image_url,
       options: cartOptions,
+      notes: observations.trim() || undefined,
     });
 
     setQuantity(1);

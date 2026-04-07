@@ -14,6 +14,7 @@ import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;
@@ -101,7 +102,7 @@ function MenuContent() {
 
   // Auto-open promos on first visit of the day
   useEffect(() => {
-    const saleProducts = products.filter((p) => p.is_on_sale && !(p as any).is_paused);
+    const saleProducts = products.filter((p) => isSaleActiveToday(p) && !(p as any).is_paused);
     if (saleProducts.length === 0) return;
     const today = new Date().toDateString();
     const key = `promos_shown_${restaurantId}`;
@@ -123,7 +124,7 @@ function MenuContent() {
 
   const featured = filteredProducts.filter((p) => p.is_featured);
   const uncategorized = filteredProducts.filter((p) => !p.category_id);
-  const promoCount = products.filter((p) => p.is_on_sale).length;
+  const promoCount = availableProducts.filter((p) => isSaleActiveToday(p)).length;
 
   const showAll = activeCategory === "__all__";
   const showFeatured = activeCategory === "__featured__";
@@ -370,7 +371,7 @@ function MenuContent() {
       <SalesSheet
         open={salesOpen}
         onOpenChange={setSalesOpen}
-        products={availableProducts.filter((p) => p.is_on_sale)}
+        products={availableProducts.filter((p) => isSaleActiveToday(p))}
         onProductClick={setSelectedProduct}
         disabled={isClosed}
       />

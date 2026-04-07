@@ -33,7 +33,7 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
   }
 
   return (
-    <CartProvider orderType={orderType} restaurantId={restaurant.id} tableNumber={tableNumber}>
+    <CartProvider orderType={orderType} restaurantId={restaurant.id} slug={restaurant.slug} tableNumber={tableNumber}>
       <Outlet />
     </CartProvider>
   );

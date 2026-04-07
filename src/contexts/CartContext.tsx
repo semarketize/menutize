@@ -22,6 +22,7 @@ interface CartContextType {
   orderType: "delivery" | "dine_in";
   tableNumber?: string;
   restaurantId: string;
+  slug: string;
   addItem: (item: Omit<CartItem, "id">) => void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
@@ -38,10 +39,11 @@ interface Props {
   children: ReactNode;
   orderType: "delivery" | "dine_in";
   restaurantId: string;
+  slug: string;
   tableNumber?: string;
 }
 
-export function CartProvider({ children, orderType, restaurantId, tableNumber }: Props) {
+export function CartProvider({ children, orderType, restaurantId, slug, tableNumber }: Props) {
   const [items, setItems] = useState<CartItem[]>([]);
 
   const addItem = useCallback((item: Omit<CartItem, "id">) => {
@@ -71,7 +73,7 @@ export function CartProvider({ children, orderType, restaurantId, tableNumber }:
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ items, orderType, tableNumber, restaurantId, addItem, removeItem, updateQuantity, clearCart, subtotal, totalItems }}>
+    <CartContext.Provider value={{ items, orderType, tableNumber, restaurantId, slug, addItem, removeItem, updateQuantity, clearCart, subtotal, totalItems }}>
       {children}
     </CartContext.Provider>
   );

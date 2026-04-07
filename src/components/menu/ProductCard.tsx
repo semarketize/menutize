@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Percent } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -12,7 +13,7 @@ interface Props {
 }
 
 export function ProductCard({ product, onClick, variant = "card", disabled }: Props) {
-  const isOnSale = product.is_on_sale && product.sale_price != null;
+  const isOnSale = isSaleActiveToday(product);
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
 
   if (variant === "list") {

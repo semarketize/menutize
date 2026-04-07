@@ -11,7 +11,7 @@ import { useState } from "react";
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export function CartSidebar() {
-  const { items, subtotal, totalItems, updateQuantity, removeItem, restaurantId, orderType } = useCart();
+  const { items, subtotal, totalItems, updateQuantity, removeItem, slug, orderType } = useCart();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -104,7 +104,7 @@ export function CartSidebar() {
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-green-700">{fmt(subtotal)}</span>
               </div>
-              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" onClick={() => { setOpen(false); navigate(`/menu/${restaurantId}/${orderType === "delivery" ? "delivery" : "mesa"}/checkout`); }}>
+              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" onClick={() => { setOpen(false); navigate(`/menu/${slug}/${orderType === "delivery" ? "delivery" : "mesa"}/checkout`); }}>
                 Finalizar Pedido
               </Button>
             </SheetFooter>

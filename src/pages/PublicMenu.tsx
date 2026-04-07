@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from "react";
-import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
@@ -10,7 +9,7 @@ import { ProductModal } from "@/components/menu/ProductModal";
 import { MobileBottomNav } from "@/components/menu/MobileBottomNav";
 import { RestaurantInfoSheet } from "@/components/menu/RestaurantInfoSheet";
 import { SalesSheet } from "@/components/menu/SalesSheet";
-import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store } from "lucide-react";
+import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store, UtensilsCrossed } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
@@ -23,8 +22,19 @@ type Restaurant = Tables<"restaurants">;
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
+/** Check if the delivery_mode supports both delivery and pickup */
+function supportsDeliveryAndPickup(mode: string | null | undefined): boolean {
+  const m = mode || "both";
+  return ["both", "delivery_pickup", "all"].includes(m);
+}
+
+function supportsOnlyPickup(mode: string | null | undefined): boolean {
+  const m = mode || "both";
+  return m === "pickup";
+}
+
 function MenuContent() {
-  const { orderType, restaurantId } = useCart();
+  const { orderType, setOrderType, restaurantId } = useCart();
   const [activeCategory, setActiveCategory] = useState<string | null>("__all__");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -33,6 +43,8 @@ function MenuContent() {
   const [salesOpen, setSalesOpen] = useState(false);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const isDineIn = orderType === "dine_in";
 
   const { data: restaurant, isLoading: loadingRestaurant } = useQuery({
     queryKey: ["public-restaurant", restaurantId],
@@ -78,6 +90,14 @@ function MenuContent() {
     },
     enabled: !!restaurantId,
   });
+
+  // Auto-set to pickup if restaurant only supports pickup
+  useEffect(() => {
+    if (!restaurant || isDineIn) return;
+    if (supportsOnlyPickup(restaurant.delivery_mode)) {
+      setOrderType("pickup");
+    }
+  }, [restaurant, isDineIn, setOrderType]);
 
   const handleCategoryClick = (id: string) => {
     setActiveCategory(id);
@@ -135,6 +155,8 @@ function MenuContent() {
   ) : { open: true };
   const isClosed = !openStatus.open;
 
+  const canToggleDeliveryPickup = !isDineIn && restaurant && supportsDeliveryAndPickup(restaurant.delivery_mode);
+
   if (loadingRestaurant) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-white">
@@ -161,8 +183,10 @@ function MenuContent() {
     ? restaurant.delivery_time_min && restaurant.delivery_time_max
       ? `${restaurant.delivery_time_min}-${restaurant.delivery_time_max} min`
       : null
-    : restaurant.pickup_time_min && restaurant.pickup_time_max
-      ? `${restaurant.pickup_time_min}-${restaurant.pickup_time_max} min`
+    : orderType === "pickup"
+      ? restaurant.pickup_time_min && restaurant.pickup_time_max
+        ? `${restaurant.pickup_time_min}-${restaurant.pickup_time_max} min`
+        : null
       : null;
 
   return (
@@ -179,7 +203,11 @@ function MenuContent() {
 
         {/* Status badge */}
         <div className="absolute top-3 right-3">
-          {isClosed ? (
+          {isDineIn ? (
+            <span className="px-3 py-1.5 rounded-full text-xs font-bold text-white bg-blue-600/90 backdrop-blur-sm shadow-lg flex items-center gap-1">
+              <UtensilsCrossed className="h-3 w-3" /> CARDÁPIO DIGITAL
+            </span>
+          ) : isClosed ? (
             <span className="px-3 py-1.5 rounded-full text-xs font-bold text-white bg-red-600/90 backdrop-blur-sm shadow-lg">
               FECHADO
             </span>
@@ -191,7 +219,7 @@ function MenuContent() {
         </div>
 
         {/* Promo badge */}
-        {promoCount > 0 && (
+        {promoCount > 0 && !isDineIn && (
           <div className="absolute top-3 left-3">
             <Badge className="bg-pink-500 text-white gap-1 px-3 py-1 border-none shadow-md">
               <Tag className="h-3 w-3" /> {promoCount} promoções
@@ -220,7 +248,7 @@ function MenuContent() {
               Ver mais <ChevronRight className="h-3 w-3" />
             </button>
             <div className="h-4 w-px bg-gray-300" />
-            {orderType === "delivery" && restaurant.minimum_order_value && restaurant.minimum_order_value > 0 ? (
+            {!isDineIn && orderType === "delivery" && restaurant.minimum_order_value && restaurant.minimum_order_value > 0 ? (
               <span className="text-gray-500">Pedido Mínimo {fmt(restaurant.minimum_order_value)}</span>
             ) : (
               restaurant.address && (
@@ -253,7 +281,7 @@ function MenuContent() {
       </div>
 
       {/* Closed alert */}
-      {isClosed && (
+      {isClosed && !isDineIn && (
         <div className="max-w-4xl mx-auto px-4 mt-2">
           <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg flex items-center gap-4">
             <AlertTriangle className="h-8 w-8 shrink-0" />
@@ -264,17 +292,44 @@ function MenuContent() {
         </div>
       )}
 
-      {/* Delivery mode line */}
-      {!isClosed && (
+      {/* Delivery/Pickup toggle or static indicator */}
+      {!isDineIn && !isClosed && (
         <div className="max-w-4xl mx-auto px-4">
           <div className="py-3 border-b border-gray-100 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm text-gray-700">
-              {orderType === "delivery" ? (
-                <><Truck className="h-4 w-4" /> <span className="font-medium">Entrega</span></>
-              ) : (
-                <><Store className="h-4 w-4" /> <span className="font-medium">Retirada</span></>
-              )}
-            </div>
+            {canToggleDeliveryPickup ? (
+              <div className="flex items-center bg-gray-100 rounded-full p-0.5">
+                <button
+                  onClick={() => setOrderType("delivery")}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                    orderType === "delivery"
+                      ? "bg-white text-orange-600 shadow-sm"
+                      : "text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  <Truck className="h-4 w-4" />
+                  Entrega
+                </button>
+                <button
+                  onClick={() => setOrderType("pickup")}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                    orderType === "pickup"
+                      ? "bg-white text-orange-600 shadow-sm"
+                      : "text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  <Store className="h-4 w-4" />
+                  Retirada
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-sm text-gray-700">
+                {orderType === "delivery" ? (
+                  <><Truck className="h-4 w-4" /> <span className="font-medium">Entrega</span></>
+                ) : (
+                  <><Store className="h-4 w-4" /> <span className="font-medium">Retirada</span></>
+                )}
+              </div>
+            )}
             {deliveryTimeText && (
               <div className="text-right">
                 <span className="text-sm font-medium text-gray-900">Hoje</span>
@@ -295,7 +350,7 @@ function MenuContent() {
               <div className="flex gap-4">
                 {featured.map((p) => (
                   <div key={p.id} className="flex-shrink-0 w-72 snap-start">
-                    <ProductCard product={p} variant="card" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
+                    <ProductCard product={p} variant="card" onClick={() => setSelectedProduct(p)} disabled={isClosed && !isDineIn} />
                   </div>
                 ))}
               </div>
@@ -316,7 +371,7 @@ function MenuContent() {
               {cat.description && <p className="text-gray-600 text-sm mb-3">{cat.description}</p>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {catProducts.map((p) => (
-                  <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
+                  <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed && !isDineIn} />
                 ))}
               </div>
             </section>
@@ -331,7 +386,7 @@ function MenuContent() {
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {uncategorized.map((p) => (
-                <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed} />
+                <ProductCard key={p.id} product={p} variant="list" onClick={() => setSelectedProduct(p)} disabled={isClosed && !isDineIn} />
               ))}
             </div>
           </section>
@@ -368,27 +423,37 @@ function MenuContent() {
       <RestaurantInfoSheet open={infoSheetOpen} onOpenChange={setInfoSheetOpen} restaurant={restaurant} />
 
       {/* Sales Sheet */}
-      <SalesSheet
-        open={salesOpen}
-        onOpenChange={setSalesOpen}
-        products={availableProducts.filter((p) => isSaleActiveToday(p))}
-        onProductClick={setSelectedProduct}
-        disabled={isClosed}
-      />
+      {!isDineIn && (
+        <SalesSheet
+          open={salesOpen}
+          onOpenChange={setSalesOpen}
+          products={availableProducts.filter((p) => isSaleActiveToday(p))}
+          onProductClick={setSelectedProduct}
+          disabled={isClosed}
+        />
+      )}
 
       {/* Product Modal */}
-      <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} disabled={isClosed} />
-
-      {/* Cart */}
-      <CartSidebar />
-
-      {/* Mobile Bottom Nav */}
-      <MobileBottomNav
-        promoCount={promoCount}
-        onSearchClick={handleSearchClick}
-        onHomeClick={handleHomeClick}
-        onPromosClick={handlePromosClick}
+      <ProductModal
+        open={!!selectedProduct}
+        onOpenChange={(o) => !o && setSelectedProduct(null)}
+        product={selectedProduct}
+        disabled={isClosed && !isDineIn}
+        viewOnly={isDineIn}
       />
+
+      {/* Cart - hide in dine_in mode */}
+      {!isDineIn && <CartSidebar />}
+
+      {/* Mobile Bottom Nav - hide in dine_in mode */}
+      {!isDineIn && (
+        <MobileBottomNav
+          promoCount={promoCount}
+          onSearchClick={handleSearchClick}
+          onHomeClick={handleHomeClick}
+          onPromosClick={handlePromosClick}
+        />
+      )}
     </div>
   );
 }

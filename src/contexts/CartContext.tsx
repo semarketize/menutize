@@ -13,7 +13,7 @@ export interface ComboCartItem {
 }
 
 export interface CartItem {
-  id: string; // unique cart line id
+  id: string;
   productId: string;
   name: string;
   price: number;
@@ -26,7 +26,8 @@ export interface CartItem {
 
 interface CartContextType {
   items: CartItem[];
-  orderType: "delivery" | "dine_in";
+  orderType: "delivery" | "pickup" | "dine_in";
+  setOrderType: (type: "delivery" | "pickup") => void;
   tableNumber?: string;
   restaurantId: string;
   slug: string;
@@ -65,12 +66,17 @@ function loadCart(restaurantId: string): CartItem[] {
   }
 }
 
-export function CartProvider({ children, orderType, restaurantId, slug, tableNumber }: Props) {
+export function CartProvider({ children, orderType: initialOrderType, restaurantId, slug, tableNumber }: Props) {
   const [items, setItems] = useState<CartItem[]>(() => loadCart(restaurantId));
+  const [orderType, setOrderTypeState] = useState<"delivery" | "pickup" | "dine_in">(initialOrderType);
 
   useEffect(() => {
     localStorage.setItem(getStorageKey(restaurantId), JSON.stringify(items));
   }, [items, restaurantId]);
+
+  const setOrderType = useCallback((type: "delivery" | "pickup") => {
+    setOrderTypeState(type);
+  }, []);
 
   const addItem = useCallback((item: Omit<CartItem, "id">) => {
     const id = `${item.productId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -102,7 +108,7 @@ export function CartProvider({ children, orderType, restaurantId, slug, tableNum
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ items, orderType, tableNumber, restaurantId, slug, addItem, removeItem, updateQuantity, clearCart, subtotal, totalItems }}>
+    <CartContext.Provider value={{ items, orderType, setOrderType, tableNumber, restaurantId, slug, addItem, removeItem, updateQuantity, clearCart, subtotal, totalItems }}>
       {children}
     </CartContext.Provider>
   );

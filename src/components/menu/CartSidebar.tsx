@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { ShoppingBag, Plus, Minus, Trash2 } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Trash2, Truck, Store } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
@@ -14,6 +14,8 @@ export function CartSidebar() {
   const { items, subtotal, totalItems, updateQuantity, removeItem, slug, orderType } = useCart();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+
+  const isPickup = orderType === "pickup";
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -52,6 +54,13 @@ export function CartSidebar() {
             <ShoppingBag className="h-5 w-5" />
             Seu Pedido ({totalItems} {totalItems === 1 ? "item" : "itens"})
           </SheetTitle>
+          <div className="flex items-center gap-1.5 text-xs text-gray-500 mt-1">
+            {isPickup ? (
+              <><Store className="h-3 w-3" /> Retirada</>
+            ) : (
+              <><Truck className="h-3 w-3" /> Entrega</>
+            )}
+          </div>
         </SheetHeader>
 
         {items.length === 0 ? (
@@ -112,7 +121,7 @@ export function CartSidebar() {
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-green-700">{fmt(subtotal)}</span>
               </div>
-              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" onClick={() => { setOpen(false); navigate(`/menu/${slug}/${orderType === "delivery" ? "delivery" : "mesa"}/checkout`); }}>
+              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" onClick={() => { setOpen(false); navigate(`/menu/${slug}/delivery/checkout`); }}>
                 Finalizar Pedido
               </Button>
             </SheetFooter>

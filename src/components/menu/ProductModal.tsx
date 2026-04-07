@@ -21,9 +21,10 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   product: Product | null;
   disabled?: boolean;
+  viewOnly?: boolean;
 }
 
-export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
+export function ProductModal({ open, onOpenChange, product, disabled, viewOnly }: Props) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
@@ -39,7 +40,6 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   const isCombo = product?.is_combo && comboGroups.length > 0;
   const comboProductIds = comboGroups.flatMap((g) => g.product_ids);
 
-  // Fetch combo products — must be before any early return
   const { data: comboProducts } = useQuery({
     queryKey: ["combo-products", comboProductIds],
     queryFn: async () => {
@@ -92,6 +92,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   const totalPrice = (basePrice + optionsPrice) * quantity;
 
   const handleAdd = () => {
+    if (viewOnly) return;
     const cartOptions: CartItemOption[] = [];
     Object.entries(selections).forEach(([groupName, selected]) => {
       const group = groups.find((g) => g.name === groupName);
@@ -132,20 +133,18 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
     onOpenChange(false);
   };
 
-  // Validation: option groups
   const optionsValid = groups.filter((g) => g.required).every((g) => {
     const sel = selections[g.name] || [];
     return sel.length >= (g.min || 1);
   });
 
-  // Validation: combo groups
   const combosValid = !isCombo || comboGroups.every((g) => {
     const sel = comboSelections[g.name] || [];
     return sel.length >= g.min;
   });
 
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
-  const canAdd = optionsValid && combosValid && !outOfStock;
+  const canAdd = optionsValid && combosValid && !outOfStock && !viewOnly;
 
   const handleSingleSelect = (groupName: string, value: string) => {
     setSelections((prev) => ({ ...prev, [groupName]: [value] }));
@@ -220,8 +219,8 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
               </div>
             </div>
 
-            {/* Option Groups */}
-            {groups.map((group) => (
+            {/* Option Groups - show in view-only for info but no interaction needed */}
+            {!viewOnly && groups.map((group) => (
               <OptionGroupSection
                 key={group.name}
                 group={group}
@@ -232,7 +231,7 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
             ))}
 
             {/* Combo Groups */}
-            {isCombo && comboGroups.map((group) => (
+            {!viewOnly && isCombo && comboGroups.map((group) => (
               <ComboGroupSection
                 key={group.name}
                 group={group}
@@ -242,47 +241,52 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
               />
             ))}
 
-            <div>
-              <Separator className="mb-4" />
-              <Label className="text-sm font-medium">Observações</Label>
-              <Textarea
-                placeholder="Ex: sem cebola, bem passado..."
-                value={observations}
-                onChange={(e) => setObservations(e.target.value)}
-                className="mt-1.5 resize-none"
-                rows={3}
-              />
-            </div>
+            {!viewOnly && (
+              <div>
+                <Separator className="mb-4" />
+                <Label className="text-sm font-medium">Observações</Label>
+                <Textarea
+                  placeholder="Ex: sem cebola, bem passado..."
+                  value={observations}
+                  onChange={(e) => setObservations(e.target.value)}
+                  className="mt-1.5 resize-none"
+                  rows={3}
+                />
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="px-6 pb-6 pt-4 border-t space-y-4 mt-auto shrink-0">
-          <div className="flex items-center justify-between">
-            <div>
-              <Label className="text-sm text-gray-600">Quantidade</Label>
-              <div className="flex items-center gap-2 mt-1">
-                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <span className="font-medium w-8 text-center">{quantity}</span>
-                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => q + 1)}>
-                  <Plus className="h-4 w-4" />
-                </Button>
+        {/* Footer: hide add-to-cart in view-only mode */}
+        {!viewOnly && (
+          <div className="px-6 pb-6 pt-4 border-t space-y-4 mt-auto shrink-0">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-sm text-gray-600">Quantidade</Label>
+                <div className="flex items-center gap-2 mt-1">
+                  <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
+                    <Minus className="h-4 w-4" />
+                  </Button>
+                  <span className="font-medium w-8 text-center">{quantity}</span>
+                  <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => q + 1)}>
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+              <div className="text-right">
+                <Label className="text-sm text-gray-600">Total</Label>
+                <p className="text-2xl font-bold text-green-700">{fmt(totalPrice)}</p>
               </div>
             </div>
-            <div className="text-right">
-              <Label className="text-sm text-gray-600">Total</Label>
-              <p className="text-2xl font-bold text-green-700">{fmt(totalPrice)}</p>
-            </div>
+            <Button
+              onClick={handleAdd}
+              disabled={!canAdd || disabled}
+              className="w-full h-12 text-lg font-semibold bg-orange-600 hover:bg-orange-700 border-0"
+            >
+              {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : "Adicionar ao Carrinho"}
+            </Button>
           </div>
-          <Button
-            onClick={handleAdd}
-            disabled={!canAdd || disabled}
-            className="w-full h-12 text-lg font-semibold bg-orange-600 hover:bg-orange-700 border-0"
-          >
-            {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : "Adicionar ao Carrinho"}
-          </Button>
-        </div>
+        )}
       </DialogContent>
     </Dialog>
   );

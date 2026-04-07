@@ -30,6 +30,13 @@ const deliverySchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
+const pickupSchema = z.object({
+  customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
+  customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
+  payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  notes: z.string().max(500).optional(),
+});
+
 const dineInSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   table_number: z.string().trim().min(1, "Mesa obrigatória").max(10),
@@ -74,7 +81,9 @@ export default function Checkout() {
 
   const tableFromUrl = tableNumber || "";
   const isDelivery = orderType === "delivery";
-  const schema = isDelivery ? deliverySchema : dineInSchema;
+  const isPickup = orderType === "pickup";
+  const isDineIn = orderType === "dine_in";
+  const schema = isDelivery ? deliverySchema : isDineIn ? dineInSchema : pickupSchema;
 
   // Fetch restaurant for delivery zones, payment methods, and minimum order
   const { data: restaurant } = useQuery({
@@ -108,13 +117,15 @@ export default function Checkout() {
   const belowMinimum = isDelivery && minimumOrder > 0 && subtotal < minimumOrder;
 
   const discount = appliedCoupon?.discount || 0;
-  const totalAmount = Math.max(0, subtotal - discount + deliveryFee);
+  const totalAmount = Math.max(0, subtotal - discount + (isDelivery ? deliveryFee : 0));
 
   const form = useForm<any>({
     resolver: zodResolver(schema),
     defaultValues: isDelivery
       ? { customer_name: "", customer_phone: "", delivery_address: "", delivery_cep: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
-      : { customer_name: "", table_number: tableFromUrl, notes: "" },
+      : isPickup
+        ? { customer_name: "", customer_phone: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
+        : { customer_name: "", table_number: tableFromUrl, notes: "" },
   });
 
   const handleApplyCoupon = async () => {
@@ -190,10 +201,10 @@ export default function Checkout() {
 
       const orderData: any = {
         restaurant_id: restaurantId!,
-        order_type: orderType === "delivery" ? "delivery" : "dine_in",
+        order_type: isDelivery ? "delivery" : isPickup ? "pickup" : "dine_in",
         items: orderItems,
         subtotal,
-        delivery_fee: deliveryFee,
+        delivery_fee: isDelivery ? deliveryFee : 0,
         total_amount: totalAmount,
         customer_name: values.customer_name,
         notes: values.notes || null,
@@ -204,6 +215,9 @@ export default function Checkout() {
         orderData.customer_phone = values.customer_phone;
         orderData.delivery_address = values.delivery_address;
         orderData.delivery_cep = values.delivery_cep || null;
+        orderData.payment_method = values.payment_method;
+      } else if (isPickup) {
+        orderData.customer_phone = values.customer_phone;
         orderData.payment_method = values.payment_method;
       } else {
         orderData.table_number = values.table_number;
@@ -223,7 +237,7 @@ export default function Checkout() {
       }
 
       // Increment loyalty if customer has phone
-      const customerPhone = isDelivery ? values.customer_phone : null;
+      const customerPhone = (isDelivery || isPickup) ? values.customer_phone : null;
       if (customerPhone) {
         try {
           const { data: loyaltyResult } = await supabase.rpc("increment_loyalty", {
@@ -392,7 +406,9 @@ export default function Checkout() {
         {/* Form */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{isDelivery ? "Dados de Entrega" : "Dados da Mesa"}</CardTitle>
+            <CardTitle className="text-base">
+              {isDelivery ? "Dados de Entrega" : isPickup ? "Dados para Retirada" : "Dados da Mesa"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <Form {...form}>
@@ -405,21 +421,24 @@ export default function Checkout() {
                   </FormItem>
                 )} />
 
-                {isDelivery ? (
+                {(isDelivery || isPickup) && (
+                  <FormField control={form.control} name="customer_phone" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Telefone / WhatsApp *</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="(11) 99999-9999"
+                          {...field}
+                          onChange={(e) => field.onChange(maskPhone(e.target.value))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
+
+                {isDelivery && (
                   <>
-                    <FormField control={form.control} name="customer_phone" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Telefone / WhatsApp *</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="(11) 99999-9999"
-                            {...field}
-                            onChange={(e) => field.onChange(maskPhone(e.target.value))}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
                     <FormField control={form.control} name="delivery_address" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Endereço completo *</FormLabel>
@@ -440,24 +459,29 @@ export default function Checkout() {
                         <FormMessage />
                       </FormItem>
                     )} />
-                    <FormField control={form.control} name="payment_method" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Forma de pagamento *</FormLabel>
-                        <FormControl>
-                          <RadioGroup onValueChange={field.onChange} value={field.value} className="space-y-2">
-                            {availablePayments.map(({ value, label }) => (
-                              <div key={value} className="flex items-center gap-2">
-                                <RadioGroupItem value={value} id={`pay-${value}`} />
-                                <Label htmlFor={`pay-${value}`} className="font-normal cursor-pointer">{label}</Label>
-                              </div>
-                            ))}
-                          </RadioGroup>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
                   </>
-                ) : (
+                )}
+
+                {(isDelivery || isPickup) && (
+                  <FormField control={form.control} name="payment_method" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Forma de pagamento *</FormLabel>
+                      <FormControl>
+                        <RadioGroup onValueChange={field.onChange} value={field.value} className="space-y-2">
+                          {availablePayments.map(({ value, label }) => (
+                            <div key={value} className="flex items-center gap-2">
+                              <RadioGroupItem value={value} id={`pay-${value}`} />
+                              <Label htmlFor={`pay-${value}`} className="font-normal cursor-pointer">{label}</Label>
+                            </div>
+                          ))}
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
+
+                {isDineIn && (
                   <FormField control={form.control} name="table_number" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Número da mesa *</FormLabel>

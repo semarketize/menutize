@@ -1,71 +1,177 @@
-## Análise: O que falta para o sistema ficar ideal
+## Implementar Combos, Variações com Imagens e Personalização Completa de Produtos
 
-Após revisar todo o código do sistema (cardápio público, checkout, rastreamento, painel admin, garçom, etc.), identifiquei as seguintes lacunas organizadas por prioridade:
+### Visão Geral
 
----
-
-### Prioridade Alta — Funcionalidades essenciais para uso real
-
-**1. Observações do produto não são salvas no pedido**
-O campo "Observações" no `ProductModal` coleta o texto, mas nunca passa para o `addItem` do carrinho. O `CartItem` tem o campo `notes`, mas ele não é preenchido. Consequentemente, as observações do cliente (ex: "sem cebola") são perdidas.
-
-**2. Checkout não usa slug — usa restaurantId direto**
-O `CartSidebar` navega para `/menu/${restaurantId}/delivery/checkout`, usando o UUID em vez do slug amigável. Isso gera URLs feias e pode causar problemas se o `useResolvedRestaurant` não encontrar por UUID.
-
-**3. Checkout não filtra métodos de pagamento do restaurante**
-O formulário de checkout exibe todos os métodos de pagamento fixos (`paymentLabels`), ignorando o `payment_methods` e `custom_payment_method` configurados pelo restaurante.
-
-**4. Estoque não bloqueia compra no cardápio**
-Produtos com `stock_enabled = true` e `stock_quantity = 0` continuam aparecendo normalmente no cardápio sem nenhuma indicação de "esgotado" e podem ser adicionados ao carrinho.
-
-**5. Validação de pedido mínimo ausente no checkout**
-O restaurante tem `minimum_order_value`, mas o checkout não valida se o subtotal atinge esse valor antes de permitir o envio.
+Criar um sistema completo de personalização de produtos que conecte o cadastro admin ao cardápio público: opções com imagens, combos montáveis, e uma UX intuitiva no modal de detalhes.
 
 ---
 
-### Prioridade Média — Melhorias importantes para operação
+### 1. Atualizar schema de opções para suportar imagens e descrições
 
-**7. Promoções por dia da semana não são aplicadas no cardápio**
-Produtos têm `sale_days_of_week` e `sale_always_active`, mas o cardápio público não verifica se hoje é um dia válido para a promoção — sempre mostra o preço de oferta se `is_on_sale` estiver ativo.
+**Arquivo: `src/components/admin/ProductDialog.tsx**`
 
-**8. Modo de entrega não respeitado na entrada do cardápio**
-O restaurante tem `delivery_mode` (apenas delivery, apenas mesa, ambos, etc.), mas não há redirecionamento ou bloqueio quando o cliente acessa uma rota incompatível (ex: acessar `/delivery` quando o restaurante só tem mesa).
+Atualizar o `optionSchema` para incluir `image_url` e `description`:
 
-**9. Combos não implementados no cardápio público**
-Produtos com `is_combo = true` e `combo_groups` existem no banco, mas o `ProductModal` e o `ProductCard` não tratam essa lógica — não é possível montar combos no cardápio.
+```ts
+const optionSchema = z.object({
+  name: z.string().min(1),
+  price: z.coerce.number().min(0),
+  image_url: z.string().nullable().optional(),
+  description: z.string().optional(),
+});
+```
+
+Atualizar o `OptionsList` sub-component para incluir:
+
+- Campo de upload de imagem (mini `ImageUpload` com aspect ratio 1/1 e tamanho compacto)
+- Campo de descrição opcional
+- Layout reorganizado em cards individuais por opção em vez de linhas simples
+
+### 2. Implementar gestão de combos no admin
+
+**Arquivo: `src/components/admin/ProductDialog.tsx**`
+
+Quando `is_combo` está ativo, mostrar uma nova aba "Combo" (ou seção dentro de "Opções"):
+
+- Gerenciar `combo_groups` com `useFieldArray`
+- Cada combo group tem: `name`, `min`, `max`, `product_ids[]`
+- Mostrar lista de produtos do restaurante para seleção (checkbox list filtrada por categoria)
+- Schema do combo group:
+
+```ts
+const comboGroupSchema = z.object({
+  name: z.string().min(1),
+  min: z.coerce.number().min(1),
+  max: z.coerce.number().min(1),
+  product_ids: z.array(z.string()).min(1),
+});
+```
+
+- Salvar `combo_groups` no campo JSONB do produto
+
+### 3. Atualizar o modal público (`ProductModal`) para exibir opções com imagens
+
+**Arquivo: `src/components/menu/ProductModal.tsx**`
+
+Atualizar a interface `OptionGroup` para incluir `image_url` e `description`:
+
+```ts
+interface OptionGroup {
+  name: string;
+  type: "single" | "multiple" | "add_ons";
+  required: boolean;
+  min?: number;
+  max?: number;
+  options: { name: string; price: number; image_url?: string; description?: string }[];
+}
+```
+
+Redesenhar os cards de opção para:
+
+- Mostrar thumbnail da opção (se `image_url` existir) à esquerda, com 40x40px rounded
+- Nome e descrição ao centro
+- Preço à direita
+- Manter o radio/checkbox conforme o tipo do grupo
+- Visual: cards com bordas arredondadas, seleção com borda laranja e fundo sutil
+
+### 4. Implementar lógica de combo no modal público
+
+**Arquivo: `src/components/menu/ProductModal.tsx**`
+
+Quando `product.is_combo` e `combo_groups` existem:
+
+- Buscar os produtos referenciados pelos `product_ids` de cada combo group (query via Supabase ou passar como prop)
+- Renderizar cada combo group como uma seção com título, min/max e cards de produto selecionáveis
+- Cada card mostra imagem, nome e preço do produto
+- Seleção respeita min/max do grupo
+- O preço do combo pode ser fixo (preço base) ou somar os preços dos itens selecionados (usar preço base como referência)
+- Adicionar ao carrinho com os itens do combo como `options` do `CartItem`
+
+Obs. O Adicional pode ser apenas para montar o pedido e ter ou não acréscimo de preço ao pedido... isso também deve ser pensado e organizado.
+
+Criar hook auxiliar ou busca inline:
+
+```ts
+// Buscar produtos dos combo groups
+const comboProductIds = comboGroups.flatMap(g => g.product_ids);
+const { data: comboProducts } = useQuery({
+  queryKey: ["combo-products", comboProductIds],
+  queryFn: async () => {
+    const { data } = await supabase.from("products").select("id, name, price, image_url").in("id", comboProductIds);
+    return data || [];
+  },
+  enabled: comboProductIds.length > 0,
+});
+```
+
+### 5. Atualizar o `OptionsList` no admin com UI melhorada
+
+**Arquivo: `src/components/admin/ProductDialog.tsx**`
+
+Redesenhar cada opção como um card compacto:
+
+```
+┌─────────────────────────────────────────┐
+│ [📷 Upload]  Nome: ______  Preço: ___  🗑 │
+│              Descrição: ____________      │
+└─────────────────────────────────────────┘
+```
+
+- Upload de imagem compacto (48x48px, clicável)
+- Campos de nome e preço na mesma linha
+- Descrição abaixo (textarea curto, opcional)
+- Botão de remover no canto
+
+### 6. Atualizar tipos compartilhados
+
+**Arquivo: `src/hooks/useProducts.ts**`
+
+Atualizar a interface `OptionGroup` e `ComboGroup` para refletir os novos campos:
+
+```ts
+export interface OptionGroup {
+  name: string;
+  type: "single" | "multiple" | "add_ons";
+  required: boolean;
+  min?: number;
+  max?: number;
+  options: { name: string; price: number; image_url?: string | null; description?: string }[];
+}
+
+export interface ComboGroup {
+  name: string;
+  min: number;
+  max: number;
+  product_ids: string[];
+}
+```
+
+### 7. Salvar combo_groups no submit do ProductDialog
+
+Atualizar `onSubmit` para incluir `combo_groups` no payload quando `is_combo` está ativo.
+
+### 8. Atualizar `CartContext` e `Checkout` para combos
+
+**Arquivo: `src/contexts/CartContext.tsx**`
+
+Adicionar campo `comboItems` ao `CartItem`:
+
+```ts
+export interface CartItem {
+  // ... existentes
+  comboItems?: { productId: string; name: string; groupName: string }[];
+}
+```
+
+Mostrar itens do combo no resumo do carrinho e no checkout.
 
 ---
 
-### Prioridade Baixa — Polimento e qualidade de vida
+### Resumo de arquivos alterados
 
-**10. Persistência do carrinho entre recarregamentos**
-O carrinho é armazenado apenas em `useState` e se perde ao recarregar a página. Usar `localStorage` ou `sessionStorage` resolveria isso.
-
-**11. Máscara de telefone e CEP no checkout**
-O projeto tem `src/lib/masks.ts` com funções de máscara, mas o checkout não as aplica nos campos de telefone e CEP.
-
-**12. Paginação de pedidos no admin**
-A query de pedidos usa `limit(200)`. Para restaurantes com alto volume, falta paginação ou scroll infinito.
-
----
-
-### Resumo de impacto
-
-
-| #   | Item                         | Impacto                                        |
-| --- | ---------------------------- | ---------------------------------------------- |
-| 1   | Observações perdidas         | Cliente frustrado, cozinha sem info            |
-| 2   | URL com UUID                 | UX ruim, links não compartilháveis             |
-| 3   | Pagamentos não filtrados     | Cliente vê opções que o restaurante não aceita |
-| 4   | Estoque ignorado             | Vendas de produtos indisponíveis               |
-| 5   | Pedido mínimo não validado   | Pedidos abaixo do mínimo passam                |
-| 6   | Notificação WhatsApp         | Operação manual, cliente sem feedback          |
-| 7   | Promoções por dia            | Preço errado em dias sem promoção              |
-| 8   | Modo delivery não respeitado | Acesso a fluxos indisponíveis                  |
-| 9   | Combos não funcionam         | Recurso configurável mas inútil                |
-| 10  | Carrinho volátil             | Perda de itens ao recarregar                   |
-| 11  | Máscaras ausentes            | Dados mal formatados                           |
-| 12  | Paginação                    | Performance com muitos pedidos                 |
-
-
-Deseja que eu implemente algum desses itens? Posso começar pelos de prioridade alta (1-5) que são os mais críticos para o uso real do sistema.
+1. `src/components/admin/ProductDialog.tsx` — Opções com imagem/descrição + gestão de combos
+2. `src/components/menu/ProductModal.tsx` — Exibição de opções com imagens + lógica de combos
+3. `src/hooks/useProducts.ts` — Tipos atualizados
+4. `src/contexts/CartContext.tsx` — Suporte a combo items
+5. `src/components/menu/CartSidebar.tsx` — Exibir combo items no resumo
+6. `src/pages/Checkout.tsx` — Exibir combo items no pedido

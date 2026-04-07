@@ -78,6 +78,7 @@ export function CartSidebar() {
   const isPickup = orderType === "pickup";
 
   return (
+    <>
     <Sheet open={open} onOpenChange={setOpen}>
       {totalItems > 0 && !navigating && (
         <SheetTrigger asChild>

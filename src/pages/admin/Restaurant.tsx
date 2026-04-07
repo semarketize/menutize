@@ -208,7 +208,7 @@ export default function Restaurant() {
               <TabsTrigger value="general" className="gap-1.5 shrink-0"><Store className="h-4 w-4" /> Geral</TabsTrigger>
               <TabsTrigger value="location" className="gap-1.5 shrink-0"><MapPin className="h-4 w-4" /> Local</TabsTrigger>
               <TabsTrigger value="payment" className="gap-1.5 shrink-0"><CreditCard className="h-4 w-4" /> Pagamento</TabsTrigger>
-              <TabsTrigger value="operations" className="gap-1.5 shrink-0"><Clock className="h-4 w-4" /> Informações</TabsTrigger>
+              <TabsTrigger value="operations" className="gap-1.5 shrink-0"><Settings className="h-4 w-4" /> Informações</TabsTrigger>
               <TabsTrigger value="hours" className="gap-1.5 shrink-0"><CalendarClock className="h-4 w-4" /> Horários</TabsTrigger>
               <TabsTrigger value="theme" className="gap-1.5 shrink-0"><Palette className="h-4 w-4" /> Tema</TabsTrigger>
               <TabsTrigger value="loyalty" className="gap-1.5 shrink-0"><Gift className="h-4 w-4" /> Fidelidade</TabsTrigger>

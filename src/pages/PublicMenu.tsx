@@ -9,6 +9,7 @@ import { ProductCard } from "@/components/menu/ProductCard";
 import { ProductModal } from "@/components/menu/ProductModal";
 import { MobileBottomNav } from "@/components/menu/MobileBottomNav";
 import { RestaurantInfoSheet } from "@/components/menu/RestaurantInfoSheet";
+import { SalesSheet } from "@/components/menu/SalesSheet";
 import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,7 @@ function MenuContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchVisible, setSearchVisible] = useState(false);
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
+  const [salesOpen, setSalesOpen] = useState(false);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -94,8 +96,7 @@ function MenuContent() {
   };
 
   const handlePromosClick = () => {
-    setActiveCategory("__featured__");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSalesOpen(true);
   };
 
   // Filter out paused products and apply search
@@ -350,6 +351,15 @@ function MenuContent() {
 
       {/* Restaurant Info Sheet */}
       <RestaurantInfoSheet open={infoSheetOpen} onOpenChange={setInfoSheetOpen} restaurant={restaurant} />
+
+      {/* Sales Sheet */}
+      <SalesSheet
+        open={salesOpen}
+        onOpenChange={setSalesOpen}
+        products={availableProducts.filter((p) => p.is_on_sale)}
+        onProductClick={setSelectedProduct}
+        disabled={isClosed}
+      />
 
       {/* Product Modal */}
       <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} disabled={isClosed} />

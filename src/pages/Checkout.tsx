@@ -184,6 +184,7 @@ export default function Checkout() {
         price: i.price,
         quantity: i.quantity,
         options: i.options,
+        comboItems: i.comboItems || [],
         notes: i.notes || null,
       }));
 

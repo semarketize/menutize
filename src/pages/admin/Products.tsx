@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +14,7 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import { ProductDialog } from "@/components/admin/ProductDialog";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
-import { Plus, Pencil, Trash2, Star, Tag, ShoppingBag, PauseCircle, PlayCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, Star, Tag, ShoppingBag, PauseCircle, PlayCircle, LayoutGrid, LayoutList, Search } from "lucide-react";
 
 function ProductsSkeleton() {
   return (
@@ -25,6 +26,88 @@ function ProductsSkeleton() {
   );
 }
 
+function ProductGridCard({ prod, formatPrice, onEdit, onDelete, onToggleActive, onTogglePaused }: {
+  prod: any;
+  formatPrice: (v: number) => string;
+  onEdit: () => void;
+  onDelete: () => void;
+  onToggleActive: (checked: boolean) => void;
+  onTogglePaused: () => void;
+}) {
+  return (
+    <Card className="admin-card border-border/40 overflow-hidden group">
+      <div className="aspect-[4/3] bg-muted/40 relative">
+        {prod.image_url ? (
+          <img src={prod.image_url} alt={prod.name} className="w-full h-full object-cover" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
+            <ShoppingBag className="h-8 w-8 text-muted-foreground/30" />
+          </div>
+        )}
+        {prod.is_paused && (
+          <div className="absolute inset-0 bg-background/60 flex items-center justify-center">
+            <Badge variant="destructive" className="text-xs gap-1"><PauseCircle className="h-3 w-3" />Indisponível</Badge>
+          </div>
+        )}
+        {prod.is_on_sale && prod.sale_price != null && (
+          <Badge className="absolute top-2 left-2 bg-primary/90 text-primary-foreground text-[10px] gap-0.5">
+            <Tag className="h-3 w-3" />Promo
+          </Badge>
+        )}
+        {prod.is_featured && (
+          <Star className="absolute top-2 right-2 h-4 w-4 text-amber-500 fill-amber-500 drop-shadow" />
+        )}
+      </div>
+      <CardContent className="p-3 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-semibold text-sm truncate">{prod.name}</p>
+            <p className="text-[11px] text-muted-foreground truncate">{prod.categories?.name || "Sem categoria"}</p>
+          </div>
+          {prod.is_combo && <Badge variant="secondary" className="text-[10px] shrink-0">Combo</Badge>}
+        </div>
+        <div className="flex items-center justify-between">
+          {prod.is_on_sale && prod.sale_price != null ? (
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[11px] line-through text-muted-foreground">{formatPrice(prod.price)}</span>
+              <span className="font-bold text-sm text-primary">{formatPrice(prod.sale_price)}</span>
+            </div>
+          ) : (
+            <span className="font-bold text-sm">{formatPrice(prod.price)}</span>
+          )}
+          <Switch
+            checked={prod.is_active ?? true}
+            onCheckedChange={onToggleActive}
+            className="scale-90"
+          />
+        </div>
+        <div className="flex gap-1 pt-1 border-t border-border/40">
+          <Button variant="ghost" size="sm" className="flex-1 h-7 text-xs" onClick={onTogglePaused}>
+            {prod.is_paused ? <PlayCircle className="h-3.5 w-3.5 mr-1 text-amber-600" /> : <PauseCircle className="h-3.5 w-3.5 mr-1" />}
+            {prod.is_paused ? "Disponibilizar" : "Pausar"}
+          </Button>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onEdit}><Pencil className="h-3.5 w-3.5" /></Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Excluir produto?</AlertDialogTitle>
+                <AlertDialogDescription>Esta ação não pode ser desfeita.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction onClick={onDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Excluir</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Products() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
   const { categories } = useCategories();
@@ -32,6 +115,8 @@ export default function Products() {
   const { products, isLoading, isError, refetch, upsertProduct, deleteProduct, toggleProductActive, toggleProductPaused, isSaving } = useProducts(categoryFilter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [viewMode, setViewMode] = useState<"table" | "grid">("table");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const handleEdit = (p: Product) => { setEditing(p); setDialogOpen(true); };
   const handleNew = () => { setEditing(null); setDialogOpen(true); };
@@ -58,25 +143,68 @@ export default function Products() {
     );
   }
 
+  const filteredProducts = products.filter((p: any) => {
+    if (!searchQuery) return true;
+    return p.name.toLowerCase().includes(searchQuery.toLowerCase());
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader title="Produtos" description="Gerencie o cardápio do seu restaurante">
-        <Button onClick={handleNew}><Plus className="h-4 w-4 mr-2" /> Novo Produto</Button>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center border rounded-lg overflow-hidden">
+            <Button variant={viewMode === "table" ? "default" : "ghost"} size="sm" className="rounded-none h-8 px-3" onClick={() => setViewMode("table")}>
+              <LayoutList className="h-4 w-4 mr-1" /> Tabela
+            </Button>
+            <Button variant={viewMode === "grid" ? "default" : "ghost"} size="sm" className="rounded-none h-8 px-3" onClick={() => setViewMode("grid")}>
+              <LayoutGrid className="h-4 w-4 mr-1" /> Grid
+            </Button>
+          </div>
+          <Button onClick={handleNew}><Plus className="h-4 w-4 mr-2" /> Novo Produto</Button>
+        </div>
       </PageHeader>
 
-      <div className="flex items-center gap-3">
-        <span className="text-sm text-muted-foreground">Filtrar por categoria:</span>
+      {/* Filters */}
+      <div className="filter-bar">
+        <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar produto..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 h-9"
+          />
+        </div>
         <Select value={categoryFilter || "all"} onValueChange={(v) => setCategoryFilter(v === "all" ? null : v)}>
-          <SelectTrigger className="w-48"><SelectValue placeholder="Todas" /></SelectTrigger>
+          <SelectTrigger className="w-48 h-9"><SelectValue placeholder="Todas as categorias" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Todas</SelectItem>
+            <SelectItem value="all">Todas as categorias</SelectItem>
             {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
           </SelectContent>
         </Select>
+        {searchQuery && (
+          <Button variant="ghost" size="sm" onClick={() => setSearchQuery("")} className="h-9 text-xs">
+            Limpar busca
+          </Button>
+        )}
       </div>
 
-      {products.length === 0 ? (
-        <EmptyState icon={<ShoppingBag className="h-8 w-8" />} title="Nenhum produto cadastrado" description='Clique em "Novo Produto" para começar a montar seu cardápio.' actionLabel="Novo Produto" onAction={handleNew} />
+      {filteredProducts.length === 0 ? (
+        <EmptyState icon={<ShoppingBag className="h-8 w-8" />} title={searchQuery ? "Nenhum produto encontrado" : "Nenhum produto cadastrado"} description={searchQuery ? "Tente outro termo de busca." : 'Clique em "Novo Produto" para começar a montar seu cardápio.'} actionLabel={!searchQuery ? "Novo Produto" : undefined} onAction={!searchQuery ? handleNew : undefined} />
+      ) : viewMode === "grid" ? (
+        <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {filteredProducts.map((prod: any) => (
+            <ProductGridCard
+              key={prod.id}
+              prod={prod}
+              formatPrice={formatPrice}
+              onEdit={() => handleEdit(prod)}
+              onDelete={() => deleteProduct(prod.id)}
+              onToggleActive={(checked) => toggleProductActive({ id: prod.id, is_active: checked })}
+              onTogglePaused={() => toggleProductPaused({ id: prod.id, is_paused: !prod.is_paused })}
+            />
+          ))}
+        </div>
       ) : (
         <Card className="border-border/40">
           <div className="w-full overflow-x-auto">
@@ -93,7 +221,7 @@ export default function Products() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products.map((prod: any) => (
+                {filteredProducts.map((prod: any) => (
                   <TableRow key={prod.id} className="admin-table-row">
                     <TableCell className="hidden sm:table-cell">
                       {prod.image_url ? (
@@ -126,7 +254,7 @@ export default function Products() {
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <div className="flex gap-1 flex-wrap">
-                        {(prod as any).is_paused && (
+                        {prod.is_paused && (
                           <Badge variant="destructive" className="text-[10px] gap-1">
                             <PauseCircle className="h-3 w-3" />Indisponível
                           </Badge>
@@ -148,10 +276,10 @@ export default function Products() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 opacity-70 hover:opacity-100"
-                          title={(prod as any).is_paused ? "Disponibilizar" : "Pausar (indisponível)"}
-                          onClick={() => toggleProductPaused({ id: prod.id, is_paused: !(prod as any).is_paused })}
+                          title={prod.is_paused ? "Disponibilizar" : "Pausar (indisponível)"}
+                          onClick={() => toggleProductPaused({ id: prod.id, is_paused: !prod.is_paused })}
                         >
-                          {(prod as any).is_paused ? <PlayCircle className="h-4 w-4 text-amber-600" /> : <PauseCircle className="h-4 w-4" />}
+                          {prod.is_paused ? <PlayCircle className="h-4 w-4 text-amber-600" /> : <PauseCircle className="h-4 w-4" />}
                         </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handleEdit(prod)}><Pencil className="h-4 w-4" /></Button>
                         <AlertDialog>

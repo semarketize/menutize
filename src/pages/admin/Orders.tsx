@@ -71,18 +71,33 @@ function OrdersSkeleton() {
   );
 }
 
+function getElapsedMinutes(dateStr: string): number {
+  return Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
+}
+
+function formatElapsed(mins: number): string {
+  if (mins < 1) return "agora";
+  if (mins < 60) return `${mins}min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h}h${m}min` : `${h}h`;
+}
+
 function KanbanCard({ order, onView, onAdvance, isPending }: {
   order: Order; onView: () => void; onAdvance?: () => void; isPending: boolean;
 }) {
   const items = (order.items as any[]) || [];
   const next = nextStatus[order.status];
+  const elapsed = getElapsedMinutes(order.created_at);
+  const isUrgent = order.status === "pending" && elapsed >= 10;
+
   return (
-    <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]}`}>
+    <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]} ${isUrgent ? "!border-destructive ring-2 ring-destructive/20 animate-pulse" : ""}`}>
       <div className="flex items-center justify-between">
         <span className="font-bold text-sm">#{order.order_number}</span>
-        <span className="text-xs text-muted-foreground flex items-center gap-1">
+        <span className={`text-xs flex items-center gap-1 ${isUrgent ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
           <Clock className="h-3 w-3" />
-          {format(new Date(order.created_at), "HH:mm")}
+          {formatElapsed(elapsed)}
         </span>
       </div>
       {(order.customer_name || order.table_number) && (

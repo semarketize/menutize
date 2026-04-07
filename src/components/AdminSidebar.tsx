@@ -16,6 +16,8 @@ import {
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
+import { useRestaurant } from "@/hooks/useRestaurant";
+import { isRestaurantOpen } from "@/lib/restaurant-hours";
 import {
   Sidebar,
   SidebarContent,
@@ -31,20 +33,39 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
 import logo from "@/assets/logo-menutize.png";
 
-const menuItems = [
-  { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
-  { title: "Configurações", url: "/admin/restaurant", icon: Settings },
-  { title: "Categorias", url: "/admin/categories", icon: FolderOpen },
-  { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
-  { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
-  { title: "Cupons", url: "/admin/coupons", icon: Ticket },
-  { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
-  { title: "QR Codes", url: "/admin/qrcodes", icon: QrCode },
-  { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
-  { title: "Avaliações", url: "/admin/reviews", icon: Star },
-  { title: "Preview", url: "/admin/preview", icon: Eye },
+const menuGroups = [
+  {
+    label: "Principal",
+    items: [
+      { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: "Cardápio",
+    items: [
+      { title: "Categorias", url: "/admin/categories", icon: FolderOpen },
+      { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
+    ],
+  },
+  {
+    label: "Operação",
+    items: [
+      { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
+      { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
+      { title: "QR Codes", url: "/admin/qrcodes", icon: QrCode },
+    ],
+  },
+  {
+    label: "Negócio",
+    items: [
+      { title: "Cupons", url: "/admin/coupons", icon: Ticket },
+      { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
+      { title: "Avaliações", url: "/admin/reviews", icon: Star },
+    ],
+  },
 ];
 
 export function AdminSidebar() {
@@ -52,59 +73,121 @@ export function AdminSidebar() {
   const collapsed = state === "collapsed";
   const { signOut, isSuperAdmin, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
+  const { restaurant } = useRestaurant();
 
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
+
+  const isOpen = restaurant
+    ? isRestaurantOpen(
+        (restaurant.working_hours as any) || [],
+        restaurant.manually_closed || false
+      )
+    : null;
+
+  const renderNavLink = (item: { title: string; url: string; icon: any }) => {
+    const link = (
+      <NavLink
+        to={item.url}
+        end={item.url === "/admin"}
+        className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
+        activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
+      >
+        <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
+        {!collapsed && <span>{item.title}</span>}
+        {item.url === "/admin/orders" && pendingCount > 0 && (
+          <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
+            {pendingCount > 99 ? "99+" : pendingCount}
+          </span>
+        )}
+      </NavLink>
+    );
+
+    return (
+      <SidebarMenuItem key={item.title}>
+        <SidebarMenuButton asChild>
+          {collapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>{link}</TooltipTrigger>
+              <TooltipContent side="right">{item.title}</TooltipContent>
+            </Tooltip>
+          ) : (
+            link
+          )}
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  };
 
   return (
     <Sidebar collapsible="icon">
       <SidebarContent>
+        {/* Logo + Restaurant Info */}
         <SidebarGroup>
-          <SidebarGroupLabel className="px-4 pt-5 pb-4 mb-1">
+          <SidebarGroupLabel className="px-4 pt-5 pb-2 mb-0">
             <div className="transition-all duration-300">
               {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
               {collapsed && <span className="text-lg font-bold text-primary">M</span>}
             </div>
           </SidebarGroupLabel>
 
-          <div className="px-4 mb-3">
+          {/* Restaurant name + status */}
+          {restaurant && !collapsed && (
+            <div className="px-4 pb-3">
+              <div className="flex items-center gap-2 mt-1">
+                {restaurant.logo_url ? (
+                  <img src={restaurant.logo_url} alt="" className="h-7 w-7 rounded-lg object-cover ring-1 ring-sidebar-border" />
+                ) : (
+                  <div className="h-7 w-7 rounded-lg bg-sidebar-accent flex items-center justify-center">
+                    <span className="text-[10px] font-bold text-sidebar-primary">{restaurant.name?.[0]?.toUpperCase()}</span>
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-[12px] font-semibold text-sidebar-foreground truncate leading-tight">{restaurant.name}</p>
+                  {isOpen !== null && (
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-success animate-pulse" : "bg-destructive"}`} />
+                      <span className={`text-[10px] ${isOpen ? "text-success" : "text-destructive"}`}>
+                        {isOpen ? "Aberto" : "Fechado"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="px-4 mb-2">
             <Separator className="bg-sidebar-border/60" />
           </div>
+        </SidebarGroup>
 
+        {/* Grouped menu items */}
+        {menuGroups.map((group) => (
+          <SidebarGroup key={group.label} className="py-0">
+            {!collapsed && (
+              <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
+                {group.label}
+              </SidebarGroupLabel>
+            )}
+            <SidebarGroupContent>
+              <SidebarMenu className="space-y-0.5 px-2">
+                {group.items.map(renderNavLink)}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+
+        {/* Settings + Preview */}
+        <SidebarGroup className="py-0">
+          {!collapsed && (
+            <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
+              Conta
+            </SidebarGroupLabel>
+          )}
           <SidebarGroupContent>
             <SidebarMenu className="space-y-0.5 px-2">
-              {menuItems.map((item) => {
-                const link = (
-                  <NavLink
-                    to={item.url}
-                    end={item.url === "/admin"}
-                    className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
-                    activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
-                  >
-                    <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
-                    {!collapsed && <span>{item.title}</span>}
-                    {item.url === "/admin/orders" && pendingCount > 0 && (
-                      <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
-                        {pendingCount > 99 ? "99+" : pendingCount}
-                      </span>
-                    )}
-                  </NavLink>
-                );
-
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild>
-                      {collapsed ? (
-                        <Tooltip>
-                          <TooltipTrigger asChild>{link}</TooltipTrigger>
-                          <TooltipContent side="right">{item.title}</TooltipContent>
-                        </Tooltip>
-                      ) : (
-                        link
-                      )}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
+              {renderNavLink({ title: "Configurações", url: "/admin/restaurant", icon: Settings })}
+              {renderNavLink({ title: "Preview", url: "/admin/preview", icon: Eye })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

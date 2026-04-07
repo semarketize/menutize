@@ -547,7 +547,16 @@ export default function Checkout() {
                   <FormField control={form.control} name="delivery_number" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Número *</FormLabel>
-                      <FormControl><Input placeholder="Nº" {...field} ref={numberInputRef} /></FormControl>
+                      <FormControl>
+                        <Input
+                          placeholder="Nº"
+                          {...field}
+                          ref={(el) => {
+                            field.ref(el);
+                            (numberInputRef as React.MutableRefObject<HTMLInputElement | null>).current = el;
+                          }}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />

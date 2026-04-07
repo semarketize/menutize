@@ -53,7 +53,7 @@ export default function Checkout() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [submitting, setSubmitting] = useState(false);
+  const { items, subtotal, orderType, tableNumber, clearCart, restaurantId } = useCart();
 
   // Coupon state
   const [couponCode, setCouponCode] = useState("");

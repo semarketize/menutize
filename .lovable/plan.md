@@ -1,30 +1,26 @@
 
 
-## Corrigir botão do carrinho invisível
+## Melhorar transição do carrinho para o checkout
 
-### Causa raiz
-O botão do carrinho usa classes CSS que **não existem**:
-- `h-13 w-13` — Tailwind não tem `h-13`/`w-13` por padrão (vai de `h-12` para `h-14`)
-- `animate-bounce-once` — não está definida no `tailwind.config.ts` nem no CSS
+### Problema
+Ao clicar "Finalizar Pedido", o Sheet fecha e a navegação acontece sem feedback visual. O usuário fica sem saber se algo está acontecendo, especialmente se a página de checkout demora um pouco para carregar.
 
-Sem dimensões válidas, o botão fica com tamanho zero e invisível.
+### Solução
+Adicionar um estado de loading no botão "Finalizar Pedido" com um pequeno delay para o Sheet fechar suavemente antes de navegar.
 
-### Correção
+### Alterações
 
 **`src/components/menu/CartSidebar.tsx`**
-- Trocar `h-13 w-13` → `h-12 w-12` (48px, tamanho adequado)
-- Remover `animate-bounce-once` (classe inexistente)
-- Manter o `ring-2 ring-orange-300 ring-offset-2` para destaque
-
-**`src/components/menu/WhatsAppFAB.tsx`**
-- Manter `h-11 w-11` (44px, levemente menor que o carrinho para hierarquia visual)
-
-### Posicionamento final (sem sobreposição)
-- **Carrinho**: `bottom-[8.5rem] right-4` mobile / `bottom-[4.5rem] right-6` desktop
-- **WhatsApp**: `bottom-20 right-4` mobile / `bottom-6 right-6` desktop
-
-Isso dá ~1rem de gap entre os dois botões no mobile.
+- Adicionar estado `navigating` que mostra um spinner no botão ao clicar
+- Fechar o Sheet com um pequeno delay (300ms) antes de navegar, para que a animação de fechar complete
+- Trocar o texto do botão para "Aguarde..." com ícone Loader2 durante a transição
+- Código do onClick:
+  ```
+  setNavigating(true)
+  setOpen(false)
+  setTimeout(() => navigate(...), 300)
+  ```
 
 ### Arquivo alterado
-1. `src/components/menu/CartSidebar.tsx` — corrigir classes inválidas
+1. `src/components/menu/CartSidebar.tsx`
 

@@ -60,12 +60,14 @@ export function AdminSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel className="px-4 pt-5 pb-4 mb-1">
-            {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
-            {collapsed && <span className="text-lg font-bold text-primary">M</span>}
+            <div className="transition-all duration-300">
+              {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
+              {collapsed && <span className="text-lg font-bold text-primary">M</span>}
+            </div>
           </SidebarGroupLabel>
 
           <div className="px-4 mb-3">
-            <Separator className="bg-sidebar-border" />
+            <Separator className="bg-sidebar-border/60" />
           </div>
 
           <SidebarGroupContent>
@@ -75,13 +77,13 @@ export function AdminSidebar() {
                   <NavLink
                     to={item.url}
                     end={item.url === "/admin"}
-                    className="hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2.5 px-3 rounded-md text-[13px] tracking-wide"
-                    activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary"
+                    className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
+                    activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
                   >
-                    <item.icon className="mr-3 h-[18px] w-[18px] shrink-0" />
+                    <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
                     {!collapsed && <span>{item.title}</span>}
                     {item.url === "/admin/orders" && pendingCount > 0 && (
-                      <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground animate-pulse">
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
                         {pendingCount > 99 ? "99+" : pendingCount}
                       </span>
                     )}
@@ -110,13 +112,13 @@ export function AdminSidebar() {
 
       <SidebarFooter>
         <div className="px-4 mb-2">
-          <Separator className="bg-sidebar-border" />
+          <Separator className="bg-sidebar-border/60" />
         </div>
         <SidebarMenu className="space-y-0.5 px-2 pb-3">
           {isSuperAdmin && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
-                <NavLink to="/superadmin" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2.5 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
+                <NavLink to="/superadmin" className="sidebar-item-glow hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
                   <Shield className="mr-3 h-[18px] w-[18px]" />
                   {!collapsed && <span>Super Admin</span>}
                 </NavLink>
@@ -125,7 +127,7 @@ export function AdminSidebar() {
           )}
           <SidebarMenuItem>
             <SidebarMenuButton asChild>
-              <NavLink to="/admin/profile" className="hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2.5 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
+              <NavLink to="/admin/profile" className="sidebar-item-glow hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
                 <Avatar className="h-5 w-5 mr-3">
                   <AvatarFallback className="text-[10px] bg-primary/10 text-primary">{userInitial}</AvatarFallback>
                 </Avatar>
@@ -134,7 +136,7 @@ export function AdminSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={signOut} className="text-sidebar-foreground/70 hover:text-sidebar-foreground py-2.5 px-3 text-[13px]">
+            <SidebarMenuButton onClick={signOut} className="text-sidebar-foreground/70 hover:text-sidebar-foreground py-2 px-3 text-[13px] transition-colors duration-200">
               <LogOut className="mr-3 h-[18px] w-[18px]" />
               {!collapsed && <span>Sair</span>}
             </SidebarMenuButton>

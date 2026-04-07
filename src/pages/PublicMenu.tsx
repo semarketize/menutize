@@ -8,6 +8,7 @@ import { CategoryNav } from "@/components/menu/CategoryNav";
 import { ProductCard } from "@/components/menu/ProductCard";
 import { ProductModal } from "@/components/menu/ProductModal";
 import { MobileBottomNav } from "@/components/menu/MobileBottomNav";
+import { RestaurantInfoSheet } from "@/components/menu/RestaurantInfoSheet";
 import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";

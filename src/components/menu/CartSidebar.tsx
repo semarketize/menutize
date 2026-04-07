@@ -33,7 +33,7 @@ export function CartSidebar() {
       {totalItems > 0 && (
         <button
           onClick={() => setOpen(true)}
-          className="fixed bottom-14 left-4 right-4 z-50 md:hidden bg-orange-500 hover:bg-orange-600 text-white py-3.5 rounded-full flex items-center justify-between px-5 shadow-lg shine-effect transition-colors"
+          className="fixed bottom-[4.5rem] left-4 right-4 z-50 md:hidden bg-orange-500 hover:bg-orange-600 text-white py-3.5 rounded-full flex items-center justify-between px-5 shadow-lg shine-effect transition-colors"
         >
           <div className="flex items-center gap-2">
             <ShoppingBag className="h-5 w-5" />

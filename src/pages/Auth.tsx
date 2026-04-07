@@ -17,7 +17,7 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const { user, isAdmin, isSuperAdmin, loading, signIn, signUp } = useAuth();
+  const { user, isAdmin, isSuperAdmin, loading, signIn } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 

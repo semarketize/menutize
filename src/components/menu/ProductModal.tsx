@@ -150,10 +150,43 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
     });
   };
 
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    const scrollEl = scrollRef.current;
+    if (scrollEl && scrollEl.scrollTop > 0) return;
+    touchStartY.current = e.touches[0].clientY;
+    setIsSwiping(true);
+  }, []);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!isSwiping) return;
+    const delta = e.touches[0].clientY - touchStartY.current;
+    if (delta > 0) {
+      setSwipeY(delta);
+    }
+  }, [isSwiping]);
+
+  const handleTouchEnd = useCallback(() => {
+    if (swipeY > 120) {
+      onOpenChange(false);
+    }
+    setSwipeY(0);
+    setIsSwiping(false);
+  }, [swipeY, onOpenChange]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full sm:w-[95vw] max-w-2xl max-h-[100dvh] sm:max-h-[90vh] h-full sm:h-auto p-0 overflow-hidden fixed top-auto bottom-0 left-0 right-0 translate-x-0 translate-y-0 sm:top-[50%] sm:left-[50%] sm:right-auto sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] rounded-t-2xl sm:rounded-lg flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-bottom-[100%] data-[state=closed]:slide-out-to-bottom-[100%] data-[state=open]:sm:slide-in-from-bottom-2 data-[state=closed]:sm:slide-out-to-bottom-2 data-[state=open]:sm:zoom-in-95 data-[state=closed]:sm:zoom-out-95 data-[state=open]:slide-in-from-left-0 data-[state=closed]:slide-out-to-left-0 data-[state=open]:sm:slide-in-from-left-1/2 data-[state=closed]:sm:slide-out-to-left-1/2">
-        <div className="flex-1 overflow-auto">
+      <DialogContent
+        className="w-full sm:w-[95vw] max-w-2xl max-h-[100dvh] sm:max-h-[90vh] h-full sm:h-auto p-0 overflow-hidden fixed top-auto bottom-0 left-0 right-0 translate-x-0 translate-y-0 sm:top-[50%] sm:left-[50%] sm:right-auto sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] rounded-t-2xl sm:rounded-lg flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-bottom-[100%] data-[state=closed]:slide-out-to-bottom-[100%] data-[state=open]:sm:slide-in-from-bottom-2 data-[state=closed]:sm:slide-out-to-bottom-2 data-[state=open]:sm:zoom-in-95 data-[state=closed]:sm:zoom-out-95 data-[state=open]:slide-in-from-left-0 data-[state=closed]:slide-out-to-left-0 data-[state=open]:sm:slide-in-from-left-1/2 data-[state=closed]:sm:slide-out-to-left-1/2"
+        style={swipeY > 0 ? { transform: `translateY(${swipeY}px)`, transition: isSwiping ? 'none' : 'transform 0.3s ease' } : undefined}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
+        {/* Swipe handle indicator - mobile only */}
+        <div className="sm:hidden flex justify-center pt-2 pb-1 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-gray-300" />
+        </div>
+        <div className="flex-1 overflow-auto" ref={scrollRef}>
           {product.image_url && (
             <div className="relative w-full h-48 sm:h-64 overflow-hidden shrink-0">
               <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />

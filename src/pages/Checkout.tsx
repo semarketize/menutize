@@ -81,7 +81,9 @@ export default function Checkout() {
 
   const tableFromUrl = tableNumber || "";
   const isDelivery = orderType === "delivery";
-  const schema = isDelivery ? deliverySchema : dineInSchema;
+  const isPickup = orderType === "pickup";
+  const isDineIn = orderType === "dine_in";
+  const schema = isDelivery ? deliverySchema : isDineIn ? dineInSchema : pickupSchema;
 
   // Fetch restaurant for delivery zones, payment methods, and minimum order
   const { data: restaurant } = useQuery({

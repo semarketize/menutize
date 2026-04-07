@@ -14,7 +14,7 @@ export function WhatsAppFAB({ phone }: Props) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 h-12 w-12 rounded-full shadow-lg flex items-center justify-center transition-transform hover:scale-110"
+      className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 h-11 w-11 rounded-full shadow-lg flex items-center justify-center transition-transform hover:scale-110"
       style={{ backgroundColor: "#25D366" }}
       aria-label="Falar pelo WhatsApp"
     >

@@ -25,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const handleSession = useCallback(async (newSession: Session | null) => {
+    setLoading(true);
     setSession(newSession);
     setUser(newSession?.user ?? null);
 

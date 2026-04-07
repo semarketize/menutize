@@ -15,6 +15,15 @@ export default function ReviewPage() {
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
+
+  // Resolve restaurant ID from order
+  const resolveRestaurantId = async () => {
+    if (!orderId) return;
+    const { data } = await supabase.from("orders").select("restaurant_id").eq("id", orderId).single();
+    if (data) setRestaurantId(data.restaurant_id);
+  };
+  useState(() => { resolveRestaurantId(); });
 
   const handleSubmit = async () => {
     if (rating === 0) {

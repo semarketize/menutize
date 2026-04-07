@@ -123,43 +123,47 @@ export function AdminSidebar() {
       <SidebarContent>
         {/* Logo */}
         <SidebarGroup>
-          <SidebarGroupLabel className="px-4 pt-5 pb-4 mb-0">
+          <SidebarGroupLabel className="px-4 pt-5 pb-2 mb-0">
             <div className="transition-all duration-300">
               {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
               {collapsed && <span className="text-lg font-bold text-primary">M</span>}
             </div>
           </SidebarGroupLabel>
+        </SidebarGroup>
 
-          {/* Restaurant name + status */}
-          {restaurant && !collapsed && (
-            <div className="px-3 pb-3">
-              <div className="flex items-center gap-2.5 bg-sidebar-accent/40 rounded-lg p-2.5">
-                {restaurant.logo_url ? (
-                  <img src={restaurant.logo_url} alt="" className="h-8 w-8 rounded-lg object-cover ring-1 ring-sidebar-border shrink-0" />
-                ) : (
-                  <div className="h-8 w-8 rounded-lg bg-sidebar-accent flex items-center justify-center shrink-0">
-                    <span className="text-[11px] font-bold text-sidebar-primary">{restaurant.name?.[0]?.toUpperCase()}</span>
+        <div className="px-4 my-1">
+          <Separator className="bg-sidebar-border/60" />
+        </div>
+
+        {/* Restaurant name + status */}
+        {restaurant && !collapsed && (
+          <div className="px-3 pt-1 pb-2">
+            <div className="flex items-center gap-2.5 bg-sidebar-accent/40 rounded-lg p-2.5">
+              {restaurant.logo_url ? (
+                <img src={restaurant.logo_url} alt="" className="h-8 w-8 rounded-lg object-cover ring-1 ring-sidebar-border shrink-0" />
+              ) : (
+                <div className="h-8 w-8 rounded-lg bg-sidebar-accent flex items-center justify-center shrink-0">
+                  <span className="text-[11px] font-bold text-sidebar-primary">{restaurant.name?.[0]?.toUpperCase()}</span>
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-[12px] font-semibold text-sidebar-foreground truncate leading-tight">{restaurant.name}</p>
+                {isOpen !== null && (
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-success animate-pulse" : "bg-destructive"}`} />
+                    <span className={`text-[10px] ${isOpen ? "text-success" : "text-destructive"}`}>
+                      {isOpen ? "Aberto" : "Fechado"}
+                    </span>
                   </div>
                 )}
-                <div className="flex-1 min-w-0">
-                  <p className="text-[12px] font-semibold text-sidebar-foreground truncate leading-tight">{restaurant.name}</p>
-                  {isOpen !== null && (
-                    <div className="flex items-center gap-1 mt-0.5">
-                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-success animate-pulse" : "bg-destructive"}`} />
-                      <span className={`text-[10px] ${isOpen ? "text-success" : "text-destructive"}`}>
-                        {isOpen ? "Aberto" : "Fechado"}
-                      </span>
-                    </div>
-                  )}
-                </div>
               </div>
             </div>
-          )}
-
-          <div className="px-4 mb-2">
-            <Separator className="bg-sidebar-border/60" />
           </div>
-        </SidebarGroup>
+        )}
+
+        <div className="px-4 mb-2">
+          <Separator className="bg-sidebar-border/60" />
+        </div>
 
         {/* Grouped menu items */}
         {menuGroups.map((group) => (

@@ -223,9 +223,9 @@ export default function Orders() {
       </PageHeader>
 
       {/* Filters */}
-      <div className="flex gap-3 flex-wrap items-center">
+      <div className="filter-bar">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors" />
           <Input
             placeholder="Buscar por nome, telefone ou nº..."
             value={searchQuery}

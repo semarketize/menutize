@@ -185,5 +185,19 @@ export function CartSidebar() {
         )}
       </SheetContent>
     </Sheet>
+
+    <ProductModal
+      open={editModalOpen}
+      onOpenChange={(v) => {
+        setEditModalOpen(v);
+        if (!v) {
+          setEditingItem(null);
+          setEditProduct(null);
+        }
+      }}
+      product={editProduct}
+      editingItem={editingItem}
+    />
+    </>
   );
 }

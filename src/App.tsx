@@ -57,23 +57,23 @@ const App = () => (
             <Route path="/reset-password" element={<ResetPassword />} />
 
             {/* Public menu routes - delivery */}
-            <Route path="/menu/:restaurantId/delivery" element={<MenuLayout orderType="delivery" />}>
+            <Route path="/menu/:slugOrId/delivery" element={<MenuLayout orderType="delivery" />}>
               <Route index element={<PublicMenu />} />
               <Route path="checkout" element={<Checkout />} />
             </Route>
 
             {/* Public menu routes - mesa */}
-            <Route path="/menu/:restaurantId/mesa" element={<MenuLayout orderType="dine_in" />}>
+            <Route path="/menu/:slugOrId/mesa" element={<MenuLayout orderType="dine_in" />}>
               <Route index element={<PublicMenu />} />
               <Route path="checkout" element={<Checkout />} />
             </Route>
 
             {/* Order tracking (no cart needed) */}
-            <Route path="/menu/:restaurantId/pedido/:orderId" element={<OrderTracking />} />
-            <Route path="/menu/:restaurantId/pedido/:orderId/avaliar" element={<ReviewPage />} />
+            <Route path="/menu/:slugOrId/pedido/:orderId" element={<OrderTracking />} />
+            <Route path="/menu/:slugOrId/pedido/:orderId/avaliar" element={<ReviewPage />} />
 
             {/* Public waiter mode */}
-            <Route path="/waiter/:restaurantId" element={<WaiterPublic />} />
+            <Route path="/waiter/:slugOrId" element={<WaiterPublic />} />
 
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Dashboard />} />

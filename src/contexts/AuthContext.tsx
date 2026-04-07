@@ -23,57 +23,91 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
-  const initializedRef = useRef(false);
+  const [authInitialized, setAuthInitialized] = useState(false);
+  const roleUserIdRef = useRef<string | null>(null);
 
-  const handleSession = useCallback(async (newSession: Session | null, isBackground = false) => {
-    // Only show loading spinner during initial bootstrap
-    if (!isBackground) {
-      setLoading(true);
-    }
-
+  const handleSession = useCallback((newSession: Session | null) => {
     setSession(newSession);
     setUser(newSession?.user ?? null);
-
-    if (newSession?.user) {
-      try {
-        const [adminRes, superRes] = await Promise.all([
-          supabase.rpc("has_role", { _user_id: newSession.user.id, _role: "admin" }),
-          supabase.rpc("has_role", { _user_id: newSession.user.id, _role: "super_admin" }),
-        ]);
-        setIsAdmin(!!adminRes.data);
-        setIsSuperAdmin(!!superRes.data);
-      } catch {
-        setIsAdmin(false);
-        setIsSuperAdmin(false);
-      }
-    } else {
-      setIsAdmin(false);
-      setIsSuperAdmin(false);
-    }
-
-    setLoading(false);
   }, []);
 
   useEffect(() => {
-    // Listen first
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (!initializedRef.current) return;
+    let isMounted = true;
 
-        // TOKEN_REFRESHED and INITIAL_SESSION should not trigger full loading state
-        const isBackground = true; // after bootstrap, never show loading spinner
-        await handleSession(session, isBackground);
-      }
-    );
-
-    // Bootstrap
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      await handleSession(session, false);
-      initializedRef.current = true;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!isMounted) return;
+      handleSession(nextSession);
     });
 
-    return () => subscription.unsubscribe();
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => {
+        if (!isMounted) return;
+        handleSession(session);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        handleSession(null);
+      })
+      .finally(() => {
+        if (!isMounted) return;
+        setAuthInitialized(true);
+      });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
   }, [handleSession]);
+
+  useEffect(() => {
+    if (!authInitialized) return;
+
+    let cancelled = false;
+
+    const syncRoles = async () => {
+      const currentUserId = user?.id ?? null;
+
+      if (!currentUserId) {
+        roleUserIdRef.current = null;
+        setIsAdmin(false);
+        setIsSuperAdmin(false);
+        setLoading(false);
+        return;
+      }
+
+      if (roleUserIdRef.current !== currentUserId) {
+        setLoading(true);
+      }
+
+      try {
+        const [adminRes, superRes] = await Promise.all([
+          supabase.rpc("has_role", { _user_id: currentUserId, _role: "admin" }),
+          supabase.rpc("has_role", { _user_id: currentUserId, _role: "super_admin" }),
+        ]);
+
+        if (cancelled) return;
+
+        setIsAdmin(!!adminRes.data);
+        setIsSuperAdmin(!!superRes.data);
+      } catch {
+        if (cancelled) return;
+
+        setIsAdmin(false);
+        setIsSuperAdmin(false);
+      } finally {
+        if (cancelled) return;
+
+        roleUserIdRef.current = currentUserId;
+        setLoading(false);
+      }
+    };
+
+    void syncRoles();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authInitialized, user?.id]);
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });

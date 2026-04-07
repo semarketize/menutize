@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -6,7 +6,6 @@ import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -15,17 +14,26 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, ArrowLeft, Ticket, Check, X, MapPin, AlertTriangle } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Loader2, ArrowLeft, Ticket, Check, X, MapPin, AlertTriangle,
+  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag
+} from "lucide-react";
+import { toast } from "sonner";
 import { maskPhone, maskCEP } from "@/lib/masks";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
+/* ── Schemas ── */
+
 const deliverySchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
-  delivery_address: z.string().trim().min(5, "Endereço obrigatório").max(300),
   delivery_cep: z.string().trim().max(10).optional(),
+  delivery_street: z.string().trim().min(2, "Rua obrigatória").max(200),
+  delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
+  delivery_complement: z.string().trim().max(100).optional(),
+  delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
 });
@@ -42,6 +50,14 @@ const dineInSchema = z.object({
   table_number: z.string().trim().min(1, "Mesa obrigatória").max(10),
   notes: z.string().max(500).optional(),
 });
+
+const paymentIcons: Record<string, React.ReactNode> = {
+  pix: <QrCode className="h-4 w-4" />,
+  credit_card: <CreditCard className="h-4 w-4" />,
+  debit_card: <CreditCard className="h-4 w-4" />,
+  cash: <Banknote className="h-4 w-4" />,
+  other: <Wallet className="h-4 w-4" />,
+};
 
 const paymentLabels: Record<string, string> = {
   pix: "PIX",
@@ -60,24 +76,23 @@ interface DeliveryZone {
 export default function Checkout() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const navigate = useNavigate();
-  const { toast } = useToast();
   const { items, subtotal, orderType, tableNumber, clearCart, restaurantId } = useCart();
   const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
-  // Coupon state
+  // Coupon
   const [couponCode, setCouponCode] = useState("");
   const [couponLoading, setCouponLoading] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<{
-    coupon_id: string;
-    discount: number;
-    discount_type: string;
-    discount_value: number;
+    coupon_id: string; discount: number; discount_type: string; discount_value: number;
   } | null>(null);
   const [couponError, setCouponError] = useState("");
 
-  // Delivery fee state
-  const [deliveryFee, setDeliveryFee] = useState<number>(0);
-  const [selectedZone, setSelectedZone] = useState<string>("");
+  // Delivery
+  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [selectedZone, setSelectedZone] = useState("");
+  const [cepLoading, setCepLoading] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   const tableFromUrl = tableNumber || "";
   const isDelivery = orderType === "delivery";
@@ -85,7 +100,6 @@ export default function Checkout() {
   const isDineIn = orderType === "dine_in";
   const schema = isDelivery ? deliverySchema : isDineIn ? dineInSchema : pickupSchema;
 
-  // Fetch restaurant for delivery zones, payment methods, and minimum order
   const { data: restaurant } = useQuery({
     queryKey: ["checkout-restaurant", restaurantId],
     queryFn: async () => {
@@ -103,7 +117,6 @@ export default function Checkout() {
   const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
   const hasZones = isDelivery && deliveryZones.length > 0;
 
-  // Filter payment methods based on restaurant config
   const restaurantPaymentMethods = (restaurant?.payment_methods as string[] | null) || Object.keys(paymentLabels);
   const availablePayments = restaurantPaymentMethods.map((method) => ({
     value: method,
@@ -112,22 +125,88 @@ export default function Checkout() {
       : paymentLabels[method] || method,
   }));
 
-  // Minimum order validation
   const minimumOrder = restaurant?.minimum_order_value || 0;
   const belowMinimum = isDelivery && minimumOrder > 0 && subtotal < minimumOrder;
-
   const discount = appliedCoupon?.discount || 0;
   const totalAmount = Math.max(0, subtotal - discount + (isDelivery ? deliveryFee : 0));
 
   const form = useForm<any>({
     resolver: zodResolver(schema),
     defaultValues: isDelivery
-      ? { customer_name: "", customer_phone: "", delivery_address: "", delivery_cep: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
+      ? { customer_name: "", customer_phone: "", delivery_cep: "", delivery_street: "", delivery_number: "", delivery_complement: "", delivery_neighborhood: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
       : isPickup
         ? { customer_name: "", customer_phone: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
         : { customer_name: "", table_number: tableFromUrl, notes: "" },
   });
 
+  const numberInputRef = useRef<HTMLInputElement>(null);
+
+  /* ── Auto-fill by phone ── */
+  const phoneValue = form.watch("customer_phone");
+  const [lastLookedUpPhone, setLastLookedUpPhone] = useState("");
+
+  const lookupByPhone = useCallback(async (phone: string) => {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 10 || digits === lastLookedUpPhone) return;
+    setLastLookedUpPhone(digits);
+
+    const { data } = await supabase
+      .from("orders")
+      .select("customer_name, customer_phone, delivery_address, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood")
+      .eq("restaurant_id", restaurantId!)
+      .eq("customer_phone", phone)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (data && data.length > 0) {
+      const prev = data[0];
+      if (prev.customer_name) form.setValue("customer_name", prev.customer_name);
+      if (isDelivery) {
+        if (prev.delivery_street) form.setValue("delivery_street", prev.delivery_street);
+        if (prev.delivery_number) form.setValue("delivery_number", prev.delivery_number);
+        if (prev.delivery_complement) form.setValue("delivery_complement", prev.delivery_complement || "");
+        if (prev.delivery_neighborhood) form.setValue("delivery_neighborhood", prev.delivery_neighborhood);
+        if (prev.delivery_cep) form.setValue("delivery_cep", prev.delivery_cep);
+      }
+      toast.success("Dados preenchidos do seu último pedido");
+    }
+  }, [restaurantId, isDelivery, form, lastLookedUpPhone]);
+
+  useEffect(() => {
+    if (!phoneValue) return;
+    const digits = phoneValue.replace(/\D/g, "");
+    if (digits.length >= 10) {
+      const timeout = setTimeout(() => lookupByPhone(phoneValue), 500);
+      return () => clearTimeout(timeout);
+    }
+  }, [phoneValue, lookupByPhone]);
+
+  /* ── ViaCEP ── */
+  const cepValue = form.watch("delivery_cep");
+
+  useEffect(() => {
+    if (!isDelivery || !cepValue) return;
+    const digits = cepValue.replace(/\D/g, "");
+    if (digits.length !== 8) return;
+
+    const timeout = setTimeout(async () => {
+      setCepLoading(true);
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+        const data = await res.json();
+        if (!data.erro) {
+          form.setValue("delivery_street", data.logradouro || "");
+          form.setValue("delivery_neighborhood", data.bairro || "");
+          setTimeout(() => numberInputRef.current?.focus(), 100);
+          toast.success("Endereço preenchido pelo CEP");
+        }
+      } catch { /* ignore */ }
+      finally { setCepLoading(false); }
+    }, 400);
+    return () => clearTimeout(timeout);
+  }, [cepValue, isDelivery, form]);
+
+  /* ── Coupon ── */
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
     setCouponLoading(true);
@@ -151,7 +230,7 @@ export default function Checkout() {
       } else {
         setCouponError(result.error);
       }
-    } catch (err: any) {
+    } catch {
       setCouponError("Erro ao validar cupom");
     } finally {
       setCouponLoading(false);
@@ -170,21 +249,22 @@ export default function Checkout() {
     setDeliveryFee(zone?.fee || 0);
   };
 
+  /* ── Empty cart ── */
   if (items.length === 0) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <Card className="max-w-md w-full">
-          <CardContent className="py-10 text-center space-y-4">
-            <p className="text-muted-foreground">Seu carrinho está vazio.</p>
-            <Button variant="outline" onClick={() => navigate(-1)}>
-              <ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao cardápio
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="text-center space-y-4">
+          <ShoppingBag className="h-16 w-16 mx-auto text-muted-foreground/40" />
+          <p className="text-muted-foreground">Seu carrinho está vazio.</p>
+          <Button variant="outline" onClick={() => navigate(-1)}>
+            <ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao cardápio
+          </Button>
+        </div>
       </div>
     );
   }
 
+  /* ── Submit ── */
   const onSubmit = async (values: any) => {
     if (belowMinimum) return;
     setSubmitting(true);
@@ -198,6 +278,10 @@ export default function Checkout() {
         comboItems: i.comboItems || [],
         notes: i.notes || null,
       }));
+
+      const deliveryAddress = isDelivery
+        ? [values.delivery_street, values.delivery_number, values.delivery_complement, values.delivery_neighborhood].filter(Boolean).join(", ")
+        : null;
 
       const orderData: any = {
         restaurant_id: restaurantId!,
@@ -213,7 +297,11 @@ export default function Checkout() {
 
       if (isDelivery) {
         orderData.customer_phone = values.customer_phone;
-        orderData.delivery_address = values.delivery_address;
+        orderData.delivery_address = deliveryAddress;
+        orderData.delivery_street = values.delivery_street;
+        orderData.delivery_number = values.delivery_number;
+        orderData.delivery_complement = values.delivery_complement || null;
+        orderData.delivery_neighborhood = values.delivery_neighborhood;
         orderData.delivery_cep = values.delivery_cep || null;
         orderData.payment_method = values.payment_method;
       } else if (isPickup) {
@@ -231,12 +319,10 @@ export default function Checkout() {
 
       if (error) throw error;
 
-      // Increment coupon usage
       if (appliedCoupon?.coupon_id) {
         await supabase.rpc("use_coupon", { _coupon_id: appliedCoupon.coupon_id });
       }
 
-      // Increment loyalty if customer has phone
       const customerPhone = (isDelivery || isPickup) ? values.customer_phone : null;
       if (customerPhone) {
         try {
@@ -246,35 +332,36 @@ export default function Checkout() {
           });
           const lr = loyaltyResult as any;
           if (lr?.earned_reward) {
-            toast({
-              title: "🎉 Parabéns! Você ganhou uma recompensa!",
+            toast.success("🎉 Parabéns! Você ganhou uma recompensa!", {
               description: `Desconto de ${lr.discount_type === "percentage" ? lr.discount_value + "%" : "R$ " + lr.discount_value} no próximo pedido!`,
             });
           }
-        } catch {}
+        } catch { /* ignore */ }
       }
 
       clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
-      toast({ title: "Erro ao enviar pedido", description: err.message, variant: "destructive" });
+      toast.error("Erro ao enviar pedido", { description: err.message });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-background p-4">
-      <div className="max-w-lg mx-auto space-y-4">
-        <Button variant="ghost" onClick={() => navigate(-1)}>
-          <ArrowLeft className="h-4 w-4 mr-2" /> Voltar
-        </Button>
-
-        <h1 className="text-2xl font-bold">Finalizar Pedido</h1>
+    <div className="min-h-screen bg-background pb-28">
+      <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
+        {/* Header */}
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="shrink-0">
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <h1 className="text-xl font-bold">Finalizar Pedido</h1>
+        </div>
 
         {/* Minimum order warning */}
         {belowMinimum && (
-          <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg flex items-center gap-3">
+          <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive rounded-lg flex items-center gap-3">
             <AlertTriangle className="h-5 w-5 shrink-0" />
             <p className="text-sm">
               Pedido mínimo de <strong>{fmt(minimumOrder)}</strong>. Faltam {fmt(minimumOrder - subtotal)}.
@@ -282,101 +369,94 @@ export default function Checkout() {
           </div>
         )}
 
-        {/* Order Summary */}
-        <Card>
-          <CardHeader><CardTitle className="text-base">Resumo</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            {items.map((item) => {
-              const optTotal = item.options.reduce((s, o) => s + o.price, 0);
-              return (
-                <div key={item.id} className="space-y-0.5">
-                  <div className="flex justify-between text-sm">
-                    <span>{item.quantity}x {item.name}
-                      {item.options.length > 0 && <span className="text-muted-foreground"> ({item.options.map(o => o.name).join(", ")})</span>}
-                    </span>
-                    <span className="font-medium">{fmt((item.price + optTotal) * item.quantity)}</span>
+        {/* Order Summary - Collapsible */}
+        <Collapsible open={summaryOpen} onOpenChange={setSummaryOpen}>
+          <CollapsibleTrigger asChild>
+            <button className="w-full flex items-center justify-between p-3 rounded-lg bg-card border border-border hover:bg-accent/5 transition-colors">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="h-4 w-4 text-muted-foreground" />
+                <span className="font-medium text-sm">{items.length} {items.length === 1 ? "item" : "itens"}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-sm text-primary">{fmt(subtotal)}</span>
+                <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${summaryOpen ? "rotate-180" : ""}`} />
+              </div>
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="mt-2 p-3 rounded-lg bg-card border border-border space-y-2">
+              {items.map((item) => {
+                const optTotal = item.options.reduce((s, o) => s + o.price, 0);
+                return (
+                  <div key={item.id} className="space-y-0.5">
+                    <div className="flex justify-between text-sm">
+                      <span>{item.quantity}x {item.name}
+                        {item.options.length > 0 && <span className="text-muted-foreground"> ({item.options.map(o => o.name).join(", ")})</span>}
+                      </span>
+                      <span className="font-medium">{fmt((item.price + optTotal) * item.quantity)}</span>
+                    </div>
+                    {item.comboItems && item.comboItems.length > 0 && (
+                      <p className="text-xs text-primary/70 pl-4">Combo: {item.comboItems.map(c => c.name).join(", ")}</p>
+                    )}
+                    {item.notes && (
+                      <p className="text-xs text-muted-foreground italic pl-4">Obs: {item.notes}</p>
+                    )}
                   </div>
-                  {item.comboItems && item.comboItems.length > 0 && (
-                    <p className="text-xs text-orange-600 pl-4">Combo: {item.comboItems.map(c => c.name).join(", ")}</p>
-                  )}
-                  {item.notes && (
-                    <p className="text-xs text-muted-foreground italic pl-4">Obs: {item.notes}</p>
-                  )}
-                </div>
-              );
-            })}
-            <Separator />
-            <div className="flex justify-between text-sm">
-              <span>Subtotal</span>
-              <span>{fmt(subtotal)}</span>
+                );
+              })}
             </div>
-            {discount > 0 && (
-              <div className="flex justify-between text-sm text-emerald-600">
-                <span>Desconto (cupom)</span>
-                <span>-{fmt(discount)}</span>
-              </div>
-            )}
-            {deliveryFee > 0 && (
-              <div className="flex justify-between text-sm">
-                <span>Taxa de entrega</span>
-                <span>{fmt(deliveryFee)}</span>
-              </div>
-            )}
-            <Separator />
-            <div className="flex justify-between font-bold">
-              <span>Total</span>
-              <span className="text-primary">{fmt(totalAmount)}</span>
-            </div>
-          </CardContent>
-        </Card>
+          </CollapsibleContent>
+        </Collapsible>
 
         {/* Coupon */}
-        <Card>
-          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Ticket className="h-4 w-4" /> Cupom de Desconto</CardTitle></CardHeader>
-          <CardContent>
-            {appliedCoupon ? (
-              <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200">
-                <div className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-600" />
-                  <span className="font-mono font-bold text-sm">{couponCode.toUpperCase()}</span>
-                  <Badge variant="secondary" className="text-xs">
-                    {appliedCoupon.discount_type === "percentage" ? `${appliedCoupon.discount_value}% OFF` : `${fmt(appliedCoupon.discount_value)} OFF`}
-                  </Badge>
-                </div>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleRemoveCoupon}>
-                  <X className="h-4 w-4" />
-                </Button>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <Ticket className="h-4 w-4" />
+            Cupom de Desconto
+          </div>
+          {appliedCoupon ? (
+            <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200">
+              <div className="flex items-center gap-2">
+                <Check className="h-4 w-4 text-emerald-600" />
+                <span className="font-mono font-bold text-sm">{couponCode.toUpperCase()}</span>
+                <Badge variant="secondary" className="text-xs">
+                  {appliedCoupon.discount_type === "percentage" ? `${appliedCoupon.discount_value}% OFF` : `${fmt(appliedCoupon.discount_value)} OFF`}
+                </Badge>
               </div>
-            ) : (
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Digite o código"
-                  value={couponCode}
-                  onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError(""); }}
-                  className="font-mono"
-                  maxLength={20}
-                />
-                <Button variant="outline" onClick={handleApplyCoupon} disabled={couponLoading || !couponCode.trim()}>
-                  {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Aplicar"}
-                </Button>
-              </div>
-            )}
-            {couponError && <p className="text-sm text-destructive mt-2">{couponError}</p>}
-          </CardContent>
-        </Card>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleRemoveCoupon}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Input
+                placeholder="Digite o código"
+                value={couponCode}
+                onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError(""); }}
+                className="font-mono"
+                maxLength={20}
+              />
+              <Button variant="outline" onClick={handleApplyCoupon} disabled={couponLoading || !couponCode.trim()}>
+                {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Aplicar"}
+              </Button>
+            </div>
+          )}
+          {couponError && <p className="text-sm text-destructive">{couponError}</p>}
+        </div>
 
-        {/* Delivery Zone Selector */}
+        {/* Delivery Zone */}
         {hasZones && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2"><MapPin className="h-4 w-4" /> Zona de Entrega</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <MapPin className="h-4 w-4" />
+              Zona de Entrega
+            </div>
+            <div className="space-y-2">
               {deliveryZones.map((zone) => (
                 <label
                   key={zone.name}
                   className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
-                    selectedZone === zone.name ? "border-primary bg-primary/5" : "hover:bg-accent/50"
+                    selectedZone === zone.name ? "border-primary bg-primary/5" : "hover:bg-accent/5"
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -399,114 +479,195 @@ export default function Checkout() {
                   </span>
                 </label>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
 
+        <Separator />
+
         {/* Form */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
+        <Form {...form}>
+          <form ref={formRef} onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <p className="text-sm font-medium text-foreground">
               {isDelivery ? "Dados de Entrega" : isPickup ? "Dados para Retirada" : "Dados da Mesa"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                <FormField control={form.control} name="customer_name" render={({ field }) => (
+            </p>
+
+            {(isDelivery || isPickup) && (
+              <FormField control={form.control} name="customer_phone" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Telefone / WhatsApp *</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="(11) 99999-9999"
+                      {...field}
+                      onChange={(e) => field.onChange(maskPhone(e.target.value))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            )}
+
+            <FormField control={form.control} name="customer_name" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Seu nome *</FormLabel>
+                <FormControl><Input placeholder="Nome completo" {...field} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+
+            {isDelivery && (
+              <>
+                <FormField control={form.control} name="delivery_cep" render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Seu nome *</FormLabel>
-                    <FormControl><Input placeholder="Nome completo" {...field} /></FormControl>
+                    <FormLabel>CEP</FormLabel>
+                    <FormControl>
+                      <div className="relative">
+                        <Input
+                          placeholder="00000-000"
+                          {...field}
+                          onChange={(e) => field.onChange(maskCEP(e.target.value))}
+                        />
+                        {cepLoading && <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
+                      </div>
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
 
-                {(isDelivery || isPickup) && (
-                  <FormField control={form.control} name="customer_phone" render={({ field }) => (
+                <FormField control={form.control} name="delivery_street" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Rua *</FormLabel>
+                    <FormControl><Input placeholder="Nome da rua" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField control={form.control} name="delivery_number" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Telefone / WhatsApp *</FormLabel>
+                      <FormLabel>Número *</FormLabel>
                       <FormControl>
                         <Input
-                          placeholder="(11) 99999-9999"
+                          placeholder="Nº"
                           {...field}
-                          onChange={(e) => field.onChange(maskPhone(e.target.value))}
+                          ref={(el) => {
+                            field.ref(el);
+                            (numberInputRef as React.MutableRefObject<HTMLInputElement | null>).current = el;
+                          }}
                         />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
-                )}
-
-                {isDelivery && (
-                  <>
-                    <FormField control={form.control} name="delivery_address" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Endereço completo *</FormLabel>
-                        <FormControl><Input placeholder="Rua, número, complemento, bairro" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={form.control} name="delivery_cep" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>CEP</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="00000-000"
-                            {...field}
-                            onChange={(e) => field.onChange(maskCEP(e.target.value))}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  </>
-                )}
-
-                {(isDelivery || isPickup) && (
-                  <FormField control={form.control} name="payment_method" render={({ field }) => (
+                  <FormField control={form.control} name="delivery_complement" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Forma de pagamento *</FormLabel>
-                      <FormControl>
-                        <RadioGroup onValueChange={field.onChange} value={field.value} className="space-y-2">
-                          {availablePayments.map(({ value, label }) => (
-                            <div key={value} className="flex items-center gap-2">
-                              <RadioGroupItem value={value} id={`pay-${value}`} />
-                              <Label htmlFor={`pay-${value}`} className="font-normal cursor-pointer">{label}</Label>
-                            </div>
-                          ))}
-                        </RadioGroup>
-                      </FormControl>
+                      <FormLabel>Complemento</FormLabel>
+                      <FormControl><Input placeholder="Apto, bloco..." {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
-                )}
+                </div>
 
-                {isDineIn && (
-                  <FormField control={form.control} name="table_number" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Número da mesa *</FormLabel>
-                      <FormControl><Input placeholder="Ex: 5" {...field} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                )}
-
-                <FormField control={form.control} name="notes" render={({ field }) => (
+                <FormField control={form.control} name="delivery_neighborhood" render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Observações</FormLabel>
-                    <FormControl><Textarea placeholder="Alguma observação para o pedido?" {...field} /></FormControl>
+                    <FormLabel>Bairro *</FormLabel>
+                    <FormControl><Input placeholder="Bairro" {...field} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
+              </>
+            )}
 
-                <Button type="submit" className="w-full" size="lg" disabled={submitting || belowMinimum}>
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                  {belowMinimum ? `Pedido mínimo: ${fmt(minimumOrder)}` : "Enviar Pedido"}
-                </Button>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
+            {isDineIn && (
+              <FormField control={form.control} name="table_number" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Número da mesa *</FormLabel>
+                  <FormControl><Input placeholder="Ex: 5" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            )}
+
+            {(isDelivery || isPickup) && (
+              <>
+                <Separator />
+                <FormField control={form.control} name="payment_method" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Forma de pagamento *</FormLabel>
+                    <FormControl>
+                      <RadioGroup onValueChange={field.onChange} value={field.value} className="grid grid-cols-2 gap-2">
+                        {availablePayments.map(({ value, label }) => (
+                          <label
+                            key={value}
+                            htmlFor={`pay-${value}`}
+                            className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
+                              field.value === value ? "border-primary bg-primary/5" : "hover:bg-accent/5"
+                            }`}
+                          >
+                            <RadioGroupItem value={value} id={`pay-${value}`} className="sr-only" />
+                            <span className="text-muted-foreground">{paymentIcons[value] || <Wallet className="h-4 w-4" />}</span>
+                            <span className="text-sm font-medium">{label}</span>
+                          </label>
+                        ))}
+                      </RadioGroup>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              </>
+            )}
+
+            <FormField control={form.control} name="notes" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Observações</FormLabel>
+                <FormControl><Textarea placeholder="Alguma observação para o pedido?" rows={2} {...field} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+          </form>
+        </Form>
+      </div>
+
+      {/* Sticky bottom bar */}
+      <div className="fixed bottom-0 left-0 right-0 bg-card border-t border-border p-4 shadow-[0_-4px_20px_-4px_hsl(var(--foreground)/0.08)]">
+        <div className="max-w-lg mx-auto">
+          {/* Totals summary */}
+          <div className="space-y-1 mb-3 text-sm">
+            {discount > 0 && (
+              <div className="flex justify-between text-emerald-600">
+                <span>Desconto</span>
+                <span>-{fmt(discount)}</span>
+              </div>
+            )}
+            {isDelivery && deliveryFee > 0 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Taxa de entrega</span>
+                <span>{fmt(deliveryFee)}</span>
+              </div>
+            )}
+          </div>
+          <Button
+            type="button"
+            className="w-full h-12 text-base font-semibold"
+            size="lg"
+            disabled={submitting || belowMinimum}
+            onClick={() => formRef.current?.requestSubmit()}
+          >
+            {submitting ? (
+              <Loader2 className="h-5 w-5 animate-spin mr-2" />
+            ) : null}
+            {belowMinimum
+              ? `Pedido mínimo: ${fmt(minimumOrder)}`
+              : (
+                <span className="flex items-center justify-between w-full">
+                  <span>Confirmar Pedido</span>
+                  <span>{fmt(totalAmount)}</span>
+                </span>
+              )
+            }
+          </Button>
+        </div>
       </div>
     </div>
   );

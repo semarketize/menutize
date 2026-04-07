@@ -227,10 +227,10 @@ export default function Orders() {
 
   const deleteOrder = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await withTimeout(
-        supabase.from("orders").delete().eq("id", id)
+      const result = await withTimeout(
+        supabase.from("orders").delete().eq("id", id).then(r => r)
       );
-      if (error) throw error;
+      if (result.error) throw result.error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-orders"] });

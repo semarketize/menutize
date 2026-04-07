@@ -388,13 +388,24 @@ export default function Checkout() {
               {items.map((item) => {
                 const optTotal = item.options.reduce((s, o) => s + o.price, 0);
                 return (
-                  <div key={item.id} className="space-y-0.5">
+                    <div key={item.id} className="space-y-0.5">
                     <div className="flex justify-between text-sm">
-                      <span>{item.quantity}x {item.name}
-                        {item.options.length > 0 && <span className="text-muted-foreground"> ({item.options.map(o => o.name).join(", ")})</span>}
-                      </span>
+                      <span>{item.quantity}x {item.name}</span>
                       <span className="font-medium">{fmt((item.price + optTotal) * item.quantity)}</span>
                     </div>
+                    {item.options.length > 0 && (() => {
+                      const grouped = item.options.reduce((acc, o) => {
+                        if (!acc[o.groupName]) acc[o.groupName] = [];
+                        acc[o.groupName].push(o);
+                        return acc;
+                      }, {} as Record<string, typeof item.options>);
+                      return Object.entries(grouped).map(([group, opts]) => (
+                        <p key={group} className="text-xs text-muted-foreground pl-4">
+                          <span className="font-medium">{group}:</span>{" "}
+                          {opts.map(o => o.name + (o.price > 0 ? ` (+${fmt(o.price)})` : "")).join(", ")}
+                        </p>
+                      ));
+                    })()}
                     {item.comboItems && item.comboItems.length > 0 && (
                       <p className="text-xs text-primary/70 pl-4">Combo: {item.comboItems.map(c => c.name).join(", ")}</p>
                     )}

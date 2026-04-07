@@ -52,6 +52,29 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
     enabled: !!isCombo && comboProductIds.length > 0,
   });
 
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    const scrollEl = scrollRef.current;
+    if (scrollEl && scrollEl.scrollTop > 0) return;
+    touchStartY.current = e.touches[0].clientY;
+    setIsSwiping(true);
+  }, []);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!isSwiping) return;
+    const delta = e.touches[0].clientY - touchStartY.current;
+    if (delta > 0) {
+      setSwipeY(delta);
+    }
+  }, [isSwiping]);
+
+  const handleTouchEnd = useCallback(() => {
+    if (swipeY > 120) {
+      onOpenChange(false);
+    }
+    setSwipeY(0);
+    setIsSwiping(false);
+  }, [swipeY, onOpenChange]);
+
   if (!product) return null;
 
   const isOnSale = isSaleActiveToday(product);

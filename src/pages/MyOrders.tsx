@@ -41,7 +41,8 @@ interface OrderResult {
 export default function MyOrders() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const navigate = useNavigate();
-  const { restaurantId } = useResolvedRestaurant();
+  const { data: restaurant } = useResolvedRestaurant(slugOrId);
+  const restaurantId = restaurant?.id;
 
   const [phone, setPhone] = useState("");
   const [searching, setSearching] = useState(false);

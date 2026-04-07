@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -147,6 +148,7 @@ function openWhatsApp(phone: string | null | undefined, orderNumber: number) {
 
 export default function Orders() {
   const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
+  const { user, session, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const { clearNotifications } = useOrderNotifications();
@@ -158,6 +160,10 @@ export default function Orders() {
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
+  const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
+  const [deletingOrderIds, setDeletingOrderIds] = useState<string[]>([]);
+
+  const isAuthReady = !!user && !!session && !authLoading;
 
   const handlePrint = useCallback((order: Order) => {
     if (thermalConnected) {
@@ -169,11 +175,34 @@ export default function Orders() {
     }
   }, [thermalConnected, thermalPrint, restaurant?.name]);
 
+  const getErrorMessage = useCallback((error: unknown) => {
+    if (error instanceof Error) return error.message;
+    return "Ocorreu um erro inesperado.";
+  }, []);
+
+  const ensureActiveSession = useCallback(async () => {
+    if (session?.user) return session;
+
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (!data.session?.user) {
+      throw new Error("Sua sessão expirou. Entre novamente para continuar.");
+    }
+
+    return data.session;
+  }, [session]);
+
+  const isOrderBusy = useCallback((orderId: string) => {
+    return updatingOrderIds.includes(orderId) || deletingOrderIds.includes(orderId);
+  }, [deletingOrderIds, updatingOrderIds]);
+
   useEffect(() => { clearNotifications(); }, [clearNotifications]);
 
   const { data: orders = [], isLoading } = useQuery({
-    queryKey: ["admin-orders", restaurant?.id, statusFilter, typeFilter],
+    queryKey: ["admin-orders", restaurant?.id, user?.id, statusFilter, typeFilter],
     queryFn: async () => {
+      await ensureActiveSession();
+
       let q = supabase.from("orders").select("*")
         .eq("restaurant_id", restaurant!.id)
         .order("created_at", { ascending: false })
@@ -184,7 +213,7 @@ export default function Orders() {
       if (error) throw error;
       return data as Order[];
     },
-    enabled: !!restaurant,
+    enabled: !!restaurant && isAuthReady,
   });
 
   const filteredOrders = orders.filter((o) => {
@@ -204,49 +233,101 @@ export default function Orders() {
 
   const updateStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      await ensureActiveSession();
+      if (!restaurant) throw new Error("Restaurante não encontrado.");
+
       const result = await withTimeout(
-        Promise.resolve(supabase.from("orders").update({ status: status as any }).eq("id", id))
+        Promise.resolve(
+          supabase
+            .from("orders")
+            .update({ status: status as any })
+            .eq("id", id)
+            .eq("restaurant_id", restaurant.id)
+            .select("*")
+        )
       );
+
       if (result.error) throw result.error;
-      return { id, status };
+
+      const updatedOrder = result.data?.[0] as Order | undefined;
+      if (!updatedOrder) {
+        throw new Error("Não foi possível confirmar a atualização do pedido.");
+      }
+
+      return updatedOrder;
     },
-    retry: 2,
-    retryDelay: 1000,
-    onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+    retry: 0,
+    onMutate: ({ id }) => {
+      setUpdatingOrderIds((current) => current.includes(id) ? current : [...current, id]);
+    },
+    onSuccess: (updatedOrder) => {
       toast({ title: "Status atualizado!" });
-      if (selected && selected.id === data.id) {
-        setSelected(prev => prev ? { ...prev, status: data.status as any } : null);
+      if (selected?.id === updatedOrder.id) {
+        setSelected(updatedOrder);
       }
     },
-    onError: (e) => {
-      toast({ title: "Erro ao atualizar status", description: e.message, variant: "destructive" });
-      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+    onError: (error) => {
+      toast({ title: "Erro ao atualizar status", description: getErrorMessage(error), variant: "destructive" });
+    },
+    onSettled: (_data, _error, variables) => {
+      setUpdatingOrderIds((current) => current.filter((orderId) => orderId !== variables.id));
+      void qc.invalidateQueries({ queryKey: ["admin-orders"] });
     },
   });
 
   const deleteOrder = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async (order: Order) => {
+      await ensureActiveSession();
+      if (!restaurant) throw new Error("Restaurante não encontrado.");
+
       const result = await withTimeout(
-        Promise.resolve(supabase.from("orders").delete().eq("id", id))
+        Promise.resolve(
+          supabase
+            .from("orders")
+            .delete()
+            .eq("id", order.id)
+            .eq("restaurant_id", restaurant.id)
+            .select("id")
+        )
       );
+
       if (result.error) throw result.error;
+      if (!result.data?.length) {
+        throw new Error("Não foi possível excluir este pedido.");
+      }
+
+      return order;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+    retry: 0,
+    onMutate: (order) => {
+      setDeletingOrderIds((current) => current.includes(order.id) ? current : [...current, order.id]);
+    },
+    onSuccess: (order) => {
       toast({ title: "Pedido excluído!" });
-      if (selected && deleteTarget && selected.id === deleteTarget.id) {
+      if (selected?.id === order.id) {
         setSelected(null);
       }
       setDeleteTarget(null);
     },
-    onError: (e) => {
-      toast({ title: "Erro ao excluir pedido", description: e.message, variant: "destructive" });
-      setDeleteTarget(null);
+    onError: (error) => {
+      toast({ title: "Erro ao excluir pedido", description: getErrorMessage(error), variant: "destructive" });
+    },
+    onSettled: (_data, _error, order) => {
+      setDeletingOrderIds((current) => current.filter((orderId) => orderId !== order.id));
+      void qc.invalidateQueries({ queryKey: ["admin-orders"] });
     },
   });
 
-  if (loadingRestaurant || isLoading) return <OrdersSkeleton />;
+  if (authLoading || loadingRestaurant || isLoading) return <OrdersSkeleton />;
+
+  if (!isAuthReady) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Pedidos" />
+        <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Sessão indisponível" description="Faça login novamente para gerenciar os pedidos." />
+      </div>
+    );
+  }
 
   if (!restaurant) {
     return (
@@ -275,7 +356,6 @@ export default function Orders() {
         </div>
       </PageHeader>
 
-      {/* Filters */}
       <div className="filter-bar">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors" />
@@ -336,35 +416,45 @@ export default function Orders() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredOrders.map((o) => (
-                  <TableRow key={o.id} className="admin-table-row">
-                    <TableCell className="font-medium text-sm">#{o.order_number}</TableCell>
-                    <TableCell className="text-sm">{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
-                    <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
-                    <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center text-xs">
-                        <span className={`status-dot status-dot-${o.status}`} />
-                        {statusLabels[o.status]}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground hidden sm:table-cell">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-0.5">
-                        <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
-                        {o.customer_phone && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
-                            <MessageCircle className="h-4 w-4" />
+                {filteredOrders.map((o) => {
+                  const deletingThisOrder = deletingOrderIds.includes(o.id);
+
+                  return (
+                    <TableRow key={o.id} className="admin-table-row">
+                      <TableCell className="font-medium text-sm">#{o.order_number}</TableCell>
+                      <TableCell className="text-sm">{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
+                      <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
+                      <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center text-xs">
+                          <span className={`status-dot status-dot-${o.status}`} />
+                          {statusLabels[o.status]}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground hidden sm:table-cell">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-0.5">
+                          <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
+                          {o.customer_phone && (
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
+                              <MessageCircle className="h-4 w-4" />
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive opacity-70 hover:opacity-100"
+                            onClick={() => setDeleteTarget(o)}
+                            disabled={isOrderBusy(o.id)}
+                          >
+                            {deletingThisOrder ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                           </Button>
-                        )}
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive opacity-70 hover:opacity-100" onClick={() => setDeleteTarget(o)}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>
@@ -385,9 +475,13 @@ export default function Orders() {
                     {columnOrders.length === 0 ? (
                       <div className="rounded-lg border-2 border-dashed p-6 text-center text-xs text-muted-foreground">Nenhum pedido</div>
                     ) : columnOrders.map((order) => (
-                      <KanbanCard key={order.id} order={order} onView={() => setSelected(order)}
+                      <KanbanCard
+                        key={order.id}
+                        order={order}
+                        onView={() => setSelected(order)}
                         onAdvance={nextStatus[order.status] ? () => updateStatus.mutate({ id: order.id, status: nextStatus[order.status] }) : undefined}
-                        isPending={updateStatus.isPending} />
+                        isPending={isOrderBusy(order.id)}
+                      />
                     ))}
                   </div>
                 </ScrollArea>
@@ -397,8 +491,7 @@ export default function Orders() {
         </div>
       )}
 
-      {/* Order Detail Dialog */}
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="max-w-md">
           {selected && (
             <>
@@ -434,20 +527,34 @@ export default function Orders() {
               </div>
               <DialogFooter className="flex-col gap-2 sm:flex-col">
                 {nextStatus[selected.status] && (
-                  <Button className="w-full" onClick={() => {
-                    updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] });
-                  }} disabled={updateStatus.isPending}>
-                    {updateStatus.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                  <Button
+                    className="w-full"
+                    onClick={() => updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] })}
+                    disabled={isOrderBusy(selected.id)}
+                  >
+                    {updatingOrderIds.includes(selected.id) && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                     Avançar para: {statusLabels[nextStatus[selected.status]]}
                   </Button>
                 )}
                 {selected.status !== "cancelled" && selected.status !== "delivered" && (
-                  <Button variant="destructive" className="w-full" onClick={() => { updateStatus.mutate({ id: selected.id, status: "cancelled" }); }}>
+                  <Button
+                    variant="destructive"
+                    className="w-full"
+                    onClick={() => updateStatus.mutate({ id: selected.id, status: "cancelled" })}
+                    disabled={isOrderBusy(selected.id)}
+                  >
+                    {updatingOrderIds.includes(selected.id) && selected.status !== "cancelled" && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                     Cancelar Pedido
                   </Button>
                 )}
-                <Button variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setDeleteTarget(selected)}>
-                  <Trash2 className="h-4 w-4 mr-2" /> Excluir Pedido
+                <Button
+                  variant="outline"
+                  className="w-full text-destructive hover:text-destructive"
+                  onClick={() => setDeleteTarget(selected)}
+                  disabled={isOrderBusy(selected.id)}
+                >
+                  {deletingOrderIds.includes(selected.id) ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
+                  Excluir Pedido
                 </Button>
               </DialogFooter>
             </>
@@ -455,8 +562,14 @@ export default function Orders() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleteOrder.isPending) {
+            setDeleteTarget(null);
+          }
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir pedido #{deleteTarget?.order_number}?</AlertDialogTitle>
@@ -469,7 +582,12 @@ export default function Orders() {
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteOrder.isPending}
-              onClick={() => deleteTarget && deleteOrder.mutate(deleteTarget.id)}
+              onClick={(event) => {
+                event.preventDefault();
+                if (deleteTarget) {
+                  deleteOrder.mutate(deleteTarget);
+                }
+              }}
             >
               {deleteOrder.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               Excluir

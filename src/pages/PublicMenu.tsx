@@ -14,6 +14,7 @@ import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;

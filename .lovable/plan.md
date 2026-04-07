@@ -1,37 +1,32 @@
+## Mover botão de promoções do banner para ao lado do "Ver mais"
 
+### O que muda
 
-## Corrigir transição carrinho → checkout + animação de entrada
+O badge de promoções que hoje fica sobreposto no canto superior esquerdo do banner (linha 222-229) será removido de lá e reposicionado ao lado do botão "Ver mais" depois do elemento de divisória, na linha do cabeçalho do restaurante (linha 247-249). O novo botão terá mais destaque visual e texto com "P" maiúsculo ("Promoções").
 
-### Problema
+### Alteração em `src/pages/PublicMenu.tsx`
 
-Ao clicar "Finalizar Pedido", o sheet fecha (`setOpen(false)`) mas a navegação só ocorre 300ms depois via `setTimeout`. Nesse intervalo, o botão flutuante do carrinho reaparece mostrando "Aguarde" brevemente antes de navegar. Isso causa o "bugzinho" visual.
-
-### Correções
-
-**1. `src/components/menu/CartSidebar.tsx` — Eliminar o flash do FAB**
-
-- Esconder o `SheetTrigger` (botão flutuante) quando `navigating` é `true`, não apenas desabilitar o botão dentro do sheet
-- Navegar imediatamente ao invés de esperar 300ms. O sheet fecha sozinho quando o componente desmonta na navegação
+1. **Remover** o bloco do promo badge absoluto no banner (linhas 222-229)
+2. **Adicionar** o botão de promoções na mesma linha do "Ver mais" (após o separador vertical), com estilo de destaque:
 
 ```tsx
-const handleCheckout = () => {
-  setNavigating(true);
-  setOpen(false);
-  navigate(`/menu/${slugOrId}/delivery/checkout`);
-};
+<div className="flex items-center gap-2 mt-2 text-xs">
+  <button onClick={() => setInfoSheetOpen(true)} className="...">
+    Ver mais <ChevronRight className="h-3 w-3" />
+  </button>
+  {promoCount > 0 && !isDineIn && (
+    <>
+      <div className="h-4 w-px bg-gray-300" />
+      <button
+        onClick={() => setSalesOpen(true)}
+        className="flex items-center gap-1 px-3 py-1 rounded-full bg-pink-600 text-white text-xs font-semibold shadow-sm hover:bg-pink-700 transition-colors"
+      >
+        <Tag className="h-3 w-3" />
+        {promoCount} Promoções
+      </button>
+    </>
+  )}
+</div>
 ```
 
-- No render do trigger: `{totalItems > 0 && !navigating && ( <SheetTrigger> ... )}`
-
-**2. `src/pages/Checkout.tsx` — Animação fade-in/slide-up**
-
-- Envolver o conteúdo principal da página em um `div` com classes de animação na entrada:
-```tsx
-<div className="animate-fade-up min-h-screen ...">
-```
-- Usar o keyframe `fade-up` já existente no `tailwind.config.ts` (de 0,4s ease-out com translateY)
-
-### Arquivos alterados
-1. `src/components/menu/CartSidebar.tsx` — navegação imediata + esconder FAB durante transição
-2. `src/pages/Checkout.tsx` — adicionar classe `animate-fade-up` no wrapper principal
-
+O botão fica com fundo rosa/pink, texto branco, tamanho levemente maior que o badge antigo, e "Promoções" com P maiúsculo. O banner ficará mais limpo sem sobreposição.

@@ -1,38 +1,23 @@
 
 
-## Configuração para Deploy na Vercel
+## Correção: Quadrado cinza transparente no Dashboard
 
-### O que precisa ser feito
+### Causa raiz
 
-Como o projeto é uma SPA (Single Page Application) com React Router, a Vercel precisa de um arquivo de configuração para redirecionar todas as rotas para `index.html`. Sem isso, qualquer rota diferente de `/` retorna 404.
+Na linha 91-92 do `Dashboard.tsx`, cada card de resumo tem um `<div className="absolute inset-0 ...">` para criar um gradiente decorativo. Porém, o componente `Card` não tem `position: relative`, então esse div absoluto "escapa" do card e se posiciona em relação ao ancestral posicionado mais próximo — criando aquele retângulo cinza transparente que cobre parte da tela.
 
-### Plano
+### Correção
 
-**1. Criar `vercel.json` na raiz do projeto**
+Adicionar `relative` à classe do `Card` na linha 91 para que o gradiente absoluto fique contido dentro do card:
 
-Arquivo de configuração com rewrite rule para SPA:
-```json
-{
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
-}
+**`src/pages/admin/Dashboard.tsx` — linha 91:**
+```
+// De:
+<Card key={card.title} className="admin-card border-border/40 overflow-hidden"
+
+// Para:
+<Card key={card.title} className="admin-card border-border/40 overflow-hidden relative"
 ```
 
-**2. Passos na Vercel (manual, feito por você)**
-
-1. Acesse [vercel.com](https://vercel.com) e conecte o repositório Git do projeto
-2. Na configuração do projeto:
-   - **Framework Preset**: Vite
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-3. Aponte o domínio `menutize.minhavitrinedigital.com.br`:
-   - Na Vercel: **Settings → Domains → Add** → digite o domínio
-   - No seu provedor DNS: crie um **CNAME** apontando para `cname.vercel-dns.com`
-   - Remova qualquer registro A/CNAME antigo conflitante para esse subdomínio
-4. A Vercel provisiona SSL automaticamente após verificação DNS
-
-### Detalhe técnico
-
-O único arquivo a criar no código é o `vercel.json`. Todo o resto é configuração externa na plataforma Vercel e no provedor DNS.
+Uma única palavra resolve o problema.
 

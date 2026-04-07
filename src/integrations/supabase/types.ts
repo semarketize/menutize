@@ -349,6 +349,7 @@ export type Database = {
           phone: string
           pickup_time_max: number | null
           pickup_time_min: number | null
+          slug: string
           theme_bg_color: string | null
           theme_primary_color: string | null
           theme_secondary_color: string | null
@@ -388,6 +389,7 @@ export type Database = {
           phone: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          slug: string
           theme_bg_color?: string | null
           theme_primary_color?: string | null
           theme_secondary_color?: string | null
@@ -427,6 +429,7 @@ export type Database = {
           phone?: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          slug?: string
           theme_bg_color?: string | null
           theme_primary_color?: string | null
           theme_secondary_color?: string | null

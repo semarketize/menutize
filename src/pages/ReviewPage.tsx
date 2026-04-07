@@ -8,13 +8,22 @@ import { Star, Check, ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function ReviewPage() {
-  const { restaurantId, orderId } = useParams<{ restaurantId: string; orderId: string }>();
+  const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const { toast } = useToast();
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
+
+  // Resolve restaurant ID from order
+  const resolveRestaurantId = async () => {
+    if (!orderId) return;
+    const { data } = await supabase.from("orders").select("restaurant_id").eq("id", orderId).single();
+    if (data) setRestaurantId(data.restaurant_id);
+  };
+  useState(() => { resolveRestaurantId(); });
 
   const handleSubmit = async () => {
     if (rating === 0) {
@@ -49,7 +58,7 @@ export default function ReviewPage() {
             <h2 className="text-xl font-bold">Obrigado pela avaliação!</h2>
             <p className="text-muted-foreground">Sua opinião é muito importante para nós.</p>
             <Button asChild variant="outline">
-              <Link to={`/menu/${restaurantId}/delivery`}>Voltar ao cardápio</Link>
+              <Link to={`/menu/${slugOrId}/delivery`}>Voltar ao cardápio</Link>
             </Button>
           </CardContent>
         </Card>
@@ -61,7 +70,7 @@ export default function ReviewPage() {
     <div className="min-h-screen bg-background p-4">
       <div className="max-w-md mx-auto space-y-4">
         <Button variant="ghost" asChild>
-          <Link to={`/menu/${restaurantId}/pedido/${orderId}`}>
+          <Link to={`/menu/${slugOrId}/pedido/${orderId}`}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Voltar
           </Link>
         </Button>

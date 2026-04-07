@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Tables, TablesUpdate } from "@/integrations/supabase/types";
 import { useToast } from "@/hooks/use-toast";
+import { generateSlug } from "@/lib/slug";
 
 export type Restaurant = Tables<"restaurants">;
 
@@ -28,23 +29,33 @@ export function useRestaurant() {
   const upsertMutation = useMutation({
     mutationFn: async (values: Partial<TablesUpdate<"restaurants">> & { name: string; phone: string }) => {
       const existing = query.data;
+      const slug = generateSlug(values.name);
       if (existing) {
         const { data, error } = await supabase
           .from("restaurants")
-          .update(values)
+          .update({ ...values, slug: slug + "-" + existing.id.slice(0, 4) })
           .eq("id", existing.id)
           .select()
           .single();
         if (error) throw error;
         return data;
       } else {
+        // For new restaurants, we'll set slug after getting the ID
         const { data, error } = await supabase
           .from("restaurants")
-          .insert({ ...values, owner_id: user!.id })
+          .insert({ ...values, owner_id: user!.id, slug: slug + "-" + Date.now().toString(36).slice(-4) })
           .select()
           .single();
         if (error) throw error;
-        return data;
+        // Update slug with actual ID suffix
+        const { data: updated, error: updateError } = await supabase
+          .from("restaurants")
+          .update({ slug: slug + "-" + data.id.slice(0, 4) })
+          .eq("id", data.id)
+          .select()
+          .single();
+        if (updateError) throw updateError;
+        return updated;
       }
     },
     onSuccess: () => {

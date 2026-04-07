@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -50,11 +50,10 @@ interface DeliveryZone {
 }
 
 export default function Checkout() {
-  const { restaurantId } = useParams<{ restaurantId: string }>();
-  const [searchParams] = useSearchParams();
+  const { slugOrId } = useParams<{ slugOrId: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { items, subtotal, orderType, tableNumber, clearCart } = useCart();
+  const { items, subtotal, orderType, tableNumber, clearCart, restaurantId } = useCart();
   const [submitting, setSubmitting] = useState(false);
 
   // Coupon state
@@ -72,7 +71,7 @@ export default function Checkout() {
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [selectedZone, setSelectedZone] = useState<string>("");
 
-  const tableFromUrl = searchParams.get("mesa") || tableNumber || "";
+  const tableFromUrl = tableNumber || "";
   const isDelivery = orderType === "delivery";
   const schema = isDelivery ? deliverySchema : dineInSchema;
 
@@ -225,7 +224,7 @@ export default function Checkout() {
       }
 
       clearCart();
-      navigate(`/menu/${restaurantId}/pedido/${data.id}`);
+      navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast({ title: "Erro ao enviar pedido", description: err.message, variant: "destructive" });
     } finally {

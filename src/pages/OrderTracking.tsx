@@ -24,7 +24,7 @@ const statusConfig: Record<string, { label: string; icon: any; color: string; st
 const steps = ["pending", "confirmed", "preparing", "ready", "delivered"];
 
 export default function OrderTracking() {
-  const { restaurantId, orderId } = useParams<{ restaurantId: string; orderId: string }>();
+  const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -72,7 +72,7 @@ export default function OrderTracking() {
           <CardContent className="py-10 text-center space-y-4">
             <p className="text-muted-foreground">Pedido não encontrado.</p>
             <Button asChild variant="outline">
-              <Link to={`/menu/${restaurantId}/delivery`}>Voltar ao cardápio</Link>
+              <Link to={`/menu/${slugOrId}/delivery`}>Voltar ao cardápio</Link>
             </Button>
           </CardContent>
         </Card>
@@ -174,13 +174,13 @@ export default function OrderTracking() {
         <div className="text-center space-x-3">
           {order.status === "delivered" && (
             <Button asChild>
-              <Link to={`/menu/${restaurantId}/pedido/${orderId}/avaliar`}>
+              <Link to={`/menu/${slugOrId}/pedido/${orderId}/avaliar`}>
                 <Star className="h-4 w-4 mr-2" /> Avaliar pedido
               </Link>
             </Button>
           )}
           <Button asChild variant="outline">
-            <Link to={`/menu/${restaurantId}/delivery`}>Fazer novo pedido</Link>
+            <Link to={`/menu/${slugOrId}/delivery`}>Fazer novo pedido</Link>
           </Button>
         </div>
       </div>

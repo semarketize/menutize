@@ -29,8 +29,9 @@ export default function MenuPreview() {
   }
 
   const baseUrl = window.location.origin;
-  const deliveryUrl = `${baseUrl}/menu/${restaurant.id}/delivery`;
-  const mesaUrl = `${baseUrl}/menu/${restaurant.id}/mesa`;
+  const slug = (restaurant as any).slug || restaurant.id;
+  const deliveryUrl = `${baseUrl}/menu/${slug}/delivery`;
+  const mesaUrl = `${baseUrl}/menu/${slug}/mesa`;
 
   const copyUrl = (url: string) => {
     navigator.clipboard.writeText(url);

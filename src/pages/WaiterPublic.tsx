@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useResolvedRestaurant } from "@/hooks/useResolvedRestaurant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,7 +51,7 @@ const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export default function WaiterPublic() {
-  const { restaurantId } = useParams<{ restaurantId: string }>();
+  const { slugOrId } = useParams<{ slugOrId: string }>();
   const { toast } = useToast();
 
   const [authenticated, setAuthenticated] = useState(false);
@@ -73,20 +74,8 @@ export default function WaiterPublic() {
   const [searchQuery, setSearchQuery] = useState("");
 
   // Fetch restaurant
-  const { data: restaurant, isLoading: loadingRestaurant } = useQuery({
-    queryKey: ["waiter-restaurant", restaurantId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("restaurants")
-        .select("*")
-        .eq("id", restaurantId!)
-        .eq("is_active", true)
-        .single();
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!restaurantId,
-  });
+  const { data: restaurant, isLoading: loadingRestaurant } = useResolvedRestaurant(slugOrId);
+  const restaurantId = restaurant?.id;
 
   // Fetch categories
   const { data: categories = [] } = useQuery({

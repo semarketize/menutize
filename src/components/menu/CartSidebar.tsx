@@ -78,6 +78,14 @@ export function CartSidebar() {
                               {item.options.map((o) => o.name).join(", ")}
                             </p>
                           )}
+                          {item.comboItems && item.comboItems.length > 0 && (
+                            <p className="text-xs text-orange-600 truncate">
+                              Combo: {item.comboItems.map((c) => c.name).join(", ")}
+                            </p>
+                          )}
+                          {item.notes && (
+                            <p className="text-xs text-gray-400 italic truncate">Obs: {item.notes}</p>
+                          )}
                           <p className="text-sm font-bold text-green-700 mt-1">{fmt(lineTotal)}</p>
                           <div className="flex items-center gap-1.5 mt-2">
                             <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => updateQuantity(item.id, item.quantity - 1)}>

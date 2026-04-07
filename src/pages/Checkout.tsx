@@ -281,6 +281,9 @@ export default function Checkout() {
                     </span>
                     <span className="font-medium">{fmt((item.price + optTotal) * item.quantity)}</span>
                   </div>
+                  {item.comboItems && item.comboItems.length > 0 && (
+                    <p className="text-xs text-orange-600 pl-4">Combo: {item.comboItems.map(c => c.name).join(", ")}</p>
+                  )}
                   {item.notes && (
                     <p className="text-xs text-muted-foreground italic pl-4">Obs: {item.notes}</p>
                   )}

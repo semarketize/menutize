@@ -30,11 +30,26 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   const [comboSelections, setComboSelections] = useState<Record<string, string[]>>({});
   const [observations, setObservations] = useState("");
 
+  const groups = product ? (product.option_groups as unknown as OptionGroup[]) || [] : [];
+  const comboGroups = product ? (product.combo_groups as unknown as ComboGroup[]) || [] : [];
+  const isCombo = product?.is_combo && comboGroups.length > 0;
+  const comboProductIds = comboGroups.flatMap((g) => g.product_ids);
+
+  // Fetch combo products — must be before any early return
+  const { data: comboProducts } = useQuery({
+    queryKey: ["combo-products", comboProductIds],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("products")
+        .select("id, name, price, image_url")
+        .in("id", comboProductIds);
+      return data || [];
+    },
+    enabled: !!isCombo && comboProductIds.length > 0,
+  });
+
   if (!product) return null;
 
-  const groups = (product.option_groups as unknown as OptionGroup[]) || [];
-  const comboGroups = (product.combo_groups as unknown as ComboGroup[]) || [];
-  const isCombo = product.is_combo && comboGroups.length > 0;
   const isOnSale = isSaleActiveToday(product);
   const basePrice = isOnSale ? product.sale_price! : product.price;
 
@@ -48,20 +63,6 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   }, 0);
 
   const totalPrice = (basePrice + optionsPrice) * quantity;
-
-  // Fetch combo products
-  const comboProductIds = comboGroups.flatMap((g) => g.product_ids);
-  const { data: comboProducts } = useQuery({
-    queryKey: ["combo-products", comboProductIds],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("products")
-        .select("id, name, price, image_url")
-        .in("id", comboProductIds);
-      return data || [];
-    },
-    enabled: isCombo && comboProductIds.length > 0,
-  });
 
   const handleAdd = () => {
     const cartOptions: CartItemOption[] = [];

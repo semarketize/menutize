@@ -70,7 +70,7 @@ export default function ReviewPage() {
     <div className="min-h-screen bg-background p-4">
       <div className="max-w-md mx-auto space-y-4">
         <Button variant="ghost" asChild>
-          <Link to={`/menu/${restaurantId}/pedido/${orderId}`}>
+          <Link to={`/menu/${slugOrId}/pedido/${orderId}`}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Voltar
           </Link>
         </Button>

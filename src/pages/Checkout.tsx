@@ -54,6 +54,7 @@ export default function Checkout() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { items, subtotal, orderType, tableNumber, clearCart, restaurantId } = useCart();
+  const [submitting, setSubmitting] = useState(false);
 
   // Coupon state
   const [couponCode, setCouponCode] = useState("");

@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { ShoppingBag, Plus, Minus, Trash2, Truck, Store } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -15,6 +15,17 @@ export function CartSidebar() {
   const navigate = useNavigate();
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const [open, setOpen] = useState(false);
+  const [pulse, setPulse] = useState(false);
+  const prevCount = useRef(totalItems);
+
+  useEffect(() => {
+    if (totalItems > prevCount.current) {
+      setPulse(true);
+      const t = setTimeout(() => setPulse(false), 600);
+      return () => clearTimeout(t);
+    }
+    prevCount.current = totalItems;
+  }, [totalItems]);
 
   const isPickup = orderType === "pickup";
 

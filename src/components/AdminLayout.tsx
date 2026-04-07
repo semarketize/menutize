@@ -46,7 +46,7 @@ function AdminHeaderContent() {
   const { restaurant } = useRestaurant();
   const location = useLocation();
   const navigate = useNavigate();
-  const isMobile = useMobile();
+  const isMobile = useIsMobile();
   const { pendingCount } = useOrderNotifications();
 
   const currentTitle = routeTitles[location.pathname] || "Painel Administrativo";

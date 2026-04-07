@@ -29,6 +29,10 @@ export function ProductModal({ open, onOpenChange, product, disabled }: Props) {
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [comboSelections, setComboSelections] = useState<Record<string, string[]>>({});
   const [observations, setObservations] = useState("");
+  const [swipeY, setSwipeY] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
+  const touchStartY = useRef(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const groups = product ? (product.option_groups as unknown as OptionGroup[]) || [] : [];
   const comboGroups = product ? (product.combo_groups as unknown as ComboGroup[]) || [] : [];

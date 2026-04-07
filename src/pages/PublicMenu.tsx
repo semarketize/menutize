@@ -99,6 +99,20 @@ function MenuContent() {
     setSalesOpen(true);
   };
 
+  // Auto-open promos on first visit of the day
+  useEffect(() => {
+    const saleProducts = products.filter((p) => p.is_on_sale && !(p as any).is_paused);
+    if (saleProducts.length === 0) return;
+    const today = new Date().toDateString();
+    const key = `promos_shown_${restaurantId}`;
+    if (sessionStorage.getItem(key) === today) return;
+    const timer = setTimeout(() => {
+      sessionStorage.setItem(key, today);
+      setSalesOpen(true);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [products, restaurantId]);
+
   // Filter out paused products and apply search
   const availableProducts = products.filter((p) => !(p as any).is_paused);
   const filteredProducts = availableProducts.filter((p) => {

@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Mail, Lock, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
 
-type AuthView = "login" | "register" | "forgot";
+type AuthView = "login" | "forgot";
 
 export default function Auth() {
   const [view, setView] = useState<AuthView>("login");

@@ -161,6 +161,7 @@ export function useSuperUsers() {
         roles: rolesMap.get(p.user_id) || [],
         email: authMap.get(p.user_id)?.email || null,
         last_sign_in_at: authMap.get(p.user_id)?.last_sign_in_at || null,
+        banned_until: authMap.get(p.user_id)?.banned_until || null,
       }));
     },
   });

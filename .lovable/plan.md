@@ -1,18 +1,51 @@
 
 
-## Corrigir posicionamento do botão do carrinho no mobile
+## Validação de delivery_mode e escolha Entrega/Retirada no cardápio
 
-### Problema
-O botão "Ver sacola" no mobile (`CartSidebar.tsx`, linha 36) usa `fixed bottom-14`, que cola exatamente na borda superior do `MobileBottomNav` (que tem `h-14`). Com o `safe-area-bottom` do nav e possíveis variações de viewport, o botão invade o espaço do menu inferior. O comportamento de sumir ao scrollar para cima pode ser causado por interação com o viewport do navegador mobile.
+### Contexto
+- O restaurante tem `delivery_mode`: `"delivery"`, `"pickup"`, `"both"` ou `"dine_in_only"` (conforme enum no DB)
+- Atualmente, as rotas `/menu/:slug/delivery` e `/menu/:slug/mesa` não validam se o modo é compatível
+- No cardápio delivery, não há opção para o cliente alternar entre entrega e retirada
+- No cardápio mesa (`dine_in`), é apenas visualização — sem carrinho/pedido
 
-### Solução
+### Alterações
 
-**Arquivo: `src/components/menu/CartSidebar.tsx`**
-- Alterar o posicionamento do botão mobile de `bottom-14` para `bottom-[4.5rem]` (~72px), criando folga entre o botão e o nav inferior
-- Reduzir margens laterais de `left-4 right-4` para garantir que não fique grudado nas bordas
+**1. MenuLayout.tsx — Validar delivery_mode e redirecionar**
+- Após carregar o restaurante, verificar `restaurant.delivery_mode`:
+  - Se rota é `/delivery` mas modo é `"dine_in_only"` → redirecionar para `/mesa`
+  - Se rota é `/mesa` mas modo é somente delivery → redirecionar para `/delivery`
+  - Se modo é `"delivery"` (só entrega, sem retirada) ou `"pickup"` (só retirada) → permitir a rota `/delivery` mas forçar o orderType correto
+  - Se modo é `"both"` → permitir rota `/delivery` com seletor de entrega/retirada
 
-**Arquivo: `src/components/menu/MobileBottomNav.tsx`**
-- Garantir que o z-index do nav (`z-40`) não conflite com o botão do carrinho (`z-50`) — já está correto, apenas confirmar
+**2. CartContext.tsx — Tornar orderType mutável**
+- Adicionar `setOrderType` ao contexto para permitir alternância entre `"delivery"` e `"pickup"` (novo valor) dentro da mesma sessão
+- Nota: internamente, `"pickup"` será tratado como variante de delivery (sem endereço, sem taxa)
 
-Mudança é mínima: apenas ajustar a classe `bottom-14` → `bottom-[4.5rem]` no botão mobile do carrinho.
+**3. PublicMenu.tsx — Seletor Entrega/Retirada**
+- No header do cardápio (onde atualmente mostra "Entrega" ou "Retirada" fixo), transformar em toggle clicável quando `delivery_mode === "both"`
+- UI: dois botões pill/segmented control (`Entrega | Retirada`) com ícones Truck e Store
+- Quando `delivery_mode` é apenas `"delivery"` ou `"pickup"`, mostrar fixo sem toggle
+- No modo `dine_in` (mesa): esconder carrinho, esconder botão "Ver sacola", mostrar apenas cardápio de visualização
+
+**4. PublicMenu.tsx — Modo mesa como somente visualização**
+- Quando `orderType === "dine_in"`:
+  - Não mostrar CartSidebar
+  - Não mostrar MobileBottomNav (ou mostrar sem ícone do carrinho)
+  - ProductModal abre para ver detalhes mas sem botão "Adicionar ao carrinho"
+  - Mostrar badge "Cardápio Digital" no header
+
+**5. Checkout.tsx — Adaptar para pickup**
+- Quando orderType é pickup: não exigir endereço/CEP, não cobrar taxa de entrega
+- Mostrar campos apropriados (nome, telefone, pagamento, observações)
+
+**6. CartSidebar.tsx — Mostrar modo selecionado**
+- No resumo do carrinho, indicar se é "Entrega" ou "Retirada"
+
+### Arquivos alterados
+1. `src/pages/MenuLayout.tsx` — Validação de delivery_mode + redirecionamento
+2. `src/contexts/CartContext.tsx` — orderType mutável com `setOrderType`
+3. `src/pages/PublicMenu.tsx` — Toggle entrega/retirada + modo visualização mesa
+4. `src/components/menu/ProductModal.tsx` — Esconder botão adicionar no modo mesa
+5. `src/components/menu/CartSidebar.tsx` — Indicar modo + esconder no dine_in
+6. `src/pages/Checkout.tsx` — Adaptar formulário para pickup vs delivery
 

@@ -52,11 +52,12 @@ export default function Reviews() {
 
       {/* Summary */}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Média Geral</CardTitle>
+        <Card className="admin-card border-border/40 overflow-hidden relative">
+          <div className="absolute inset-0 bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 pointer-events-none" />
+          <CardHeader className="relative">
+            <CardTitle className="text-sm font-semibold">Média Geral</CardTitle>
           </CardHeader>
-          <CardContent className="flex items-center gap-4">
+          <CardContent className="relative flex items-center gap-4">
             <div className="text-4xl font-bold text-primary">{fmt(avgRating)}</div>
             <div>
               <div className="flex gap-0.5">
@@ -72,19 +73,19 @@ export default function Reviews() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-border/40">
           <CardHeader>
-            <CardTitle className="text-base">Distribuição</CardTitle>
+            <CardTitle className="text-sm font-semibold">Distribuição</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {ratingCounts.map(({ star, count, pct }) => (
               <div key={star} className="flex items-center gap-2 text-sm">
-                <span className="w-4 text-right">{star}</span>
+                <span className="w-4 text-right text-xs">{star}</span>
                 <Star className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
                 <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full rounded-full bg-yellow-400" style={{ width: `${pct}%` }} />
+                  <div className="h-full rounded-full bg-yellow-400 transition-all duration-500" style={{ width: `${pct}%` }} />
                 </div>
-                <span className="w-8 text-right text-muted-foreground">{count}</span>
+                <span className="w-8 text-right text-muted-foreground text-xs">{count}</span>
               </div>
             ))}
           </CardContent>

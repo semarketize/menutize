@@ -1,3 +1,4 @@
+import { memo, useMemo, useState } from "react";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -5,10 +6,46 @@ import { Badge } from "@/components/ui/badge";
 import { ExternalLink, Copy, Loader2, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const PreviewFrame = memo(function PreviewFrame({ url }: { url: string }) {
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <div className="mx-auto max-w-sm border rounded-2xl overflow-hidden shadow-lg relative" style={{ height: "600px" }}>
+      {!loaded && (
+        <div className="absolute inset-0 flex flex-col gap-3 p-4">
+          <Skeleton className="h-32 w-full rounded-xl" />
+          <Skeleton className="h-6 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-20 w-full rounded-lg" />
+          <Skeleton className="h-20 w-full rounded-lg" />
+          <Skeleton className="h-20 w-full rounded-lg" />
+        </div>
+      )}
+      <iframe
+        src={url}
+        className={`w-full h-full ${loaded ? "opacity-100" : "opacity-0"}`}
+        title="Preview do cardápio"
+        onLoad={() => setLoaded(true)}
+      />
+    </div>
+  );
+});
 
 export default function MenuPreview() {
   const { restaurant, isLoading, isError, refetch } = useRestaurant();
   const { toast } = useToast();
+
+  const slug = useMemo(() => (restaurant as any)?.slug || restaurant?.id, [restaurant]);
+  const baseUrl = window.location.origin;
+  const deliveryUrl = useMemo(() => slug ? `${baseUrl}/menu/${slug}/delivery` : "", [slug, baseUrl]);
+  const mesaUrl = useMemo(() => slug ? `${baseUrl}/menu/${slug}/mesa` : "", [slug, baseUrl]);
+
+  const copyUrl = (url: string) => {
+    navigator.clipboard.writeText(url);
+    toast({ title: "Link copiado!" });
+  };
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
@@ -27,16 +64,6 @@ export default function MenuPreview() {
     return <div className="space-y-6"><PageHeader title="Preview do Cardápio" icon={<Eye className="h-5 w-5" />} />
       <Card><CardContent className="py-10 text-center text-muted-foreground">Configure seu restaurante primeiro.</CardContent></Card></div>;
   }
-
-  const baseUrl = window.location.origin;
-  const slug = (restaurant as any).slug || restaurant.id;
-  const deliveryUrl = `${baseUrl}/menu/${slug}/delivery`;
-  const mesaUrl = `${baseUrl}/menu/${slug}/mesa`;
-
-  const copyUrl = (url: string) => {
-    navigator.clipboard.writeText(url);
-    toast({ title: "Link copiado!" });
-  };
 
   return (
     <div className="space-y-6">
@@ -91,9 +118,7 @@ export default function MenuPreview() {
       <Card className="border-border/60">
         <CardHeader><CardTitle className="text-base">Visualização</CardTitle></CardHeader>
         <CardContent>
-          <div className="mx-auto max-w-sm border rounded-2xl overflow-hidden shadow-lg" style={{ height: "600px" }}>
-            <iframe src={deliveryUrl} className="w-full h-full" title="Preview do cardápio" />
-          </div>
+          {deliveryUrl && <PreviewFrame url={deliveryUrl} />}
         </CardContent>
       </Card>
     </div>

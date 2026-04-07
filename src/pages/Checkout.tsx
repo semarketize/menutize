@@ -100,6 +100,15 @@ export default function Checkout() {
   const isDineIn = orderType === "dine_in";
   const schema = isDelivery ? deliverySchema : isDineIn ? dineInSchema : pickupSchema;
 
+  // Load saved customer data from localStorage
+  const savedCustomer = (() => {
+    try {
+      const key = `customer_data_${restaurantId}`;
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  })();
+
   const { data: restaurant } = useQuery({
     queryKey: ["checkout-restaurant", restaurantId],
     queryFn: async () => {
@@ -133,10 +142,29 @@ export default function Checkout() {
   const form = useForm<any>({
     resolver: zodResolver(schema),
     defaultValues: isDelivery
-      ? { customer_name: "", customer_phone: "", delivery_cep: "", delivery_street: "", delivery_number: "", delivery_complement: "", delivery_neighborhood: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
+      ? {
+          customer_name: savedCustomer?.customer_name || "",
+          customer_phone: savedCustomer?.customer_phone || "",
+          delivery_cep: savedCustomer?.delivery_cep || "",
+          delivery_street: savedCustomer?.delivery_street || "",
+          delivery_number: savedCustomer?.delivery_number || "",
+          delivery_complement: savedCustomer?.delivery_complement || "",
+          delivery_neighborhood: savedCustomer?.delivery_neighborhood || "",
+          payment_method: availablePayments[0]?.value || "pix",
+          notes: "",
+        }
       : isPickup
-        ? { customer_name: "", customer_phone: "", payment_method: availablePayments[0]?.value || "pix", notes: "" }
-        : { customer_name: "", table_number: tableFromUrl, notes: "" },
+        ? {
+            customer_name: savedCustomer?.customer_name || "",
+            customer_phone: savedCustomer?.customer_phone || "",
+            payment_method: availablePayments[0]?.value || "pix",
+            notes: "",
+          }
+        : {
+            customer_name: savedCustomer?.customer_name || "",
+            table_number: tableFromUrl,
+            notes: "",
+          },
   });
 
   const numberInputRef = useRef<HTMLInputElement>(null);
@@ -318,6 +346,22 @@ export default function Checkout() {
         .single();
 
       if (error) throw error;
+
+      // Save customer data to localStorage for future auto-fill
+      try {
+        const customerData: Record<string, string> = {
+          customer_name: values.customer_name,
+        };
+        if (values.customer_phone) customerData.customer_phone = values.customer_phone;
+        if (isDelivery) {
+          if (values.delivery_cep) customerData.delivery_cep = values.delivery_cep;
+          if (values.delivery_street) customerData.delivery_street = values.delivery_street;
+          if (values.delivery_number) customerData.delivery_number = values.delivery_number;
+          if (values.delivery_complement) customerData.delivery_complement = values.delivery_complement;
+          if (values.delivery_neighborhood) customerData.delivery_neighborhood = values.delivery_neighborhood;
+        }
+        localStorage.setItem(`customer_data_${restaurantId}`, JSON.stringify(customerData));
+      } catch { /* ignore storage errors */ }
 
       if (appliedCoupon?.coupon_id) {
         await supabase.rpc("use_coupon", { _coupon_id: appliedCoupon.coupon_id });

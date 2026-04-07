@@ -54,6 +54,8 @@ const App = () => (
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
 
+            <Route path="/reset-password" element={<ResetPassword />} />
+
             {/* Public menu routes - delivery */}
             <Route path="/menu/:restaurantId/delivery" element={<MenuLayout orderType="delivery" />}>
               <Route index element={<PublicMenu />} />

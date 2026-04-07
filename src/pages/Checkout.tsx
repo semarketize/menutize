@@ -223,7 +223,7 @@ export default function Checkout() {
       }
 
       clearCart();
-      navigate(`/menu/${restaurantId}/pedido/${data.id}`);
+      navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast({ title: "Erro ao enviar pedido", description: err.message, variant: "destructive" });
     } finally {

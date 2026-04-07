@@ -219,14 +219,6 @@ function MenuContent() {
           )}
         </div>
 
-        {/* Promo badge */}
-        {promoCount > 0 && !isDineIn && (
-          <div className="absolute top-3 left-3">
-            <Badge className="bg-pink-500 text-white gap-1 px-3 py-1 border-none shadow-md">
-              <Tag className="h-3 w-3" /> {promoCount} promoções
-            </Badge>
-          </div>
-        )}
       </div>
 
       {/* Restaurant header */}

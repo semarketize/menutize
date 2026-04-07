@@ -20,40 +20,26 @@ export function CartSidebar() {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      {/* Desktop FAB */}
-      <SheetTrigger asChild>
-        <Button className="hidden md:flex fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-50 btn-gradient-orange border-0" size="icon">
-          <ShoppingBag className="h-6 w-6" />
-          {totalItems > 0 && (
-            <Badge className="absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white text-orange-600 border-2 border-white">
-              {totalItems}
-            </Badge>
-          )}
-        </Button>
-      </SheetTrigger>
-
-      {/* Mobile bottom bar */}
+      {/* Unified FAB - mobile: bottom-20 right-4, desktop: bottom-6 right-6 */}
       {totalItems > 0 && (
-        <button
-          onClick={() => setOpen(true)}
-          className="fixed bottom-[4.5rem] left-4 right-4 z-50 md:hidden bg-orange-500 hover:bg-orange-600 text-white py-3.5 rounded-full flex items-center justify-between px-5 shadow-lg shine-effect transition-colors"
-        >
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="h-5 w-5" />
-            <Badge className="h-5 w-5 rounded-full p-0 flex items-center justify-center text-[10px] bg-white text-orange-600 font-bold">
+        <SheetTrigger asChild>
+          <Button
+            className="fixed bottom-20 right-4 md:bottom-6 md:right-6 h-14 w-14 rounded-full shadow-lg z-50 btn-gradient-orange border-0"
+            size="icon"
+          >
+            <ShoppingBag className="h-6 w-6" />
+            <Badge className="absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white text-orange-600 border-2 border-white font-bold">
               {totalItems}
             </Badge>
-            <span className="text-sm font-semibold">Ver sacola</span>
-          </div>
-          <span className="font-bold">{fmt(subtotal)}</span>
-        </button>
+          </Button>
+        </SheetTrigger>
       )}
 
       <SheetContent className="flex flex-col w-full sm:max-w-md p-0">
         <SheetHeader className="px-6 py-4 border-b">
           <SheetTitle className="flex items-center gap-2">
             <ShoppingBag className="h-5 w-5" />
-            Seu Pedido ({totalItems} {totalItems === 1 ? "item" : "itens"})
+            Carrinho ({totalItems} {totalItems === 1 ? "item" : "itens"})
           </SheetTitle>
           <div className="flex items-center gap-1.5 text-xs text-gray-500 mt-1">
             {isPickup ? (

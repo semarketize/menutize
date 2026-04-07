@@ -442,8 +442,9 @@ function MenuContent() {
         viewOnly={isDineIn}
       />
 
-      {/* Cart - hide in dine_in mode */}
+      {/* Cart + WhatsApp FABs - hide in dine_in mode */}
       {!isDineIn && <CartSidebar />}
+      {!isDineIn && restaurant && <WhatsAppFAB phone={restaurant.phone} />}
 
       {/* Mobile Bottom Nav - hide in dine_in mode */}
       {!isDineIn && (

@@ -348,6 +348,9 @@ function MenuContent() {
         </p>
       </footer>
 
+      {/* Restaurant Info Sheet */}
+      <RestaurantInfoSheet open={infoSheetOpen} onOpenChange={setInfoSheetOpen} restaurant={restaurant} />
+
       {/* Product Modal */}
       <ProductModal open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)} product={selectedProduct} disabled={isClosed} />
 

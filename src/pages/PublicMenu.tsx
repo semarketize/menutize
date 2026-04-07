@@ -47,7 +47,7 @@ function MenuContent() {
       const { data, error } = await supabase
         .from("categories")
         .select("*")
-        .eq("restaurant_id", restaurantId!)
+        .eq("restaurant_id", restaurantId)
         .eq("is_active", true)
         .order("order_index");
       if (error) throw error;
@@ -62,7 +62,7 @@ function MenuContent() {
       const { data, error } = await supabase
         .from("products")
         .select("*")
-        .eq("restaurant_id", restaurantId!)
+        .eq("restaurant_id", restaurantId)
         .eq("is_active", true)
         .order("name");
       if (error) throw error;

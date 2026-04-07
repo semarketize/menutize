@@ -162,46 +162,46 @@ export default function Coupons() {
       {coupons.length === 0 ? (
         <EmptyState icon={<Ticket className="h-8 w-8" />} title="Nenhum cupom cadastrado" description='Clique em "Novo Cupom" para criar seu primeiro cupom de desconto.' actionLabel="Novo Cupom" onAction={openNew} />
       ) : (
-        <Card>
+        <Card className="border-border/40">
           <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Código</TableHead>
-                  <TableHead>Desconto</TableHead>
-                  <TableHead className="hidden md:table-cell">Pedido Mín.</TableHead>
-                  <TableHead className="hidden md:table-cell">Uso</TableHead>
-                  <TableHead className="hidden lg:table-cell">Expira</TableHead>
-                  <TableHead>Ativo</TableHead>
-                  <TableHead className="text-right">Ações</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="text-xs">Código</TableHead>
+                  <TableHead className="text-xs">Desconto</TableHead>
+                  <TableHead className="text-xs hidden md:table-cell">Pedido Mín.</TableHead>
+                  <TableHead className="text-xs hidden md:table-cell">Uso</TableHead>
+                  <TableHead className="text-xs hidden lg:table-cell">Expira</TableHead>
+                  <TableHead className="text-xs">Ativo</TableHead>
+                  <TableHead className="text-xs text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {coupons.map((c, idx) => {
+                {coupons.map((c) => {
                   const isExpired = c.expires_at && new Date(c.expires_at) < new Date();
                   const isExhausted = c.max_uses && c.used_count >= c.max_uses;
                   return (
-                    <TableRow key={c.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
+                    <TableRow key={c.id} className="admin-table-row">
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold">{c.code}</span>
-                          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => copyCode(c.code)}>
+                          <span className="font-mono font-bold text-sm">{c.code}</span>
+                          <Button variant="ghost" size="icon" className="h-6 w-6 opacity-60 hover:opacity-100" onClick={() => copyCode(c.code)}>
                             <Copy className="h-3 w-3" />
                           </Button>
                         </div>
                       </TableCell>
-                      <TableCell className="font-medium">
+                      <TableCell className="font-medium text-sm">
                         {c.discount_type === "percentage" ? `${c.discount_value}%` : fmt(c.discount_value)}
                       </TableCell>
-                      <TableCell className="hidden md:table-cell text-muted-foreground">
+                      <TableCell className="hidden md:table-cell text-muted-foreground text-xs">
                         {c.min_order_value ? fmt(c.min_order_value) : "—"}
                       </TableCell>
-                      <TableCell className="hidden md:table-cell">
+                      <TableCell className="hidden md:table-cell text-sm">
                         <span className={isExhausted ? "text-destructive font-medium" : ""}>
                           {c.used_count}{c.max_uses ? `/${c.max_uses}` : ""}
                         </span>
                       </TableCell>
-                      <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">
+                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
                         {c.expires_at ? (
                           <span className={isExpired ? "text-destructive" : ""}>
                             {format(new Date(c.expires_at), "dd/MM/yyyy HH:mm")}
@@ -216,11 +216,11 @@ export default function Coupons() {
                         />
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(c)}><Pencil className="h-4 w-4" /></Button>
+                        <div className="flex justify-end gap-0.5">
+                          <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => openEdit(c)}><Pencil className="h-4 w-4" /></Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive opacity-70 hover:opacity-100"><Trash2 className="h-4 w-4" /></Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>

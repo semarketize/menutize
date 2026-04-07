@@ -268,35 +268,40 @@ export default function Orders() {
       {filteredOrders.length === 0 ? (
         <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Nenhum pedido encontrado" description="Quando seus clientes fizerem pedidos, eles aparecerão aqui." />
       ) : viewMode === "table" ? (
-        <Card>
+        <Card className="border-border/40">
           <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>#</TableHead>
-                  <TableHead>Cliente</TableHead>
-                  <TableHead className="hidden md:table-cell">Tipo</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="hidden sm:table-cell">Data</TableHead>
-                  <TableHead className="text-right">Ações</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="text-xs">#</TableHead>
+                  <TableHead className="text-xs">Cliente</TableHead>
+                  <TableHead className="text-xs hidden md:table-cell">Tipo</TableHead>
+                  <TableHead className="text-xs">Total</TableHead>
+                  <TableHead className="text-xs">Status</TableHead>
+                  <TableHead className="text-xs hidden sm:table-cell">Data</TableHead>
+                  <TableHead className="text-xs text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredOrders.map((o, idx) => (
-                  <TableRow key={o.id} className={idx % 2 === 0 ? "bg-muted/30" : ""}>
-                    <TableCell className="font-medium">#{o.order_number}</TableCell>
-                    <TableCell>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
-                    <TableCell className="hidden md:table-cell"><Badge variant="outline">{orderTypeLabels[o.order_type]}</Badge></TableCell>
-                    <TableCell className="font-medium">{fmt(Number(o.total_amount))}</TableCell>
-                    <TableCell><Badge variant={statusVariant[o.status]}>{statusLabels[o.status]}</Badge></TableCell>
-                    <TableCell className="text-sm text-muted-foreground hidden sm:table-cell">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
+                {filteredOrders.map((o) => (
+                  <TableRow key={o.id} className="admin-table-row">
+                    <TableCell className="font-medium text-sm">#{o.order_number}</TableCell>
+                    <TableCell className="text-sm">{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
+                    <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
+                    <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center text-xs">
+                        <span className={`status-dot status-dot-${o.status}`} />
+                        {statusLabels[o.status]}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground hidden sm:table-cell">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
+                      <div className="flex justify-end gap-0.5">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
                         {o.customer_phone && (
-                          <Button variant="ghost" size="icon" className="text-emerald-600 hover:text-emerald-700" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
                             <MessageCircle className="h-4 w-4" />
                           </Button>
                         )}

@@ -200,7 +200,7 @@ function MenuContent() {
       </div>
 
       {/* Restaurant header */}
-      <div className="max-w-4xl mx-auto px-4 flex items-start gap-4">
+      <div className="max-w-4xl mx-auto px-4 flex items-start gap-4 relative z-10">
         {restaurant.logo_url ? (
           <img
             src={restaurant.logo_url}

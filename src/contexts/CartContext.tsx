@@ -43,7 +43,7 @@ interface Props {
   tableNumber?: string;
 }
 
-export function CartProvider({ children, orderType, restaurantId, tableNumber }: Props) {
+export function CartProvider({ children, orderType, restaurantId, slug, tableNumber }: Props) {
   const [items, setItems] = useState<CartItem[]>([]);
 
   const addItem = useCallback((item: Omit<CartItem, "id">) => {

@@ -200,7 +200,7 @@ function MenuContent() {
         <div className="pt-2 flex-1 min-w-0">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-800 truncate">{restaurant.name}</h1>
           <div className="flex items-center gap-2 mt-2 text-xs">
-            <button className="flex items-center gap-0.5 text-gray-600 hover:text-orange-600 transition-colors font-medium">
+            <button onClick={() => setInfoSheetOpen(true)} className="flex items-center gap-0.5 text-gray-600 hover:text-orange-600 transition-colors font-medium">
               Ver mais <ChevronRight className="h-3 w-3" />
             </button>
             <div className="h-4 w-px bg-gray-300" />

@@ -178,14 +178,15 @@ export default function Auth() {
                 </div>
 
                 <p className="text-center text-sm text-muted-foreground">
-                  Não tem uma conta?{" "}
-                  <button
-                    type="button"
+                  Quer criar uma conta?{" "}
+                  <a
+                    href="https://wa.me/5575992794737"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="text-primary hover:underline font-semibold"
-                    onClick={() => setView("register")}
                   >
-                    Criar conta grátis
-                  </button>
+                    Fale com nosso time no WhatsApp
+                  </a>
                 </p>
               </CardContent>
             </Card>

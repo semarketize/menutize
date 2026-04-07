@@ -180,7 +180,7 @@ export default function OrderTracking() {
             </Button>
           )}
           <Button asChild variant="outline">
-            <Link to={`/menu/${restaurantId}/delivery`}>Fazer novo pedido</Link>
+            <Link to={`/menu/${slugOrId}/delivery`}>Fazer novo pedido</Link>
           </Button>
         </div>
       </div>

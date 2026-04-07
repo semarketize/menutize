@@ -96,6 +96,9 @@ export function CartProvider({ children, orderType: initialOrderType, restaurant
     }
   }, []);
 
+  const updateItem = useCallback((id: string, updates: Partial<Omit<CartItem, "id">>) => {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...updates } : i)));
+  }, []);
   const clearCart = useCallback(() => {
     setItems([]);
     localStorage.removeItem(getStorageKey(restaurantId));

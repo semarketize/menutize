@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Percent } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 

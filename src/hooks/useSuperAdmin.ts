@@ -138,6 +138,7 @@ export function useSuperUsers() {
         email: string;
         created_at: string;
         last_sign_in_at: string | null;
+        banned_until: string | null;
       }> = [];
       try {
         const { data } = await supabase.functions.invoke("admin-users");
@@ -160,6 +161,7 @@ export function useSuperUsers() {
         roles: rolesMap.get(p.user_id) || [],
         email: authMap.get(p.user_id)?.email || null,
         last_sign_in_at: authMap.get(p.user_id)?.last_sign_in_at || null,
+        banned_until: authMap.get(p.user_id)?.banned_until || null,
       }));
     },
   });

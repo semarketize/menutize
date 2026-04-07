@@ -102,7 +102,7 @@ function MenuContent() {
 
   // Auto-open promos on first visit of the day
   useEffect(() => {
-    const saleProducts = products.filter((p) => p.is_on_sale && !(p as any).is_paused);
+    const saleProducts = products.filter((p) => isSaleActiveToday(p) && !(p as any).is_paused);
     if (saleProducts.length === 0) return;
     const today = new Date().toDateString();
     const key = `promos_shown_${restaurantId}`;

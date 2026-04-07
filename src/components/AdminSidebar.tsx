@@ -125,7 +125,7 @@ export function AdminSidebar() {
         <SidebarGroup>
           <SidebarGroupLabel className="px-4 pt-5 pb-2 mb-0">
             <div className="transition-all duration-300">
-              {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
+              {!collapsed && <img src={logo} alt="Menutize" className="h-9" width={865} height={185} />}
               {collapsed && <span className="text-lg font-bold text-primary">M</span>}
             </div>
           </SidebarGroupLabel>

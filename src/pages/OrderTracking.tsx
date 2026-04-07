@@ -72,7 +72,7 @@ export default function OrderTracking() {
           <CardContent className="py-10 text-center space-y-4">
             <p className="text-muted-foreground">Pedido não encontrado.</p>
             <Button asChild variant="outline">
-              <Link to={`/menu/${restaurantId}/delivery`}>Voltar ao cardápio</Link>
+              <Link to={`/menu/${slugOrId}/delivery`}>Voltar ao cardápio</Link>
             </Button>
           </CardContent>
         </Card>

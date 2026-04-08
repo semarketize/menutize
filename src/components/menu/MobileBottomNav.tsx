@@ -1,5 +1,6 @@
-import { Home, Search, Percent } from "lucide-react";
+import { Home, Search, Percent, ClipboardList } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { useNavigate, useParams } from "react-router-dom";
 
 interface Props {
   promoCount: number;
@@ -9,6 +10,9 @@ interface Props {
 }
 
 export function MobileBottomNav({ promoCount, onSearchClick, onHomeClick, onPromosClick }: Props) {
+  const navigate = useNavigate();
+  const { slugOrId } = useParams<{ slugOrId: string }>();
+
   return (
     <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 md:hidden z-40 safe-area-bottom">
       <div className="flex items-center justify-around h-14">
@@ -28,6 +32,10 @@ export function MobileBottomNav({ promoCount, onSearchClick, onHomeClick, onProm
               {promoCount}
             </Badge>
           )}
+        </button>
+        <button onClick={() => navigate(`/menu/${slugOrId}/meus-pedidos`)} className="flex flex-col items-center gap-0.5 text-gray-400 hover:text-orange-600 transition-colors">
+          <ClipboardList className="h-5 w-5" />
+          <span className="text-[10px] font-medium">Pedidos</span>
         </button>
       </div>
     </div>

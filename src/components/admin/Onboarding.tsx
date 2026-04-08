@@ -203,6 +203,7 @@ export function Onboarding() {
                   label="Upload logo"
                   aspectRatio="1/1"
                   maxWidth={400}
+                  hint="400×400px • Máx 1MB"
                 />
               </div>
               <div className="space-y-2">
@@ -214,6 +215,7 @@ export function Onboarding() {
                   label="Upload banner"
                   aspectRatio="16/9"
                   maxWidth={1200}
+                  hint="1200×675px • Máx 1MB"
                 />
               </div>
             </div>

@@ -13,6 +13,7 @@ interface ImageUploadProps {
   label?: string;
   aspectRatio?: string;
   maxWidth?: number;
+  hint?: string;
 }
 
 export function ImageUpload({
@@ -23,6 +24,7 @@ export function ImageUpload({
   label = "Upload imagem",
   aspectRatio = "16/9",
   maxWidth = 800,
+  hint,
 }: ImageUploadProps) {
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -95,6 +97,7 @@ export function ImageUpload({
             <>
               <Upload className="h-8 w-8" />
               <span className="text-sm font-medium">{label}</span>
+              {hint && <span className="text-[11px] text-muted-foreground/70">{hint}</span>}
             </>
           )}
         </button>

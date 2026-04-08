@@ -119,6 +119,7 @@ export default function Profile() {
               label="Upload avatar"
               aspectRatio="1/1"
               maxWidth={400}
+              hint="400×400px • Máx 1MB"
             />
           </div>
 

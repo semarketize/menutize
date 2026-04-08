@@ -217,7 +217,7 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                   <FormField control={form.control} name="image_url" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Imagem</FormLabel>
-                      <ImageUpload value={field.value} onChange={field.onChange} folder="products" label="Upload imagem" aspectRatio="1/1" maxWidth={600} />
+                      <ImageUpload value={field.value} onChange={field.onChange} folder="products" label="Upload imagem" aspectRatio="1/1" maxWidth={600} hint="600×600px • Máx 1MB" />
                     </FormItem>
                   )} />
                   <div className="flex gap-6">
@@ -494,6 +494,7 @@ function OptionsList({ control, groupIdx }: { control: any; groupIdx: number }) 
                     label=""
                     aspectRatio="1/1"
                     maxWidth={200}
+                    hint="200×200px"
                   />
                 )}
               </div>

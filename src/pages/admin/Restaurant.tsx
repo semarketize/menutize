@@ -286,6 +286,7 @@ export default function Restaurant() {
                           label="Upload logo"
                           aspectRatio="1/1"
                           maxWidth={400}
+                          hint="400×400px • Máx 1MB"
                         />
                       </FormItem>
                     )} />

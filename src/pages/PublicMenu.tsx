@@ -411,20 +411,6 @@ function MenuContent() {
         )}
       </div>
 
-      {/* Footer */}
-      <footer className="text-center pb-28 pt-4">
-        <p className="text-sm text-gray-500">
-          Criado com ❤️ pela{" "}
-          <a
-            href="https://instagram.com/marketize"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-orange-600 hover:text-orange-700 font-medium"
-          >
-            Marketize
-          </a>
-        </p>
-      </footer>
 
       {/* Restaurant Info Sheet */}
       <RestaurantInfoSheet open={infoSheetOpen} onOpenChange={setInfoSheetOpen} restaurant={restaurant} />

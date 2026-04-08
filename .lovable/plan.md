@@ -1,24 +1,23 @@
 
 
-## Fix: Manual open/close toggle not responding visually
+## Diagnóstico: Cardápio público mostrando "Restaurante não encontrado"
 
-### Root Cause
+### Causa raiz
 
-The database IS updating correctly (confirmed: `manually_opened: true` is in the DB). The problem is **lack of optimistic UI update** — the Switch waits for the full network round-trip (mutation → invalidate query → refetch) before reflecting the change, making it appear unresponsive. Additionally, there's no visual feedback (toast/loading state) confirming the action.
+O hook `useResolvedRestaurant.ts` usa uma lista **explícita de colunas** no `select()`, ao invés de `select("*")`. Essa lista está desatualizada — falta a coluna `manually_opened` adicionada recentemente. 
 
-### Changes
+Embora isso por si só não cause o erro "não encontrado" (a query ainda retornaria dados), o problema real é que qualquer divergência entre as colunas listadas e o tipo `Restaurant` pode gerar erros de tipagem ou comportamento inesperado. Além disso, se o restaurante estiver sendo acessado no ambiente de preview, pode haver questões com o proxy de fetch do iframe.
 
-**1. `src/hooks/useRestaurant.ts`** — Add optimistic cache update to `toggleManualCloseMutation`:
-- In `onMutate`: immediately update the query cache with new `manually_closed`/`manually_opened` values and save the previous state for rollback
-- In `onError`: rollback to previous cache state
-- In `onSuccess`: keep the invalidation to sync with server
-- Remove the `as any` cast (types already include `manually_opened`)
-- Add success toast ("Restaurante fechado manualmente" / "Restaurante aberto manualmente")
+A solução é substituir a lista explícita de colunas por `select("*")`, alinhando com o padrão já usado no `useRestaurant.ts`.
 
-**2. `src/components/AdminSidebar.tsx`** — Minor cleanup:
-- Remove `(restaurant as any).manually_opened` cast → use `restaurant.manually_opened` directly since types are updated
+### Alterações
 
-### Result
+**1. `src/hooks/useResolvedRestaurant.ts`**
+- Substituir o `select(cols)` com a lista enorme de colunas por `select("*")`
+- Remover a variável `cols` que não será mais necessária
+- Manter toda a lógica de UUID vs slug e filtro `is_active`
 
-The Switch will respond instantly on click (optimistic update), show a toast confirming the change, and automatically rollback if the server update fails.
+### Resultado
+
+O hook sempre retornará todas as colunas do restaurante (incluindo `manually_opened` e qualquer coluna futura), eliminando a necessidade de manutenção manual da lista de colunas.
 

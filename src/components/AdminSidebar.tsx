@@ -76,16 +76,24 @@ export function AdminSidebar() {
   const collapsed = state === "collapsed";
   const { signOut, isSuperAdmin, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
-  const { restaurant } = useRestaurant();
+  const { restaurant, toggleManualClose, isTogglingClose } = useRestaurant();
 
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
 
-  const isOpen = restaurant
+  const status = restaurant
     ? isRestaurantOpen(
         (restaurant.working_hours as any) || [],
         restaurant.manually_closed || false
       )
     : null;
+
+  const isOpen = status?.open ?? null;
+
+  const handleToggleOpen = async () => {
+    if (!restaurant || isTogglingClose) return;
+    // If currently open, manually close. If closed due to manual override, re-open (remove manual close).
+    await toggleManualClose(!isOpen);
+  };
 
   const renderNavLink = (item: { title: string; url: string; icon: any }) => {
     const link = (

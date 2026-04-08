@@ -494,6 +494,7 @@ function OptionsList({ control, groupIdx }: { control: any; groupIdx: number }) 
                     label=""
                     aspectRatio="1/1"
                     maxWidth={200}
+                    hint="200×200px"
                   />
                 )}
               </div>

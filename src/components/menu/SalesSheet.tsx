@@ -17,7 +17,7 @@ interface Props {
 export function SalesSheet({ open, onOpenChange, products, onProductClick, disabled }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[90vw] max-w-md sm:max-w-2xl max-h-[90vh] flex flex-col p-0 rounded-2xl">
+      <DialogContent className="w-[90vw] max-w-md sm:max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 border-0 rounded-2xl">
         <DialogHeader className="px-6 pt-6 pb-2 items-center text-center">
           <DialogTitle className="flex items-center justify-center gap-2 text-pink-600 text-xl leading-none">
             <Gift className="h-5 w-5 animate-bounce" />

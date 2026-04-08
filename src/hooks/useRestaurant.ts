@@ -14,7 +14,7 @@ export function useRestaurant() {
 
   const query = useQuery({
     queryKey: ["restaurant", user?.id],
-    staleTime: 1000 * 60 * 5, // 5 minutes — restaurant data rarely changes
+    staleTime: 1000 * 30, // 30 seconds — keep status fresh
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
@@ -68,6 +68,27 @@ export function useRestaurant() {
     },
   });
 
+  const toggleManualCloseMutation = useMutation({
+    mutationFn: async (manuallyClosed: boolean) => {
+      const restaurant = query.data;
+      if (!restaurant) throw new Error("Restaurante não encontrado");
+      const { error } = await supabase
+        .from("restaurants")
+        .update({
+          manually_closed: manuallyClosed,
+          manually_opened: !manuallyClosed,
+        } as any)
+        .eq("id", restaurant.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurant"] });
+    },
+    onError: (error) => {
+      toast({ title: "Erro ao alterar status", description: error.message, variant: "destructive" });
+    },
+  });
+
   return {
     restaurant: query.data,
     isLoading: query.isLoading,
@@ -76,5 +97,7 @@ export function useRestaurant() {
     refetch: query.refetch,
     isSaving: upsertMutation.isPending,
     saveRestaurant: upsertMutation.mutateAsync,
+    toggleManualClose: toggleManualCloseMutation.mutateAsync,
+    isTogglingClose: toggleManualCloseMutation.isPending,
   };
 }

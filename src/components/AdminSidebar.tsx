@@ -12,6 +12,8 @@ import {
   QrCode,
   Ticket,
   Star,
+  Power,
+  Loader2,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -34,6 +36,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import logo from "@/assets/logo-menutize.png";
 
 const menuGroups = [
@@ -73,16 +76,30 @@ export function AdminSidebar() {
   const collapsed = state === "collapsed";
   const { signOut, isSuperAdmin, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
-  const { restaurant } = useRestaurant();
+  const { restaurant, toggleManualClose, isTogglingClose } = useRestaurant();
 
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
 
-  const isOpen = restaurant
+  const status = restaurant
     ? isRestaurantOpen(
         (restaurant.working_hours as any) || [],
-        restaurant.manually_closed || false
+        restaurant.manually_closed || false,
+        (restaurant as any).manually_opened || false
       )
     : null;
+
+  const isOpen = status?.open ?? null;
+
+  const handleToggleOpen = async () => {
+    if (!restaurant || isTogglingClose) return;
+    if (isOpen) {
+      // Force close
+      await toggleManualClose(true);
+    } else {
+      // Force open — clear manually_closed and set manually_opened
+      await toggleManualClose(false);
+    }
+  };
 
   const renderNavLink = (item: { title: string; url: string; icon: any }) => {
     const link = (
@@ -149,7 +166,7 @@ export function AdminSidebar() {
               <div className="flex-1 min-w-0">
                 <p className="text-[12px] font-semibold text-sidebar-foreground truncate leading-tight">{restaurant.name}</p>
                 {isOpen !== null && (
-                  <div className="flex items-center gap-1 mt-0.5">
+                  <div className="flex items-center gap-1.5 mt-0.5">
                     <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-success animate-pulse" : "bg-destructive"}`} />
                     <span className={`text-[10px] ${isOpen ? "text-success" : "text-destructive"}`}>
                       {isOpen ? "Aberto" : "Fechado"}
@@ -157,6 +174,23 @@ export function AdminSidebar() {
                   </div>
                 )}
               </div>
+              {isOpen !== null && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div>
+                      <Switch
+                        checked={isOpen}
+                        onCheckedChange={handleToggleOpen}
+                        disabled={isTogglingClose}
+                        className="scale-75 data-[state=checked]:bg-success"
+                      />
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" className="text-xs">
+                    {isOpen ? "Fechar restaurante agora" : "Abrir restaurante agora"}
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </div>
           </div>
         )}

@@ -24,7 +24,8 @@ interface Props {
 export function RestaurantInfoSheet({ open, onOpenChange, restaurant }: Props) {
   const openStatus = isRestaurantOpen(
     restaurant.working_hours as any,
-    restaurant.manually_closed
+    restaurant.manually_closed,
+    (restaurant as any).manually_opened
   );
 
   const slots = (restaurant.working_hours as unknown as WorkingHourSlot[]) || [];

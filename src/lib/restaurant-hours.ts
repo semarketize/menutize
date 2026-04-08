@@ -17,15 +17,22 @@ function timeToMinutes(time: string): number {
 
 export function isRestaurantOpen(
   workingHours: WorkingHourSlot[] | null | undefined,
-  manuallyClosed: boolean | null | undefined
-): { open: boolean; nextOpen?: string } {
+  manuallyClosed: boolean | null | undefined,
+  manuallyOpened?: boolean | null | undefined
+): { open: boolean; nextOpen?: string; manualOverride: boolean } {
+  // Manual close takes priority
   if (manuallyClosed) {
-    return { open: false, nextOpen: undefined };
+    return { open: false, nextOpen: undefined, manualOverride: true };
+  }
+
+  // Manual open override
+  if (manuallyOpened) {
+    return { open: true, manualOverride: true };
   }
 
   // If no working hours configured, assume always open
   if (!workingHours || workingHours.length === 0) {
-    return { open: true };
+    return { open: true, manualOverride: false };
   }
 
   const now = new Date();
@@ -38,18 +45,17 @@ export function isRestaurantOpen(
     const openMin = timeToMinutes(slot.open);
     const closeMin = timeToMinutes(slot.close);
     if (currentMinutes >= openMin && currentMinutes < closeMin) {
-      return { open: true };
+      return { open: true, manualOverride: false };
     }
   }
 
   // Find next opening time
-  // Check remaining slots today
   const laterToday = todaySlots
     .filter((s) => timeToMinutes(s.open) > currentMinutes)
     .sort((a, b) => timeToMinutes(a.open) - timeToMinutes(b.open));
 
   if (laterToday.length > 0) {
-    return { open: false, nextOpen: `Abre hoje às ${laterToday[0].open}` };
+    return { open: false, nextOpen: `Abre hoje às ${laterToday[0].open}`, manualOverride: false };
   }
 
   // Check next 7 days
@@ -60,9 +66,9 @@ export function isRestaurantOpen(
       .sort((a, b) => timeToMinutes(a.open) - timeToMinutes(b.open));
     if (nextSlots.length > 0) {
       const dayLabel = i === 1 ? "amanhã" : getDayName(nextDay);
-      return { open: false, nextOpen: `Abre ${dayLabel} às ${nextSlots[0].open}` };
+      return { open: false, nextOpen: `Abre ${dayLabel} às ${nextSlots[0].open}`, manualOverride: false };
     }
   }
 
-  return { open: false };
+  return { open: false, manualOverride: false };
 }

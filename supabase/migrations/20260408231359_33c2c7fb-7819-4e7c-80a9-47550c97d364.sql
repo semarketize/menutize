@@ -1,0 +1,1 @@
+ALTER TABLE public.restaurants ADD COLUMN manually_opened boolean DEFAULT false;

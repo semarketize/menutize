@@ -352,6 +352,7 @@ export type Database = {
           loyalty_enabled: boolean | null
           loyalty_orders_required: number | null
           manually_closed: boolean | null
+          manually_opened: boolean | null
           minimum_order_value: number | null
           name: string
           owner_id: string
@@ -392,6 +393,7 @@ export type Database = {
           loyalty_enabled?: boolean | null
           loyalty_orders_required?: number | null
           manually_closed?: boolean | null
+          manually_opened?: boolean | null
           minimum_order_value?: number | null
           name: string
           owner_id: string
@@ -432,6 +434,7 @@ export type Database = {
           loyalty_enabled?: boolean | null
           loyalty_orders_required?: number | null
           manually_closed?: boolean | null
+          manually_opened?: boolean | null
           minimum_order_value?: number | null
           name?: string
           owner_id?: string

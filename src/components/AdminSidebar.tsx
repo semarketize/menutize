@@ -84,7 +84,7 @@ export function AdminSidebar() {
     ? isRestaurantOpen(
         (restaurant.working_hours as any) || [],
         restaurant.manually_closed || false,
-        (restaurant as any).manually_opened || false
+        restaurant.manually_opened || false
       )
     : null;
 

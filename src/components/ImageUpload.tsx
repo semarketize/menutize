@@ -97,6 +97,7 @@ export function ImageUpload({
             <>
               <Upload className="h-8 w-8" />
               <span className="text-sm font-medium">{label}</span>
+              {hint && <span className="text-[11px] text-muted-foreground/70">{hint}</span>}
             </>
           )}
         </button>

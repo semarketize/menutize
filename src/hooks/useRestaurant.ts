@@ -14,7 +14,7 @@ export function useRestaurant() {
 
   const query = useQuery({
     queryKey: ["restaurant", user?.id],
-    staleTime: 1000 * 60 * 5, // 5 minutes — restaurant data rarely changes
+    staleTime: 1000 * 30, // 30 seconds — keep status fresh
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")

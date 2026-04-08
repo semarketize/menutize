@@ -160,7 +160,7 @@ export function AdminSidebar() {
               <div className="flex-1 min-w-0">
                 <p className="text-[12px] font-semibold text-sidebar-foreground truncate leading-tight">{restaurant.name}</p>
                 {isOpen !== null && (
-                  <div className="flex items-center gap-1 mt-0.5">
+                  <div className="flex items-center gap-1.5 mt-0.5">
                     <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-success animate-pulse" : "bg-destructive"}`} />
                     <span className={`text-[10px] ${isOpen ? "text-success" : "text-destructive"}`}>
                       {isOpen ? "Aberto" : "Fechado"}
@@ -168,6 +168,23 @@ export function AdminSidebar() {
                   </div>
                 )}
               </div>
+              {isOpen !== null && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div>
+                      <Switch
+                        checked={isOpen}
+                        onCheckedChange={handleToggleOpen}
+                        disabled={isTogglingClose}
+                        className="scale-75 data-[state=checked]:bg-success"
+                      />
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" className="text-xs">
+                    {isOpen ? "Fechar restaurante agora" : "Abrir restaurante agora"}
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </div>
           </div>
         )}

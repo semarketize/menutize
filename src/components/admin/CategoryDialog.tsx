@@ -81,7 +81,7 @@ export function CategoryDialog({ open, onOpenChange, category, onSave, isSaving,
             <FormField control={form.control} name="image_url" render={({ field }) => (
               <FormItem>
                 <FormLabel>Imagem</FormLabel>
-                <ImageUpload value={field.value} onChange={field.onChange} folder="categories" label="Upload imagem" aspectRatio="16/9" maxWidth={600} />
+                <ImageUpload value={field.value} onChange={field.onChange} folder="categories" label="Upload imagem" aspectRatio="16/9" maxWidth={600} hint="600×340px • Máx 1MB" />
               </FormItem>
             )} />
             <FormField control={form.control} name="order_index" render={({ field }) => (

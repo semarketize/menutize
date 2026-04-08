@@ -116,7 +116,7 @@ export function CartSidebar() {
             <Button
               variant="ghost"
               className="text-sm text-muted-foreground hover:text-foreground"
-              onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/my-orders`); }}
+              onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/meus-pedidos`); }}
             >
               <ClipboardList className="h-4 w-4 mr-1.5" />
               Meus Pedidos
@@ -193,7 +193,7 @@ export function CartSidebar() {
               <Button
                 variant="ghost"
                 className="w-full text-sm text-muted-foreground hover:text-foreground"
-                onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/my-orders`); }}
+                onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/meus-pedidos`); }}
               >
                 <ClipboardList className="h-4 w-4 mr-1.5" />
                 Meus Pedidos

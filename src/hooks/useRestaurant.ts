@@ -74,7 +74,10 @@ export function useRestaurant() {
       if (!restaurant) throw new Error("Restaurante não encontrado");
       const { error } = await supabase
         .from("restaurants")
-        .update({ manually_closed: manuallyClosed })
+        .update({
+          manually_closed: manuallyClosed,
+          manually_opened: !manuallyClosed,
+        } as any)
         .eq("id", restaurant.id);
       if (error) throw error;
     },

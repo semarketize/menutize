@@ -68,6 +68,24 @@ export function useRestaurant() {
     },
   });
 
+  const toggleManualCloseMutation = useMutation({
+    mutationFn: async (manuallyClosed: boolean) => {
+      const restaurant = query.data;
+      if (!restaurant) throw new Error("Restaurante não encontrado");
+      const { error } = await supabase
+        .from("restaurants")
+        .update({ manually_closed: manuallyClosed })
+        .eq("id", restaurant.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurant"] });
+    },
+    onError: (error) => {
+      toast({ title: "Erro ao alterar status", description: error.message, variant: "destructive" });
+    },
+  });
+
   return {
     restaurant: query.data,
     isLoading: query.isLoading,
@@ -76,5 +94,7 @@ export function useRestaurant() {
     refetch: query.refetch,
     isSaving: upsertMutation.isPending,
     saveRestaurant: upsertMutation.mutateAsync,
+    toggleManualClose: toggleManualCloseMutation.mutateAsync,
+    isTogglingClose: toggleManualCloseMutation.isPending,
   };
 }

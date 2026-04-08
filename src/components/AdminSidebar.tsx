@@ -92,8 +92,13 @@ export function AdminSidebar() {
 
   const handleToggleOpen = async () => {
     if (!restaurant || isTogglingClose) return;
-    // If currently open, manually close. If closed due to manual override, re-open (remove manual close).
-    await toggleManualClose(!isOpen);
+    if (isOpen) {
+      // Force close
+      await toggleManualClose(true);
+    } else {
+      // Force open — clear manually_closed and set manually_opened
+      await toggleManualClose(false);
+    }
   };
 
   const renderNavLink = (item: { title: string; url: string; icon: any }) => {

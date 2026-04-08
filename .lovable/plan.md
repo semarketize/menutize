@@ -1,22 +1,24 @@
 
 
-## Fix: Remove overly permissive RLS INSERT policy on `loyalty_progress`
+## Fix: Manual open/close toggle not responding visually
 
-### Problem
-The `loyalty_progress` table has a `Public can upsert loyalty` INSERT policy with `WITH CHECK (true)`, allowing anyone to insert arbitrary rows directly. This triggers the `SUPA_rls_policy_always_true` warning.
+### Root Cause
 
-### Why it's safe to remove
-All loyalty operations go through two `SECURITY DEFINER` functions — `increment_loyalty()` and `check_loyalty()` — which bypass RLS entirely. No client code inserts into `loyalty_progress` directly. The permissive INSERT policy is unused and unnecessary.
+The database IS updating correctly (confirmed: `manually_opened: true` is in the DB). The problem is **lack of optimistic UI update** — the Switch waits for the full network round-trip (mutation → invalidate query → refetch) before reflecting the change, making it appear unresponsive. Additionally, there's no visual feedback (toast/loading state) confirming the action.
 
-### Change
-One database migration:
+### Changes
 
-```sql
-DROP POLICY "Public can upsert loyalty" ON public.loyalty_progress;
-```
+**1. `src/hooks/useRestaurant.ts`** — Add optimistic cache update to `toggleManualCloseMutation`:
+- In `onMutate`: immediately update the query cache with new `manually_closed`/`manually_opened` values and save the previous state for rollback
+- In `onError`: rollback to previous cache state
+- In `onSuccess`: keep the invalidation to sync with server
+- Remove the `as any` cast (types already include `manually_opened`)
+- Add success toast ("Restaurante fechado manualmente" / "Restaurante aberto manualmente")
 
-This removes the only `WITH CHECK (true)` write policy flagged by the scanner. The SELECT policy (`USING (true)`) is intentionally excluded from this warning per the scanner's own rules, and the admin/super_admin policies remain unchanged.
+**2. `src/components/AdminSidebar.tsx`** — Minor cleanup:
+- Remove `(restaurant as any).manually_opened` cast → use `restaurant.manually_opened` directly since types are updated
 
-### Files changed
-- Database migration only (1 SQL statement). No frontend code changes needed.
+### Result
+
+The Switch will respond instantly on click (optimistic update), show a toast confirming the change, and automatically rollback if the server update fails.
 

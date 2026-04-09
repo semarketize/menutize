@@ -125,6 +125,41 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   }, [open, product]);
 
   const { toast } = useToast();
+  const [aiBriefing, setAiBriefing] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiPopoverOpen, setAiPopoverOpen] = useState(false);
+
+  const generateDescription = async () => {
+    const name = form.getValues("name");
+    if (!name?.trim()) {
+      toast({ title: "Preencha o nome do produto primeiro", variant: "destructive" });
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const categoryId = form.getValues("category_id");
+      const category = categories.find((c) => c.id === categoryId)?.name;
+      const price = form.getValues("price");
+
+      const { data, error } = await supabase.functions.invoke("generate-description", {
+        body: { name: name.trim(), price, category, briefing: aiBriefing },
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      if (data?.description) {
+        form.setValue("description", data.description, { shouldDirty: true });
+        setAiPopoverOpen(false);
+        setAiBriefing("");
+        toast({ title: "Descrição gerada com sucesso!" });
+      }
+    } catch (err: any) {
+      toast({ title: "Erro ao gerar descrição", description: err?.message || "Tente novamente.", variant: "destructive" });
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const onSubmit = async (values: FormValues) => {
     try {

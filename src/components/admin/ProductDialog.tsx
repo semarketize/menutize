@@ -15,7 +15,9 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ImageUpload } from "@/components/ImageUpload";
-import { Loader2, Plus, Trash2, Package, Image as ImageIcon } from "lucide-react";
+import { Loader2, Plus, Trash2, Package, Image as ImageIcon, Sparkles } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { supabase } from "@/integrations/supabase/client";
 import type { Product } from "@/hooks/useProducts";
 import type { Category } from "@/hooks/useCategories";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -123,6 +125,41 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   }, [open, product]);
 
   const { toast } = useToast();
+  const [aiBriefing, setAiBriefing] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiPopoverOpen, setAiPopoverOpen] = useState(false);
+
+  const generateDescription = async () => {
+    const name = form.getValues("name");
+    if (!name?.trim()) {
+      toast({ title: "Preencha o nome do produto primeiro", variant: "destructive" });
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const categoryId = form.getValues("category_id");
+      const category = categories.find((c) => c.id === categoryId)?.name;
+      const price = form.getValues("price");
+
+      const { data, error } = await supabase.functions.invoke("generate-description", {
+        body: { name: name.trim(), price, category, briefing: aiBriefing },
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      if (data?.description) {
+        form.setValue("description", data.description, { shouldDirty: true });
+        setAiPopoverOpen(false);
+        setAiBriefing("");
+        toast({ title: "Descrição gerada com sucesso!" });
+      }
+    } catch (err: any) {
+      toast({ title: "Erro ao gerar descrição", description: err?.message || "Tente novamente.", variant: "destructive" });
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const onSubmit = async (values: FormValues) => {
     try {
@@ -185,7 +222,42 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                   )} />
                   <FormField control={form.control} name="description" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Descrição</FormLabel>
+                      <div className="flex items-center justify-between">
+                        <FormLabel>Descrição</FormLabel>
+                        <Popover open={aiPopoverOpen} onOpenChange={setAiPopoverOpen}>
+                          <PopoverTrigger asChild>
+                            <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
+                              <Sparkles className="h-3 w-3" /> Gerar com IA
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-80" align="end">
+                            <div className="space-y-3">
+                              <div>
+                                <p className="font-medium text-sm">Gerar descrição com IA</p>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                  Adicione detalhes extras para uma descrição mais precisa e atrativa.
+                                </p>
+                              </div>
+                              <Textarea
+                                placeholder="Ex: feito na brasa, queijo cheddar derretido, pão artesanal, molho especial da casa..."
+                                value={aiBriefing}
+                                onChange={(e) => setAiBriefing(e.target.value)}
+                                className="min-h-[80px] text-sm"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="w-full gap-1"
+                                onClick={generateDescription}
+                                disabled={aiLoading}
+                              >
+                                {aiLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                                {aiLoading ? "Gerando..." : "Gerar descrição"}
+                              </Button>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                      </div>
                       <FormControl><Textarea placeholder="Ingredientes, detalhes..." {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>

@@ -222,7 +222,42 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                   )} />
                   <FormField control={form.control} name="description" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Descrição</FormLabel>
+                      <div className="flex items-center justify-between">
+                        <FormLabel>Descrição</FormLabel>
+                        <Popover open={aiPopoverOpen} onOpenChange={setAiPopoverOpen}>
+                          <PopoverTrigger asChild>
+                            <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
+                              <Sparkles className="h-3 w-3" /> Gerar com IA
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-80" align="end">
+                            <div className="space-y-3">
+                              <div>
+                                <p className="font-medium text-sm">Gerar descrição com IA</p>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                  Adicione detalhes extras para uma descrição mais precisa e atrativa.
+                                </p>
+                              </div>
+                              <Textarea
+                                placeholder="Ex: feito na brasa, queijo cheddar derretido, pão artesanal, molho especial da casa..."
+                                value={aiBriefing}
+                                onChange={(e) => setAiBriefing(e.target.value)}
+                                className="min-h-[80px] text-sm"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="w-full gap-1"
+                                onClick={generateDescription}
+                                disabled={aiLoading}
+                              >
+                                {aiLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                                {aiLoading ? "Gerando..." : "Gerar descrição"}
+                              </Button>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                      </div>
                       <FormControl><Textarea placeholder="Ingredientes, detalhes..." {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>

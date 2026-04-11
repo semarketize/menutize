@@ -1,10 +1,22 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+const ALLOWED_ORIGINS = [
+  "https://tasty-tables-now.lovable.app",
+  "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app",
+  "http://localhost:8080",
+];
+
+function getCorsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+  };
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+}
 
 async function verifySuperAdmin(authHeader: string) {
   const anonClient = createClient(
@@ -34,6 +46,8 @@ function getServiceClient() {
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
+
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -57,7 +71,6 @@ Deno.serve(async (req) => {
 
     const serviceClient = getServiceClient();
 
-    // GET — list users
     if (req.method === "GET") {
       const url = new URL(req.url);
       const page = parseInt(url.searchParams.get("page") || "1");
@@ -82,7 +95,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    // POST — actions: create, ban, unban, delete
     if (req.method === "POST") {
       const body = await req.json();
       const action = body.action;
@@ -118,7 +130,6 @@ Deno.serve(async (req) => {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
-        // Prevent banning yourself
         if (user_id === callerId) {
           return new Response(JSON.stringify({ error: "Você não pode bloquear a si mesmo" }), {
             status: 400,
@@ -127,7 +138,7 @@ Deno.serve(async (req) => {
         }
 
         const { error: banError } = await serviceClient.auth.admin.updateUserById(user_id, {
-          ban_duration: "876000h", // ~100 years
+          ban_duration: "876000h",
         });
         if (banError) throw banError;
 
@@ -194,7 +205,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     return new Response(
       JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } }
     );
   }
 });

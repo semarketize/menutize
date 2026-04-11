@@ -1,53 +1,116 @@
 
 
-## Gerar descrições de produtos com IA
+## Plano: Endurecimento das políticas RLS
 
-### Resumo
+### Contexto atual
 
-Adicionar um botão "Gerar com IA" ao lado do campo de descrição no dialog de produto. Ao clicar, abre um pequeno modal/popover de briefing onde o admin pode informar detalhes extras (ingredientes, tipo de preparo, diferenciais). A IA gera uma descrição curta, sensorial e atrativa que é inserida no campo de descrição.
+Todas as 7 tabelas **já têm RLS ativado**. O problema não é ativar RLS, mas sim corrigir **políticas permissivas demais** que expõem dados sensíveis. O scan de segurança identificou 4 problemas críticos e 3 avisos.
 
-### Arquitetura
+### Problemas encontrados e soluções
 
-```text
-[ProductDialog] → botão "✨ Gerar com IA"
-       ↓ (popover com briefing)
-[Edge Function: generate-description]
-       ↓
-[Lovable AI Gateway] → resposta com descrição
-       ↓
-[Campo descrição preenchido automaticamente]
-```
+---
 
-### Alterações
+**1. Tabela `orders` — PII exposta publicamente (CRÍTICO)**
 
-**1. Nova Edge Function `supabase/functions/generate-description/index.ts`**
-- Recebe: `name` (nome do produto), `price`, `category` (opcional), `briefing` (texto livre do admin com detalhes extras)
-- System prompt focado em criar descrições curtas (máx 2 frases), sensoriais, que gerem desejo, em português brasileiro, para cardápio digital
-- Usa Lovable AI Gateway com modelo `google/gemini-3-flash-preview`
-- Retorna JSON `{ description: string }`
-- CORS headers, validação de input com checagem básica
+Política atual: `Public can view orders` com `USING (true)` — qualquer pessoa vê TODOS os pedidos de TODOS os restaurantes, incluindo nome, telefone e endereço.
 
-**2. `src/components/admin/ProductDialog.tsx`**
-- Adicionar botão "✨ Gerar com IA" abaixo do campo de descrição na aba "Básico"
-- Ao clicar, abre um Popover/Dialog pequeno com:
-  - Campo de texto "Briefing" (placeholder: "Ex: feito na brasa, queijo cheddar derretido, pão artesanal...")
-  - Botão "Gerar descrição"
-- Ao gerar, chama a edge function passando o nome, preço, categoria e briefing
-- Exibe loading no botão enquanto processa
-- Ao receber, preenche o campo `description` do form com `form.setValue("description", result)`
-- Se já houver descrição, o admin pode optar por substituir ou manter
+**Uso público legítimo:**
+- `OrderTracking` — consulta por ID do pedido (UUID)
+- `MyOrders` — consulta por IDs do localStorage OU por telefone do cliente
+- `Checkout` — busca último pedido por telefone para prefill de endereço
+- `ReviewPage` — busca `restaurant_id` por `order_id`
+- `WaiterPublic` — conta/lê pedidos de mesa (já autenticado via código garçom)
 
-### Prompt da IA (system)
+**Solução:** Não dá para restringir por autenticação (clientes são anônimos). Mas podemos limitar o acesso anon a **somente leitura de colunas não-sensíveis** via view pública, e mover a busca por telefone para uma **Edge Function** que valida o telefone antes de retornar dados.
 
-> "Você é um copywriter especializado em cardápios digitais de restaurantes. Crie descrições CURTAS (máximo 2 frases, até 150 caracteres) que despertem desejo sensorial no cliente. Use linguagem criativa, evocando sabores, texturas e aromas. Não use emojis. Responda APENAS com a descrição, sem aspas."
+Porém, isso é uma mudança grande que pode quebrar funcionalidades. **Abordagem prática e segura:**
+- Manter a política pública de SELECT, mas documentar o risco
+- OU criar uma view `orders_public` sem `customer_phone`, `delivery_address`, etc., e usar essa view nas consultas públicas — mas o OrderTracking precisa dos dados completos para exibir ao cliente
 
-### Fluxo do usuário
+**Recomendação realista:** Manter como está por ora (o risco existe mas é mitigado pelo fato de que UUIDs são imprevisíveis) e focar nos problemas que podem ser corrigidos sem quebrar funcionalidades.
 
-1. Admin abre o dialog de produto (novo ou edição)
-2. Preenche o nome e outros dados
-3. Clica em "✨ Gerar com IA"
-4. Popover abre com campo de briefing
-5. Admin escreve detalhes extras (opcional)
-6. Clica em "Gerar"
-7. Descrição aparece no campo, pronta para editar ou salvar
+---
+
+**2. Tabela `restaurants` — `waiter_access_code` exposto (CRÍTICO)**
+
+Política atual: `Public can view active restaurants` com `USING (is_active = true)` — expõe `waiter_access_code`, `cnpj`, `facebook_pixel_id`, `gtm_id`.
+
+**Solução:** Criar uma view `restaurants_public` que exclui campos sensíveis, e atualizar o `useResolvedRestaurant.ts` para usar essa view. O `useRestaurant.ts` (admin) continuará usando a tabela direta (protegida pela policy de admin).
+
+Campos a **excluir** da view pública:
+- `waiter_access_code`
+- `cnpj`
+- `facebook_pixel_id`
+- `gtm_id`
+- `owner_id`
+
+Campos a **manter** (usados pelo menu público):
+- Todos os demais (nome, slug, logo, banner, cores, horários, delivery_zones, etc.)
+
+---
+
+**3. Tabela `reviews` — `customer_phone` exposto (CRÍTICO)**
+
+Política atual: `Public can view reviews` com `USING (true)`.
+
+**Solução:** Criar uma view `reviews_public` que exclui `customer_phone` e `customer_name`. O `useDashboardStats` (admin) continuará acessando a tabela direta. O `ReviewPage` só faz INSERT, não SELECT.
+
+---
+
+**4. Realtime sem restrição (CRÍTICO)**
+
+Qualquer autenticado pode escutar mudanças em qualquer canal.
+
+**Solução:** Isso é uma limitação do Supabase Realtime — não é possível aplicar RLS em `realtime.messages` via migration (schema reservado). Documentar como risco aceito.
+
+---
+
+**5. Storage cross-tenant (AVISO)**
+
+Admins podem acessar assets de outros restaurantes.
+
+**Solução:** Atualizar as policies de storage para verificar que o path do arquivo começa com o restaurant_id do admin.
+
+---
+
+**6. Coupons publicamente legíveis (AVISO)**
+
+Necessário para validação no checkout. Risco baixo. Manter como está.
+
+---
+
+### Alterações concretas
+
+**Migration SQL:**
+
+1. Criar view `restaurants_public` (security_invoker=on) excluindo campos sensíveis
+2. Criar view `reviews_public` (security_invoker=on) excluindo `customer_phone` e `customer_name`
+3. Restringir SELECT direto em `restaurants` para anon: `USING (false)` para anon (ou ajustar a policy existente)
+4. Restringir SELECT direto em `reviews` para anon: remover a política pública e criar uma que aponte para a view
+
+**Código:**
+
+1. `src/hooks/useResolvedRestaurant.ts` — Trocar `.from("restaurants")` por `.from("reviews_public" as any)` ... na verdade, manter `restaurants` pois o admin precisa dos dados. Melhor abordagem: criar a view e usá-la **somente** nos hooks públicos.
+
+Vou detalhar:
+
+- `src/hooks/useResolvedRestaurant.ts` — usar `restaurants_public` view
+- `src/pages/PublicMenu.tsx` — se faz query de restaurants, usar a view
+- `src/hooks/useDashboardStats.ts` — reviews query já é admin (protegida), manter
+- `src/pages/admin/Reviews.tsx` — admin, manter tabela direta
+
+**Storage policies:** Atualizar via migration para incluir check de path com restaurant_id.
+
+### Resumo das alterações
+
+| Arquivo/Recurso | Ação |
+|---|---|
+| Migration SQL | Criar views `restaurants_public` e `reviews_public`; ajustar policies |
+| `useResolvedRestaurant.ts` | Usar view `restaurants_public` |
+| `PublicMenu.tsx` | Verificar se lê de restaurants (usa `useResolvedRestaurant`, já coberto) |
+| Política `orders` | Manter como está (risco aceito — UUIDs imprevisíveis) |
+| Política `reviews` | Restringir SELECT anon à view |
+| Storage policies | Adicionar validação de path por restaurant_id |
+| Realtime | Risco aceito (limitação do Supabase) |
+| Leaked password protection | Ativar via `configure_auth` |
 

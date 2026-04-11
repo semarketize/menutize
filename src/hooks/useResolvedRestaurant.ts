@@ -17,7 +17,7 @@ export function useResolvedRestaurant(slugOrId: string | undefined) {
         : supabase.from(table).select("*").eq("slug", slugOrId!).eq("is_active", true).maybeSingle();
       const { data, error } = await query;
       if (error) throw error;
-      return data as Restaurant;
+      return data as unknown as Restaurant;
     },
     enabled: !!slugOrId,
   });

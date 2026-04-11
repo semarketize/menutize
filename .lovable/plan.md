@@ -1,58 +1,29 @@
 
 
-## Configurar CORS restrito nas Edge Functions
+## Adicionar Security Headers
 
-### O que muda
+### O que são Security Headers
 
-Hoje todas as 4 Edge Functions aceitam requisições de **qualquer origem** (`*`). Vamos restringir para aceitar apenas os domínios da sua aplicação.
+São cabeçalhos HTTP que instruem o navegador a aplicar proteções extras contra ataques como XSS, clickjacking, sniffing de MIME type e injeção de conteúdo. Não afetam a aparência nem o funcionamento da aplicação — apenas reforçam a segurança.
 
-### Domínios permitidos
+### Headers a adicionar
 
-| Domínio | Motivo |
-|---|---|
-| `https://tasty-tables-now.lovable.app` | Domínio publicado |
-| `https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app` | Preview do Lovable |
-| `http://localhost:8080` | Desenvolvimento local |
+| Header | Valor | Proteção |
+|---|---|---|
+| `X-Content-Type-Options` | `nosniff` | Impede o navegador de adivinhar o tipo do arquivo (MIME sniffing) |
+| `X-Frame-Options` | `DENY` | Bloqueia que seu site seja embutido em iframe de terceiros (clickjacking) |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Controla quais dados de URL são enviados em requisições externas |
+| `X-XSS-Protection` | `1; mode=block` | Camada extra de proteção contra XSS em navegadores antigos |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Desativa acesso a câmera, microfone e GPS (não usados pela aplicação) |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` | Força HTTPS por 2 anos |
 
-### Alterações
+### Alteração
 
-**Criar arquivo compartilhado de CORS** — como Edge Functions não suportam imports entre pastas, vamos criar uma função helper inline em cada arquivo.
-
-**4 Edge Functions a alterar:**
-1. `supabase/functions/admin-users/index.ts`
-2. `supabase/functions/search-orders-by-phone/index.ts`
-3. `supabase/functions/verify-waiter-code/index.ts`
-4. `supabase/functions/generate-description/index.ts`
-
-Em cada uma, substituir o `corsHeaders` estático por uma função que:
-1. Lê o header `Origin` da requisição
-2. Verifica se está na lista de domínios permitidos
-3. Se sim, retorna `Access-Control-Allow-Origin` com aquele domínio
-4. Se não, retorna sem o header (o navegador bloqueia a resposta)
-
-```typescript
-const ALLOWED_ORIGINS = [
-  "https://tasty-tables-now.lovable.app",
-  "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app",
-  "http://localhost:8080",
-];
-
-function getCorsHeaders(req: Request) {
-  const origin = req.headers.get("Origin") || "";
-  const headers: Record<string, string> = {
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, ...",
-  };
-  if (ALLOWED_ORIGINS.includes(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-  }
-  return headers;
-}
-```
+**`vercel.json`** — Adicionar um bloco de headers global (`source: "/(.*)"`) com todos os security headers acima, mantendo o bloco existente de cache para assets.
 
 ### Impacto
 
-- **Usuários do cardápio público**: continuam funcionando normalmente (acessam pelo domínio permitido)
-- **Admin**: continua funcionando
-- **Sites de terceiros**: não conseguem mais chamar suas Edge Functions via navegador
-- **Chamadas servidor-a-servidor** (curl, bots): continuam possíveis — CORS é apenas proteção de navegador
+- Zero impacto nas funcionalidades existentes
+- Melhora significativa na nota de segurança (ex: securityheaders.com)
+- Os headers são aplicados automaticamente a todas as respostas servidas pela Vercel
 

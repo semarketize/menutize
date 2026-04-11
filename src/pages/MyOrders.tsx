@@ -79,26 +79,15 @@ export default function MyOrders() {
     if (digits.length < 10 || !restaurantId) return;
 
     setSearching(true);
-    const { data } = await supabase
-      .from("orders")
-      .select("id, order_number, status, total_amount, created_at, order_type")
-      .eq("customer_phone", digits.length === 11 ? `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}` : phone)
-      .eq("restaurant_id", restaurantId)
-      .order("created_at", { ascending: false })
-      .limit(20);
-
-    // Also try raw digits format
-    if (!data || data.length === 0) {
-      const { data: data2 } = await supabase
-        .from("orders")
-        .select("id, order_number, status, total_amount, created_at, order_type")
-        .eq("customer_phone", digits)
-        .eq("restaurant_id", restaurantId)
-        .order("created_at", { ascending: false })
-        .limit(20);
-      setSearchResults((data2 as OrderResult[]) || []);
-    } else {
-      setSearchResults((data as OrderResult[]) || []);
+    try {
+      const { data, error } = await supabase.functions.invoke("search-orders-by-phone", {
+        body: { restaurant_id: restaurantId, phone: digits },
+      });
+      if (error) throw error;
+      setSearchResults((data?.orders as OrderResult[]) || []);
+    } catch (err) {
+      console.error("Search error:", err);
+      setSearchResults([]);
     }
     setSearching(false);
   };

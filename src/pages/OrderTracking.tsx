@@ -7,9 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, MessageCircle } from "lucide-react";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy } from "lucide-react";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
+import { hexToRgb } from "@/contexts/MenuThemeContext";
 
 type Order = Tables<"orders">;
 
@@ -32,7 +33,7 @@ const orderTypeLabels: Record<string, string> = {
   dine_in: "Mesa",
 };
 
-function EstimatedTimeCard({ order, restaurant }: { order: Order; restaurant: any }) {
+function EstimatedTimeCard({ order, restaurant, primaryColor }: { order: Order; restaurant: any; primaryColor: string }) {
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -67,18 +68,20 @@ function EstimatedTimeCard({ order, restaurant }: { order: Order; restaurant: an
     <Card>
       <CardContent className="py-5 space-y-4">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-            <Timer className="h-5 w-5 text-primary" />
+          <div className="h-10 w-10 rounded-full flex items-center justify-center" style={{ backgroundColor: `rgba(${hexToRgb(primaryColor)}, 0.1)` }}>
+            <Timer className="h-5 w-5" style={{ color: primaryColor }} />
           </div>
           <div className="flex-1">
             <p className="text-sm font-medium">Tempo estimado de {typeLabel}</p>
-            <p className="text-lg font-bold text-primary">
+            <p className="text-lg font-bold" style={{ color: primaryColor }}>
               {estimatedMinMin}–{estimatedMinMax} min
             </p>
           </div>
         </div>
 
-        <Progress value={progress} className="h-2" />
+        <div className="h-2 rounded-full bg-muted overflow-hidden">
+          <div className="h-full rounded-full transition-all duration-500" style={{ width: `${progress}%`, backgroundColor: primaryColor }} />
+        </div>
 
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">
@@ -123,7 +126,7 @@ export default function OrderTracking() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max, name, phone")
+        .select("delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max, name, phone, theme_primary_color, theme_secondary_color")
         .eq("id", order!.restaurant_id)
         .single();
       if (error) throw error;
@@ -131,6 +134,8 @@ export default function OrderTracking() {
     },
     enabled: !!order?.restaurant_id,
   });
+
+  const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const prevStatusRef = useRef<string | null>(null);
 
@@ -141,11 +146,9 @@ export default function OrderTracking() {
       const gain = ctx.createGain();
       osc.connect(gain);
       gain.connect(ctx.destination);
-
-      // Two-tone chime
       osc.type = "sine";
-      osc.frequency.setValueAtTime(587, ctx.currentTime); // D5
-      osc.frequency.setValueAtTime(784, ctx.currentTime + 0.15); // G5
+      osc.frequency.setValueAtTime(587, ctx.currentTime);
+      osc.frequency.setValueAtTime(784, ctx.currentTime + 0.15);
       gain.gain.setValueAtTime(0.3, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
       osc.start(ctx.currentTime);
@@ -205,15 +208,15 @@ export default function OrderTracking() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="min-h-screen flex items-center justify-center bg-[#fafafa]">
+        <Loader2 className="h-8 w-8 animate-spin" style={{ color: primaryColor }} />
       </div>
     );
   }
 
   if (!order) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center bg-[#fafafa]">
         <Card className="max-w-md w-full">
           <CardContent className="py-10 text-center space-y-4">
             <p className="text-muted-foreground">Pedido não encontrado.</p>
@@ -232,7 +235,7 @@ export default function OrderTracking() {
   const items = (order.items as any[]) || [];
 
   return (
-    <div className="min-h-screen bg-background p-4">
+    <div className="min-h-screen bg-[#fafafa] p-4">
       <div className="max-w-lg mx-auto space-y-4">
         {/* Header */}
         <div className="text-center space-y-2 py-6">
@@ -250,7 +253,7 @@ export default function OrderTracking() {
         </div>
 
         {/* Estimated Time */}
-        {restaurant && <EstimatedTimeCard order={order} restaurant={restaurant} />}
+        {restaurant && <EstimatedTimeCard order={order} restaurant={restaurant} primaryColor={primaryColor} />}
 
         {/* Progress Steps */}
         {currentStep >= 0 && (
@@ -259,8 +262,11 @@ export default function OrderTracking() {
               <div className="relative flex items-start justify-between">
                 <div className="absolute top-4 left-4 right-4 h-0.5 bg-muted" />
                 <div
-                  className="absolute top-4 left-4 h-0.5 bg-primary transition-all duration-500"
-                  style={{ width: `calc(${(currentStep / (steps.length - 1)) * 100}% - 32px + ${currentStep === steps.length - 1 ? '32px' : '0px'})` }}
+                  className="absolute top-4 left-4 h-0.5 transition-all duration-500"
+                  style={{
+                    backgroundColor: primaryColor,
+                    width: `calc(${(currentStep / (steps.length - 1)) * 100}% - 32px + ${currentStep === steps.length - 1 ? '32px' : '0px'})`,
+                  }}
                 />
                 {steps.map((step, idx) => {
                   const s = statusConfig[step];
@@ -268,7 +274,10 @@ export default function OrderTracking() {
                   const active = idx <= currentStep;
                   return (
                     <div key={step} className="relative z-10 flex flex-col items-center gap-1.5 w-14">
-                      <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                      <div
+                        className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${!active ? "bg-muted text-muted-foreground" : ""}`}
+                        style={active ? { backgroundColor: primaryColor, color: "#fff" } : undefined}
+                      >
                         <Icon className="h-4 w-4" />
                       </div>
                       <span className={`text-[10px] leading-tight text-center ${active ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{s.label}</span>
@@ -332,7 +341,7 @@ export default function OrderTracking() {
             <Separator />
             <div className="flex justify-between font-bold">
               <span>Total</span>
-              <span className="text-primary">{fmt(Number(order.total_amount))}</span>
+              <span style={{ color: primaryColor }}>{fmt(Number(order.total_amount))}</span>
             </div>
             {order.notes && (
               <>
@@ -360,7 +369,13 @@ export default function OrderTracking() {
           </Button>
 
           {order.status === "delivered" && (
-            <Button asChild className="w-full">
+            <Button
+              asChild
+              className="w-full text-white"
+              style={{ backgroundColor: primaryColor }}
+              onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.9")}
+              onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+            >
               <Link to={`/menu/${slugOrId}/pedido/${orderId}/avaliar`}>
                 <Star className="h-4 w-4 mr-2" /> Avaliar pedido
               </Link>

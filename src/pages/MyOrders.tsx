@@ -43,6 +43,7 @@ export default function MyOrders() {
   const navigate = useNavigate();
   const { data: restaurant } = useResolvedRestaurant(slugOrId);
   const restaurantId = restaurant?.id;
+  const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const [phone, setPhone] = useState("");
   const [searching, setSearching] = useState(false);
@@ -50,7 +51,6 @@ export default function MyOrders() {
   const [localOrders, setLocalOrders] = useState<OrderResult[]>([]);
   const [loadingLocal, setLoadingLocal] = useState(true);
 
-  // Load localStorage orders on mount
   useEffect(() => {
     if (!restaurantId) return;
 
@@ -132,7 +132,7 @@ export default function MyOrders() {
   };
 
   return (
-    <div className="min-h-screen bg-background p-4">
+    <div className="min-h-screen bg-[#fafafa] p-4" style={{ '--menu-primary': primaryColor } as React.CSSProperties}>
       <div className="max-w-lg mx-auto space-y-5">
         {/* Header */}
         <div className="flex items-center gap-3">
@@ -150,10 +150,17 @@ export default function MyOrders() {
               placeholder="(00) 00000-0000"
               value={phone}
               onChange={(e) => setPhone(maskPhone(e.target.value))}
-              className="flex-1"
+              className="flex-1 menu-focus-ring"
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
             />
-            <Button onClick={handleSearch} disabled={searching || phone.replace(/\D/g, "").length < 10}>
+            <Button
+              onClick={handleSearch}
+              disabled={searching || phone.replace(/\D/g, "").length < 10}
+              className="text-white"
+              style={{ backgroundColor: primaryColor }}
+              onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.9")}
+              onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+            >
               {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
             </Button>
           </div>

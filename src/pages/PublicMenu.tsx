@@ -198,6 +198,7 @@ function MenuContent() {
       : null;
 
   return (
+    <MenuThemeProvider value={themeValue}>
     <div className="min-h-screen bg-white pb-32 md:pb-24">
       {/* Banner */}
       <div className="relative max-w-4xl mx-auto">
@@ -206,7 +207,7 @@ function MenuContent() {
             <img src={restaurant.banner_url} alt="" className="w-full h-full object-cover" />
           </div>
         ) : (
-          <div className="h-32 bg-gradient-to-r from-orange-100 to-orange-50" />
+          <div className="h-32" style={{ background: `linear-gradient(to right, rgba(${hexToRgb(primaryColor)}, 0.15), rgba(${hexToRgb(primaryColor)}, 0.05))` }} />
         )}
 
         {/* Status badge */}
@@ -237,14 +238,14 @@ function MenuContent() {
             className="w-20 h-20 md:w-24 md:h-24 -mt-10 md:-mt-12 flex-shrink-0 border-4 border-white rounded-xl shadow-lg object-cover bg-white"
           />
         ) : (
-          <div className="w-20 h-20 md:w-24 md:h-24 -mt-10 md:-mt-12 flex-shrink-0 border-4 border-white rounded-xl shadow-lg bg-orange-600 flex items-center justify-center">
+          <div className="w-20 h-20 md:w-24 md:h-24 -mt-10 md:-mt-12 flex-shrink-0 border-4 border-white rounded-xl shadow-lg flex items-center justify-center" style={{ backgroundColor: primaryColor }}>
             <span className="text-2xl md:text-3xl font-bold text-white">{restaurant.name.charAt(0)}</span>
           </div>
         )}
         <div className="pt-2 flex-1 min-w-0">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-800 truncate">{restaurant.name}</h1>
           <div className="flex items-center gap-2 mt-2 text-xs">
-            <button onClick={() => setInfoSheetOpen(true)} className="flex items-center gap-0.5 text-gray-600 hover:text-orange-600 transition-colors font-medium">
+            <button onClick={() => setInfoSheetOpen(true)} className="flex items-center gap-0.5 text-gray-600 transition-colors font-medium" style={{ }} onMouseEnter={(e) => { e.currentTarget.style.color = primaryColor; }} onMouseLeave={(e) => { e.currentTarget.style.color = ""; }}>
               Ver mais <ChevronRight className="h-3 w-3" />
             </button>
             {promoCount > 0 && !isDineIn && (
@@ -314,9 +315,10 @@ function MenuContent() {
                   onClick={() => setOrderType("delivery")}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
                     orderType === "delivery"
-                      ? "bg-white text-orange-600 shadow-sm"
+                      ? "bg-white shadow-sm"
                       : "text-gray-500 hover:text-gray-700"
                   }`}
+                  style={orderType === "delivery" ? { color: primaryColor } : undefined}
                 >
                   <Truck className="h-4 w-4" />
                   Entrega
@@ -325,9 +327,10 @@ function MenuContent() {
                   onClick={() => setOrderType("pickup")}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
                     orderType === "pickup"
-                      ? "bg-white text-orange-600 shadow-sm"
+                      ? "bg-white shadow-sm"
                       : "text-gray-500 hover:text-gray-700"
                   }`}
+                  style={orderType === "pickup" ? { color: primaryColor } : undefined}
                 >
                   <Store className="h-4 w-4" />
                   Retirada

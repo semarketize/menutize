@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Gift, Search } from "lucide-react";
 import { ProductCard } from "@/components/menu/ProductCard";
+import { useMenuTheme } from "@/contexts/MenuThemeContext";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;
@@ -15,11 +16,12 @@ interface Props {
 }
 
 export function SalesSheet({ open, onOpenChange, products, onProductClick, disabled }: Props) {
+  const { primaryColor } = useMenuTheme();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[90vw] max-w-md sm:max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 border-0 rounded-2xl">
         <DialogHeader className="px-6 pt-6 pb-2 items-center text-center">
-          <DialogTitle className="flex items-center justify-center gap-2 text-pink-600 text-xl leading-none">
+          <DialogTitle className="flex items-center justify-center gap-2 text-xl leading-none" style={{ color: primaryColor }}>
             <Gift className="h-5 w-5 animate-bounce" />
             Promoções
           </DialogTitle>

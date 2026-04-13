@@ -39,7 +39,7 @@ export function MobileBottomNav({ promoCount, onSearchClick, onHomeClick, onProm
           <Percent className="h-5 w-5" />
           <span className="text-[10px] font-medium">Promoções</span>
           {promoCount > 0 && (
-            <Badge className="absolute -top-1 -right-3 h-4 w-4 rounded-full p-0 flex items-center justify-center text-[9px] bg-pink-600 border-2 border-white">
+            <Badge className="absolute -top-1 -right-3 h-4 w-4 rounded-full p-0 flex items-center justify-center text-[9px] border-2 border-white text-white" style={{ backgroundColor: primaryColor }}>
               {promoCount}
             </Badge>
           )}

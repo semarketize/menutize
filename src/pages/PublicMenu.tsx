@@ -199,7 +199,7 @@ function MenuContent() {
 
   return (
     <MenuThemeProvider value={themeValue}>
-    <div className="min-h-screen bg-white pb-32 md:pb-24">
+    <div className="min-h-screen pb-32 md:pb-24" style={{ backgroundColor: "#fafafa" }}>
       {/* Banner */}
       <div className="relative max-w-4xl mx-auto">
         {restaurant.banner_url ? (
@@ -253,7 +253,8 @@ function MenuContent() {
                 <div className="h-4 w-px bg-gray-300" />
                 <button
                   onClick={() => setSalesOpen(true)}
-                  className="flex items-center gap-1 px-3 py-1 rounded-full bg-pink-600 text-white text-xs font-semibold shadow-sm hover:bg-pink-700 transition-colors"
+                  className="flex items-center gap-1 px-3 py-1 rounded-full text-white text-xs font-semibold shadow-sm transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: primaryColor }}
                 >
                   <Tag className="h-3 w-3" />
                   {promoCount} Promoções

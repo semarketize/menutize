@@ -211,8 +211,10 @@ export function CartSidebar() {
               </Button>
               <Button
                 variant="ghost"
-                className="w-full text-sm text-muted-foreground hover:text-foreground"
+                className="w-full text-sm text-muted-foreground"
                 onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/meus-pedidos`); }}
+                onMouseEnter={(e) => { e.currentTarget.style.color = primaryColor; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = ""; }}
               >
                 <ClipboardList className="h-4 w-4 mr-1.5" />
                 Meus Pedidos

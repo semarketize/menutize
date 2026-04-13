@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
+import { MenuThemeProvider, useMenuTheme } from "@/contexts/MenuThemeContext";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -114,7 +115,7 @@ export default function Checkout() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value")
+        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color")
         .eq("id", restaurantId!)
         .single();
       if (error) throw error;
@@ -122,6 +123,9 @@ export default function Checkout() {
     },
     enabled: !!restaurantId,
   });
+
+  const primaryColor = restaurant?.theme_primary_color || "#ea580c";
+  const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
 
   const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
   const hasZones = isDelivery && deliveryZones.length > 0;
@@ -401,7 +405,8 @@ export default function Checkout() {
   };
 
   return (
-    <div className="animate-fade-up min-h-screen bg-background pb-28">
+    <MenuThemeProvider value={{ primaryColor, secondaryColor }}>
+    <div className="animate-fade-up min-h-screen pb-28" style={{ backgroundColor: "#fafafa", "--menu-primary": primaryColor } as React.CSSProperties}>
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         {/* Header */}
         <div className="flex items-center gap-3">
@@ -519,8 +524,9 @@ export default function Checkout() {
                 <label
                   key={zone.name}
                   className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
-                    selectedZone === zone.name ? "border-primary bg-primary/5" : "hover:bg-accent/5"
+                    selectedZone === zone.name ? "bg-opacity-5" : "hover:bg-accent/5"
                   }`}
+                  style={selectedZone === zone.name ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
                 >
                   <div className="flex items-center gap-3">
                     <input
@@ -528,7 +534,7 @@ export default function Checkout() {
                       name="zone"
                       checked={selectedZone === zone.name}
                       onChange={() => handleZoneChange(zone.name)}
-                      className="accent-primary"
+                      style={{ accentColor: primaryColor }}
                     />
                     <div>
                       <span className="font-medium text-sm">{zone.name}</span>
@@ -665,8 +671,9 @@ export default function Checkout() {
                             key={value}
                             htmlFor={`pay-${value}`}
                             className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
-                              field.value === value ? "border-primary bg-primary/5" : "hover:bg-accent/5"
+                              field.value === value ? "" : "hover:bg-accent/5"
                             }`}
+                            style={field.value === value ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
                           >
                             <RadioGroupItem value={value} id={`pay-${value}`} className="sr-only" />
                             <span className="text-muted-foreground">{paymentIcons[value] || <Wallet className="h-4 w-4" />}</span>
@@ -712,10 +719,13 @@ export default function Checkout() {
           </div>
           <Button
             type="button"
-            className="w-full h-12 text-base font-semibold"
+            className="w-full h-12 text-base font-semibold text-white border-0"
+            style={{ backgroundColor: primaryColor }}
             size="lg"
             disabled={submitting || belowMinimum}
             onClick={() => formRef.current?.requestSubmit()}
+            onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(0.9)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.filter = ""; }}
           >
             {submitting ? (
               <Loader2 className="h-5 w-5 animate-spin mr-2" />
@@ -733,5 +743,6 @@ export default function Checkout() {
         </div>
       </div>
     </div>
+    </MenuThemeProvider>
   );
 }

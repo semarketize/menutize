@@ -232,3 +232,9 @@
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* Dynamic focus ring for menu inputs using CSS variable */
+.menu-focus-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px var(--menu-primary, #ea580c);
+}

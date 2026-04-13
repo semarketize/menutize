@@ -507,7 +507,7 @@ export default function Restaurant() {
                   <CardDescription>Personalize as cores do seu cardápio público</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 gap-4">
                     <FormField control={form.control} name="theme_primary_color" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Cor Primária</FormLabel>
@@ -526,17 +526,8 @@ export default function Restaurant() {
                         </div>
                       </FormItem>
                     )} />
-                    <FormField control={form.control} name="theme_bg_color" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Cor de Fundo</FormLabel>
-                        <div className="flex items-center gap-2">
-                          <input type="color" value={field.value || "#fff7ed"} onChange={(e) => field.onChange(e.target.value)} className="h-10 w-10 rounded cursor-pointer border-0" />
-                          <Input value={field.value || "#fff7ed"} onChange={field.onChange} className="font-mono text-sm" />
-                        </div>
-                      </FormItem>
-                    )} />
                   </div>
-                  <div className="rounded-xl p-6 border" style={{ background: form.watch("theme_bg_color") || "#fff7ed" }}>
+                  <div className="rounded-xl p-6 border" style={{ background: "#fafafa" }}>
                     <p className="text-sm font-medium mb-2" style={{ color: form.watch("theme_primary_color") || "#ea580c" }}>Preview do tema</p>
                     <div className="flex gap-2">
                       <div className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: form.watch("theme_primary_color") || "#ea580c" }}>Botão primário</div>

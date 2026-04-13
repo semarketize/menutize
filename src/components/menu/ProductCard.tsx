@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Percent } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
+import { useMenuTheme } from "@/contexts/MenuThemeContext";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function ProductCard({ product, onClick, variant = "card", disabled }: Props) {
+  const { primaryColor } = useMenuTheme();
   const isOnSale = isSaleActiveToday(product);
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
 
@@ -24,7 +26,14 @@ export function ProductCard({ product, onClick, variant = "card", disabled }: Pr
       >
         <div className="flex-1 min-w-0 flex flex-col justify-between">
           <div>
-            <h3 className="font-semibold text-gray-800 text-base group-hover:text-orange-600 line-clamp-2">{product.name}</h3>
+            <h3
+              className="font-semibold text-gray-800 text-base line-clamp-2 transition-colors duration-200"
+              style={{ "--hover-color": primaryColor } as React.CSSProperties}
+              onMouseEnter={(e) => { (e.currentTarget.style.color = primaryColor); }}
+              onMouseLeave={(e) => { (e.currentTarget.style.color = ""); }}
+            >
+              {product.name}
+            </h3>
             {product.description && (
               <p className="text-sm text-gray-500 line-clamp-2 mt-0.5 leading-relaxed">{product.description}</p>
             )}

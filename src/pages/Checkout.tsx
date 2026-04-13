@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
+import { MenuThemeProvider, useMenuTheme } from "@/contexts/MenuThemeContext";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -114,7 +115,7 @@ export default function Checkout() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value")
+        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color")
         .eq("id", restaurantId!)
         .single();
       if (error) throw error;
@@ -122,6 +123,9 @@ export default function Checkout() {
     },
     enabled: !!restaurantId,
   });
+
+  const primaryColor = restaurant?.theme_primary_color || "#ea580c";
+  const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
 
   const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
   const hasZones = isDelivery && deliveryZones.length > 0;
@@ -401,7 +405,8 @@ export default function Checkout() {
   };
 
   return (
-    <div className="animate-fade-up min-h-screen bg-background pb-28">
+    <MenuThemeProvider value={{ primaryColor, secondaryColor }}>
+    <div className="animate-fade-up min-h-screen pb-28" style={{ backgroundColor: "#fafafa", "--menu-primary": primaryColor } as React.CSSProperties}>
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         {/* Header */}
         <div className="flex items-center gap-3">

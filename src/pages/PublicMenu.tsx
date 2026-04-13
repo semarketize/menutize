@@ -161,10 +161,14 @@ function MenuContent() {
 
   const canToggleDeliveryPickup = !isDineIn && restaurant && supportsDeliveryAndPickup(restaurant.delivery_mode);
 
+  const primaryColor = restaurant?.theme_primary_color || "#ea580c";
+  const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
+  const themeValue = useMemo(() => ({ primaryColor, secondaryColor }), [primaryColor, secondaryColor]);
+
   if (loadingRestaurant) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-white">
-        <div className="w-16 h-16 bg-gradient-to-r from-orange-500 to-orange-600 rounded-full flex items-center justify-center mb-4">
+        <div className="w-16 h-16 rounded-full flex items-center justify-center mb-4" style={{ background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})` }}>
           <Store className="h-8 w-8 text-white animate-pulse" />
         </div>
         <p className="text-gray-700 font-medium">Carregando cardápio...</p>

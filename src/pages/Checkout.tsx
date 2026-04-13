@@ -521,13 +521,13 @@ export default function Checkout() {
             </div>
             <div className="space-y-2">
               {deliveryZones.map((zone) => (
-                 <label
-520:                   key={zone.name}
-521:                   className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
-522:                     selectedZone === zone.name ? "bg-opacity-5" : "hover:bg-accent/5"
-523:                   }`}
-524:                   style={selectedZone === zone.name ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
-525:                 >
+                <label
+                  key={zone.name}
+                  className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
+                    selectedZone === zone.name ? "bg-opacity-5" : "hover:bg-accent/5"
+                  }`}
+                  style={selectedZone === zone.name ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
+                >
                   <div className="flex items-center gap-3">
                     <input
                       type="radio"
@@ -535,8 +535,6 @@ export default function Checkout() {
                       checked={selectedZone === zone.name}
                       onChange={() => handleZoneChange(zone.name)}
                       style={{ accentColor: primaryColor }}
-                    />
-                      className="accent-primary"
                     />
                     <div>
                       <span className="font-medium text-sm">{zone.name}</span>

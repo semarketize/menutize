@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
 import { isSaleActiveToday } from "@/lib/sale-utils";
+import { MenuThemeProvider, hexToRgb } from "@/contexts/MenuThemeContext";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;

@@ -460,6 +460,7 @@ function MenuContent() {
         />
       )}
     </div>
+    </MenuThemeProvider>
   );
 }
 

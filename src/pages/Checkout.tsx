@@ -727,7 +727,6 @@ export default function Checkout() {
             onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(0.9)"; }}
             onMouseLeave={(e) => { e.currentTarget.style.filter = ""; }}
           >
-          >
             {submitting ? (
               <Loader2 className="h-5 w-5 animate-spin mr-2" />
             ) : null}

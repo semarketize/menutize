@@ -82,7 +82,6 @@ export function CartSidebar() {
     background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
     boxShadow: `0 4px 12px rgba(${hexToRgb(primaryColor)}, 0.3)`,
     border: 0,
-    ringColor: secondaryColor,
   };
 
   return (

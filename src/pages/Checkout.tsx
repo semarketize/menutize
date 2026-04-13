@@ -501,7 +501,7 @@ export default function Checkout() {
                 placeholder="Digite o código"
                 value={couponCode}
                 onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError(""); }}
-                className="font-mono"
+                className="font-mono menu-focus-ring"
                 maxLength={20}
               />
               <Button variant="outline" onClick={handleApplyCoupon} disabled={couponLoading || !couponCode.trim()}>
@@ -568,6 +568,7 @@ export default function Checkout() {
                   <FormControl>
                     <Input
                       placeholder="(11) 99999-9999"
+                      className="menu-focus-ring"
                       {...field}
                       onChange={(e) => field.onChange(maskPhone(e.target.value))}
                     />
@@ -580,7 +581,7 @@ export default function Checkout() {
             <FormField control={form.control} name="customer_name" render={({ field }) => (
               <FormItem>
                 <FormLabel>Seu nome *</FormLabel>
-                <FormControl><Input placeholder="Nome completo" {...field} /></FormControl>
+                <FormControl><Input placeholder="Nome completo" className="menu-focus-ring" {...field} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
@@ -594,6 +595,7 @@ export default function Checkout() {
                       <div className="relative">
                         <Input
                           placeholder="00000-000"
+                          className="menu-focus-ring"
                           {...field}
                           onChange={(e) => field.onChange(maskCEP(e.target.value))}
                         />
@@ -607,7 +609,7 @@ export default function Checkout() {
                 <FormField control={form.control} name="delivery_street" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Rua *</FormLabel>
-                    <FormControl><Input placeholder="Nome da rua" {...field} /></FormControl>
+                    <FormControl><Input placeholder="Nome da rua" className="menu-focus-ring" {...field} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
@@ -618,7 +620,7 @@ export default function Checkout() {
                       <FormLabel>Número *</FormLabel>
                       <FormControl>
                         <Input
-                          placeholder="Nº"
+                          placeholder="Nº" className="menu-focus-ring"
                           {...field}
                           ref={(el) => {
                             field.ref(el);
@@ -632,7 +634,7 @@ export default function Checkout() {
                   <FormField control={form.control} name="delivery_complement" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Complemento</FormLabel>
-                      <FormControl><Input placeholder="Apto, bloco..." {...field} /></FormControl>
+                      <FormControl><Input placeholder="Apto, bloco..." className="menu-focus-ring" {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -641,7 +643,7 @@ export default function Checkout() {
                 <FormField control={form.control} name="delivery_neighborhood" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Bairro *</FormLabel>
-                    <FormControl><Input placeholder="Bairro" {...field} /></FormControl>
+                    <FormControl><Input placeholder="Bairro" className="menu-focus-ring" {...field} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
@@ -652,7 +654,7 @@ export default function Checkout() {
               <FormField control={form.control} name="table_number" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Número da mesa *</FormLabel>
-                  <FormControl><Input placeholder="Ex: 5" {...field} /></FormControl>
+                  <FormControl><Input placeholder="Ex: 5" className="menu-focus-ring" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -691,7 +693,7 @@ export default function Checkout() {
             <FormField control={form.control} name="notes" render={({ field }) => (
               <FormItem>
                 <FormLabel>Observações</FormLabel>
-                <FormControl><Textarea placeholder="Alguma observação para o pedido?" rows={2} {...field} /></FormControl>
+                <FormControl><Textarea placeholder="Alguma observação para o pedido?" rows={2} className="menu-focus-ring" {...field} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />

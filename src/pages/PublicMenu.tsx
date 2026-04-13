@@ -199,7 +199,7 @@ function MenuContent() {
 
   return (
     <MenuThemeProvider value={themeValue}>
-    <div className="min-h-screen bg-white pb-32 md:pb-24">
+    <div className="min-h-screen pb-32 md:pb-24" style={{ backgroundColor: "#fafafa" }}>
       {/* Banner */}
       <div className="relative max-w-4xl mx-auto">
         {restaurant.banner_url ? (

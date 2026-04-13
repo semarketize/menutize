@@ -13,6 +13,7 @@ import { Minus, Plus, Percent, Package } from "lucide-react";
 import { useCart, type CartItem, type CartItemOption, type ComboCartItem } from "@/contexts/CartContext";
 import type { Product, OptionGroup, ComboGroup } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
+import { useMenuTheme, hexToRgb } from "@/contexts/MenuThemeContext";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -27,6 +28,7 @@ interface Props {
 
 export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, editingItem }: Props) {
   const { addItem, updateItem } = useCart();
+  const { primaryColor } = useMenuTheme();
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [comboSelections, setComboSelections] = useState<Record<string, string[]>>({});
@@ -37,20 +39,17 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
   const scrollRef = useRef<HTMLDivElement>(null);
   const isEditing = !!editingItem;
 
-  // Pre-fill state when editing an existing cart item
   useEffect(() => {
     if (!open) return;
     if (editingItem) {
       setQuantity(editingItem.quantity);
       setObservations(editingItem.notes || "");
-      // Rebuild selections from cart item options
       const sel: Record<string, string[]> = {};
       editingItem.options.forEach((o) => {
         if (!sel[o.groupName]) sel[o.groupName] = [];
         sel[o.groupName].push(o.name);
       });
       setSelections(sel);
-      // Rebuild combo selections
       const cSel: Record<string, string[]> = {};
       editingItem.comboItems?.forEach((c) => {
         if (!cSel[c.groupName]) cSel[c.groupName] = [];
@@ -92,15 +91,11 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     if (!isSwiping) return;
     const delta = e.touches[0].clientY - touchStartY.current;
-    if (delta > 0) {
-      setSwipeY(delta);
-    }
+    if (delta > 0) setSwipeY(delta);
   }, [isSwiping]);
 
   const handleTouchEnd = useCallback(() => {
-    if (swipeY > 120) {
-      onOpenChange(false);
-    }
+    if (swipeY > 120) onOpenChange(false);
     setSwipeY(0);
     setIsSwiping(false);
   }, [swipeY, onOpenChange]);
@@ -110,10 +105,10 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
   const isOnSale = isSaleActiveToday(product);
   const basePrice = isOnSale ? product.sale_price! : product.price;
 
-  const optionsPrice = Object.entries(selections).reduce((sum, [groupName, selected]) => {
+  const optionsPrice = Object.entries(selections).reduce((sum, [groupName]) => {
     const group = groups.find((g) => g.name === groupName);
     if (!group) return sum;
-    return sum + selected.reduce((s, optName) => {
+    return sum + (selections[groupName] || []).reduce((s, optName) => {
       const opt = group.options.find((o) => o.name === optName);
       return s + (opt?.price || 0);
     }, 0);
@@ -138,9 +133,7 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
       Object.entries(comboSelections).forEach(([groupName, productIds]) => {
         productIds.forEach((pid) => {
           const p = comboProducts?.find((cp) => cp.id === pid);
-          if (p) {
-            cartComboItems.push({ productId: p.id, name: p.name, groupName });
-          }
+          if (p) cartComboItems.push({ productId: p.id, name: p.name, groupName });
         });
       });
     }
@@ -161,7 +154,6 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
     } else {
       addItem(itemData);
     }
-
     onOpenChange(false);
   };
 
@@ -185,9 +177,7 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
   const handleMultiToggle = (groupName: string, optName: string, max?: number) => {
     setSelections((prev) => {
       const current = prev[groupName] || [];
-      if (current.includes(optName)) {
-        return { ...prev, [groupName]: current.filter((n) => n !== optName) };
-      }
+      if (current.includes(optName)) return { ...prev, [groupName]: current.filter((n) => n !== optName) };
       if (max && current.length >= max) return prev;
       return { ...prev, [groupName]: [...current, optName] };
     });
@@ -196,13 +186,15 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
   const handleComboToggle = (groupName: string, productId: string, max: number) => {
     setComboSelections((prev) => {
       const current = prev[groupName] || [];
-      if (current.includes(productId)) {
-        return { ...prev, [groupName]: current.filter((id) => id !== productId) };
-      }
+      if (current.includes(productId)) return { ...prev, [groupName]: current.filter((id) => id !== productId) };
       if (current.length >= max) return prev;
       return { ...prev, [groupName]: [...current, productId] };
     });
   };
+
+  const selectedBorder = primaryColor;
+  const selectedBg = `rgba(${hexToRgb(primaryColor)}, 0.06)`;
+  const hoverBorder = `rgba(${hexToRgb(primaryColor)}, 0.4)`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -213,7 +205,6 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        {/* Swipe handle indicator - mobile only */}
         <div className="sm:hidden flex justify-center pt-2 pb-1 shrink-0">
           <div className="w-10 h-1 rounded-full bg-gray-300" />
         </div>
@@ -228,7 +219,10 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
                 </div>
               )}
               {isCombo && (
-                <div className="absolute top-4 right-4 bg-orange-600 text-white rounded-lg px-3 py-1.5 flex items-center gap-1.5 shadow-md">
+                <div
+                  className="absolute top-4 right-4 text-white rounded-lg px-3 py-1.5 flex items-center gap-1.5 shadow-md"
+                  style={{ backgroundColor: primaryColor }}
+                >
                   <Package className="h-4 w-4" />
                   <span className="text-sm font-semibold uppercase">Combo</span>
                 </div>
@@ -240,18 +234,13 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
               <DialogHeader>
                 <DialogTitle className="text-2xl font-bold">{product.name}</DialogTitle>
               </DialogHeader>
-              {product.description && (
-                <p className="text-gray-600 mt-2">{product.description}</p>
-              )}
+              {product.description && <p className="text-gray-600 mt-2">{product.description}</p>}
               <div className="flex items-baseline gap-3 mt-3">
                 <span className="text-2xl font-bold text-green-700">{fmt(basePrice)}</span>
-                {isOnSale && (
-                  <span className="text-sm line-through text-red-500">{fmt(product.price)}</span>
-                )}
+                {isOnSale && <span className="text-sm line-through text-red-500">{fmt(product.price)}</span>}
               </div>
             </div>
 
-            {/* Option Groups - show in view-only for info but no interaction needed */}
             {!viewOnly && groups.map((group) => (
               <OptionGroupSection
                 key={group.name}
@@ -259,10 +248,13 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
                 selections={selections}
                 onSingleSelect={handleSingleSelect}
                 onMultiToggle={handleMultiToggle}
+                primaryColor={primaryColor}
+                selectedBorder={selectedBorder}
+                selectedBg={selectedBg}
+                hoverBorder={hoverBorder}
               />
             ))}
 
-            {/* Combo Groups */}
             {!viewOnly && isCombo && comboGroups.map((group) => (
               <ComboGroupSection
                 key={group.name}
@@ -270,6 +262,10 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
                 comboProducts={comboProducts || []}
                 selections={comboSelections[group.name] || []}
                 onToggle={(productId) => handleComboToggle(group.name, productId, group.max)}
+                primaryColor={primaryColor}
+                selectedBorder={selectedBorder}
+                selectedBg={selectedBg}
+                hoverBorder={hoverBorder}
               />
             ))}
 
@@ -289,7 +285,6 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
           </div>
         </div>
 
-        {/* Footer: hide add-to-cart in view-only mode */}
         {!viewOnly && (
           <div className="px-6 pb-6 pt-4 border-t space-y-4 mt-auto shrink-0">
             <div className="flex items-center justify-between">
@@ -313,7 +308,10 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
             <Button
               onClick={handleAdd}
               disabled={!canAdd || disabled}
-              className="w-full h-12 text-lg font-semibold bg-orange-600 hover:bg-orange-700 border-0"
+              className="w-full h-12 text-lg font-semibold border-0 text-white"
+              style={{ backgroundColor: primaryColor }}
+              onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(0.9)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.filter = ""; }}
             >
               {outOfStock ? "Produto Esgotado" : disabled ? "Restaurante fechado" : isEditing ? "Salvar Alterações" : "Adicionar ao Carrinho"}
             </Button>
@@ -324,17 +322,24 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
   );
 }
 
-// Option group with image support
 function OptionGroupSection({
   group,
   selections,
   onSingleSelect,
   onMultiToggle,
+  primaryColor,
+  selectedBorder,
+  selectedBg,
+  hoverBorder,
 }: {
   group: OptionGroup;
   selections: Record<string, string[]>;
   onSingleSelect: (groupName: string, value: string) => void;
   onMultiToggle: (groupName: string, optName: string, max?: number) => void;
+  primaryColor: string;
+  selectedBorder: string;
+  selectedBg: string;
+  hoverBorder: string;
 }) {
   return (
     <div className="space-y-3">
@@ -354,12 +359,19 @@ function OptionGroupSection({
           {group.options.map((opt) => {
             const isSelected = (selections[group.name] || [])[0] === opt.name;
             return (
-              <div key={opt.name} className={`flex items-center justify-between p-3 rounded-lg border-2 transition-colors cursor-pointer ${isSelected ? "border-orange-500 bg-orange-50" : "border-gray-200 hover:border-orange-300"}`}>
+              <div
+                key={opt.name}
+                className="flex items-center justify-between p-3 rounded-lg border-2 transition-colors cursor-pointer"
+                style={{
+                  borderColor: isSelected ? selectedBorder : "#e5e7eb",
+                  backgroundColor: isSelected ? selectedBg : undefined,
+                }}
+                onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.borderColor = hoverBorder; }}
+                onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "#e5e7eb"; }}
+              >
                 <div className="flex items-center gap-3">
                   <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
-                  {opt.image_url && (
-                    <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />
-                  )}
+                  {opt.image_url && <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />}
                   <div>
                     <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
                     {opt.description && <p className="text-xs text-gray-500 mt-0.5">{opt.description}</p>}
@@ -375,16 +387,21 @@ function OptionGroupSection({
           {group.options.map((opt) => {
             const checked = (selections[group.name] || []).includes(opt.name);
             return (
-              <div key={opt.name} className={`flex items-center justify-between p-3 rounded-lg border-2 transition-colors ${checked ? "border-orange-500 bg-orange-50" : "border-gray-200"}`}>
+              <div
+                key={opt.name}
+                className="flex items-center justify-between p-3 rounded-lg border-2 transition-colors"
+                style={{
+                  borderColor: checked ? selectedBorder : "#e5e7eb",
+                  backgroundColor: checked ? selectedBg : undefined,
+                }}
+              >
                 <div className="flex items-center gap-3">
                   <Checkbox
                     id={`${group.name}-${opt.name}`}
                     checked={checked}
                     onCheckedChange={() => onMultiToggle(group.name, opt.name, group.max)}
                   />
-                  {opt.image_url && (
-                    <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />
-                  )}
+                  {opt.image_url && <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />}
                   <div>
                     <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
                     {opt.description && <p className="text-xs text-gray-500 mt-0.5">{opt.description}</p>}
@@ -400,17 +417,24 @@ function OptionGroupSection({
   );
 }
 
-// Combo group section
 function ComboGroupSection({
   group,
   comboProducts,
   selections,
   onToggle,
+  primaryColor,
+  selectedBorder,
+  selectedBg,
+  hoverBorder,
 }: {
   group: ComboGroup;
   comboProducts: { id: string; name: string; price: number; image_url: string | null }[];
   selections: string[];
   onToggle: (productId: string) => void;
+  primaryColor: string;
+  selectedBorder: string;
+  selectedBg: string;
+  hoverBorder: string;
 }) {
   const groupProducts = comboProducts.filter((p) => group.product_ids.includes(p.id));
 
@@ -419,7 +443,7 @@ function ComboGroupSection({
       <Separator />
       <div className="flex items-center justify-between">
         <h4 className="font-semibold text-lg flex items-center gap-2">
-          <Package className="h-5 w-5 text-orange-600" />
+          <Package className="h-5 w-5" style={{ color: primaryColor }} />
           {group.name}
         </h4>
         <div className="flex gap-1">
@@ -436,14 +460,16 @@ function ComboGroupSection({
             <div
               key={p.id}
               onClick={() => onToggle(p.id)}
-              className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-colors cursor-pointer ${
-                isSelected ? "border-orange-500 bg-orange-50" : "border-gray-200 hover:border-orange-300"
-              }`}
+              className="flex items-center gap-3 p-3 rounded-lg border-2 transition-colors cursor-pointer"
+              style={{
+                borderColor: isSelected ? selectedBorder : "#e5e7eb",
+                backgroundColor: isSelected ? selectedBg : undefined,
+              }}
+              onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.borderColor = hoverBorder; }}
+              onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "#e5e7eb"; }}
             >
               <Checkbox checked={isSelected} onCheckedChange={() => onToggle(p.id)} />
-              {p.image_url && (
-                <img src={p.image_url} alt={p.name} className="w-12 h-12 rounded-lg object-cover shrink-0" />
-              )}
+              {p.image_url && <img src={p.image_url} alt={p.name} className="w-12 h-12 rounded-lg object-cover shrink-0" />}
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-sm">{p.name}</p>
               </div>

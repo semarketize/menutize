@@ -1,5 +1,6 @@
 import { Star } from "lucide-react";
 import type { Category } from "@/hooks/useCategories";
+import { useMenuTheme, hexToRgb } from "@/contexts/MenuThemeContext";
 
 interface Props {
   categories: Category[];
@@ -8,6 +9,8 @@ interface Props {
 }
 
 export function CategoryNav({ categories, activeId, onSelect }: Props) {
+  const { primaryColor } = useMenuTheme();
+
   const allItems: { id: string; name: string; icon?: React.ReactNode }[] = [
     { id: "__all__", name: "Todos" },
     { id: "__featured__", name: "Destaques", icon: <Star className="h-4 w-4" /> },
@@ -27,10 +30,26 @@ export function CategoryNav({ categories, activeId, onSelect }: Props) {
                 className={`
                   inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap shrink-0 min-w-[80px] justify-center transition-all duration-200 snap-start
                   ${isActive
-                    ? "bg-orange-600 hover:bg-orange-700 text-white shadow-lg"
-                    : "bg-white border border-gray-200 text-gray-700 hover:bg-orange-50 hover:text-orange-600"
+                    ? "text-white shadow-lg"
+                    : "bg-white border border-gray-200 text-gray-700"
                   }
                 `}
+                style={isActive
+                  ? { backgroundColor: primaryColor }
+                  : undefined
+                }
+                onMouseEnter={(e) => {
+                  if (!isActive) {
+                    e.currentTarget.style.backgroundColor = `rgba(${hexToRgb(primaryColor)}, 0.08)`;
+                    e.currentTarget.style.color = primaryColor;
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isActive) {
+                    e.currentTarget.style.backgroundColor = "";
+                    e.currentTarget.style.color = "";
+                  }
+                }}
               >
                 {item.icon}
                 {item.name}

@@ -10,6 +10,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ProductModal } from "@/components/menu/ProductModal";
 import type { Product } from "@/hooks/useProducts";
+import { useMenuTheme, hexToRgb } from "@/contexts/MenuThemeContext";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -27,6 +28,7 @@ export function CartSidebar() {
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [loadingEdit, setLoadingEdit] = useState<string | null>(null);
+  const { primaryColor, secondaryColor } = useMenuTheme();
 
   const handleEditItem = useCallback(async (item: CartItem) => {
     setLoadingEdit(item.id);
@@ -52,7 +54,6 @@ export function CartSidebar() {
     navigate(`/menu/${slugOrId}/delivery/checkout`);
   };
 
-  // Periodic nudge every 5s on mobile when cart has items and sheet is closed
   useEffect(() => {
     if (totalItems === 0 || open) return;
     const id = setInterval(() => {
@@ -77,17 +78,27 @@ export function CartSidebar() {
 
   const isPickup = orderType === "pickup";
 
+  const fabStyle: React.CSSProperties = {
+    background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
+    boxShadow: `0 4px 12px rgba(${hexToRgb(primaryColor)}, 0.3)`,
+    border: 0,
+  };
+
   return (
     <>
     <Sheet open={open} onOpenChange={setOpen}>
       {totalItems > 0 && !navigating && (
         <SheetTrigger asChild>
           <Button
-            className={`fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 btn-gradient-orange border-0 ring-2 ring-orange-300 ring-offset-2 transition-transform ${pulse ? "animate-[pulse_0.6s_ease-in-out]" : ""} ${nudge ? "md:animate-none animate-cart-nudge" : ""}`}
+            className={`fixed bottom-[8.5rem] right-4 md:bottom-[4.5rem] md:right-6 h-12 w-12 rounded-full shadow-xl z-50 border-0 ring-2 ring-offset-2 transition-transform ${pulse ? "animate-[pulse_0.6s_ease-in-out]" : ""} ${nudge ? "md:animate-none animate-cart-nudge" : ""}`}
+            style={fabStyle}
             size="icon"
           >
-            <ShoppingBag className="h-6 w-6" />
-            <Badge className={`absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white text-orange-600 border-2 border-white font-bold transition-transform duration-300 ${badgePop ? "scale-125" : "scale-100"}`}>
+            <ShoppingBag className="h-6 w-6 text-white" />
+            <Badge
+              className="absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white border-2 border-white font-bold transition-transform duration-300"
+              style={{ color: primaryColor, transform: badgePop ? "scale(1.25)" : "scale(1)" }}
+            >
               {totalItems}
             </Badge>
           </Button>
@@ -151,7 +162,7 @@ export function CartSidebar() {
                             ));
                           })()}
                           {item.comboItems && item.comboItems.length > 0 && (
-                            <p className="text-xs text-orange-600">
+                            <p className="text-xs" style={{ color: primaryColor }}>
                               Combo: {item.comboItems.map((c) => c.name).join(", ")}
                             </p>
                           )}
@@ -187,7 +198,15 @@ export function CartSidebar() {
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-green-700">{fmt(subtotal)}</span>
               </div>
-              <Button className="w-full bg-orange-600 hover:bg-orange-700 border-0 rounded-full h-12 text-base font-semibold" size="lg" disabled={navigating} onClick={handleCheckout}>
+              <Button
+                className="w-full border-0 rounded-full h-12 text-base font-semibold text-white"
+                style={{ backgroundColor: primaryColor }}
+                size="lg"
+                disabled={navigating}
+                onClick={handleCheckout}
+                onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(0.9)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.filter = ""; }}
+              >
                 {navigating ? <><Loader2 className="h-5 w-5 animate-spin" /> Aguarde...</> : "Finalizar Pedido"}
               </Button>
               <Button

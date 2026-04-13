@@ -521,18 +521,21 @@ export default function Checkout() {
             </div>
             <div className="space-y-2">
               {deliveryZones.map((zone) => (
-                <label
-                  key={zone.name}
-                  className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
-                    selectedZone === zone.name ? "border-primary bg-primary/5" : "hover:bg-accent/5"
-                  }`}
-                >
+                 <label
+520:                   key={zone.name}
+521:                   className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
+522:                     selectedZone === zone.name ? "bg-opacity-5" : "hover:bg-accent/5"
+523:                   }`}
+524:                   style={selectedZone === zone.name ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
+525:                 >
                   <div className="flex items-center gap-3">
                     <input
                       type="radio"
                       name="zone"
                       checked={selectedZone === zone.name}
                       onChange={() => handleZoneChange(zone.name)}
+                      style={{ accentColor: primaryColor }}
+                    />
                       className="accent-primary"
                     />
                     <div>
@@ -670,8 +673,9 @@ export default function Checkout() {
                             key={value}
                             htmlFor={`pay-${value}`}
                             className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
-                              field.value === value ? "border-primary bg-primary/5" : "hover:bg-accent/5"
+                              field.value === value ? "" : "hover:bg-accent/5"
                             }`}
+                            style={field.value === value ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
                           >
                             <RadioGroupItem value={value} id={`pay-${value}`} className="sr-only" />
                             <span className="text-muted-foreground">{paymentIcons[value] || <Wallet className="h-4 w-4" />}</span>
@@ -717,10 +721,14 @@ export default function Checkout() {
           </div>
           <Button
             type="button"
-            className="w-full h-12 text-base font-semibold"
+            className="w-full h-12 text-base font-semibold text-white border-0"
+            style={{ backgroundColor: primaryColor }}
             size="lg"
             disabled={submitting || belowMinimum}
             onClick={() => formRef.current?.requestSubmit()}
+            onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(0.9)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.filter = ""; }}
+          >
           >
             {submitting ? (
               <Loader2 className="h-5 w-5 animate-spin mr-2" />
@@ -738,5 +746,6 @@ export default function Checkout() {
         </div>
       </div>
     </div>
+    </MenuThemeProvider>
   );
 }

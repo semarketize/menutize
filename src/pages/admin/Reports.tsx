@@ -908,6 +908,28 @@ function KPICard({ icon: Icon, title, value, delta, subtitle, color }: {
   );
 }
 
+function CompareCard({ label, current, previous, format: formatType }: {
+  label: string; current: number; previous: number; format?: "currency";
+}) {
+  const delta = previous > 0 ? ((current - previous) / previous) * 100 : null;
+  const fmtVal = (v: number) => formatType === "currency" ? fmt(v) : String(v);
+  return (
+    <div className="rounded-lg border bg-card p-3 space-y-1">
+      <p className="text-[11px] text-muted-foreground uppercase tracking-wider">{label}</p>
+      <div className="flex items-baseline gap-2">
+        <span className="text-lg font-bold">{fmtVal(current)}</span>
+        <span className="text-xs text-muted-foreground">vs {fmtVal(previous)}</span>
+      </div>
+      {delta !== null && (
+        <span className={cn("text-xs font-medium flex items-center gap-0.5", delta >= 0 ? "text-emerald-600" : "text-destructive")}>
+          {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+          {Math.abs(delta).toFixed(1)}%
+        </span>
+      )}
+    </div>
+  );
+}
+
 function EmptyChart() {
   return <div className="flex h-full items-center justify-center text-muted-foreground text-sm">Sem dados no período</div>;
 }

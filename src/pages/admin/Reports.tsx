@@ -637,9 +637,9 @@ export default function Reports() {
           <TabsContent value="overview" className="space-y-6">
             {/* KPI Row 1 */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              <KPICard icon={DollarSign} title="Faturamento Bruto" value={fmt(data.totalRevenue)} delta={data.revenueDelta} color="emerald" />
-              <KPICard icon={TrendingUp} title="Ticket Médio" value={fmt(data.avgTicket)} delta={data.ticketDelta} color="blue" />
-              <KPICard icon={ShoppingBag} title="Total de Pedidos" value={String(data.totalOrders)} delta={data.ordersDelta} color="violet" />
+              <KPICard icon={DollarSign} title="Faturamento Bruto" value={fmt(data.totalRevenue)} delta={data.revenueDelta} compareLabel={comparisonLabel} color="emerald" />
+              <KPICard icon={TrendingUp} title="Ticket Médio" value={fmt(data.avgTicket)} delta={data.ticketDelta} compareLabel={comparisonLabel} color="blue" />
+              <KPICard icon={ShoppingBag} title="Total de Pedidos" value={String(data.totalOrders)} delta={data.ordersDelta} compareLabel={comparisonLabel} color="violet" />
               <KPICard icon={XCircle} title="Cancelados" value={`${data.cancelledCount} (${data.cancelledRate.toFixed(1)}%)`} color="red" />
             </div>
 
@@ -1584,8 +1584,8 @@ export default function Reports() {
   );
 }
 
-function KPICard({ icon: Icon, title, value, delta, subtitle, color }: {
-  icon: React.ElementType; title: string; value: string; delta?: number | null; subtitle?: string; color: string;
+function KPICard({ icon: Icon, title, value, delta, subtitle, color, compareLabel }: {
+  icon: React.ElementType; title: string; value: string; delta?: number | null; subtitle?: string; color: string; compareLabel?: string;
 }) {
   const colorMap: Record<string, { gradient: string; iconBg: string; iconColor: string }> = {
     emerald: { gradient: "from-emerald-500/10 to-emerald-600/5", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600" },
@@ -1604,12 +1604,15 @@ function KPICard({ icon: Icon, title, value, delta, subtitle, color }: {
       </CardHeader>
       <CardContent className="relative pb-4 px-4">
         <div className="text-xl font-bold">{value}</div>
-        <div className="flex items-center gap-2 mt-0.5">
+        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
           {delta !== undefined && delta !== null && (
             <span className={cn("text-xs font-medium flex items-center gap-0.5", delta >= 0 ? "text-emerald-600" : "text-destructive")}>
               {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
               {Math.abs(delta).toFixed(1)}%
             </span>
+          )}
+          {delta !== undefined && delta !== null && compareLabel && (
+            <span className="text-[10px] text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded-md">{compareLabel}</span>
           )}
           {subtitle && <span className="text-[11px] text-muted-foreground">{subtitle}</span>}
         </div>

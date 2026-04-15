@@ -26,7 +26,7 @@ export function useDashboardStats() {
   const salesQuery = useQuery({
     queryKey: ["dashboard-sales", restaurantId],
     queryFn: async () => {
-      const [todayRes, yesterdayRes, monthRes] = await Promise.all([
+      const [todayRes, yesterdayRes, monthRes, todayDetailRes] = await Promise.all([
         supabase
           .from("orders")
           .select("total_amount")
@@ -46,21 +46,55 @@ export function useDashboardStats() {
           .eq("restaurant_id", restaurantId!)
           .gte("created_at", startOfMonth)
           .neq("status", "cancelled"),
+        supabase
+          .from("orders")
+          .select("total_amount, delivery_fee, payment_method, order_type, status")
+          .eq("restaurant_id", restaurantId!)
+          .gte("created_at", today),
       ]);
       if (todayRes.error) throw todayRes.error;
       if (yesterdayRes.error) throw yesterdayRes.error;
       if (monthRes.error) throw monthRes.error;
+      if (todayDetailRes.error) throw todayDetailRes.error;
 
-      const todayData = todayRes.data || [];
-      const salesToday = todayData.reduce((s, o) => s + Number(o.total_amount), 0);
-      const ordersToday = todayData.length;
+      const todayAll = todayDetailRes.data || [];
+      const todayActive = todayAll.filter(o => o.status !== "cancelled");
+      const todayCancelled = todayAll.filter(o => o.status === "cancelled");
+
+      // Today financial summary
+      const todayGross = todayActive.reduce((s, o) => s + Number(o.total_amount), 0);
+      const todayDeliveryFees = todayActive.reduce((s, o) => s + Number(o.delivery_fee || 0), 0);
+      const todayNet = todayGross - todayDeliveryFees;
+      const todayCancelledTotal = todayCancelled.reduce((s, o) => s + Number(o.total_amount), 0);
+
+      const todayByPayment: Record<string, number> = {};
+      todayActive.forEach(o => {
+        const m = o.payment_method || "other";
+        todayByPayment[m] = (todayByPayment[m] || 0) + Number(o.total_amount);
+      });
+
+      const todayByChannel: Record<string, number> = {};
+      todayActive.forEach(o => {
+        todayByChannel[o.order_type] = (todayByChannel[o.order_type] || 0) + Number(o.total_amount);
+      });
 
       return {
-        salesToday,
-        ordersToday,
-        avgTicket: ordersToday > 0 ? salesToday / ordersToday : 0,
+        salesToday: todayGross,
+        ordersToday: todayActive.length,
+        avgTicket: todayActive.length > 0 ? todayGross / todayActive.length : 0,
         salesYesterday: (yesterdayRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
         monthTotal: (monthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
+        todayFinancial: {
+          gross: todayGross,
+          net: todayNet,
+          deliveryFees: todayDeliveryFees,
+          cancelledCount: todayCancelled.length,
+          cancelledTotal: todayCancelledTotal,
+          totalOrders: todayAll.length,
+          activeOrders: todayActive.length,
+          byPayment: todayByPayment,
+          byChannel: todayByChannel,
+        },
       };
     },
     enabled: !!restaurantId,
@@ -223,6 +257,10 @@ export function useDashboardStats() {
     topProducts: analyticsQuery.data?.topProducts ?? [],
     ordersByType: analyticsQuery.data?.ordersByType ?? {},
     ordersByPayment: analyticsQuery.data?.ordersByPayment ?? {},
+    todayFinancial: salesQuery.data?.todayFinancial ?? {
+      gross: 0, net: 0, deliveryFees: 0, cancelledCount: 0, cancelledTotal: 0,
+      totalOrders: 0, activeOrders: 0, byPayment: {}, byChannel: {},
+    },
     topPeriod,
     setTopPeriod,
     isLoading: salesQuery.isLoading,

@@ -165,6 +165,37 @@ export default function Orders() {
   const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
   const [deletingOrderIds, setDeletingOrderIds] = useState<string[]>([]);
 
+  const selectedPhone = selected?.customer_phone || null;
+  const customerSummary = useQuery({
+    queryKey: ["order-customer-summary", restaurant?.id, selectedPhone],
+    enabled: !!restaurant && !!selectedPhone && isAuthReady,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("total_amount, created_at, status")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("customer_phone", selectedPhone!)
+        .in("status", ["confirmed", "preparing", "ready", "delivered"])
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      if (!data || data.length === 0) return null;
+      const totalSpent = data.reduce((s, o) => s + (o.total_amount || 0), 0);
+      const now = new Date();
+      const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      const lastDate = new Date(data[0].created_at);
+      let status: "new" | "active" | "inactive" = "active";
+      if (data.length === 1) status = "new";
+      else if (lastDate < thirtyDaysAgo) status = "inactive";
+      return {
+        totalOrders: data.length,
+        totalSpent,
+        avgTicket: totalSpent / data.length,
+        lastOrder: data[0].created_at,
+        status,
+      };
+    },
+    staleTime: 1000 * 60 * 2,
+  });
   const isAuthReady = !!user && !!session && !authLoading;
 
   const handlePrint = useCallback((order: Order) => {

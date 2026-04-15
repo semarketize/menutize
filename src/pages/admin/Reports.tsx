@@ -78,6 +78,7 @@ export default function Reports() {
   const [customStart, setCustomStart] = useState<Date>(subDays(new Date(), 7));
   const [customEnd, setCustomEnd] = useState<Date>(new Date());
   const [showMovement, setShowMovement] = useState(false);
+  const [cashChannelFilter, setCashChannelFilter] = useState<string>("all");
 
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();
@@ -194,24 +195,30 @@ export default function Reports() {
     onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
   });
 
+  // Filtered cash orders by channel
+  const filteredCashOrders = useMemo(() =>
+    cashChannelFilter === "all" ? cashOrders : cashOrders.filter(o => o.order_type === cashChannelFilter),
+    [cashOrders, cashChannelFilter]
+  );
+
   // Cash computed values
   const manualDeposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
   const manualWithdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
-  const cashSalesTotal = cashOrders.reduce((s, o) => s + Number(o.total_amount), 0);
+  const cashSalesTotal = filteredCashOrders.reduce((s, o) => s + Number(o.total_amount), 0);
   const totalEntries = cashSalesTotal + manualDeposits;
   const totalExits = manualWithdrawals;
 
   const unifiedFlow = useMemo(() => {
     type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal"; amount: number; description: string; category: string };
     const items: FlowItem[] = [];
-    cashOrders.forEach((o) => {
+    filteredCashOrders.forEach((o) => {
       items.push({ id: o.id, created_at: o.created_at, type: "sale", amount: Number(o.total_amount), description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`, category: channelLabels[o.order_type] || o.order_type });
     });
     movements.forEach((m) => {
       items.push({ id: m.id, created_at: m.created_at, type: m.type as "deposit" | "withdrawal", amount: Number(m.amount), description: m.reason || "—", category: (m as any).category || "Manual" });
     });
     return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [cashOrders, movements]);
+  }, [filteredCashOrders, movements]);
 
   const registerExpected = useMemo(() => {
     const map: Record<string, number> = {};
@@ -247,11 +254,11 @@ export default function Reports() {
 
   // === CASH FLOW STATEMENT ===
   const cashFlowStatement = useMemo(() => {
-    const vendasDinheiro = cashOrders.filter(o => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasPix = cashOrders.filter(o => o.payment_method === "pix").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasCartaoCredito = cashOrders.filter(o => o.payment_method === "credit_card").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasCartaoDebito = cashOrders.filter(o => o.payment_method === "debit_card").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasOutros = cashOrders.filter(o => !o.payment_method || o.payment_method === "other").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasDinheiro = filteredCashOrders.filter(o => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasPix = filteredCashOrders.filter(o => o.payment_method === "pix").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasCartaoCredito = filteredCashOrders.filter(o => o.payment_method === "credit_card").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasCartaoDebito = filteredCashOrders.filter(o => o.payment_method === "debit_card").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasOutros = filteredCashOrders.filter(o => !o.payment_method || o.payment_method === "other").reduce((s, o) => s + Number(o.total_amount), 0);
 
     const depositsByCategory = new Map<string, number>();
     const withdrawalsByCategory = new Map<string, number>();
@@ -275,7 +282,7 @@ export default function Reports() {
       manualDeposits, manualWithdrawals,
       totalOpening, saldoFinal,
     };
-  }, [cashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals]);
+  }, [filteredCashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals]);
 
   const buildExportData = () => ({
     restaurantName: restaurant?.name || "",
@@ -891,6 +898,22 @@ export default function Reports() {
 
           {/* === CAIXA === */}
           <TabsContent value="cash" className="space-y-6">
+            {/* Channel filter */}
+            <div className="flex flex-wrap gap-2">
+              {[{ key: "all", label: "Todos" }, { key: "counter", label: "Balcão" }, { key: "delivery", label: "Delivery" }, { key: "dine_in", label: "Mesa" }, { key: "pickup", label: "Retirada" }].map((ch) => (
+                <Button
+                  key={ch.key}
+                  size="sm"
+                  variant={cashChannelFilter === ch.key ? "default" : "outline"}
+                  className="gap-1.5 text-xs h-8"
+                  onClick={() => setCashChannelFilter(ch.key)}
+                >
+                  {ch.key !== "all" && channelIcons[ch.key]}
+                  {ch.label}
+                </Button>
+              ))}
+            </div>
+
             {/* Summary cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Card>
@@ -899,7 +922,7 @@ export default function Reports() {
                     <DollarSign className="h-4 w-4" /> Faturamento
                   </div>
                   <p className="text-2xl font-bold">{fmt(cashSalesTotal)}</p>
-                  <p className="text-xs text-muted-foreground">{cashOrders.length} vendas</p>
+                  <p className="text-xs text-muted-foreground">{filteredCashOrders.length} vendas</p>
                 </CardContent>
               </Card>
               <Card>
@@ -907,7 +930,7 @@ export default function Reports() {
                   <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
                     <TrendingUp className="h-4 w-4" /> Ticket Médio
                   </div>
-                  <p className="text-2xl font-bold">{fmt(cashOrders.length > 0 ? cashSalesTotal / cashOrders.length : 0)}</p>
+                  <p className="text-2xl font-bold">{fmt(filteredCashOrders.length > 0 ? cashSalesTotal / filteredCashOrders.length : 0)}</p>
                 </CardContent>
               </Card>
               <Card>

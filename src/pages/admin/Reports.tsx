@@ -1217,6 +1217,17 @@ export default function Reports() {
                         <DRESeparator />
                       </>
                     )}
+                    {cashFlowStatement.totalExpenses > 0 && (
+                      <>
+                        <DRERow label="(-) DESPESAS OPERACIONAIS" value={null} bold header />
+                        {cashFlowStatement.expensesByCategory.map(([cat, total]) => {
+                          const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
+                          return <DRERow key={`exp-${cat}`} label={`  ${catLabel}`} value={-total} negative sub />;
+                        })}
+                        <DRERow label="  Total Despesas" value={-cashFlowStatement.totalExpenses} bold negative />
+                        <DRESeparator />
+                      </>
+                    )}
                     <DRERow label="= SALDO FINAL" value={cashFlowStatement.saldoFinal} bold highlight />
                   </TableBody>
                 </Table>
@@ -1234,11 +1245,12 @@ export default function Reports() {
                     { name: "Saldo Inicial", valor: cashFlowStatement.totalOpening },
                     { name: "Vendas", valor: cashFlowStatement.totalVendas },
                     { name: "Depósitos", valor: cashFlowStatement.manualDeposits },
-                    { name: "Saídas", valor: -cashFlowStatement.manualWithdrawals },
+                    { name: "Retiradas", valor: -cashFlowStatement.manualWithdrawals },
+                    { name: "Despesas", valor: -cashFlowStatement.totalExpenses },
                     { name: "Saldo Final", valor: cashFlowStatement.saldoFinal },
                   ]}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
-                    <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                    <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} />
                     <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
                     <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number) => [fmt(value), "Valor"]} />
                     <Bar dataKey="valor" radius={[4, 4, 0, 0]}>
@@ -1247,6 +1259,7 @@ export default function Reports() {
                         "hsl(var(--chart-2, 160 60% 45%))",
                         "hsl(var(--primary))",
                         "hsl(var(--destructive))",
+                        "hsl(var(--chart-3, 30 80% 55%))",
                         cashFlowStatement.saldoFinal >= 0 ? "hsl(var(--chart-2, 160 60% 45%))" : "hsl(var(--destructive))",
                       ].map((color, i) => (
                         <Cell key={i} fill={color} />

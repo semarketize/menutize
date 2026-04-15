@@ -91,29 +91,6 @@ export default function CashRegister() {
     refetchInterval: 1000 * 60,
   });
 
-  // Operator profiles for history
-  const { data: operatorProfiles = [] } = useQuery({
-    queryKey: ["register_operator_profiles", recentRegisters.map((r) => r.operator_id)],
-    queryFn: async () => {
-      const allIds = [...new Set([...recentRegisters.map((r) => r.operator_id), openRegister?.operator_id].filter(Boolean) as string[])];
-      if (allIds.length === 0) return [];
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("user_id, full_name")
-        .in("user_id", allIds);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: recentRegisters.length > 0 || !!openRegister,
-  });
-
-  const operatorNameMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    operatorProfiles.forEach((p) => {
-      map[p.user_id] = p.full_name || "Sem nome";
-    });
-    return map;
-  }, [operatorProfiles]);
 
   // Movements for open register
   const { data: movements = [] } = useQuery({
@@ -146,6 +123,30 @@ export default function CashRegister() {
     },
     enabled: !!restaurant?.id,
   });
+
+  // Operator profiles for history
+  const { data: operatorProfiles = [] } = useQuery({
+    queryKey: ["register_operator_profiles", recentRegisters.map((r) => r.operator_id)],
+    queryFn: async () => {
+      const allIds = [...new Set([...recentRegisters.map((r) => r.operator_id), openRegister?.operator_id].filter(Boolean) as string[])];
+      if (allIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("user_id, full_name")
+        .in("user_id", allIds);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: recentRegisters.length > 0 || !!openRegister,
+  });
+
+  const operatorNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    operatorProfiles.forEach((p) => {
+      map[p.user_id] = p.full_name || "Sem nome";
+    });
+    return map;
+  }, [operatorProfiles]);
 
   // Add operator
   const addOperator = useMutation({

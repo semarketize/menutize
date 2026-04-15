@@ -1421,8 +1421,8 @@ export default function Reports() {
                             </div>
                           </TableCell>
                           <TableCell className="text-sm">{item.category}</TableCell>
-                          <TableCell className={`text-right font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
-                            {item.type === "withdrawal" ? "-" : "+"}{fmt(item.amount)}
+                          <TableCell className={`text-right font-medium ${(item.type === "withdrawal" || item.type === "expense") ? "text-destructive" : "text-emerald-600"}`}>
+                            {(item.type === "withdrawal" || item.type === "expense") ? "-" : "+"}{fmt(item.amount)}
                           </TableCell>
                           <TableCell className="text-sm text-muted-foreground">{item.description}</TableCell>
                         </TableRow>

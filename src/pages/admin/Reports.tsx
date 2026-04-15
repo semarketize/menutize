@@ -898,6 +898,22 @@ export default function Reports() {
 
           {/* === CAIXA === */}
           <TabsContent value="cash" className="space-y-6">
+            {/* Channel filter */}
+            <div className="flex flex-wrap gap-2">
+              {[{ key: "all", label: "Todos" }, { key: "counter", label: "Balcão" }, { key: "delivery", label: "Delivery" }, { key: "dine_in", label: "Mesa" }, { key: "pickup", label: "Retirada" }].map((ch) => (
+                <Button
+                  key={ch.key}
+                  size="sm"
+                  variant={cashChannelFilter === ch.key ? "default" : "outline"}
+                  className="gap-1.5 text-xs h-8"
+                  onClick={() => setCashChannelFilter(ch.key)}
+                >
+                  {ch.key !== "all" && channelIcons[ch.key]}
+                  {ch.label}
+                </Button>
+              ))}
+            </div>
+
             {/* Summary cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Card>

@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Minus, Plus, Trash2, ShoppingCart } from "lucide-react";
-import type { POSCartOption, POSComboItem } from "./POSProductOptionsDialog";
+import type { POSCartOption } from "./POSProductOptionsDialog";
 
 export interface POSCartItem {
   id: string;
@@ -11,7 +11,6 @@ export interface POSCartItem {
   quantity: number;
   image_url?: string | null;
   options?: POSCartOption[];
-  comboItems?: POSComboItem[];
   notes?: string;
 }
 
@@ -77,15 +76,6 @@ export function POSCart({ items, onUpdateQty, onRemove, onClear, onCheckout, dis
                 {item.options.map((opt, i) => (
                   <p key={i} className="text-[11px] text-muted-foreground">
                     + {opt.name}{opt.price > 0 ? ` (${fmt(opt.price)})` : ""}
-                  </p>
-                ))}
-              </div>
-            )}
-            {item.comboItems && item.comboItems.length > 0 && (
-              <div className="ml-2 mt-0.5 space-y-0">
-                {item.comboItems.map((c, i) => (
-                  <p key={i} className="text-[11px] text-muted-foreground">
-                    📦 {c.name}
                   </p>
                 ))}
               </div>

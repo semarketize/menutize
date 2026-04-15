@@ -2,79 +2,69 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { format, subDays, startOfMonth } from "date-fns";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend,
-} from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
-import { cn } from "@/lib/utils";
-import { PageHeader } from "@/components/admin/PageHeader";
-import {
-  CalendarIcon, DollarSign, ShoppingBag, TrendingUp,
-  ArrowDownCircle, ArrowUpCircle, Users, CreditCard,
-} from "lucide-react";
-
-const COLORS = [
-  "hsl(var(--primary))",
-  "hsl(var(--chart-2, 160 60% 45%))",
-  "hsl(var(--chart-3, 30 80% 55%))",
-  "hsl(var(--chart-4, 280 65% 60%))",
-  "hsl(var(--chart-5, 340 75% 55%))",
-];
-
-const PAYMENT_LABELS: Record<string, string> = {
-  pix: "PIX",
-  credit_card: "Cartão Crédito",
-  debit_card: "Cartão Débito",
-  cash: "Dinheiro",
-  other: "Outro",
-};
+import { Download, DollarSign, CreditCard, Users, TrendingUp, Package } from "lucide-react";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
-type Preset = "today" | "7d" | "30d" | "month" | "custom";
+const fmtDate = (d: string) =>
+  new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+const paymentLabels: Record<string, string> = {
+  cash: "Dinheiro",
+  pix: "PIX",
+  credit_card: "Cartão Crédito",
+  debit_card: "Cartão Débito",
+  other: "Outro",
+};
+
+function getDateRange(period: string) {
+  const now = new Date();
+  const start = new Date();
+  switch (period) {
+    case "today":
+      start.setHours(0, 0, 0, 0);
+      break;
+    case "7d":
+      start.setDate(now.getDate() - 7);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case "30d":
+      start.setDate(now.getDate() - 30);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case "month":
+      start.setDate(1);
+      start.setHours(0, 0, 0, 0);
+      break;
+    default:
+      start.setHours(0, 0, 0, 0);
+  }
+  return { start: start.toISOString(), end: now.toISOString() };
+}
 
 export default function CashReport() {
   const { restaurant } = useRestaurant();
-  const [preset, setPreset] = useState<Preset>("today");
-  const [customStart, setCustomStart] = useState<Date>(new Date());
-  const [customEnd, setCustomEnd] = useState<Date>(new Date());
-
-  const { startDate, endDate } = useMemo(() => {
-    const now = new Date();
-    switch (preset) {
-      case "today": return { startDate: now, endDate: now };
-      case "7d": return { startDate: subDays(now, 6), endDate: now };
-      case "30d": return { startDate: subDays(now, 29), endDate: now };
-      case "month": return { startDate: startOfMonth(now), endDate: now };
-      case "custom": return { startDate: customStart, endDate: customEnd };
-    }
-  }, [preset, customStart, customEnd]);
-
-  const startStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
-  const endStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
+  const [period, setPeriod] = useState("today");
+  const range = useMemo(() => getDateRange(period), [period]);
 
   // Counter orders in period
-  const { data: counterOrders = [], isLoading: loadingOrders } = useQuery({
-    queryKey: ["cash-report-orders", restaurant?.id, startStr, endStr],
+  const { data: orders = [] } = useQuery({
+    queryKey: ["cash-report-orders", restaurant?.id, range],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
         .select("*")
         .eq("restaurant_id", restaurant!.id)
         .eq("order_type", "counter" as any)
-        .neq("status", "cancelled")
-        .gte("created_at", startStr)
-        .lte("created_at", endStr)
-        .order("created_at", { ascending: true });
+        .gte("created_at", range.start)
+        .lte("created_at", range.end)
+        .order("created_at", { ascending: false });
       if (error) throw error;
       return data || [];
     },
@@ -82,15 +72,15 @@ export default function CashReport() {
   });
 
   // Cash registers in period
-  const { data: registers = [], isLoading: loadingRegisters } = useQuery({
-    queryKey: ["cash-report-registers", restaurant?.id, startStr, endStr],
+  const { data: registers = [] } = useQuery({
+    queryKey: ["cash-report-registers", restaurant?.id, range],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("cash_registers")
         .select("*")
         .eq("restaurant_id", restaurant!.id)
-        .gte("opened_at", startStr)
-        .lte("opened_at", endStr)
+        .gte("opened_at", range.start)
+        .lte("opened_at", range.end)
         .order("opened_at", { ascending: false });
       if (error) throw error;
       return data || [];
@@ -98,11 +88,11 @@ export default function CashReport() {
     enabled: !!restaurant?.id,
   });
 
-  // Movements in period
-  const registerIds = registers.map((r) => r.id);
+  // Cash movements in period
   const { data: movements = [] } = useQuery({
-    queryKey: ["cash-report-movements", registerIds],
+    queryKey: ["cash-report-movements", restaurant?.id, range],
     queryFn: async () => {
+      const registerIds = registers.map((r) => r.id);
       if (registerIds.length === 0) return [];
       const { data, error } = await supabase
         .from("cash_movements")
@@ -112,466 +102,370 @@ export default function CashReport() {
       if (error) throw error;
       return data || [];
     },
-    enabled: registerIds.length > 0,
+    enabled: registers.length > 0,
   });
 
-  // Operators
-  const { data: operators = [] } = useQuery({
-    queryKey: ["cash-report-operators", restaurant?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("restaurant_operators")
-        .select("id, name")
-        .eq("restaurant_id", restaurant!.id);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!restaurant?.id,
-  });
+  // Computed stats
+  const totalSales = orders.reduce((s, o) => s + Number(o.total_amount), 0);
+  const avgTicket = orders.length > 0 ? totalSales / orders.length : 0;
+  const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+  const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
 
-  const isLoading = loadingOrders || loadingRegisters;
-
-  // Summary
-  const totalRevenue = counterOrders.reduce((s, o) => s + Number(o.total_amount), 0);
-  const totalSales = counterOrders.length;
-  const avgTicket = totalSales > 0 ? totalRevenue / totalSales : 0;
-
-  // Movements summary
-  const totalDeposits = movements
-    .filter((m) => m.type === "deposit")
-    .reduce((s, m) => s + Number(m.amount), 0);
-  const totalWithdrawals = movements
-    .filter((m) => m.type === "withdrawal")
-    .reduce((s, m) => s + Number(m.amount), 0);
-
-  // Payment breakdown
-  const paymentMap = new Map<string, { count: number; total: number }>();
-  counterOrders.forEach((o) => {
-    const method = o.payment_method || "other";
-    const entry = paymentMap.get(method) || { count: 0, total: 0 };
-    entry.count += 1;
-    entry.total += Number(o.total_amount);
-    paymentMap.set(method, entry);
-  });
-  const paymentBreakdown = Array.from(paymentMap.entries()).map(([method, v]) => ({
-    method,
-    label: PAYMENT_LABELS[method] || method,
-    count: v.count,
-    total: v.total,
-  }));
-
-  // Sales by operator (using customer_name which stores operator name)
-  const operatorMap = new Map<string, { count: number; total: number }>();
-  counterOrders.forEach((o) => {
-    const name = o.customer_name || "Desconhecido";
-    const entry = operatorMap.get(name) || { count: 0, total: 0 };
-    entry.count += 1;
-    entry.total += Number(o.total_amount);
-    operatorMap.set(name, entry);
-  });
-  const operatorBreakdown = Array.from(operatorMap.entries())
-    .map(([name, v]) => ({ name, ...v }))
-    .sort((a, b) => b.total - a.total);
-
-  // Hourly sales
-  const hourlyMap = new Map<number, { count: number; total: number }>();
-  counterOrders.forEach((o) => {
-    const hour = new Date(o.created_at).getHours();
-    const entry = hourlyMap.get(hour) || { count: 0, total: 0 };
-    entry.count += 1;
-    entry.total += Number(o.total_amount);
-    hourlyMap.set(hour, entry);
-  });
-  const hourlySales = Array.from({ length: 24 }, (_, h) => ({
-    hour: `${h.toString().padStart(2, "0")}h`,
-    total: hourlyMap.get(h)?.total || 0,
-    count: hourlyMap.get(h)?.count || 0,
-  })).filter((h) => h.count > 0 || (h.total === 0 && counterOrders.length > 0));
-
-  // Product ranking from counter orders
-  const prodMap = new Map<string, { quantity: number; revenue: number }>();
-  counterOrders.forEach((o) => {
-    const items = (o.items as unknown as any[]) || [];
-    items.forEach((item: any) => {
-      const name = item.name || "Sem nome";
-      const entry = prodMap.get(name) || { quantity: 0, revenue: 0 };
-      entry.quantity += item.quantity || 1;
-      entry.revenue += (item.price || 0) * (item.quantity || 1);
-      prodMap.set(name, entry);
+  // By operator
+  const byOperator = useMemo(() => {
+    const map: Record<string, { name: string; count: number; total: number }> = {};
+    orders.forEach((o) => {
+      const name = o.customer_name || "Balcão";
+      if (!map[name]) map[name] = { name, count: 0, total: 0 };
+      map[name].count++;
+      map[name].total += Number(o.total_amount);
     });
-  });
-  const productRanking = Array.from(prodMap.entries())
-    .map(([name, v]) => ({ name, ...v }))
-    .sort((a, b) => b.quantity - a.quantity)
-    .slice(0, 10);
+    return Object.values(map).sort((a, b) => b.total - a.total);
+  }, [orders]);
 
-  const presets: { key: Preset; label: string }[] = [
-    { key: "today", label: "Hoje" },
-    { key: "7d", label: "7 dias" },
-    { key: "30d", label: "30 dias" },
-    { key: "month", label: "Mês atual" },
-    { key: "custom", label: "Personalizado" },
-  ];
+  // By payment method
+  const byPayment = useMemo(() => {
+    const map: Record<string, { method: string; count: number; total: number }> = {};
+    orders.forEach((o) => {
+      const details = o.payment_details as { method: string; amount: number }[] | null;
+      if (details && Array.isArray(details)) {
+        details.forEach((d) => {
+          const key = d.method;
+          if (!map[key]) map[key] = { method: key, count: 0, total: 0 };
+          map[key].count++;
+          map[key].total += Number(d.amount);
+        });
+      } else {
+        const key = o.payment_method || "cash";
+        if (!map[key]) map[key] = { method: key, count: 0, total: 0 };
+        map[key].count++;
+        map[key].total += Number(o.total_amount);
+      }
+    });
+    return Object.values(map).sort((a, b) => b.total - a.total);
+  }, [orders]);
+
+  // Top products
+  const topProducts = useMemo(() => {
+    const map: Record<string, { name: string; qty: number; total: number }> = {};
+    orders.forEach((o) => {
+      const items = o.items as any[];
+      if (!Array.isArray(items)) return;
+      items.forEach((item) => {
+        const key = item.product_id || item.name;
+        if (!map[key]) map[key] = { name: item.name, qty: 0, total: 0 };
+        map[key].qty += item.quantity || 1;
+        map[key].total += (item.price || 0) * (item.quantity || 1);
+      });
+    });
+    return Object.values(map).sort((a, b) => b.qty - a.qty).slice(0, 10);
+  }, [orders]);
+
+  // CSV Export
+  const exportCSV = () => {
+    const lines: string[] = [];
+    const sep = ";";
+
+    // Header
+    lines.push(`Relatório de Caixa - ${restaurant?.name || ""}`);
+    lines.push(`Período: ${new Date(range.start).toLocaleDateString("pt-BR")} a ${new Date(range.end).toLocaleDateString("pt-BR")}`);
+    lines.push("");
+
+    // Summary
+    lines.push("=== RESUMO ===");
+    lines.push(`Total de Vendas${sep}${orders.length}`);
+    lines.push(`Faturamento${sep}${totalSales.toFixed(2)}`);
+    lines.push(`Ticket Médio${sep}${avgTicket.toFixed(2)}`);
+    lines.push(`Suprimentos${sep}${deposits.toFixed(2)}`);
+    lines.push(`Sangrias${sep}${withdrawals.toFixed(2)}`);
+    lines.push("");
+
+    // By operator
+    lines.push("=== VENDAS POR OPERADOR ===");
+    lines.push(`Operador${sep}Vendas${sep}Total`);
+    byOperator.forEach((op) => {
+      lines.push(`${op.name}${sep}${op.count}${sep}${op.total.toFixed(2)}`);
+    });
+    lines.push("");
+
+    // By payment
+    lines.push("=== FORMAS DE PAGAMENTO ===");
+    lines.push(`Forma${sep}Transações${sep}Total`);
+    byPayment.forEach((p) => {
+      lines.push(`${paymentLabels[p.method] || p.method}${sep}${p.count}${sep}${p.total.toFixed(2)}`);
+    });
+    lines.push("");
+
+    // Top products
+    lines.push("=== PRODUTOS MAIS VENDIDOS ===");
+    lines.push(`Produto${sep}Qtd${sep}Total`);
+    topProducts.forEach((p) => {
+      lines.push(`${p.name}${sep}${p.qty}${sep}${p.total.toFixed(2)}`);
+    });
+    lines.push("");
+
+    // Movements
+    lines.push("=== MOVIMENTAÇÕES ===");
+    lines.push(`Data${sep}Tipo${sep}Valor${sep}Motivo`);
+    movements.forEach((m) => {
+      lines.push(`${fmtDate(m.created_at)}${sep}${m.type === "deposit" ? "Suprimento" : "Sangria"}${sep}${Number(m.amount).toFixed(2)}${sep}${m.reason || ""}`);
+    });
+    lines.push("");
+
+    // Shifts
+    lines.push("=== TURNOS ===");
+    lines.push(`Abertura${sep}Fechamento${sep}Valor Abertura${sep}Valor Esperado${sep}Valor Fechamento${sep}Diferença${sep}Status`);
+    registers.forEach((r) => {
+      const expected = Number(r.expected_closing_amount || 0);
+      const closing = Number(r.closing_amount || 0);
+      const diff = r.status === "closed" ? closing - expected : 0;
+      lines.push(`${fmtDate(r.opened_at)}${sep}${r.closed_at ? fmtDate(r.closed_at) : "-"}${sep}${Number(r.opening_amount).toFixed(2)}${sep}${expected.toFixed(2)}${sep}${r.status === "closed" ? closing.toFixed(2) : "-"}${sep}${r.status === "closed" ? diff.toFixed(2) : "-"}${sep}${r.status === "closed" ? "Fechado" : "Aberto"}`);
+    });
+
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `relatorio-caixa-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Relatório do Caixa" description="Resumo financeiro de vendas no PDV (balcão)" />
-
-      {/* Period filter */}
-      <div className="flex flex-wrap items-center gap-2">
-        {presets.map((p) => (
-          <Button key={p.key} variant={preset === p.key ? "default" : "outline"} size="sm" onClick={() => setPreset(p.key)}>
-            {p.label}
+      <div className="flex items-center justify-between flex-wrap gap-4">
+        <h1 className="text-2xl font-bold">Relatório de Caixa</h1>
+        <div className="flex items-center gap-3">
+          <Select value={period} onValueChange={setPeriod}>
+            <SelectTrigger className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="today">Hoje</SelectItem>
+              <SelectItem value="7d">Últimos 7 dias</SelectItem>
+              <SelectItem value="30d">Últimos 30 dias</SelectItem>
+              <SelectItem value="month">Mês atual</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button onClick={exportCSV} variant="outline" className="gap-2">
+            <Download className="h-4 w-4" />
+            Exportar CSV
           </Button>
-        ))}
-        {preset === "custom" && (
-          <div className="flex items-center gap-2">
-            <DatePicker date={customStart} onSelect={(d) => d && setCustomStart(d)} />
-            <span className="text-muted-foreground">até</span>
-            <DatePicker date={customEnd} onSelect={(d) => d && setCustomEnd(d)} />
-          </div>
-        )}
+        </div>
       </div>
 
-      {isLoading ? (
-        <div className="grid gap-4 md:grid-cols-4">
-          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-28" />)}
-        </div>
-      ) : (
-        <>
-          {/* Summary cards */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <SummaryCard icon={DollarSign} title="Vendas PDV" value={fmt(totalRevenue)} accent="emerald" />
-            <SummaryCard icon={TrendingUp} title="Ticket Médio" value={fmt(avgTicket)} accent="blue" />
-            <SummaryCard icon={ShoppingBag} title="Qtd. Vendas" value={String(totalSales)} accent="violet" />
-            <SummaryCard
-              icon={CreditCard}
-              title="Saldo Movimentações"
-              value={`${totalDeposits - totalWithdrawals >= 0 ? "+" : ""}${fmt(totalDeposits - totalWithdrawals)}`}
-              accent={totalDeposits - totalWithdrawals >= 0 ? "emerald" : "red"}
-            />
-          </div>
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+              <DollarSign className="h-4 w-4" /> Faturamento
+            </div>
+            <p className="text-2xl font-bold">{fmt(totalSales)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+              <TrendingUp className="h-4 w-4" /> Ticket Médio
+            </div>
+            <p className="text-2xl font-bold">{fmt(avgTicket)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+              <Package className="h-4 w-4" /> Vendas
+            </div>
+            <p className="text-2xl font-bold">{orders.length}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+              <CreditCard className="h-4 w-4" /> Movimentações
+            </div>
+            <p className="text-xl font-bold text-success">+{fmt(deposits)}</p>
+            <p className="text-sm text-destructive">-{fmt(withdrawals)}</p>
+          </CardContent>
+        </Card>
+      </div>
 
-          {/* Hourly chart + Payment pie */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2 border-border/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">Vendas por Hora</CardTitle>
-              </CardHeader>
-              <CardContent className="h-72">
-                {hourlySales.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={hourlySales}>
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
-                      <XAxis dataKey="hour" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
-                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
-                      <Tooltip
-                        formatter={(value: number) => [fmt(value), "Vendas"]}
-                        contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }}
-                      />
-                      <Bar dataKey="total" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="flex h-full items-center justify-center text-muted-foreground text-sm">Sem vendas no período</div>
+      <div className="grid md:grid-cols-2 gap-6">
+        {/* By operator */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Users className="h-4 w-4" /> Vendas por Operador
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Operador</TableHead>
+                  <TableHead className="text-center">Vendas</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {byOperator.length === 0 && (
+                  <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
                 )}
-              </CardContent>
-            </Card>
+                {byOperator.map((op) => (
+                  <TableRow key={op.name}>
+                    <TableCell className="font-medium">{op.name}</TableCell>
+                    <TableCell className="text-center">{op.count}</TableCell>
+                    <TableCell className="text-right">{fmt(op.total)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Formas de Pagamento</CardTitle>
-              </CardHeader>
-              <CardContent className="h-72">
-                {paymentBreakdown.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={paymentBreakdown}
-                        dataKey="total"
-                        nameKey="label"
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={80}
-                        label={({ label, percent }) => `${label} ${(percent * 100).toFixed(0)}%`}
-                      >
-                        {paymentBreakdown.map((_, i) => (
-                          <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(value: number) => [fmt(value)]} />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="flex h-full items-center justify-center text-muted-foreground">Sem dados</div>
+        {/* By payment */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <CreditCard className="h-4 w-4" /> Formas de Pagamento
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Forma</TableHead>
+                  <TableHead className="text-center">Transações</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {byPayment.length === 0 && (
+                  <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
                 )}
-              </CardContent>
-            </Card>
-          </div>
+                {byPayment.map((p) => (
+                  <TableRow key={p.method}>
+                    <TableCell className="font-medium">{paymentLabels[p.method] || p.method}</TableCell>
+                    <TableCell className="text-center">{p.count}</TableCell>
+                    <TableCell className="text-right">{fmt(p.total)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
 
-          {/* Operator + Payment tables */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* By operator */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Users className="h-4 w-4" />
-                  Vendas por Operador
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {operatorBreakdown.length > 0 ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Operador</TableHead>
-                        <TableHead className="text-right">Vendas</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                        <TableHead className="text-right">Ticket Médio</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {operatorBreakdown.map((op) => (
-                        <TableRow key={op.name}>
-                          <TableCell className="font-medium">{op.name}</TableCell>
-                          <TableCell className="text-right">{op.count}</TableCell>
-                          <TableCell className="text-right">{fmt(op.total)}</TableCell>
-                          <TableCell className="text-right">{fmt(op.count > 0 ? op.total / op.count : 0)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Nenhuma venda no período</p>
-                )}
-              </CardContent>
-            </Card>
+      {/* Top products */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Package className="h-4 w-4" /> Produtos Mais Vendidos
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Produto</TableHead>
+                <TableHead className="text-center">Qtd</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {topProducts.length === 0 && (
+                <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
+              )}
+              {topProducts.map((p) => (
+                <TableRow key={p.name}>
+                  <TableCell className="font-medium">{p.name}</TableCell>
+                  <TableCell className="text-center">{p.qty}</TableCell>
+                  <TableCell className="text-right">{fmt(p.total)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-            {/* Payment details table */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <CreditCard className="h-4 w-4" />
-                  Detalhamento por Pagamento
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {paymentBreakdown.length > 0 ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Método</TableHead>
-                        <TableHead className="text-right">Qtd</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                        <TableHead className="text-right">%</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {paymentBreakdown.map((p) => (
-                        <TableRow key={p.method}>
-                          <TableCell>{p.label}</TableCell>
-                          <TableCell className="text-right">{p.count}</TableCell>
-                          <TableCell className="text-right">{fmt(p.total)}</TableCell>
-                          <TableCell className="text-right">
-                            {totalRevenue > 0 ? ((p.total / totalRevenue) * 100).toFixed(1) : "0"}%
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Sem dados</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+      {/* Shifts */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Turnos</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Abertura</TableHead>
+                <TableHead>Fechamento</TableHead>
+                <TableHead className="text-right">Abertura (R$)</TableHead>
+                <TableHead className="text-right">Esperado</TableHead>
+                <TableHead className="text-right">Fechamento (R$)</TableHead>
+                <TableHead className="text-right">Diferença</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {registers.length === 0 && (
+                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
+              )}
+              {registers.map((r) => {
+                const expected = Number(r.expected_closing_amount || 0);
+                const closing = Number(r.closing_amount || 0);
+                const diff = r.status === "closed" ? closing - expected : 0;
+                return (
+                  <TableRow key={r.id}>
+                    <TableCell>{fmtDate(r.opened_at)}</TableCell>
+                    <TableCell>{r.closed_at ? fmtDate(r.closed_at) : <span className="text-success text-xs font-medium">Aberto</span>}</TableCell>
+                    <TableCell className="text-right">{fmt(Number(r.opening_amount))}</TableCell>
+                    <TableCell className="text-right">{fmt(expected)}</TableCell>
+                    <TableCell className="text-right">{r.status === "closed" ? fmt(closing) : "-"}</TableCell>
+                    <TableCell className={`text-right font-medium ${diff > 0 ? "text-success" : diff < 0 ? "text-destructive" : ""}`}>
+                      {r.status === "closed" ? fmt(diff) : "-"}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-          {/* Products + Movements */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* Product ranking */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Produtos Mais Vendidos (PDV)</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {productRanking.length > 0 ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>#</TableHead>
-                        <TableHead>Produto</TableHead>
-                        <TableHead className="text-right">Qtd</TableHead>
-                        <TableHead className="text-right">Receita</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {productRanking.map((p, i) => (
-                        <TableRow key={p.name}>
-                          <TableCell className="font-medium">{i + 1}</TableCell>
-                          <TableCell>{p.name}</TableCell>
-                          <TableCell className="text-right">{p.quantity}</TableCell>
-                          <TableCell className="text-right">{fmt(p.revenue)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Sem dados</p>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Movements summary */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Movimentações do Período</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {movements.length > 0 ? (
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-sm">
-                      <div className="flex items-center gap-1.5">
-                        <ArrowDownCircle className="h-4 w-4 text-success" />
-                        <span>Suprimentos</span>
-                      </div>
-                      <span className="font-semibold text-success">+{fmt(totalDeposits)}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <div className="flex items-center gap-1.5">
-                        <ArrowUpCircle className="h-4 w-4 text-destructive" />
-                        <span>Sangrias</span>
-                      </div>
-                      <span className="font-semibold text-destructive">-{fmt(totalWithdrawals)}</span>
-                    </div>
-                    <Separator />
-                    <div className="flex justify-between text-sm font-bold">
-                      <span>Saldo</span>
-                      <span className={totalDeposits - totalWithdrawals >= 0 ? "text-success" : "text-destructive"}>
-                        {fmt(totalDeposits - totalWithdrawals)}
+      {/* Movements */}
+      {movements.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Movimentações (Sangrias / Suprimentos)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Data</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
+                  <TableHead>Motivo</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {movements.map((m) => (
+                  <TableRow key={m.id}>
+                    <TableCell>{fmtDate(m.created_at)}</TableCell>
+                    <TableCell>
+                      <span className={`text-xs font-medium ${m.type === "deposit" ? "text-success" : "text-destructive"}`}>
+                        {m.type === "deposit" ? "Suprimento" : "Sangria"}
                       </span>
-                    </div>
-
-                    <Separator />
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider pt-1">Detalhamento</p>
-                    <div className="max-h-48 overflow-y-auto space-y-1">
-                      {movements.map((m) => (
-                        <div key={m.id} className="flex items-center justify-between text-sm py-1 border-b last:border-0">
-                          <div className="flex items-center gap-1.5">
-                            {m.type === "withdrawal" ? (
-                              <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />
-                            ) : (
-                              <ArrowDownCircle className="h-3.5 w-3.5 text-success" />
-                            )}
-                            <span className="text-xs">{m.reason || (m.type === "withdrawal" ? "Sangria" : "Suprimento")}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={cn("text-xs font-medium", m.type === "withdrawal" ? "text-destructive" : "text-success")}>
-                              {m.type === "withdrawal" ? "-" : "+"}{fmt(Number(m.amount))}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground">
-                              {format(new Date(m.created_at), "dd/MM HH:mm")}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Nenhuma movimentação no período</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Shifts summary */}
-          {registers.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Turnos no Período</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Abertura</TableHead>
-                      <TableHead>Fechamento</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Inicial</TableHead>
-                      <TableHead className="text-right">Esperado</TableHead>
-                      <TableHead className="text-right">Informado</TableHead>
-                      <TableHead className="text-right">Diferença</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {registers.map((r) => {
-                      const diff = Number(r.closing_amount || 0) - Number(r.expected_closing_amount || 0);
-                      const isClosed = r.status === "closed";
-                      return (
-                        <TableRow key={r.id}>
-                          <TableCell className="text-sm">{format(new Date(r.opened_at), "dd/MM HH:mm")}</TableCell>
-                          <TableCell className="text-sm">{r.closed_at ? format(new Date(r.closed_at), "dd/MM HH:mm") : "—"}</TableCell>
-                          <TableCell>
-                            <span className={cn("text-xs font-medium px-2 py-0.5 rounded-full", isClosed ? "bg-muted text-muted-foreground" : "bg-success/10 text-success")}>
-                              {isClosed ? "Fechado" : "Aberto"}
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-right">{fmt(Number(r.opening_amount))}</TableCell>
-                          <TableCell className="text-right">{isClosed ? fmt(Number(r.expected_closing_amount || 0)) : "—"}</TableCell>
-                          <TableCell className="text-right">{isClosed ? fmt(Number(r.closing_amount || 0)) : "—"}</TableCell>
-                          <TableCell className={cn("text-right font-medium", !isClosed ? "" : diff < 0 ? "text-destructive" : diff > 0 ? "text-success" : "")}>
-                            {isClosed ? `${diff > 0 ? "+" : ""}${fmt(diff)}` : "—"}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          )}
-        </>
+                    </TableCell>
+                    <TableCell className="text-right">{fmt(Number(m.amount))}</TableCell>
+                    <TableCell className="text-muted-foreground">{m.reason || "-"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
     </div>
-  );
-}
-
-function SummaryCard({ icon: Icon, title, value, accent }: { icon: React.ElementType; title: string; value: string; accent: string }) {
-  const accentMap: Record<string, { gradient: string; iconBg: string; iconColor: string }> = {
-    emerald: { gradient: "from-emerald-500/10 to-emerald-600/5", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600" },
-    blue: { gradient: "from-blue-500/10 to-blue-600/5", iconBg: "bg-blue-500/10", iconColor: "text-blue-600" },
-    violet: { gradient: "from-violet-500/10 to-violet-600/5", iconBg: "bg-violet-500/10", iconColor: "text-violet-600" },
-    red: { gradient: "from-red-500/10 to-red-600/5", iconBg: "bg-destructive/10", iconColor: "text-destructive" },
-  };
-  const c = accentMap[accent] || accentMap.emerald;
-  return (
-    <Card className="admin-card border-border/40 overflow-hidden relative">
-      <div className={`absolute inset-0 bg-gradient-to-br ${c.gradient} pointer-events-none`} />
-      <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-1 pt-4 px-4">
-        <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">{title}</CardTitle>
-        <div className={`admin-stat-icon ${c.iconBg}`}>
-          <Icon className={`h-4 w-4 ${c.iconColor}`} />
-        </div>
-      </CardHeader>
-      <CardContent className="relative pb-4 px-4">
-        <div className="text-xl font-bold">{value}</div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function DatePicker({ date, onSelect }: { date: Date; onSelect: (d: Date | undefined) => void }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn("justify-start text-left font-normal")}>
-          <CalendarIcon className="mr-2 h-4 w-4" />
-          {format(date, "dd/MM/yyyy")}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar mode="single" selected={date} onSelect={onSelect} initialFocus className="p-3 pointer-events-auto" />
-      </PopoverContent>
-    </Popover>
   );
 }

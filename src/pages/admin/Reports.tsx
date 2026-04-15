@@ -10,7 +10,7 @@ import {
   CalendarIcon, DollarSign, ShoppingBag, TrendingUp, TrendingDown, XCircle,
   ArrowUpRight, ArrowDownRight, Clock, CalendarDays, Lightbulb,
   BarChart3, Receipt, Target, Repeat, Download, CreditCard, Users,
-  Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle,
+  Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -29,6 +29,8 @@ import { useReports } from "@/hooks/useReports";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SalesCharts } from "@/components/admin/SalesCharts";
 import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
+import { exportReportsPDF, exportReportsExcel } from "@/lib/export-reports";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const COLORS = [
   "hsl(var(--primary))",

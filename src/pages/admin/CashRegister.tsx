@@ -226,15 +226,16 @@ export default function CashRegister() {
 
   // Add movement
   const addMovement = useMutation({
-    mutationFn: async ({ type, amount, reason }: { type: "withdrawal" | "deposit"; amount: number; reason: string }) => {
+    mutationFn: async ({ type, amount, reason, category }: { type: "withdrawal" | "deposit"; amount: number; reason: string; category?: string }) => {
       if (!openRegister) throw new Error("Caixa não aberto");
       const { error } = await supabase.from("cash_movements").insert({
         cash_register_id: openRegister.id,
         type: type as any,
         amount,
         reason,
+        category,
         operator_id: user!.id,
-      });
+      } as any);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -328,7 +329,8 @@ export default function CashRegister() {
                       <TableRow>
                         <TableHead>Tipo</TableHead>
                         <TableHead>Valor</TableHead>
-                        <TableHead>Motivo</TableHead>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead>Observação</TableHead>
                         <TableHead>Hora</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -348,6 +350,7 @@ export default function CashRegister() {
                           <TableCell className={m.type === "withdrawal" ? "text-destructive" : "text-success"}>
                             {m.type === "withdrawal" ? "-" : "+"}{fmt(Number(m.amount))}
                           </TableCell>
+                          <TableCell className="text-sm">{(m as any).category || "—"}</TableCell>
                           <TableCell className="text-sm">{m.reason || "—"}</TableCell>
                           <TableCell className="text-sm">{format(new Date(m.created_at), "HH:mm")}</TableCell>
                         </TableRow>
@@ -522,7 +525,7 @@ export default function CashRegister() {
       <CashMovementDialog
         open={showMovement}
         onClose={() => setShowMovement(false)}
-        onConfirm={(type, amount, reason) => addMovement.mutate({ type, amount, reason })}
+        onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
         isProcessing={addMovement.isPending}
       />
     </div>

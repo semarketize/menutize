@@ -230,15 +230,16 @@ export default function POS() {
 
   // Add movement
   const addMovement = useMutation({
-    mutationFn: async ({ type, amount, reason }: { type: "withdrawal" | "deposit"; amount: number; reason: string }) => {
+    mutationFn: async ({ type, amount, reason, category }: { type: "withdrawal" | "deposit"; amount: number; reason: string; category?: string }) => {
       if (!openRegister) throw new Error("Caixa não aberto");
       const { error } = await supabase.from("cash_movements").insert({
         cash_register_id: openRegister.id,
         type: type as any,
         amount,
         reason,
+        category,
         operator_id: user!.id,
-      });
+      } as any);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -578,7 +579,7 @@ export default function POS() {
       <CashMovementDialog
         open={showMovement}
         onClose={() => setShowMovement(false)}
-        onConfirm={(type, amount, reason) => addMovement.mutate({ type, amount, reason })}
+        onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
         isProcessing={addMovement.isPending}
       />
     </div>

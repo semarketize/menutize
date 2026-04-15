@@ -2,6 +2,7 @@ import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { SuperAdminSidebar } from "@/components/SuperAdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import LoadingScreen from "@/components/LoadingScreen";
 
 export default function SuperAdminLayout() {
   const { user, isSuperAdmin, loading } = useAuth();

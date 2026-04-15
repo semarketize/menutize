@@ -353,36 +353,47 @@ export default function POS() {
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)] overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b bg-card shadow-sm shrink-0">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b bg-gradient-to-r from-card to-muted/30 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <h1 className="text-lg font-bold shrink-0">PDV</h1>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Wallet className="h-4 w-4 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-sm font-bold leading-none">Ponto de Venda</h1>
+              <p className="text-[10px] text-muted-foreground mt-0.5">Venda no balcão</p>
+            </div>
+          </div>
+          <div className="h-6 w-px bg-border/60 mx-1" />
+          <div className="flex items-center gap-2 min-w-0">
             <Avatar className="h-6 w-6 shrink-0">
-              <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-bold">
+              <AvatarFallback className="bg-primary text-primary-foreground text-[10px] font-bold">
                 {operator.name[0]?.toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <span className="truncate">{operator.name}</span>
+            <span className="text-sm font-medium truncate">{operator.name}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Cash register status & actions */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {!openRegister ? (
-            <Button size="sm" variant="outline" onClick={() => setShowOpenDialog(true)} className="gap-1.5">
-              <Unlock className="h-4 w-4" />
+            <Button size="sm" onClick={() => setShowOpenDialog(true)} className="gap-1.5 shadow-sm">
+              <Unlock className="h-3.5 w-3.5" />
               Abrir Caixa
             </Button>
           ) : (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="gap-1.5">
-                  <Wallet className="h-4 w-4" />
-                  <span className="hidden sm:inline">Caixa</span>
-                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-5 font-mono">
+                <Button size="sm" variant="outline" className="gap-1.5 border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/50">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                  <span className="text-xs">Caixa</span>
+                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-5 font-mono bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-0">
                     {fmt(cashBalance)}
                   </Badge>
-                  <ChevronDown className="h-3 w-3 ml-0.5" />
+                  <ChevronDown className="h-3 w-3 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
@@ -390,7 +401,6 @@ export default function POS() {
                   Aberto às {format(new Date(openRegister.opened_at), "HH:mm")}
                 </div>
                 <DropdownMenuSeparator />
-                {/* Shift sales summary */}
                 <div className="px-2 py-2 space-y-1">
                   <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Resumo do turno</p>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
@@ -420,23 +430,24 @@ export default function POS() {
             </DropdownMenu>
           )}
 
-          <Button variant="ghost" size="sm" onClick={() => setOperator(null)}>
-            <LogOut className="h-4 w-4 mr-1" />
-            Trocar
+          <Button variant="ghost" size="sm" onClick={() => setOperator(null)} className="text-muted-foreground hover:text-foreground gap-1">
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline text-xs">Trocar</span>
           </Button>
         </div>
       </div>
 
       {/* Cash not open warning */}
       {!openRegister && (
-        <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800/50 px-4 py-2 flex items-center justify-between shrink-0">
-          <p className="text-sm text-amber-700 dark:text-amber-400 font-medium flex items-center gap-2">
-            <Unlock className="h-4 w-4" />
-            Abra o caixa para começar a vender
-          </p>
-          <Button size="sm" onClick={() => setShowOpenDialog(true)} className="gap-1.5">
-            Abrir agora
-          </Button>
+        <div className="bg-primary/5 border-b border-primary/10 px-4 py-1.5 flex items-center justify-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 text-sm text-primary/80">
+            <Lock className="h-3.5 w-3.5" />
+            <span className="font-medium">Caixa fechado</span>
+            <span className="text-muted-foreground">—</span>
+            <button onClick={() => setShowOpenDialog(true)} className="font-semibold text-primary hover:underline underline-offset-2">
+              Abrir agora
+            </button>
+          </div>
         </div>
       )}
 

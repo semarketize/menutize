@@ -26,7 +26,7 @@ export function useDashboardStats() {
   const salesQuery = useQuery({
     queryKey: ["dashboard-sales", restaurantId],
     queryFn: async () => {
-      const [todayRes, yesterdayRes, monthRes] = await Promise.all([
+      const [todayRes, yesterdayRes, monthRes, todayDetailRes] = await Promise.all([
         supabase
           .from("orders")
           .select("total_amount")
@@ -46,10 +46,16 @@ export function useDashboardStats() {
           .eq("restaurant_id", restaurantId!)
           .gte("created_at", startOfMonth)
           .neq("status", "cancelled"),
+        supabase
+          .from("orders")
+          .select("total_amount, delivery_fee, payment_method, order_type, status")
+          .eq("restaurant_id", restaurantId!)
+          .gte("created_at", today),
       ]);
       if (todayRes.error) throw todayRes.error;
       if (yesterdayRes.error) throw yesterdayRes.error;
       if (monthRes.error) throw monthRes.error;
+      if (todayDetailRes.error) throw todayDetailRes.error;
 
       const todayData = todayRes.data || [];
       const salesToday = todayData.reduce((s, o) => s + Number(o.total_amount), 0);

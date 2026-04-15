@@ -377,9 +377,22 @@ export default function POS() {
                   <ChevronDown className="h-3 w-3 ml-0.5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-56">
                 <div className="px-2 py-1.5 text-xs text-muted-foreground">
                   Aberto às {format(new Date(openRegister.opened_at), "HH:mm")}
+                </div>
+                <DropdownMenuSeparator />
+                {/* Shift sales summary */}
+                <div className="px-2 py-2 space-y-1">
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Resumo do turno</p>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                    <span className="text-muted-foreground">Vendas:</span>
+                    <span className="font-medium text-right">{shiftSales?.count ?? 0}</span>
+                    <span className="text-muted-foreground">Faturamento:</span>
+                    <span className="font-medium text-right">{fmt(shiftSales?.total ?? 0)}</span>
+                    <span className="text-muted-foreground">Ticket médio:</span>
+                    <span className="font-medium text-right">{fmt(shiftSales?.avgTicket ?? 0)}</span>
+                  </div>
                 </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setShowMovement(true)} className="gap-2">

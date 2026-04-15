@@ -11,6 +11,7 @@ import {
   ArrowUpRight, ArrowDownRight, Clock, CalendarDays, Lightbulb,
   BarChart3, Receipt, Target, Repeat, Download, CreditCard, Users,
   Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
+  Pencil, Trash2,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,

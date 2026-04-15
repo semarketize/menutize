@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,11 +42,24 @@ const segmentOptions: { value: CustomerSegment; label: string; icon: any }[] = [
 
 export default function CRM() {
   const crm = useCRM();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [segment, setSegment] = useState<CustomerSegment>("all");
   const [selectedCustomer, setSelectedCustomer] = useState<CRMCustomer | null>(null);
   const [showCampaign, setShowCampaign] = useState(false);
   const [tab, setTab] = useState("customers");
+
+  // Auto-select customer from query param (e.g. from Orders page)
+  useEffect(() => {
+    const phone = searchParams.get("phone");
+    if (phone && crm.customers.length > 0 && !selectedCustomer) {
+      const found = crm.customers.find(c => c.phone === phone);
+      if (found) {
+        setSelectedCustomer(found);
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [searchParams, crm.customers, selectedCustomer, setSearchParams]);
 
   const filtered = useMemo(() => {
     let list = crm.filterBySegment(segment);

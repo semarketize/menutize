@@ -276,6 +276,32 @@ export default function Dashboard() {
         </Card>
       )}
 
+      {/* CRM Quick KPIs */}
+      <div className="grid grid-cols-2 gap-4">
+        <Card className="admin-card border-border/40 overflow-hidden relative cursor-pointer" onClick={() => navigate("/admin/crm")}>
+          <div className="absolute inset-0 bg-gradient-to-br from-pink-500/10 to-pink-600/5 pointer-events-none" />
+          <CardHeader className="relative flex flex-row items-center justify-between pb-1 pt-4 px-4">
+            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Clientes</CardTitle>
+            <div className="admin-stat-icon bg-pink-500/10"><Users className="h-4 w-4 text-pink-600" /></div>
+          </CardHeader>
+          <CardContent className="relative pb-4 px-4">
+            <div className="text-xl font-bold tracking-tight">CRM</div>
+            <p className="text-[10px] text-muted-foreground mt-1">Gerencie sua base de clientes →</p>
+          </CardContent>
+        </Card>
+        <Card className="admin-card border-border/40 overflow-hidden relative cursor-pointer" onClick={() => navigate("/admin/crm")}>
+          <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/10 to-cyan-600/5 pointer-events-none" />
+          <CardHeader className="relative flex flex-row items-center justify-between pb-1 pt-4 px-4">
+            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Recompra</CardTitle>
+            <div className="admin-stat-icon bg-cyan-500/10"><Repeat className="h-4 w-4 text-cyan-600" /></div>
+          </CardHeader>
+          <CardContent className="relative pb-4 px-4">
+            <div className="text-xl font-bold tracking-tight">Insights</div>
+            <p className="text-[10px] text-muted-foreground mt-1">Segmentos e campanhas →</p>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Sales Chart */}
       <Card className="border-border/40">
         <CardHeader className="pb-2">

@@ -113,6 +113,15 @@ export default function Reports() {
 
   const data = useReports(startDate, endDate, customPrevStart, customPrevEnd);
 
+  // Comparison period label for KPI cards
+  const comparisonLabel = useMemo(() => {
+    const { differenceInDays } = require("date-fns");
+    const periodDays = differenceInDays(endDate, startDate) + 1;
+    const prevStart = customPrevStart ?? subDays(startDate, periodDays);
+    const prevEnd = customPrevEnd ?? subDays(startDate, 1);
+    return `vs ${format(prevStart, "dd/MM")} - ${format(prevEnd, "dd/MM")}`;
+  }, [startDate, endDate, customPrevStart, customPrevEnd]);
+
   const presets: { key: Preset; label: string }[] = [
     { key: "today", label: "Hoje" },
     { key: "yesterday", label: "Ontem" },

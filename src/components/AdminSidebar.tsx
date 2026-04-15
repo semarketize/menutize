@@ -16,6 +16,7 @@ import {
   Loader2,
   MonitorSmartphone,
   Wallet,
+  FileBarChart,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -70,6 +71,7 @@ const menuGroups = [
     items: [
       { title: "Cupons", url: "/admin/coupons", icon: Ticket },
       { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
+      { title: "Relatório Caixa", url: "/admin/cash-report", icon: FileBarChart },
       { title: "Avaliações", url: "/admin/reviews", icon: Star },
     ],
   },

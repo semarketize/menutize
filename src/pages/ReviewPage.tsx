@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,14 +16,27 @@ export default function ReviewPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
+  const [primaryColor, setPrimaryColor] = useState("#ea580c");
 
-  // Resolve restaurant ID from order
-  const resolveRestaurantId = async () => {
+  useEffect(() => {
     if (!orderId) return;
-    const { data } = await supabase.from("orders").select("restaurant_id").eq("id", orderId).single();
-    if (data) setRestaurantId(data.restaurant_id);
-  };
-  useState(() => { resolveRestaurantId(); });
+    (async () => {
+      const { data } = await supabase
+        .from("orders")
+        .select("restaurant_id")
+        .eq("id", orderId)
+        .single();
+      if (data) {
+        setRestaurantId(data.restaurant_id);
+        const { data: rest } = await supabase
+          .from("restaurants")
+          .select("theme_primary_color")
+          .eq("id", data.restaurant_id)
+          .single();
+        if (rest?.theme_primary_color) setPrimaryColor(rest.theme_primary_color);
+      }
+    })();
+  }, [orderId]);
 
   const handleSubmit = async () => {
     if (rating === 0) {
@@ -49,15 +62,23 @@ export default function ReviewPage() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#fafafa] p-4">
         <Card className="max-w-md w-full">
           <CardContent className="py-10 text-center space-y-4">
-            <div className="inline-flex p-4 rounded-full bg-emerald-100 text-emerald-600 mx-auto">
+            <div
+              className="inline-flex p-4 rounded-full mx-auto"
+              style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}
+            >
               <Check className="h-10 w-10" />
             </div>
             <h2 className="text-xl font-bold">Obrigado pela avaliação!</h2>
             <p className="text-muted-foreground">Sua opinião é muito importante para nós.</p>
-            <Button asChild variant="outline">
+            <Button
+              asChild
+              variant="outline"
+              className="border-2"
+              style={{ borderColor: primaryColor, color: primaryColor }}
+            >
               <Link to={`/menu/${slugOrId}/delivery`}>Voltar ao cardápio</Link>
             </Button>
           </CardContent>
@@ -67,7 +88,7 @@ export default function ReviewPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4">
+    <div className="min-h-screen bg-[#fafafa] p-4" style={{ "--menu-primary": primaryColor } as React.CSSProperties}>
       <div className="max-w-md mx-auto space-y-4">
         <Button variant="ghost" asChild>
           <Link to={`/menu/${slugOrId}/pedido/${orderId}`}>
@@ -114,13 +135,17 @@ export default function ReviewPage() {
               onChange={(e) => setComment(e.target.value)}
               maxLength={500}
               rows={4}
+              className="menu-focus-ring"
             />
 
             <Button
               onClick={handleSubmit}
-              className="w-full"
+              className="w-full text-white"
               size="lg"
               disabled={submitting || rating === 0}
+              style={{ backgroundColor: primaryColor }}
+              onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.9")}
+              onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
             >
               Enviar Avaliação
             </Button>

@@ -17,7 +17,21 @@ export interface CRMCustomer {
   favoriteProducts: { name: string; count: number }[];
 }
 
+export interface CustomerBehavior {
+  preferredDay: string;
+  preferredHour: string;
+  preferredChannel: string;
+  avgIntervalDays: number;
+  daysSinceLastOrder: number;
+  lastProduct: string;
+  preferredPayment: string;
+}
+
 export type CustomerSegment = "all" | "new" | "active" | "inactive" | "vip" | "frequent";
+
+const dayNames = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const channelLabels: Record<string, string> = { delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa", counter: "Balcão" };
+const paymentLabels: Record<string, string> = { pix: "Pix", credit_card: "Cartão Crédito", debit_card: "Cartão Débito", cash: "Dinheiro", other: "Outro" };
 
 export function useCRM() {
   const { user } = useAuth();

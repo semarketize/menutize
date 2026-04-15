@@ -46,7 +46,15 @@ function getDateRange(period: string) {
     default:
       start.setHours(0, 0, 0, 0);
   }
-  return { start: start.toISOString(), end: now.toISOString() };
+  const duration = now.getTime() - start.getTime();
+  const prevEnd = new Date(start.getTime());
+  const prevStart = new Date(start.getTime() - duration);
+  return {
+    start: start.toISOString(),
+    end: now.toISOString(),
+    prevStart: prevStart.toISOString(),
+    prevEnd: prevEnd.toISOString(),
+  };
 }
 
 export default function CashReport() {

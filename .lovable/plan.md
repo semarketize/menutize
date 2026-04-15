@@ -1,38 +1,83 @@
 
 
-## Plano: Unificar Vendas (Delivery + PDV + Mesa) no Controle de Caixa
+## Plano: Relatórios Financeiros Completos (estilo BPO Financeiro)
 
-### Problema Atual
-1. O **Relatório de Caixa** (`CashReport.tsx`) filtra apenas `order_type = 'counter'` -- pedidos de delivery, retirada e mesa NÃO aparecem
-2. O resumo do turno no dropdown do PDV (`shiftSales`) já inclui todos os pedidos, mas o relatório dedicado não
-3. Existem 3 páginas separadas (PDV, Operadores, Relatório Caixa) sem conexão clara entre elas
+### Situação Atual
+A página de Relatórios tem 4 KPIs básicos (vendas, ticket médio, pedidos, cancelados), gráfico de vendas por dia, pizza por tipo de pedido, ranking de produtos e tabela de pagamentos. O hook `useReports` já busca todos os pedidos do período e calcula métricas derivadas no front-end.
 
-### Solução
+### Objetivo
+Transformar em **"Relatórios Financeiros"** — um painel estratégico completo para o dono do restaurante, com métricas financeiras profundas que simulam um BPO financeiro.
 
-#### 1. Incluir TODOS os tipos de pedido no Relatório de Caixa
-- Remover o filtro `.eq("order_type", "counter")` do `CashReport.tsx`
-- Adicionar tabs/filtro por canal: **Todos**, **Balcão**, **Delivery**, **Retirada**, **Mesa**
-- Adicionar coluna "Canal" na tabela de vendas para identificar a origem
-- Labels: `counter` = "Balcão", `delivery` = "Delivery", `pickup` = "Retirada", `dine_in` = "Mesa"
+### Alterações
 
-#### 2. Incluir vendas em dinheiro de todos os canais no cálculo do caixa
-- No fechamento de caixa (tanto em `POS.tsx` quanto `CashRegister.tsx`), calcular o `expected_closing_amount` incluindo vendas em dinheiro (`payment_method = 'cash'`) de **todos** os canais durante o período do turno
-- Isso reflete a realidade: se um delivery pagou em dinheiro, esse valor entrou no caixa
+#### 1. Renomear e atualizar header
+- Título: **"Relatórios Financeiros"**
+- Descrição: "Visão completa da operação financeira do seu restaurante"
+- Sidebar: Renomear de "Relatórios" para "Relatórios Financeiros"
+- Adicionar "Ontem" como preset de período
 
-#### 3. Adicionar KPIs por canal no Relatório
-- Cards de resumo com breakdown: Balcão X%, Delivery Y%, Mesa Z%
-- Gráfico de pizza por canal de venda (além do já existente por forma de pagamento)
+#### 2. Expandir KPIs (2 linhas de cards)
+Linha 1 (existente, melhorada):
+- **Faturamento Bruto** (total de vendas)
+- **Ticket Médio**
+- **Total de Pedidos**
+- **Cancelados** (com % de cancelamento)
 
-#### 4. Link direto do PDV para o Relatório
-- Adicionar item "Ver Relatório" no dropdown do caixa no PDV, com navegação para `/admin/cash-report`
+Linha 2 (novos):
+- **Faturamento Líquido** (vendas - taxas de entrega)
+- **Taxa de Conversão** (pedidos concluídos vs total)
+- **Receita por Canal** (melhor canal com valor)
+- **Pedidos/Dia** (média diária)
+
+#### 3. Novos gráficos e seções
+
+**Análise por Horário** (gráfico de barras)
+- Distribuição de pedidos por faixa horária (6h-9h, 9h-12h, 12h-15h, 15h-18h, 18h-21h, 21h-00h)
+- Identifica horários de pico
+
+**Evolução Diária** (gráfico de linha ou área)
+- Vendas + Qtd pedidos sobrepostos no mesmo gráfico com dois eixos Y
+
+**Receita por Canal** (gráfico de barras horizontais)
+- Delivery, Balcão, Mesa, Retirada com valor absoluto e %
+
+**Comparativo com Período Anterior**
+- Calcular variação % vs período anterior equivalente (ex: 7d atual vs 7d anterior)
+- Exibir setas de tendência (verde/vermelho) nos KPIs
+
+#### 4. Tabelas estratégicas expandidas
+
+**Produtos Mais e Menos Vendidos** (top 10 + bottom 5)
+- Adicionar coluna de % de participação na receita
+
+**Análise de Pagamentos**
+- Adicionar coluna de % do total
+
+**Resumo por Dia da Semana**
+- Tabela: Seg, Ter, Qua... com total de vendas e pedidos por dia da semana
+- Identifica quais dias são mais fortes
+
+#### 5. Seção de Insights Automáticos
+- Cards com textos gerados automaticamente a partir dos dados:
+  - "Seu melhor dia foi Sexta com R$ X em vendas"
+  - "Delivery representa X% do faturamento"
+  - "Horário de pico: 19h-21h com Y pedidos"
+  - "Ticket médio caiu X% vs período anterior"
 
 ### Arquivos Afetados
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/pages/admin/CashReport.tsx` | Remover filtro counter-only, adicionar tabs por canal, coluna "Canal", KPI por canal, gráfico por canal |
-| `src/pages/admin/POS.tsx` | Incluir vendas cash de todos canais no `expected_closing_amount`; adicionar link "Ver Relatório" no dropdown |
-| `src/pages/admin/CashRegister.tsx` | Incluir vendas cash de todos canais no cálculo de expected ao fechar |
+| `src/hooks/useReports.ts` | Adicionar métricas: faturamento líquido, análise por horário, por dia da semana, comparativo período anterior, taxa de conversão, pedidos/dia |
+| `src/pages/admin/Reports.tsx` | Redesign completo com novas seções, gráficos, tabelas e insights |
+| `src/components/AdminSidebar.tsx` | Renomear "Relatórios" → "Relatórios Financeiros" |
 
-Sem mudanças no banco de dados.
+Sem mudanças no banco de dados — tudo calculado a partir dos dados de pedidos existentes.
+
+### Detalhes Técnicos
+- O hook `useReports` fará uma segunda query para o período anterior (para comparativos)
+- Análise por horário usa `getHours()` do `created_at` para agrupar
+- Dia da semana usa `getDay()` do `created_at`
+- Faturamento líquido = `total_amount - delivery_fee`
+- Taxa de conversão = pedidos não-cancelados / total de pedidos
 

@@ -288,17 +288,22 @@ export default function Reports() {
   const totalEntries = cashSalesTotal + manualDeposits;
   const totalExits = manualWithdrawals;
 
-  const unifiedFlow = useMemo(() => {
-    type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal"; amount: number; description: string; category: string };
-    const items: FlowItem[] = [];
-    filteredCashOrders.forEach((o) => {
-      items.push({ id: o.id, created_at: o.created_at, type: "sale", amount: Number(o.total_amount), description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`, category: channelLabels[o.order_type] || o.order_type });
+  // Withdrawal categories for DRE integration
+  const withdrawalsByDRECategory = useMemo(() => {
+    const map = new Map<string, number>();
+    movements.filter(m => m.type === "withdrawal").forEach(m => {
+      const cat = (m as any).category || "Outros";
+      map.set(cat, (map.get(cat) || 0) + Number(m.amount));
     });
-    movements.forEach((m) => {
-      items.push({ id: m.id, created_at: m.created_at, type: m.type as "deposit" | "withdrawal", amount: Number(m.amount), description: m.reason || "—", category: (m as any).category || "Manual" });
-    });
-    return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [filteredCashOrders, movements]);
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [movements]);
+
+  const totalCashWithdrawals = manualWithdrawals;
+
+  // Deposit totals for DRE "Other Income"
+  const totalCashDeposits = manualDeposits;
+
+  // unifiedFlow moved below expenses query
 
   const registerExpected = useMemo(() => {
     const map: Record<string, number> = {};
@@ -391,9 +396,28 @@ export default function Reports() {
 
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
 
-  // === DRE DATA ===
+  // === UNIFIED FLOW (after expenses are available) ===
+  const unifiedFlow = useMemo(() => {
+    type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal" | "expense"; amount: number; description: string; category: string };
+    const items: FlowItem[] = [];
+    filteredCashOrders.forEach((o) => {
+      items.push({ id: o.id, created_at: o.created_at, type: "sale", amount: Number(o.total_amount), description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`, category: channelLabels[o.order_type] || o.order_type });
+    });
+    movements.forEach((m) => {
+      items.push({ id: m.id, created_at: m.created_at, type: m.type as "deposit" | "withdrawal", amount: Number(m.amount), description: m.reason || "—", category: (m as any).category || "Manual" });
+    });
+    expenses.forEach((e) => {
+      const catLabel = EXPENSE_CATEGORIES.find(c => c.value === e.category)?.label || e.category;
+      items.push({ id: e.id, created_at: e.created_at, type: "expense", amount: Number(e.amount), description: e.description || catLabel, category: `Despesa: ${catLabel}` });
+    });
+    return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [filteredCashOrders, movements, expenses]);
+
+  // === DRE DATA (integrated: operational expenses + cash withdrawals + deposits) ===
   const dreData = useMemo(() => {
     const vendasPorCanal = data.orderTypeBreakdown;
+    const totalAllExpenses = totalExpenses + totalCashWithdrawals;
+    const resultado = data.netRevenue + totalCashDeposits - totalAllExpenses;
     return {
       receitaBruta: data.totalRevenue,
       cancelamentos: data.cancelledCount,
@@ -406,11 +430,15 @@ export default function Reports() {
       paymentBreakdown: data.paymentBreakdown,
       totalExpenses,
       expensesByCategory,
-      resultado: data.netRevenue - totalExpenses,
+      totalCashWithdrawals,
+      withdrawalsByDRECategory,
+      totalCashDeposits,
+      totalAllExpenses,
+      resultado,
     };
-  }, [data, totalExpenses, expensesByCategory]);
+  }, [data, totalExpenses, expensesByCategory, totalCashWithdrawals, withdrawalsByDRECategory, totalCashDeposits]);
 
-  // === CASH FLOW STATEMENT ===
+  // === CASH FLOW STATEMENT (integrated with operational expenses) ===
   const cashFlowStatement = useMemo(() => {
     const vendasDinheiro = filteredCashOrders.filter(o => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
     const vendasPix = filteredCashOrders.filter(o => o.payment_method === "pix").reduce((s, o) => s + Number(o.total_amount), 0);
@@ -430,7 +458,7 @@ export default function Reports() {
     });
 
     const totalOpening = registers.reduce((s, r) => s + Number(r.opening_amount), 0);
-    const saldoFinal = totalOpening + cashSalesTotal + manualDeposits - manualWithdrawals;
+    const saldoFinal = totalOpening + cashSalesTotal + manualDeposits - manualWithdrawals - totalExpenses;
 
     return {
       vendasDinheiro, vendasPix, vendasCartaoCredito, vendasCartaoDebito, vendasOutros,
@@ -439,8 +467,9 @@ export default function Reports() {
       withdrawalsByCategory: Array.from(withdrawalsByCategory.entries()),
       manualDeposits, manualWithdrawals,
       totalOpening, saldoFinal,
+      totalExpenses, expensesByCategory,
     };
-  }, [filteredCashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals]);
+  }, [filteredCashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals, totalExpenses, expensesByCategory]);
 
   const buildExportData = () => ({
     restaurantName: restaurant?.name || "",
@@ -472,7 +501,7 @@ export default function Reports() {
     }),
     cashFlow: unifiedFlow.map((item) => ({
       date: fmtDate(item.created_at),
-      type: item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída",
+      type: item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : item.type === "expense" ? "Despesa" : "Saída",
       amount: item.amount,
       category: item.category,
       description: item.description,
@@ -481,26 +510,32 @@ export default function Reports() {
     dre: {
       receitaBruta: dreData.receitaBruta,
       cancelamentos: dreData.cancelamentos,
-      taxaCancelamento: dreData.taxaCancelamento,
       taxasEntrega: dreData.taxasEntrega,
       receitaLiquida: dreData.receitaLiquida,
-      totalExpenses: dreData.totalExpenses,
-      expensesByCategory: dreData.expensesByCategory,
-      resultado: dreData.resultado,
-      margemOperacional: dreData.receitaLiquida > 0 ? (dreData.resultado / dreData.receitaLiquida) * 100 : 0,
+      despesasOperacionais: dreData.totalExpenses,
+      despesasPorCategoria: dreData.expensesByCategory.map(([cat, val]) => ({
+        label: EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat, value: val,
+      })),
+      retiradasCaixa: dreData.totalCashWithdrawals,
+      retiradasPorCategoria: dreData.withdrawalsByDRECategory.map(([cat, val]) => ({ label: cat, value: val })),
+      depositosCaixa: dreData.totalCashDeposits,
+      resultadoOperacional: dreData.resultado,
+      margemOperacional: dreData.receitaLiquida > 0 ? ((dreData.resultado / dreData.receitaLiquida) * 100) : 0,
     },
     cashFlowStatement: {
+      saldoInicial: cashFlowStatement.totalOpening,
       vendasDinheiro: cashFlowStatement.vendasDinheiro,
       vendasPix: cashFlowStatement.vendasPix,
       vendasCartaoCredito: cashFlowStatement.vendasCartaoCredito,
       vendasCartaoDebito: cashFlowStatement.vendasCartaoDebito,
       vendasOutros: cashFlowStatement.vendasOutros,
       totalVendas: cashFlowStatement.totalVendas,
-      manualDeposits: cashFlowStatement.manualDeposits,
-      manualWithdrawals: cashFlowStatement.manualWithdrawals,
-      depositsByCategory: cashFlowStatement.depositsByCategory,
-      withdrawalsByCategory: cashFlowStatement.withdrawalsByCategory,
-      totalOpening: cashFlowStatement.totalOpening,
+      depositos: cashFlowStatement.manualDeposits,
+      retiradas: cashFlowStatement.manualWithdrawals,
+      despesasOperacionais: cashFlowStatement.totalExpenses,
+      despesasPorCategoria: cashFlowStatement.expensesByCategory.map(([cat, val]) => ({
+        label: EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat, value: val,
+      })),
       saldoFinal: cashFlowStatement.saldoFinal,
     },
   });
@@ -1042,7 +1077,7 @@ export default function Reports() {
                     <DRESeparator />
                     <DRERow label="= RECEITA LÍQUIDA" value={dreData.receitaLiquida} bold highlight />
                     <DRESeparator />
-                    <DRERow label="DESPESAS OPERACIONAIS" value={-dreData.totalExpenses} bold header />
+                    <DRERow label="DESPESAS OPERACIONAIS (Registradas)" value={-dreData.totalExpenses} bold header />
                     {dreData.expensesByCategory.map(([cat, total]) => {
                       const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
                       return <DRERow key={cat} label={`  ${catLabel}`} value={-total} negative sub />;
@@ -1051,6 +1086,20 @@ export default function Reports() {
                       <DRERow label="  Nenhuma despesa registrada" value={null} sub note="Clique em + para adicionar" />
                     )}
                     <DRESeparator />
+                    <DRERow label="SAÍDAS DE CAIXA (Retiradas)" value={-dreData.totalCashWithdrawals} bold header />
+                    {dreData.withdrawalsByDRECategory.map(([cat, total]) => (
+                      <DRERow key={`wd-${cat}`} label={`  ${cat}`} value={-total} negative sub />
+                    ))}
+                    {dreData.withdrawalsByDRECategory.length === 0 && (
+                      <DRERow label="  Nenhuma retirada no período" value={null} sub />
+                    )}
+                    <DRESeparator />
+                    {dreData.totalCashDeposits > 0 && (
+                      <>
+                        <DRERow label="(+) OUTRAS RECEITAS (Depósitos)" value={dreData.totalCashDeposits} bold header />
+                        <DRESeparator />
+                      </>
+                    )}
                     <DRERow label="= RESULTADO OPERACIONAL" value={dreData.resultado} bold highlight />
                     <DRESeparator />
                     <DRERow label="INDICADORES OPERACIONAIS" value={null} bold header />
@@ -1168,6 +1217,17 @@ export default function Reports() {
                         <DRESeparator />
                       </>
                     )}
+                    {cashFlowStatement.totalExpenses > 0 && (
+                      <>
+                        <DRERow label="(-) DESPESAS OPERACIONAIS" value={null} bold header />
+                        {cashFlowStatement.expensesByCategory.map(([cat, total]) => {
+                          const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
+                          return <DRERow key={`exp-${cat}`} label={`  ${catLabel}`} value={-total} negative sub />;
+                        })}
+                        <DRERow label="  Total Despesas" value={-cashFlowStatement.totalExpenses} bold negative />
+                        <DRESeparator />
+                      </>
+                    )}
                     <DRERow label="= SALDO FINAL" value={cashFlowStatement.saldoFinal} bold highlight />
                   </TableBody>
                 </Table>
@@ -1185,11 +1245,12 @@ export default function Reports() {
                     { name: "Saldo Inicial", valor: cashFlowStatement.totalOpening },
                     { name: "Vendas", valor: cashFlowStatement.totalVendas },
                     { name: "Depósitos", valor: cashFlowStatement.manualDeposits },
-                    { name: "Saídas", valor: -cashFlowStatement.manualWithdrawals },
+                    { name: "Retiradas", valor: -cashFlowStatement.manualWithdrawals },
+                    { name: "Despesas", valor: -cashFlowStatement.totalExpenses },
                     { name: "Saldo Final", valor: cashFlowStatement.saldoFinal },
                   ]}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
-                    <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                    <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} />
                     <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
                     <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number) => [fmt(value), "Valor"]} />
                     <Bar dataKey="valor" radius={[4, 4, 0, 0]}>
@@ -1198,6 +1259,7 @@ export default function Reports() {
                         "hsl(var(--chart-2, 160 60% 45%))",
                         "hsl(var(--primary))",
                         "hsl(var(--destructive))",
+                        "hsl(var(--chart-3, 30 80% 55%))",
                         cashFlowStatement.saldoFinal >= 0 ? "hsl(var(--chart-2, 160 60% 45%))" : "hsl(var(--destructive))",
                       ].map((color, i) => (
                         <Cell key={i} fill={color} />
@@ -1352,15 +1414,15 @@ export default function Reports() {
                           <TableCell className="text-sm">{fmtDate(item.created_at)}</TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
-                              {item.type === "sale" ? <DollarSign className="h-3.5 w-3.5 text-emerald-500" /> : item.type === "deposit" ? <ArrowDownCircle className="h-3.5 w-3.5 text-emerald-500" /> : <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />}
-                              <span className={`text-xs font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
-                                {item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída"}
+                              {item.type === "sale" ? <DollarSign className="h-3.5 w-3.5 text-emerald-500" /> : item.type === "deposit" ? <ArrowDownCircle className="h-3.5 w-3.5 text-emerald-500" /> : item.type === "expense" ? <Receipt className="h-3.5 w-3.5 text-destructive" /> : <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />}
+                              <span className={`text-xs font-medium ${(item.type === "withdrawal" || item.type === "expense") ? "text-destructive" : "text-emerald-600"}`}>
+                                {item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : item.type === "expense" ? "Despesa" : "Saída"}
                               </span>
                             </div>
                           </TableCell>
                           <TableCell className="text-sm">{item.category}</TableCell>
-                          <TableCell className={`text-right font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
-                            {item.type === "withdrawal" ? "-" : "+"}{fmt(item.amount)}
+                          <TableCell className={`text-right font-medium ${(item.type === "withdrawal" || item.type === "expense") ? "text-destructive" : "text-emerald-600"}`}>
+                            {(item.type === "withdrawal" || item.type === "expense") ? "-" : "+"}{fmt(item.amount)}
                           </TableCell>
                           <TableCell className="text-sm text-muted-foreground">{item.description}</TableCell>
                         </TableRow>

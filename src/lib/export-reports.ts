@@ -26,29 +26,31 @@ interface ExportData {
   shifts: { operator: string; openedAt: string; closedAt: string | null; opening: number; expected: number; closing: number | null; diff: number | null; status: string }[];
   cashFlow: { date: string; type: string; amount: number; category: string; description: string }[];
   cashSummary: { totalEntries: number; totalExits: number; salesTotal: number; deposits: number; withdrawals: number };
-  dre: {
+  dre?: {
     receitaBruta: number;
     cancelamentos: number;
-    taxaCancelamento: number;
     taxasEntrega: number;
     receitaLiquida: number;
-    totalExpenses: number;
-    expensesByCategory: [string, number][];
-    resultado: number;
+    despesasOperacionais: number;
+    despesasPorCategoria: { label: string; value: number }[];
+    retiradasCaixa: number;
+    retiradasPorCategoria: { label: string; value: number }[];
+    depositosCaixa: number;
+    resultadoOperacional: number;
     margemOperacional: number;
   };
-  cashFlowStatement: {
+  cashFlowStatement?: {
+    saldoInicial: number;
     vendasDinheiro: number;
     vendasPix: number;
     vendasCartaoCredito: number;
     vendasCartaoDebito: number;
     vendasOutros: number;
     totalVendas: number;
-    manualDeposits: number;
-    manualWithdrawals: number;
-    depositsByCategory: [string, number][];
-    withdrawalsByCategory: [string, number][];
-    totalOpening: number;
+    depositos: number;
+    retiradas: number;
+    despesasOperacionais: number;
+    despesasPorCategoria: { label: string; value: number }[];
     saldoFinal: number;
   };
 }
@@ -67,14 +69,6 @@ export function exportReportsPDF(d: ExportData) {
     doc.setTextColor(40, 40, 40);
     doc.text(text, 14, y);
     y += 8;
-  };
-
-  const addSubtitle = (text: string) => {
-    doc.setFontSize(8);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(120, 120, 120);
-    doc.text(text, 14, y);
-    y += 5;
   };
 
   // Header
@@ -115,6 +109,94 @@ export function exportReportsPDF(d: ExportData) {
     margin: { left: 14, right: 14 },
   });
   y = (doc as any).lastAutoTable.finalY + 10;
+
+  // DRE
+  if (d.dre) {
+    addTitle("Demonstração do Resultado (DRE)");
+    const dreBody: string[][] = [
+      ["RECEITA BRUTA DE VENDAS", `R$ ${fmtBRL(d.dre.receitaBruta)}`],
+      [`(-) Cancelamentos`, `${d.dre.cancelamentos} pedidos`],
+      [`(-) Taxas de Entrega`, `R$ ${fmtBRL(d.dre.taxasEntrega)}`],
+      ["= RECEITA LÍQUIDA", `R$ ${fmtBRL(d.dre.receitaLiquida)}`],
+      ["", ""],
+      ["DESPESAS OPERACIONAIS (Registradas)", `R$ ${fmtBRL(d.dre.despesasOperacionais)}`],
+      ...d.dre.despesasPorCategoria.map(c => [`  ${c.label}`, `R$ ${fmtBRL(c.value)}`]),
+      ["", ""],
+      ["SAÍDAS DE CAIXA (Retiradas)", `R$ ${fmtBRL(d.dre.retiradasCaixa)}`],
+      ...d.dre.retiradasPorCategoria.map(c => [`  ${c.label}`, `R$ ${fmtBRL(c.value)}`]),
+    ];
+    if (d.dre.depositosCaixa > 0) {
+      dreBody.push(["", ""], ["(+) OUTRAS RECEITAS (Depósitos)", `R$ ${fmtBRL(d.dre.depositosCaixa)}`]);
+    }
+    dreBody.push(
+      ["", ""],
+      ["= RESULTADO OPERACIONAL", `R$ ${fmtBRL(d.dre.resultadoOperacional)}`],
+      ["Margem Operacional", `${d.dre.margemOperacional.toFixed(1)}%`],
+    );
+    autoTable(doc, {
+      startY: y,
+      head: [["Item", "Valor"]],
+      body: dreBody,
+      theme: "grid",
+      headStyles: { fillColor: [59, 130, 246], fontSize: 8 },
+      bodyStyles: { fontSize: 8 },
+      margin: { left: 14, right: 14 },
+      didParseCell: (data) => {
+        const text = String(data.cell.raw || "");
+        if (text.startsWith("=") || text === "RECEITA BRUTA DE VENDAS" || text.includes("DESPESAS") || text.includes("SAÍDAS") || text.includes("OUTRAS RECEITAS")) {
+          data.cell.styles.fontStyle = "bold";
+        }
+      },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  // Cash Flow Statement
+  if (d.cashFlowStatement) {
+    addTitle("Fluxo de Caixa");
+    const cfBody: string[][] = [
+      ["SALDO INICIAL", `R$ ${fmtBRL(d.cashFlowStatement.saldoInicial)}`],
+      ["", ""],
+      ["(+) ENTRADAS OPERACIONAIS", ""],
+      ["  Vendas em Dinheiro", `R$ ${fmtBRL(d.cashFlowStatement.vendasDinheiro)}`],
+      ["  Vendas em PIX", `R$ ${fmtBRL(d.cashFlowStatement.vendasPix)}`],
+      ["  Vendas em Cartão Crédito", `R$ ${fmtBRL(d.cashFlowStatement.vendasCartaoCredito)}`],
+      ["  Vendas em Cartão Débito", `R$ ${fmtBRL(d.cashFlowStatement.vendasCartaoDebito)}`],
+    ];
+    if (d.cashFlowStatement.vendasOutros > 0) {
+      cfBody.push(["  Vendas em Outros", `R$ ${fmtBRL(d.cashFlowStatement.vendasOutros)}`]);
+    }
+    cfBody.push(["  Total de Vendas", `R$ ${fmtBRL(d.cashFlowStatement.totalVendas)}`]);
+    if (d.cashFlowStatement.depositos > 0) {
+      cfBody.push(["", ""], ["(+) DEPÓSITOS MANUAIS", `R$ ${fmtBRL(d.cashFlowStatement.depositos)}`]);
+    }
+    if (d.cashFlowStatement.retiradas > 0) {
+      cfBody.push(["", ""], ["(-) SAÍDAS / RETIRADAS", `R$ ${fmtBRL(d.cashFlowStatement.retiradas)}`]);
+    }
+    if (d.cashFlowStatement.despesasOperacionais > 0) {
+      cfBody.push(["", ""], ["(-) DESPESAS OPERACIONAIS", `R$ ${fmtBRL(d.cashFlowStatement.despesasOperacionais)}`]);
+      d.cashFlowStatement.despesasPorCategoria.forEach(c => {
+        cfBody.push([`  ${c.label}`, `R$ ${fmtBRL(c.value)}`]);
+      });
+    }
+    cfBody.push(["", ""], ["= SALDO FINAL", `R$ ${fmtBRL(d.cashFlowStatement.saldoFinal)}`]);
+    autoTable(doc, {
+      startY: y,
+      head: [["Item", "Valor"]],
+      body: cfBody,
+      theme: "grid",
+      headStyles: { fillColor: [34, 197, 94], fontSize: 8 },
+      bodyStyles: { fontSize: 8 },
+      margin: { left: 14, right: 14 },
+      didParseCell: (data) => {
+        const text = String(data.cell.raw || "");
+        if (text.startsWith("=") || text.startsWith("SALDO") || text.startsWith("(+)") || text.startsWith("(-)") || text === "Total de Vendas") {
+          data.cell.styles.fontStyle = "bold";
+        }
+      },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
 
   // Daily sales
   if (d.dailySales.length > 0) {
@@ -246,9 +328,9 @@ export function exportReportsPDF(d: ExportData) {
     y = (doc as any).lastAutoTable.finalY + 10;
   }
 
-  // Cash flow entries (limited)
+  // Cash flow (limited)
   if (d.cashFlow.length > 0) {
-    addTitle("Movimentações de Caixa (últimas 50)");
+    addTitle("Fluxo de Caixa Detalhado (últimas 50)");
     autoTable(doc, {
       startY: y,
       head: [["Data", "Tipo", "Categoria", "Valor (R$)", "Descrição"]],
@@ -259,79 +341,7 @@ export function exportReportsPDF(d: ExportData) {
       margin: { left: 14, right: 14 },
       columnStyles: { 4: { cellWidth: 50 } },
     });
-    y = (doc as any).lastAutoTable.finalY + 10;
   }
-
-  // DRE
-  addTitle("DRE - Demonstração do Resultado");
-  const dreRows: string[][] = [
-    ["RECEITA BRUTA DE VENDAS", `R$ ${fmtBRL(d.dre.receitaBruta)}`],
-    ["(-) Cancelamentos", `${d.dre.cancelamentos} pedidos (${d.dre.taxaCancelamento.toFixed(1)}%)`],
-    ["(-) Taxas de Entrega", `R$ ${fmtBRL(d.dre.taxasEntrega)}`],
-    ["= RECEITA LÍQUIDA", `R$ ${fmtBRL(d.dre.receitaLiquida)}`],
-  ];
-  d.dre.expensesByCategory.forEach(([cat, total]) => {
-    dreRows.push([`  (-) ${cat}`, `R$ ${fmtBRL(total)}`]);
-  });
-  dreRows.push(
-    ["(-) TOTAL DESPESAS OPERACIONAIS", `R$ ${fmtBRL(d.dre.totalExpenses)}`],
-    ["= RESULTADO OPERACIONAL", `R$ ${fmtBRL(d.dre.resultado)}`],
-    ["Margem Operacional", `${d.dre.margemOperacional.toFixed(1)}%`],
-  );
-  autoTable(doc, {
-    startY: y,
-    head: [["Item", "Valor"]],
-    body: dreRows,
-    theme: "grid",
-    headStyles: { fillColor: [139, 92, 246], fontSize: 9 },
-    bodyStyles: { fontSize: 9 },
-    margin: { left: 14, right: 14 },
-    didParseCell: (data) => {
-      const text = String(data.cell.raw || "");
-      if (text.startsWith("=") || text.startsWith("RECEITA BRUTA") || text.includes("TOTAL DESPESAS") || text.includes("RESULTADO")) {
-        data.cell.styles.fontStyle = "bold";
-      }
-    },
-  });
-  y = (doc as any).lastAutoTable.finalY + 10;
-
-  // Cash Flow Statement
-  addTitle("Fluxo de Caixa - Demonstrativo");
-  const cfsRows: string[][] = [
-    ["Saldo Inicial (Abertura Caixas)", `R$ ${fmtBRL(d.cashFlowStatement.totalOpening)}`],
-    ["(+) Vendas - Dinheiro", `R$ ${fmtBRL(d.cashFlowStatement.vendasDinheiro)}`],
-    ["(+) Vendas - PIX", `R$ ${fmtBRL(d.cashFlowStatement.vendasPix)}`],
-    ["(+) Vendas - Cartão Crédito", `R$ ${fmtBRL(d.cashFlowStatement.vendasCartaoCredito)}`],
-    ["(+) Vendas - Cartão Débito", `R$ ${fmtBRL(d.cashFlowStatement.vendasCartaoDebito)}`],
-    ["(+) Vendas - Outros", `R$ ${fmtBRL(d.cashFlowStatement.vendasOutros)}`],
-    ["= TOTAL VENDAS", `R$ ${fmtBRL(d.cashFlowStatement.totalVendas)}`],
-  ];
-  d.cashFlowStatement.depositsByCategory.forEach(([cat, total]) => {
-    cfsRows.push([`(+) Depósito: ${cat}`, `R$ ${fmtBRL(total)}`]);
-  });
-  cfsRows.push(["= TOTAL DEPÓSITOS", `R$ ${fmtBRL(d.cashFlowStatement.manualDeposits)}`]);
-  d.cashFlowStatement.withdrawalsByCategory.forEach(([cat, total]) => {
-    cfsRows.push([`(-) Saída: ${cat}`, `R$ ${fmtBRL(total)}`]);
-  });
-  cfsRows.push(
-    ["= TOTAL SAÍDAS", `R$ ${fmtBRL(d.cashFlowStatement.manualWithdrawals)}`],
-    ["= SALDO FINAL", `R$ ${fmtBRL(d.cashFlowStatement.saldoFinal)}`],
-  );
-  autoTable(doc, {
-    startY: y,
-    head: [["Item", "Valor"]],
-    body: cfsRows,
-    theme: "grid",
-    headStyles: { fillColor: [139, 92, 246], fontSize: 9 },
-    bodyStyles: { fontSize: 9 },
-    margin: { left: 14, right: 14 },
-    didParseCell: (data) => {
-      const text = String(data.cell.raw || "");
-      if (text.startsWith("=") || text.startsWith("Saldo Inicial")) {
-        data.cell.styles.fontStyle = "bold";
-      }
-    },
-  });
 
   // Footer on every page
   const pageCount = doc.getNumberOfPages();
@@ -367,6 +377,74 @@ export function exportReportsExcel(d: ExportData) {
   const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
   wsSummary["!cols"] = [{ wch: 25 }, { wch: 20 }];
   XLSX.utils.book_append_sheet(wb, wsSummary, "Resumo");
+
+  // DRE sheet
+  if (d.dre) {
+    const dreRows: any[][] = [
+      ["DRE - Demonstração do Resultado"],
+      ["Período", d.periodLabel],
+      [],
+      ["Item", "Valor (R$)"],
+      ["RECEITA BRUTA DE VENDAS", d.dre.receitaBruta],
+      ["(-) Cancelamentos", `${d.dre.cancelamentos} pedidos`],
+      ["(-) Taxas de Entrega", d.dre.taxasEntrega],
+      ["= RECEITA LÍQUIDA", d.dre.receitaLiquida],
+      [],
+      ["DESPESAS OPERACIONAIS (Registradas)", d.dre.despesasOperacionais],
+      ...d.dre.despesasPorCategoria.map(c => [`  ${c.label}`, c.value]),
+      [],
+      ["SAÍDAS DE CAIXA (Retiradas)", d.dre.retiradasCaixa],
+      ...d.dre.retiradasPorCategoria.map(c => [`  ${c.label}`, c.value]),
+    ];
+    if (d.dre.depositosCaixa > 0) {
+      dreRows.push([], ["(+) OUTRAS RECEITAS (Depósitos)", d.dre.depositosCaixa]);
+    }
+    dreRows.push(
+      [],
+      ["= RESULTADO OPERACIONAL", d.dre.resultadoOperacional],
+      ["Margem Operacional (%)", d.dre.margemOperacional],
+    );
+    const wsDRE = XLSX.utils.aoa_to_sheet(dreRows);
+    wsDRE["!cols"] = [{ wch: 35 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, wsDRE, "DRE");
+  }
+
+  // Cash Flow Statement sheet
+  if (d.cashFlowStatement) {
+    const cfRows: any[][] = [
+      ["Fluxo de Caixa"],
+      ["Período", d.periodLabel],
+      [],
+      ["Item", "Valor (R$)"],
+      ["SALDO INICIAL", d.cashFlowStatement.saldoInicial],
+      [],
+      ["(+) ENTRADAS OPERACIONAIS", ""],
+      ["  Vendas em Dinheiro", d.cashFlowStatement.vendasDinheiro],
+      ["  Vendas em PIX", d.cashFlowStatement.vendasPix],
+      ["  Vendas em Cartão Crédito", d.cashFlowStatement.vendasCartaoCredito],
+      ["  Vendas em Cartão Débito", d.cashFlowStatement.vendasCartaoDebito],
+    ];
+    if (d.cashFlowStatement.vendasOutros > 0) {
+      cfRows.push(["  Vendas em Outros", d.cashFlowStatement.vendasOutros]);
+    }
+    cfRows.push(["  Total de Vendas", d.cashFlowStatement.totalVendas]);
+    if (d.cashFlowStatement.depositos > 0) {
+      cfRows.push([], ["(+) DEPÓSITOS MANUAIS", d.cashFlowStatement.depositos]);
+    }
+    if (d.cashFlowStatement.retiradas > 0) {
+      cfRows.push([], ["(-) SAÍDAS / RETIRADAS", d.cashFlowStatement.retiradas]);
+    }
+    if (d.cashFlowStatement.despesasOperacionais > 0) {
+      cfRows.push([], ["(-) DESPESAS OPERACIONAIS", d.cashFlowStatement.despesasOperacionais]);
+      d.cashFlowStatement.despesasPorCategoria.forEach(c => {
+        cfRows.push([`  ${c.label}`, c.value]);
+      });
+    }
+    cfRows.push([], ["= SALDO FINAL", d.cashFlowStatement.saldoFinal]);
+    const wsCF = XLSX.utils.aoa_to_sheet(cfRows);
+    wsCF["!cols"] = [{ wch: 35 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, wsCF, "Fluxo Caixa");
+  }
 
   // Daily sales
   if (d.dailySales.length > 0) {
@@ -433,73 +511,13 @@ export function exportReportsExcel(d: ExportData) {
   wsCash["!cols"] = [{ wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 10 }];
   XLSX.utils.book_append_sheet(wb, wsCash, "Caixa");
 
-  // Cash flow entries
+  // Cash flow detail
   if (d.cashFlow.length > 0) {
     const flowData = [["Data", "Tipo", "Categoria", "Valor (R$)", "Descrição"], ...d.cashFlow.map((f) => [f.date, f.type, f.category, f.amount, f.description])];
     const wsFlow = XLSX.utils.aoa_to_sheet(flowData);
     wsFlow["!cols"] = [{ wch: 18 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 40 }];
-    XLSX.utils.book_append_sheet(wb, wsFlow, "Movimentações");
+    XLSX.utils.book_append_sheet(wb, wsFlow, "Fluxo Detalhado");
   }
-
-  // DRE sheet
-  const dreData: any[][] = [
-    ["DRE - Demonstração do Resultado"],
-    ["Período", d.periodLabel],
-    [],
-    ["Item", "Valor (R$)"],
-    ["RECEITA BRUTA DE VENDAS", d.dre.receitaBruta],
-    ["(-) Cancelamentos", 0],
-    ["(-) Taxas de Entrega", -d.dre.taxasEntrega],
-    ["= RECEITA LÍQUIDA", d.dre.receitaLiquida],
-    [],
-    ["DESPESAS OPERACIONAIS"],
-  ];
-  d.dre.expensesByCategory.forEach(([cat, total]) => {
-    dreData.push([`  (-) ${cat}`, -total]);
-  });
-  dreData.push(
-    ["(-) TOTAL DESPESAS", -d.dre.totalExpenses],
-    [],
-    ["= RESULTADO OPERACIONAL", d.dre.resultado],
-    ["Margem Operacional (%)", d.dre.margemOperacional],
-  );
-  const wsDre = XLSX.utils.aoa_to_sheet(dreData);
-  wsDre["!cols"] = [{ wch: 35 }, { wch: 18 }];
-  XLSX.utils.book_append_sheet(wb, wsDre, "DRE");
-
-  // Cash Flow Statement sheet
-  const cfsData: any[][] = [
-    ["Fluxo de Caixa - Demonstrativo"],
-    ["Período", d.periodLabel],
-    [],
-    ["Item", "Valor (R$)"],
-    ["Saldo Inicial (Abertura Caixas)", d.cashFlowStatement.totalOpening],
-    [],
-    ["ENTRADAS OPERACIONAIS"],
-    ["  Vendas - Dinheiro", d.cashFlowStatement.vendasDinheiro],
-    ["  Vendas - PIX", d.cashFlowStatement.vendasPix],
-    ["  Vendas - Cartão Crédito", d.cashFlowStatement.vendasCartaoCredito],
-    ["  Vendas - Cartão Débito", d.cashFlowStatement.vendasCartaoDebito],
-    ["  Vendas - Outros", d.cashFlowStatement.vendasOutros],
-    ["= TOTAL VENDAS", d.cashFlowStatement.totalVendas],
-    [],
-    ["DEPÓSITOS MANUAIS"],
-  ];
-  d.cashFlowStatement.depositsByCategory.forEach(([cat, total]) => {
-    cfsData.push([`  ${cat}`, total]);
-  });
-  cfsData.push(["= TOTAL DEPÓSITOS", d.cashFlowStatement.manualDeposits], [], ["SAÍDAS MANUAIS"]);
-  d.cashFlowStatement.withdrawalsByCategory.forEach(([cat, total]) => {
-    cfsData.push([`  ${cat}`, total]);
-  });
-  cfsData.push(
-    ["= TOTAL SAÍDAS", d.cashFlowStatement.manualWithdrawals],
-    [],
-    ["= SALDO FINAL", d.cashFlowStatement.saldoFinal],
-  );
-  const wsCfs = XLSX.utils.aoa_to_sheet(cfsData);
-  wsCfs["!cols"] = [{ wch: 35 }, { wch: 18 }];
-  XLSX.utils.book_append_sheet(wb, wsCfs, "Fluxo Caixa");
 
   XLSX.writeFile(wb, `relatorio-financeiro-${format(new Date(), "yyyy-MM-dd")}.xlsx`);
 }

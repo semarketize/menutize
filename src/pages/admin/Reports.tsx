@@ -103,6 +103,68 @@ export default function Reports() {
     { key: "custom", label: "Personalizado" },
   ];
 
+  // === MONTHLY COMPARISON DATA ===
+  const now = new Date();
+  const curMonthStart = startOfMonth(now);
+  const prevMonthStart = startOfMonth(subMonths(now, 1));
+  const prevMonthEnd = subDays(curMonthStart, 1);
+
+  const { data: monthlyComparison } = useQuery({
+    queryKey: ["reports-monthly-compare", restaurant?.id],
+    queryFn: async () => {
+      const curStart = format(curMonthStart, "yyyy-MM-dd'T'00:00:00");
+      const curEnd = format(now, "yyyy-MM-dd'T'23:59:59");
+      const pStart = format(prevMonthStart, "yyyy-MM-dd'T'00:00:00");
+      const pEnd = format(prevMonthEnd, "yyyy-MM-dd'T'23:59:59");
+
+      const [curRes, prevRes] = await Promise.all([
+        supabase.from("orders").select("total_amount, created_at, status")
+          .eq("restaurant_id", restaurant!.id).gte("created_at", curStart).lte("created_at", curEnd),
+        supabase.from("orders").select("total_amount, created_at, status")
+          .eq("restaurant_id", restaurant!.id).gte("created_at", pStart).lte("created_at", pEnd),
+      ]);
+      if (curRes.error) throw curRes.error;
+      if (prevRes.error) throw prevRes.error;
+
+      const curActive = (curRes.data || []).filter(o => o.status !== "cancelled");
+      const prevActive = (prevRes.data || []).filter(o => o.status !== "cancelled");
+
+      const daysInCur = now.getDate();
+      const daysInPrev = getDaysInMonth(prevMonthStart);
+      const maxDays = Math.max(daysInCur, daysInPrev);
+
+      const curByDay: Record<number, number> = {};
+      curActive.forEach(o => { const d = parseISO(o.created_at).getDate(); curByDay[d] = (curByDay[d] || 0) + Number(o.total_amount); });
+      const prevByDay: Record<number, number> = {};
+      prevActive.forEach(o => { const d = parseISO(o.created_at).getDate(); prevByDay[d] = (prevByDay[d] || 0) + Number(o.total_amount); });
+
+      const chartData = [];
+      let curAcc = 0, prevAcc = 0;
+      for (let i = 1; i <= maxDays; i++) {
+        curAcc += curByDay[i] || 0;
+        prevAcc += prevByDay[i] || 0;
+        chartData.push({
+          day: i,
+          atual: i <= daysInCur ? Number(curAcc.toFixed(2)) : null,
+          anterior: i <= daysInPrev ? Number(prevAcc.toFixed(2)) : null,
+        });
+      }
+
+      const curTotal = curActive.reduce((s, o) => s + Number(o.total_amount), 0);
+      const prevTotal = prevActive.reduce((s, o) => s + Number(o.total_amount), 0);
+
+      return {
+        chartData,
+        curMonth: format(curMonthStart, "MMMM", { locale: ptBR }),
+        prevMonth: format(prevMonthStart, "MMMM", { locale: ptBR }),
+        curTotal,
+        prevTotal,
+        delta: prevTotal > 0 ? ((curTotal - prevTotal) / prevTotal) * 100 : null,
+      };
+    },
+    enabled: !!restaurant?.id,
+  });
+
   // === CASH TAB DATA ===
   const rangeStart = format(startDate, "yyyy-MM-dd'T'00:00:00");
   const rangeEnd = format(endDate, "yyyy-MM-dd'T'23:59:59");

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRestaurant } from "@/hooks/useRestaurant";
@@ -23,12 +23,12 @@ export function useCRM() {
   const { user } = useAuth();
   const { restaurant } = useRestaurant();
   const rid = restaurant?.id;
+  const queryClient = useQueryClient();
 
   const ordersQuery = useQuery({
     queryKey: ["crm-orders", rid],
     enabled: !!rid && !!user,
     queryFn: async () => {
-      // Fetch all delivered/ready orders with customer phone
       const { data, error } = await supabase
         .from("orders")
         .select("customer_phone, customer_name, total_amount, created_at, order_type, status, items")
@@ -85,15 +85,57 @@ export function useCRM() {
     staleTime: 1000 * 60 * 2,
   });
 
+  const campaignLogsQuery = useQuery({
+    queryKey: ["crm-campaign-logs", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_campaign_logs")
+        .select("*, customer_campaigns!inner(name, restaurant_id)")
+        .eq("customer_campaigns.restaurant_id", rid!);
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const customerNotesQuery = useQuery({
+    queryKey: ["crm-customer-notes", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_notes")
+        .select("*")
+        .eq("restaurant_id", rid!);
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const upsertNotesMutation = useMutation({
+    mutationFn: async (payload: { phone: string; tags: string[]; notes: string }) => {
+      const { error } = await supabase
+        .from("customer_notes")
+        .upsert({
+          restaurant_id: rid!,
+          customer_phone: payload.phone,
+          tags: payload.tags,
+          notes: payload.notes,
+        }, { onConflict: "restaurant_id,customer_phone" });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["crm-customer-notes", rid] });
+    },
+  });
+
   const customers = useMemo<CRMCustomer[]>(() => {
     if (!ordersQuery.data) return [];
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-    const map = new Map<string, {
-      name: string;
-      orders: typeof ordersQuery.data;
-    }>();
+    const map = new Map<string, { name: string; orders: typeof ordersQuery.data }>();
 
     for (const o of ordersQuery.data) {
       if (!o.customer_phone) continue;
@@ -115,7 +157,6 @@ export function useCRM() {
       if (orders.length === 1) status = "new";
       else if (lastDate < thirtyDaysAgo) status = "inactive";
 
-      // Favorite products
       const prodCount = new Map<string, number>();
       for (const o of orders) {
         const items = o.items as any[];
@@ -132,15 +173,9 @@ export function useCRM() {
         .slice(0, 5);
 
       return {
-        phone,
-        name,
-        totalOrders: orders.length,
-        totalSpent,
-        avgTicket: totalSpent / orders.length,
-        firstOrder,
-        lastOrder,
-        status,
-        orderTypes: [...new Set(orders.map(o => o.order_type))],
+        phone, name, totalOrders: orders.length, totalSpent,
+        avgTicket: totalSpent / orders.length, firstOrder, lastOrder,
+        status, orderTypes: [...new Set(orders.map(o => o.order_type))],
         favoriteProducts,
       };
     }).sort((a, b) => b.totalSpent - a.totalSpent);
@@ -170,32 +205,76 @@ export function useCRM() {
     if (segment === "frequent") return customers.filter(c => c.totalOrders >= 5);
     if (segment === "vip") {
       const n = Math.max(1, Math.floor(customers.length * 0.1));
-      const sorted = [...customers].sort((a, b) => b.totalSpent - a.totalSpent);
-      return sorted.slice(0, n);
+      return [...customers].sort((a, b) => b.totalSpent - a.totalSpent).slice(0, n);
     }
     return customers;
   };
 
-  const getCustomerReviews = (phone: string) => {
-    return (reviewsQuery.data || []).filter(r => r.customer_phone === phone);
-  };
+  const getCustomerReviews = (phone: string) =>
+    (reviewsQuery.data || []).filter(r => r.customer_phone === phone);
 
-  const getCustomerLoyalty = (phone: string) => {
-    return (loyaltyQuery.data || []).find(l => l.customer_phone === phone) || null;
-  };
+  const getCustomerLoyalty = (phone: string) =>
+    (loyaltyQuery.data || []).find(l => l.customer_phone === phone) || null;
 
-  const getCustomerOrders = (phone: string) => {
-    return (ordersQuery.data || []).filter(o => o.customer_phone === phone);
-  };
+  const getCustomerOrders = (phone: string) =>
+    (ordersQuery.data || []).filter(o => o.customer_phone === phone);
+
+  const getCustomerCampaignLogs = (phone: string) =>
+    (campaignLogsQuery.data || []).filter((l: any) => l.customer_phone === phone);
+
+  const getCustomerNotes = (phone: string) =>
+    (customerNotesQuery.data || []).find((n: any) => n.customer_phone === phone) || null;
+
+  // Recurrence diagnostics
+  const recurrenceStats = useMemo(() => {
+    if (customers.length === 0) return null;
+    const returning = customers.filter(c => c.totalOrders > 1);
+    const avgDaysBetween: number[] = [];
+    for (const c of returning) {
+      const orders = getCustomerOrders(c.phone).sort((a, b) =>
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      for (let i = 1; i < orders.length; i++) {
+        const diff = (new Date(orders[i].created_at).getTime() - new Date(orders[i - 1].created_at).getTime()) / (1000 * 60 * 60 * 24);
+        avgDaysBetween.push(diff);
+      }
+    }
+    const avgInterval = avgDaysBetween.length > 0
+      ? avgDaysBetween.reduce((a, b) => a + b, 0) / avgDaysBetween.length
+      : 0;
+
+    // Retention funnel
+    const total = customers.length;
+    const with2 = customers.filter(c => c.totalOrders >= 2).length;
+    const with3 = customers.filter(c => c.totalOrders >= 3).length;
+    const with5 = customers.filter(c => c.totalOrders >= 5).length;
+    const with10 = customers.filter(c => c.totalOrders >= 10).length;
+
+    // Lost revenue estimate (inactive * avg ticket)
+    const inactives = customers.filter(c => c.status === "inactive");
+    const lostRevenue = inactives.reduce((s, c) => s + c.avgTicket, 0);
+
+    return {
+      avgInterval: Math.round(avgInterval),
+      funnel: [
+        { label: "1º pedido", count: total, pct: 100 },
+        { label: "2º pedido", count: with2, pct: total > 0 ? (with2 / total) * 100 : 0 },
+        { label: "3º pedido", count: with3, pct: total > 0 ? (with3 / total) * 100 : 0 },
+        { label: "5º pedido", count: with5, pct: total > 0 ? (with5 / total) * 100 : 0 },
+        { label: "10º pedido", count: with10, pct: total > 0 ? (with10 / total) * 100 : 0 },
+      ],
+      lostRevenue,
+      inactiveCount: inactives.length,
+    };
+  }, [customers, ordersQuery.data]);
 
   return {
-    customers,
-    segments,
-    filterBySegment,
-    getCustomerReviews,
-    getCustomerLoyalty,
-    getCustomerOrders,
+    customers, segments, filterBySegment,
+    getCustomerReviews, getCustomerLoyalty, getCustomerOrders,
+    getCustomerCampaignLogs, getCustomerNotes,
+    upsertNotes: upsertNotesMutation.mutateAsync,
     campaigns: campaignsQuery.data || [],
+    recurrenceStats,
     isLoading: ordersQuery.isLoading,
     isError: ordersQuery.isError,
     refetch: ordersQuery.refetch,

@@ -1,12 +1,17 @@
+import { useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { MessageCircle, Send, ShoppingBag, Star, Trophy, TrendingUp } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { MessageCircle, Send, ShoppingBag, Star, Trophy, TrendingUp, Tag, StickyNote, Megaphone, Ticket, X, Plus, Loader2 } from "lucide-react";
 import { CRMCustomer } from "@/hooks/useCRM";
+import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -29,9 +34,30 @@ interface Props {
   loyalty: { orders_count: number; last_reward_at: string | null } | null;
   orders: any[];
   restaurantPhone?: string;
+  campaignLogs?: any[];
+  customerNotes?: { tags: string[]; notes: string | null } | null;
+  onSaveNotes?: (phone: string, tags: string[], notes: string) => Promise<void>;
+  restaurantId?: string;
 }
 
-export function CustomerProfile({ customer, open, onClose, reviews, loyalty, orders, restaurantPhone }: Props) {
+export function CustomerProfile({ customer, open, onClose, reviews, loyalty, orders, restaurantPhone, campaignLogs = [], customerNotes, onSaveNotes, restaurantId }: Props) {
+  const [newTag, setNewTag] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [notes, setNotes] = useState("");
+  const [tagsLoaded, setTagsLoaded] = useState(false);
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [creatingCoupon, setCreatingCoupon] = useState(false);
+
+  // Sync state when customer changes
+  if (customer && !tagsLoaded) {
+    setTags(customerNotes?.tags || []);
+    setNotes(customerNotes?.notes || "");
+    setTagsLoaded(true);
+  }
+  if (!open && tagsLoaded) {
+    setTagsLoaded(false);
+  }
+
   if (!customer) return null;
 
   const sc = statusConfig[customer.status];
@@ -40,6 +66,52 @@ export function CustomerProfile({ customer, open, onClose, reviews, loyalty, ord
     const phone = customer.phone.replace(/\D/g, "");
     const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
     window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(message)}`, "_blank");
+  };
+
+  const addTag = () => {
+    const t = newTag.trim();
+    if (t && !tags.includes(t)) {
+      setTags([...tags, t]);
+      setNewTag("");
+    }
+  };
+
+  const removeTag = (t: string) => setTags(tags.filter(x => x !== t));
+
+  const handleSaveNotes = async () => {
+    if (!onSaveNotes) return;
+    setSavingNotes(true);
+    try {
+      await onSaveNotes(customer.phone, tags, notes);
+      toast.success("Notas salvas com sucesso");
+    } catch {
+      toast.error("Erro ao salvar notas");
+    } finally {
+      setSavingNotes(false);
+    }
+  };
+
+  const handleCreateCouponAndSend = async () => {
+    if (!restaurantId) return;
+    setCreatingCoupon(true);
+    try {
+      const code = `CRM${customer.phone.replace(/\D/g, "").slice(-4)}${Date.now().toString(36).slice(-4).toUpperCase()}`;
+      const { error } = await supabase.from("coupons").insert({
+        restaurant_id: restaurantId,
+        code,
+        discount_type: "percentage",
+        discount_value: 10,
+        max_uses: 1,
+        is_active: true,
+      });
+      if (error) throw error;
+      toast.success(`Cupom ${code} criado com 10% de desconto`);
+      sendWhatsApp(`Olá ${customer.name}! 🎉 Preparamos um cupom exclusivo pra você: ${code} (10% de desconto). Use no seu próximo pedido!`);
+    } catch {
+      toast.error("Erro ao criar cupom");
+    } finally {
+      setCreatingCoupon(false);
+    }
   };
 
   return (
@@ -76,16 +148,73 @@ export function CustomerProfile({ customer, open, onClose, reviews, loyalty, ord
               <Button size="sm" className="flex-1" onClick={() => sendWhatsApp(
                 `Olá ${customer.name}! 😊 Temos novidades especiais para você. Confira nosso cardápio!`
               )}>
-                <MessageCircle className="h-4 w-4 mr-1" /> Enviar Mensagem
+                <MessageCircle className="h-4 w-4 mr-1" /> Mensagem
               </Button>
-              <Button size="sm" variant="outline" className="flex-1" onClick={() => sendWhatsApp(
-                `Olá ${customer.name}! 🎉 Preparamos um cupom especial para você! Use na sua próxima compra.`
-              )}>
-                <Send className="h-4 w-4 mr-1" /> Enviar Cupom
+              <Button size="sm" variant="outline" className="flex-1" onClick={handleCreateCouponAndSend} disabled={creatingCoupon || !restaurantId}>
+                {creatingCoupon ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Ticket className="h-4 w-4 mr-1" />}
+                Enviar Cupom
               </Button>
             </div>
 
             <Separator />
+
+            {/* Tags & Notes */}
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Tag className="h-4 w-4 text-primary" />
+                <h4 className="text-sm font-semibold">Tags</h4>
+              </div>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {tags.map(t => (
+                  <Badge key={t} variant="secondary" className="text-xs gap-1">
+                    {t}
+                    <X className="h-3 w-3 cursor-pointer" onClick={() => removeTag(t)} />
+                  </Badge>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Input placeholder="Nova tag..." value={newTag} onChange={e => setNewTag(e.target.value)} className="h-8 text-xs" onKeyDown={e => e.key === "Enter" && addTag()} />
+                <Button size="sm" variant="outline" className="h-8" onClick={addTag}><Plus className="h-3 w-3" /></Button>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <StickyNote className="h-4 w-4 text-primary" />
+                <h4 className="text-sm font-semibold">Notas</h4>
+              </div>
+              <Textarea placeholder="Ex: Cliente prefere entregas à noite, alergia a amendoim..." value={notes} onChange={e => setNotes(e.target.value)} className="text-xs min-h-[60px]" />
+              <Button size="sm" className="mt-2 w-full" onClick={handleSaveNotes} disabled={savingNotes}>
+                {savingNotes ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
+                Salvar Tags e Notas
+              </Button>
+            </div>
+
+            <Separator />
+
+            {/* Campaign History */}
+            {campaignLogs.length > 0 && (
+              <>
+                <div className="flex items-center gap-2 mb-1">
+                  <Megaphone className="h-4 w-4 text-primary" />
+                  <h4 className="text-sm font-semibold">Campanhas Recebidas ({campaignLogs.length})</h4>
+                </div>
+                <div className="space-y-2">
+                  {campaignLogs.slice(0, 5).map((log: any, i: number) => (
+                    <div key={i} className="rounded-lg border p-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">{log.customer_campaigns?.name || "Campanha"}</span>
+                        <span className="text-muted-foreground">{format(new Date(log.sent_at), "dd/MM/yyyy")}</span>
+                      </div>
+                      {log.coupon_code && (
+                        <p className="text-muted-foreground mt-1">Cupom: <strong>{log.coupon_code}</strong></p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <Separator />
+              </>
+            )}
 
             {/* Loyalty */}
             {loyalty && (

@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +13,13 @@ import { EmptyState } from "@/components/admin/EmptyState";
 import { CustomerProfile } from "@/components/admin/CustomerProfile";
 import { CampaignDialog } from "@/components/admin/CampaignDialog";
 import { CRMInsights } from "@/components/admin/CRMInsights";
+import { RFVMatrix } from "@/components/admin/RFVMatrix";
 import { useCRM, CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
-import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat } from "lucide-react";
+import { exportCustomersCSV } from "@/lib/export-customers";
+import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -53,6 +56,12 @@ export default function CRM() {
     return list;
   }, [crm, segment, search]);
 
+  const handleExport = () => {
+    if (crm.customers.length === 0) return;
+    exportCustomersCSV(crm.customers, crm.restaurant?.name || "restaurante");
+    toast.success("Base de clientes exportada com sucesso!");
+  };
+
   if (crm.isLoading) {
     return (
       <div className="space-y-6">
@@ -67,22 +76,27 @@ export default function CRM() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="CRM — Clientes" description="Gerencie sua base de clientes, crie campanhas e aumente a recompra" />
+      <div className="flex items-center justify-between">
+        <PageHeader title="CRM — Clientes" description="Gerencie sua base de clientes, crie campanhas e aumente a recompra" />
+        <Button variant="outline" size="sm" onClick={handleExport} disabled={crm.customers.length === 0}>
+          <Download className="h-4 w-4 mr-1" /> Exportar
+        </Button>
+      </div>
 
-      {/* How it works */}
       <Card className="border-primary/20 bg-primary/5">
         <CardContent className="py-4 px-5 flex items-start gap-3">
           <Lightbulb className="h-5 w-5 text-primary shrink-0 mt-0.5" />
           <div className="text-sm text-muted-foreground space-y-1">
             <p className="font-medium text-foreground">Como funciona o CRM?</p>
-            <p>Seus clientes são identificados automaticamente pelo telefone dos pedidos. Aqui você pode analisar o comportamento de compra, segmentar por perfil e enviar campanhas de reativação via WhatsApp — tudo integrado com cupons e programa de fidelidade.</p>
+            <p>Seus clientes são identificados automaticamente pelo telefone dos pedidos. Analise o comportamento de compra, segmente por perfil (RFV), adicione tags/notas e envie campanhas de reativação via WhatsApp — tudo integrado com cupons e programa de fidelidade.</p>
           </div>
         </CardContent>
       </Card>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="customers" className="gap-1.5"><Users className="h-4 w-4" /> Clientes</TabsTrigger>
+          <TabsTrigger value="rfv" className="gap-1.5"><Grid3X3 className="h-4 w-4" /> RFV</TabsTrigger>
           <TabsTrigger value="segments" className="gap-1.5"><Filter className="h-4 w-4" /> Segmentos</TabsTrigger>
           <TabsTrigger value="campaigns" className="gap-1.5"><Megaphone className="h-4 w-4" /> Campanhas</TabsTrigger>
           <TabsTrigger value="insights" className="gap-1.5"><BarChart3 className="h-4 w-4" /> Insights</TabsTrigger>
@@ -201,6 +215,19 @@ export default function CRM() {
           )}
         </TabsContent>
 
+        {/* TAB: RFV */}
+        <TabsContent value="rfv">
+          {crm.customers.length === 0 ? (
+            <EmptyState
+              icon={<Grid3X3 className="h-10 w-10" />}
+              title="Sem dados para segmentação RFV"
+              description="A matriz RFV será gerada automaticamente quando houver clientes suficientes na base."
+            />
+          ) : (
+            <RFVMatrix customers={crm.customers} onSelectCustomer={setSelectedCustomer} />
+          )}
+        </TabsContent>
+
         {/* TAB: Segments */}
         <TabsContent value="segments" className="space-y-4">
           <Card className="border-primary/20 bg-primary/5">
@@ -286,7 +313,7 @@ export default function CRM() {
               description="Os insights aparecerão automaticamente quando seus clientes começarem a fazer pedidos."
             />
           ) : (
-            <CRMInsights customers={crm.customers} segments={crm.segments} />
+            <CRMInsights customers={crm.customers} segments={crm.segments} recurrenceStats={crm.recurrenceStats} />
           )}
         </TabsContent>
       </Tabs>
@@ -300,6 +327,10 @@ export default function CRM() {
         loyalty={selectedCustomer ? crm.getCustomerLoyalty(selectedCustomer.phone) : null}
         orders={selectedCustomer ? crm.getCustomerOrders(selectedCustomer.phone) : []}
         restaurantPhone={crm.restaurant?.phone}
+        campaignLogs={selectedCustomer ? crm.getCustomerCampaignLogs(selectedCustomer.phone) : []}
+        customerNotes={selectedCustomer ? crm.getCustomerNotes(selectedCustomer.phone) : null}
+        onSaveNotes={(phone, tags, notes) => crm.upsertNotes({ phone, tags, notes })}
+        restaurantId={crm.restaurant?.id}
       />
 
       {/* Campaign Dialog */}

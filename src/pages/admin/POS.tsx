@@ -137,7 +137,8 @@ export default function POS() {
       const total = orders.reduce((s, o) => s + Number(o.total_amount), 0);
       const count = orders.length;
       const avgTicket = count > 0 ? total / count : 0;
-      return { total, count, avgTicket };
+      const cashTotal = orders.filter((o) => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
+      return { total, count, avgTicket, cashTotal };
     },
     enabled: !!openRegister?.id && !!restaurant?.id,
     staleTime: 1000 * 30,

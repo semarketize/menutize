@@ -31,6 +31,7 @@ import { SalesCharts } from "@/components/admin/SalesCharts";
 import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { exportReportsPDF, exportReportsExcel } from "@/lib/export-reports";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const COLORS = [
   "hsl(var(--primary))",

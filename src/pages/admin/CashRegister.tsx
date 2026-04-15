@@ -353,7 +353,11 @@ export default function CashRegister() {
             <p className="text-sm text-muted-foreground">Nenhum caixa aberto</p>
           ) : (
             <div className="space-y-3">
-              <div className="flex gap-4 text-sm">
+              <div className="flex gap-4 flex-wrap text-sm">
+                <div>
+                  <span className="text-muted-foreground">Operador:</span>{" "}
+                  <strong>{operatorNameMap[openRegister.operator_id] || "—"}</strong>
+                </div>
                 <div>
                   <span className="text-muted-foreground">Aberto em:</span>{" "}
                   <strong>{format(new Date(openRegister.opened_at), "dd/MM/yyyy HH:mm")}</strong>
@@ -361,6 +365,37 @@ export default function CashRegister() {
                 <div>
                   <span className="text-muted-foreground">Valor inicial:</span>{" "}
                   <strong>{fmt(Number(openRegister.opening_amount))}</strong>
+                </div>
+              </div>
+
+              {/* Shift financial summary */}
+              <Separator />
+              <p className="text-sm font-medium">Resumo do Turno</p>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Vendas</p>
+                  <p className="text-sm font-bold">{shiftOrders.length}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Faturamento</p>
+                  <p className="text-sm font-bold">{fmt(shiftOrders.reduce((s, o) => s + Number(o.total_amount), 0))}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Vendas Dinheiro</p>
+                  <p className="text-sm font-bold">{fmt(shiftOrders.filter((o) => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0))}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Depósitos</p>
+                  <p className="text-sm font-bold text-success">+{fmt(movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0))}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Saldo Esperado</p>
+                  <p className="text-sm font-bold">{fmt(
+                    Number(openRegister.opening_amount)
+                    + movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0)
+                    - movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0)
+                    + shiftOrders.filter((o) => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0)
+                  )}</p>
                 </div>
               </div>
 

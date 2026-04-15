@@ -80,6 +80,24 @@ export default function CashReport() {
     enabled: !!restaurant?.id,
   });
 
+  // Previous period orders (for weekly comparison)
+  const { data: previousOrders = [] } = useQuery({
+    queryKey: ["cash-report-prev-orders", restaurant?.id, range],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("order_type", "counter" as any)
+        .gte("created_at", range.prevStart)
+        .lte("created_at", range.prevEnd)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
   // Cash registers in period
   const { data: registers = [] } = useQuery({
     queryKey: ["cash-report-registers", restaurant?.id, range],

@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import LoadingScreen from "@/components/LoadingScreen";
 
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, Settings } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";

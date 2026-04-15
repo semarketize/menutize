@@ -693,8 +693,9 @@ export default function CashReport() {
                 <TableRow>
                   <TableHead>Data</TableHead>
                   <TableHead>Tipo</TableHead>
+                  <TableHead>Categoria</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead>Motivo</TableHead>
+                  <TableHead>Observação</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -706,6 +707,7 @@ export default function CashReport() {
                         {m.type === "deposit" ? "Entrada" : "Saída"}
                       </span>
                     </TableCell>
+                    <TableCell className="text-sm">{(m as any).category || "-"}</TableCell>
                     <TableCell className="text-right">{fmt(Number(m.amount))}</TableCell>
                     <TableCell className="text-muted-foreground">{m.reason || "-"}</TableCell>
                   </TableRow>

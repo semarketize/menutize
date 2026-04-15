@@ -370,5 +370,13 @@ export function useReports(startDate: Date, endDate: Date) {
     bestWeekday,
     peakHour,
     insights,
+    // Previous period data for comparisons
+    prevRevenue,
+    prevOrderCount: prevActive.length,
+    prevAvgTicket,
+    prevOrderTypeBreakdown,
+    prevPaymentBreakdown,
+    prevHourlyData,
+    prevWeekdayData,
   };
 }

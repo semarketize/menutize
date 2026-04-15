@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { format, subDays, startOfMonth } from "date-fns";
+import { format, subDays, startOfMonth, subMonths, getDaysInMonth, eachDayOfInterval, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
   CalendarIcon, DollarSign, ShoppingBag, TrendingUp, TrendingDown, XCircle,
@@ -102,6 +102,68 @@ export default function Reports() {
     { key: "month", label: "Mês atual" },
     { key: "custom", label: "Personalizado" },
   ];
+
+  // === MONTHLY COMPARISON DATA ===
+  const now = new Date();
+  const curMonthStart = startOfMonth(now);
+  const prevMonthStart = startOfMonth(subMonths(now, 1));
+  const prevMonthEnd = subDays(curMonthStart, 1);
+
+  const { data: monthlyComparison } = useQuery({
+    queryKey: ["reports-monthly-compare", restaurant?.id],
+    queryFn: async () => {
+      const curStart = format(curMonthStart, "yyyy-MM-dd'T'00:00:00");
+      const curEnd = format(now, "yyyy-MM-dd'T'23:59:59");
+      const pStart = format(prevMonthStart, "yyyy-MM-dd'T'00:00:00");
+      const pEnd = format(prevMonthEnd, "yyyy-MM-dd'T'23:59:59");
+
+      const [curRes, prevRes] = await Promise.all([
+        supabase.from("orders").select("total_amount, created_at, status")
+          .eq("restaurant_id", restaurant!.id).gte("created_at", curStart).lte("created_at", curEnd),
+        supabase.from("orders").select("total_amount, created_at, status")
+          .eq("restaurant_id", restaurant!.id).gte("created_at", pStart).lte("created_at", pEnd),
+      ]);
+      if (curRes.error) throw curRes.error;
+      if (prevRes.error) throw prevRes.error;
+
+      const curActive = (curRes.data || []).filter(o => o.status !== "cancelled");
+      const prevActive = (prevRes.data || []).filter(o => o.status !== "cancelled");
+
+      const daysInCur = now.getDate();
+      const daysInPrev = getDaysInMonth(prevMonthStart);
+      const maxDays = Math.max(daysInCur, daysInPrev);
+
+      const curByDay: Record<number, number> = {};
+      curActive.forEach(o => { const d = parseISO(o.created_at).getDate(); curByDay[d] = (curByDay[d] || 0) + Number(o.total_amount); });
+      const prevByDay: Record<number, number> = {};
+      prevActive.forEach(o => { const d = parseISO(o.created_at).getDate(); prevByDay[d] = (prevByDay[d] || 0) + Number(o.total_amount); });
+
+      const chartData = [];
+      let curAcc = 0, prevAcc = 0;
+      for (let i = 1; i <= maxDays; i++) {
+        curAcc += curByDay[i] || 0;
+        prevAcc += prevByDay[i] || 0;
+        chartData.push({
+          day: i,
+          atual: i <= daysInCur ? Number(curAcc.toFixed(2)) : null,
+          anterior: i <= daysInPrev ? Number(prevAcc.toFixed(2)) : null,
+        });
+      }
+
+      const curTotal = curActive.reduce((s, o) => s + Number(o.total_amount), 0);
+      const prevTotal = prevActive.reduce((s, o) => s + Number(o.total_amount), 0);
+
+      return {
+        chartData,
+        curMonth: format(curMonthStart, "MMMM", { locale: ptBR }),
+        prevMonth: format(prevMonthStart, "MMMM", { locale: ptBR }),
+        curTotal,
+        prevTotal,
+        delta: prevTotal > 0 ? ((curTotal - prevTotal) / prevTotal) * 100 : null,
+      };
+    },
+    enabled: !!restaurant?.id,
+  });
 
   // === CASH TAB DATA ===
   const rangeStart = format(startDate, "yyyy-MM-dd'T'00:00:00");
@@ -448,6 +510,45 @@ export default function Reports() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Monthly comparison */}
+            {monthlyComparison && (
+              <Card className="border-border/40">
+                <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                  <div>
+                    <CardTitle className="text-sm font-semibold">Evolução Mensal Acumulada</CardTitle>
+                    <p className="text-xs text-muted-foreground mt-0.5 capitalize">
+                      {monthlyComparison.curMonth} vs {monthlyComparison.prevMonth}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary inline-block" /> {fmt(monthlyComparison.curTotal)}</span>
+                    <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full inline-block" style={{ background: "hsl(var(--muted-foreground))" }} /> {fmt(monthlyComparison.prevTotal)}</span>
+                    {monthlyComparison.delta !== null && (
+                      <Badge variant={monthlyComparison.delta >= 0 ? "default" : "destructive"} className="text-[10px] px-1.5 py-0">
+                        {monthlyComparison.delta >= 0 ? "+" : ""}{monthlyComparison.delta.toFixed(1)}%
+                      </Badge>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={monthlyComparison.chartData}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                      <XAxis dataKey="day" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} label={{ value: "Dia do mês", position: "insideBottom", offset: -2, fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
+                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }}
+                        formatter={(value: number | null, name: string) => [value !== null ? fmt(value) : "—", name === "atual" ? `${monthlyComparison.curMonth} (acum.)` : `${monthlyComparison.prevMonth} (acum.)`]}
+                        labelFormatter={(label) => `Dia ${label}`}
+                      />
+                      <Line type="monotone" dataKey="atual" stroke="hsl(var(--primary))" strokeWidth={2.5} dot={false} connectNulls={false} />
+                      <Line type="monotone" dataKey="anterior" stroke="hsl(var(--muted-foreground))" strokeWidth={2} strokeDasharray="5 5" dot={false} connectNulls={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           {/* === VENDAS === */}

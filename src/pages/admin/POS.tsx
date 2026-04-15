@@ -127,9 +127,9 @@ export default function POS() {
       if (error) throw error;
 
       // Print receipt
-      if (printer?.isConnected && order) {
+      if (printerConnected && order) {
         try {
-          await printer.printOrder({
+          await thermalPrint({
             order_number: order.order_number,
             created_at: order.created_at,
             order_type: "counter",

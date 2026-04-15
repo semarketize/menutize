@@ -439,6 +439,33 @@ export default function Reports() {
         </div>
       </div>
 
+      {/* Comparison period selector */}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground text-xs">Comparar com:</span>
+        <Select value={compareMode} onValueChange={(v) => setCompareMode(v as "auto" | "prev_month" | "custom")}>
+          <SelectTrigger className="w-[200px] h-8 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">Período anterior (auto)</SelectItem>
+            <SelectItem value="prev_month">Mesmo período mês passado</SelectItem>
+            <SelectItem value="custom">Período personalizado</SelectItem>
+          </SelectContent>
+        </Select>
+        {compareMode === "custom" && (
+          <div className="flex items-center gap-2">
+            <DatePicker date={compareStart} onSelect={(d) => d && setCompareStart(d)} />
+            <span className="text-muted-foreground text-xs">até</span>
+            <DatePicker date={compareEnd} onSelect={(d) => d && setCompareEnd(d)} />
+          </div>
+        )}
+        {compareMode !== "auto" && customPrevStart && customPrevEnd && (
+          <span className="text-[11px] text-muted-foreground">
+            ({format(customPrevStart, "dd/MM/yy")} a {format(customPrevEnd, "dd/MM/yy")})
+          </span>
+        )}
+      </div>
+
       {data.isLoading ? (
         <div className="grid gap-4 md:grid-cols-4">
           {[...Array(8)].map((_, i) => <Skeleton key={i} className="h-28" />)}

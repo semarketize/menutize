@@ -2,11 +2,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Onboarding } from "@/components/admin/Onboarding";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Star, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Star, ArrowUpRight, ArrowDownRight, Receipt, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Legend } from "recharts";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -24,18 +24,23 @@ const statusDotClass: Record<string, string> = {
   delivered: "status-dot-delivered", cancelled: "status-dot-cancelled",
 };
 const orderTypeLabels: Record<string, string> = {
-  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa",
+  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa", counter: "Balcão",
+};
+const paymentLabels: Record<string, string> = {
+  pix: "PIX", cash: "Dinheiro", credit_card: "Crédito", debit_card: "Débito", other: "Outro", "não informado": "Não informado",
 };
 
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
+const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"];
+
 function DashboardSkeleton() {
   return (
     <div className="space-y-6">
       <Skeleton className="h-8 w-48" />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        {[...Array(5)].map((_, i) => (
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-3">
+        {[...Array(6)].map((_, i) => (
           <Card key={i}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <Skeleton className="h-4 w-24" />
@@ -51,57 +56,70 @@ function DashboardSkeleton() {
 
 const cardConfigs = [
   { title: "Vendas Hoje", icon: DollarSign, gradient: "from-emerald-500/10 to-emerald-600/5", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600", link: null },
-  { title: "Pedidos Pendentes", icon: ClipboardList, gradient: "from-amber-500/10 to-amber-600/5", iconBg: "bg-amber-500/10", iconColor: "text-amber-600", link: "/admin/orders" },
-  { title: "Produtos Ativos", icon: ShoppingBag, gradient: "from-blue-500/10 to-blue-600/5", iconBg: "bg-blue-500/10", iconColor: "text-blue-600", link: "/admin/products" },
+  { title: "Pedidos Hoje", icon: Receipt, gradient: "from-blue-500/10 to-blue-600/5", iconBg: "bg-blue-500/10", iconColor: "text-blue-600", link: "/admin/orders" },
+  { title: "Ticket Médio", icon: Target, gradient: "from-indigo-500/10 to-indigo-600/5", iconBg: "bg-indigo-500/10", iconColor: "text-indigo-600", link: null },
   { title: "Total do Mês", icon: TrendingUp, gradient: "from-violet-500/10 to-violet-600/5", iconBg: "bg-violet-500/10", iconColor: "text-violet-600", link: "/admin/reports" },
+  { title: "Pedidos Pendentes", icon: ClipboardList, gradient: "from-amber-500/10 to-amber-600/5", iconBg: "bg-amber-500/10", iconColor: "text-amber-600", link: "/admin/orders" },
   { title: "Avaliação Média", icon: Star, gradient: "from-yellow-500/10 to-yellow-600/5", iconBg: "bg-yellow-500/10", iconColor: "text-yellow-600", link: "/admin/reviews" },
 ];
 
+const topPeriodLabels = { today: "Hoje", "7days": "7 dias", "30days": "30 dias" } as const;
+
 export default function Dashboard() {
   const { restaurant, isLoading: loadingRestaurant, isError: restaurantError, refetch: refetchRestaurant } = useRestaurant();
-  const { salesToday, salesYesterday, pendingOrders, activeProducts, monthTotal, avgRating, recentOrders, chartData, isLoading, isError, refetch } = useDashboardStats();
+  const stats = useDashboardStats();
   const navigate = useNavigate();
 
-  if (loadingRestaurant || isLoading) return <DashboardSkeleton />;
+  if (loadingRestaurant || stats.isLoading) return <DashboardSkeleton />;
 
-  if (restaurantError || isError) {
+  if (restaurantError || stats.isError) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4">
         <p className="text-muted-foreground">Erro ao carregar dados. Verifique sua conexão.</p>
-        <Button onClick={() => { refetchRestaurant(); refetch(); }} variant="outline">Tentar novamente</Button>
+        <Button onClick={() => { refetchRestaurant(); stats.refetch(); }} variant="outline">Tentar novamente</Button>
       </div>
     );
   }
 
   if (!restaurant) return <Onboarding />;
 
+  const salesVariation = stats.salesYesterday > 0
+    ? ((stats.salesToday - stats.salesYesterday) / stats.salesYesterday) * 100
+    : stats.salesToday > 0 ? 100 : 0;
+
   const values = [
-    formatCurrency(salesToday),
-    String(pendingOrders),
-    String(activeProducts),
-    formatCurrency(monthTotal),
-    avgRating > 0 ? avgRating.toFixed(1) + " ⭐" : "—",
+    formatCurrency(stats.salesToday),
+    String(stats.ordersToday),
+    formatCurrency(stats.avgTicket),
+    formatCurrency(stats.monthTotal),
+    String(stats.pendingOrders),
+    stats.avgRating > 0 ? stats.avgRating.toFixed(1) + " ⭐" : "—",
   ];
 
-  // Calculate sales variation vs yesterday
-  const salesVariation = salesYesterday > 0
-    ? ((salesToday - salesYesterday) / salesYesterday) * 100
-    : salesToday > 0 ? 100 : 0;
+  const variations: (number | null)[] = [salesVariation, null, null, null, null, null];
 
-  const variations: (number | null)[] = [
-    salesVariation, // Vendas Hoje vs ontem
-    null, // Pedidos pendentes - no comparison
-    null, // Produtos ativos - no comparison
-    null, // Total do mês - no comparison
-    null, // Avaliação - no comparison
-  ];
+  // Pie chart data for order types
+  const typeData = Object.entries(stats.ordersByType).map(([key, val]) => ({
+    name: orderTypeLabels[key] || key,
+    value: val.total,
+    count: val.count,
+  }));
+
+  // Bar chart data for payment methods
+  const paymentData = Object.entries(stats.ordersByPayment)
+    .map(([key, val]) => ({
+      name: paymentLabels[key] || key,
+      total: val.total,
+      count: val.count,
+    }))
+    .sort((a, b) => b.total - a.total);
 
   return (
     <div className="space-y-6">
       <PageHeader title="Dashboard" description="Visão geral do seu restaurante" />
 
-      {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+      {/* Summary Cards — 6 cards */}
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-3">
         {cardConfigs.map((card, i) => (
           <Card
             key={card.title}
@@ -132,17 +150,17 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Chart */}
+      {/* Sales Chart */}
       <Card className="border-border/40">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold">Vendas — Últimos 7 dias</CardTitle>
         </CardHeader>
         <CardContent>
-          {chartData.every((d) => d.total === 0) ? (
+          {stats.chartData.every((d) => d.total === 0) ? (
             <p className="text-muted-foreground text-center py-8 text-sm">Nenhuma venda nos últimos 7 dias.</p>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
-              <AreaChart data={chartData}>
+              <AreaChart data={stats.chartData}>
                 <defs>
                   <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.2} />
@@ -163,6 +181,123 @@ export default function Dashboard() {
         </CardContent>
       </Card>
 
+      {/* Top Products + Analytics Row */}
+      <div className="grid md:grid-cols-2 gap-6">
+        {/* Top 5 Products */}
+        <Card className="border-border/40">
+          <CardHeader className="pb-2 flex flex-row items-center justify-between">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <ShoppingBag className="h-4 w-4" /> Top 5 Produtos
+            </CardTitle>
+            <div className="flex gap-1">
+              {(Object.keys(topPeriodLabels) as Array<keyof typeof topPeriodLabels>).map((p) => (
+                <Button
+                  key={p}
+                  variant={stats.topPeriod === p ? "default" : "ghost"}
+                  size="sm"
+                  className="text-[10px] h-6 px-2"
+                  onClick={() => stats.setTopPeriod(p)}
+                >
+                  {topPeriodLabels[p]}
+                </Button>
+              ))}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {stats.topProducts.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8 text-sm">Nenhuma venda no período.</p>
+            ) : (
+              <div className="space-y-3">
+                {stats.topProducts.map((product, i) => (
+                  <div key={product.name} className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-muted-foreground w-5 text-right">{i + 1}º</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{product.name}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {product.quantity} vendidos • {formatCurrency(product.revenue)}
+                      </p>
+                    </div>
+                    <div className="h-1.5 w-16 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-primary rounded-full"
+                        style={{ width: `${(product.quantity / stats.topProducts[0].quantity) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Order Type Distribution */}
+        <Card className="border-border/40">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold">Vendas por Tipo de Pedido</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {typeData.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8 text-sm">Nenhuma venda no período.</p>
+            ) : (
+              <div className="flex items-center gap-4">
+                <ResponsiveContainer width="50%" height={180}>
+                  <PieChart>
+                    <Pie data={typeData} dataKey="value" cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={3}>
+                      {typeData.map((_, i) => (
+                        <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: number) => formatCurrency(value)}
+                      contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px", color: "hsl(var(--foreground))" }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="flex-1 space-y-2">
+                  {typeData.map((item, i) => {
+                    const total = typeData.reduce((s, d) => s + d.value, 0);
+                    const pct = total > 0 ? ((item.value / total) * 100).toFixed(0) : "0";
+                    return (
+                      <div key={item.name} className="flex items-center gap-2 text-xs">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                        <span className="flex-1 truncate">{item.name}</span>
+                        <span className="font-medium">{pct}%</span>
+                        <span className="text-muted-foreground">{item.count}x</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Payment Methods */}
+      <Card className="border-border/40">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold">Vendas por Forma de Pagamento</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {paymentData.length === 0 ? (
+            <p className="text-muted-foreground text-center py-8 text-sm">Nenhuma venda no período.</p>
+          ) : (
+            <ResponsiveContainer width="100%" height={Math.max(160, paymentData.length * 44)}>
+              <BarChart data={paymentData} layout="vertical" margin={{ left: 10, right: 20 }}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" horizontal={false} />
+                <XAxis type="number" tickFormatter={(v) => formatCurrency(v)} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 12, fill: "hsl(var(--foreground))" }} width={90} />
+                <Tooltip
+                  formatter={(value: number) => [formatCurrency(value), "Total"]}
+                  contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px", color: "hsl(var(--foreground))" }}
+                />
+                <Bar dataKey="total" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} barSize={24} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Recent Orders */}
       <Card className="border-border/40">
         <CardHeader className="pb-2 flex flex-row items-center justify-between">
@@ -172,7 +307,7 @@ export default function Dashboard() {
           </Button>
         </CardHeader>
         <CardContent>
-          {recentOrders.length === 0 ? (
+          {stats.recentOrders.length === 0 ? (
             <p className="text-muted-foreground text-center py-8 text-sm">Nenhum pedido ainda. Configure seu cardápio para começar a receber pedidos!</p>
           ) : (
             <div className="w-full overflow-x-auto">
@@ -188,7 +323,7 @@ export default function Dashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recentOrders.map((order) => (
+                  {stats.recentOrders.map((order) => (
                     <TableRow key={order.id} className="admin-table-row cursor-pointer" onClick={() => navigate("/admin/orders")}>
                       <TableCell className="font-medium text-sm">#{order.order_number}</TableCell>
                       <TableCell className="text-sm">

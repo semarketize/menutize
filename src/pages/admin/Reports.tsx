@@ -82,6 +82,7 @@ export default function Reports() {
   const [customEnd, setCustomEnd] = useState<Date>(new Date());
   const [showMovement, setShowMovement] = useState(false);
   const [cashChannelFilter, setCashChannelFilter] = useState<string>("all");
+  const [cashPaymentFilter, setCashPaymentFilter] = useState<string>("all");
   const [compareMode, setCompareMode] = useState<"auto" | "prev_month" | "custom">("auto");
   const [compareStart, setCompareStart] = useState<Date>(subDays(new Date(), 14));
   const [compareEnd, setCompareEnd] = useState<Date>(subDays(new Date(), 8));
@@ -275,11 +276,13 @@ export default function Reports() {
     onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
   });
 
-  // Filtered cash orders by channel
-  const filteredCashOrders = useMemo(() =>
-    cashChannelFilter === "all" ? cashOrders : cashOrders.filter(o => o.order_type === cashChannelFilter),
-    [cashOrders, cashChannelFilter]
-  );
+  // Filtered cash orders by channel and payment method
+  const filteredCashOrders = useMemo(() => {
+    let filtered = cashOrders;
+    if (cashChannelFilter !== "all") filtered = filtered.filter(o => o.order_type === cashChannelFilter);
+    if (cashPaymentFilter !== "all") filtered = filtered.filter(o => o.payment_method === cashPaymentFilter);
+    return filtered;
+  }, [cashOrders, cashChannelFilter, cashPaymentFilter]);
 
   // Cash computed values
   const manualDeposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
@@ -1285,6 +1288,22 @@ export default function Reports() {
                 >
                   {ch.key !== "all" && channelIcons[ch.key]}
                   {ch.label}
+                </Button>
+              ))}
+            </div>
+
+            {/* Payment method filter */}
+            <div className="flex flex-wrap gap-2">
+              <span className="text-xs text-muted-foreground flex items-center mr-1"><CreditCard className="h-3.5 w-3.5 mr-1" />Pagamento:</span>
+              {[{ key: "all", label: "Todos" }, { key: "pix", label: "PIX" }, { key: "cash", label: "Dinheiro" }, { key: "credit_card", label: "Crédito" }, { key: "debit_card", label: "Débito" }].map((pm) => (
+                <Button
+                  key={pm.key}
+                  size="sm"
+                  variant={cashPaymentFilter === pm.key ? "default" : "outline"}
+                  className="text-xs h-8"
+                  onClick={() => setCashPaymentFilter(pm.key)}
+                >
+                  {pm.label}
                 </Button>
               ))}
             </div>

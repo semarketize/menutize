@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { startOfDay, subDays, format } from "date-fns";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 type TopProduct = { name: string; quantity: number; revenue: number };
 type OrdersByType = Record<string, { count: number; total: number }>;

@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { startOfDay, subDays, format } from "date-fns";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 type TopProduct = { name: string; quantity: number; revenue: number };
 type OrdersByType = Record<string, { count: number; total: number }>;
@@ -11,7 +11,36 @@ type OrdersByPayment = Record<string, { count: number; total: number }>;
 export function useDashboardStats() {
   const { restaurant } = useRestaurant();
   const restaurantId = restaurant?.id;
+  const queryClient = useQueryClient();
   const [topPeriod, setTopPeriod] = useState<"today" | "7days" | "30days">("7days");
+
+  // Realtime subscription for orders — auto-refresh financial summary
+  useEffect(() => {
+    if (!restaurantId) return;
+
+    const channel = supabase
+      .channel(`dashboard-orders-rt-${restaurantId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `restaurant_id=eq.${restaurantId}`,
+        },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["dashboard-sales", restaurantId] });
+          queryClient.invalidateQueries({ queryKey: ["dashboard-counts", restaurantId] });
+          queryClient.invalidateQueries({ queryKey: ["dashboard-orders", restaurantId] });
+          queryClient.invalidateQueries({ queryKey: ["dashboard-analytics", restaurantId] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [restaurantId, queryClient]);
 
   const today = startOfDay(new Date()).toISOString();
   const yesterday = startOfDay(subDays(new Date(), 1)).toISOString();

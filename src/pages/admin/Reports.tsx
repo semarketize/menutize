@@ -1123,3 +1123,46 @@ function DatePicker({ date, onSelect }: { date: Date; onSelect: (d: Date | undef
     </Popover>
   );
 }
+
+function DRERow({ label, value, bold, header, sub, highlight, negative, note, raw }: {
+  label: string; value: number | null; bold?: boolean; header?: boolean; sub?: boolean;
+  highlight?: boolean; negative?: boolean; note?: string; raw?: boolean;
+}) {
+  const fmtCurrency = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return (
+    <TableRow className={cn(
+      highlight && "bg-primary/5",
+      header && !highlight && "bg-muted/30",
+    )}>
+      <TableCell className={cn(
+        "py-2",
+        bold ? "font-semibold" : "font-normal",
+        sub && "pl-6 text-muted-foreground",
+        header && "text-xs uppercase tracking-wider",
+      )}>
+        {label}
+      </TableCell>
+      <TableCell className={cn(
+        "text-right py-2 tabular-nums",
+        bold && "font-semibold",
+        negative && value !== null && value < 0 && "text-destructive",
+        highlight && "font-bold",
+      )}>
+        {value !== null ? (raw ? String(value) : fmtCurrency(value)) : ""}
+      </TableCell>
+      <TableCell className="text-right py-2 text-xs text-muted-foreground">
+        {note || ""}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function DRESeparator() {
+  return (
+    <TableRow>
+      <TableCell colSpan={3} className="py-1">
+        <div className="border-t border-border/40" />
+      </TableCell>
+    </TableRow>
+  );
+}

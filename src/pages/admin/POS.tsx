@@ -362,33 +362,8 @@ export default function POS() {
 
   const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
   const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
-  // Cash sales during shift
-  const shiftCashSales = useMemo(() => {
-    if (!shiftSales) return 0;
-    return 0; // shiftSales doesn't break down by payment_method, use dedicated query
-  }, [shiftSales]);
-
-  // Query cash-only sales for balance
-  const { data: cashOnlySales = 0 } = useQuery({
-    queryKey: ["cash_only_sales", openRegister?.id, restaurant?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("total_amount")
-        .eq("restaurant_id", restaurant!.id)
-        .eq("payment_method", "cash" as any)
-        .neq("status", "cancelled")
-        .gte("created_at", openRegister!.opened_at);
-      if (error) throw error;
-      return (data || []).reduce((s, o) => s + Number(o.total_amount), 0);
-    },
-    enabled: !!openRegister?.id && !!restaurant?.id,
-    staleTime: 1000 * 30,
-    refetchInterval: 1000 * 60,
-  });
-
   const cashBalance = openRegister
-    ? Number(openRegister.opening_amount) + deposits - withdrawals + cashOnlySales
+    ? Number(openRegister.opening_amount) + deposits - withdrawals + (shiftSales?.cashTotal ?? 0)
     : 0;
 
   return (

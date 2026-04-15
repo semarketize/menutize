@@ -255,6 +255,71 @@ export function useCRM() {
   const getCustomerNotes = (phone: string) =>
     (customerNotesQuery.data || []).find((n: any) => n.customer_phone === phone) || null;
 
+  const getCustomerBehavior = (phone: string): CustomerBehavior => {
+    const orders = getCustomerOrders(phone);
+    const now = new Date();
+
+    // Preferred day
+    const dayCounts = new Array(7).fill(0);
+    for (const o of orders) dayCounts[new Date(o.created_at).getDay()]++;
+    const preferredDayIdx = dayCounts.indexOf(Math.max(...dayCounts));
+    const preferredDay = dayNames[preferredDayIdx] || "—";
+
+    // Preferred hour range
+    const hourCounts = new Array(24).fill(0);
+    for (const o of orders) hourCounts[new Date(o.created_at).getHours()]++;
+    const peakHour = hourCounts.indexOf(Math.max(...hourCounts));
+    const preferredHour = `${peakHour}h-${peakHour + 2}h`;
+
+    // Preferred channel
+    const chCounts = new Map<string, number>();
+    for (const o of orders) chCounts.set(o.order_type, (chCounts.get(o.order_type) || 0) + 1);
+    let topChannel = "delivery";
+    let topChCount = 0;
+    chCounts.forEach((c, k) => { if (c > topChCount) { topChannel = k; topChCount = c; } });
+    const preferredChannel = channelLabels[topChannel] || topChannel;
+
+    // Avg interval
+    const sorted = [...orders].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const intervals: number[] = [];
+    for (let i = 1; i < sorted.length; i++) {
+      intervals.push((new Date(sorted[i].created_at).getTime() - new Date(sorted[i - 1].created_at).getTime()) / (1000 * 60 * 60 * 24));
+    }
+    const avgIntervalDays = intervals.length > 0 ? Math.round(intervals.reduce((a, b) => a + b, 0) / intervals.length) : 0;
+
+    // Days since last order
+    const lastDate = sorted.length > 0 ? new Date(sorted[sorted.length - 1].created_at) : now;
+    const daysSinceLastOrder = Math.round((now.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+
+    // Last product
+    const lastOrderItems = sorted.length > 0 ? (sorted[sorted.length - 1].items as any[]) : [];
+    const lastProduct = Array.isArray(lastOrderItems) && lastOrderItems.length > 0
+      ? (lastOrderItems[0].name || lastOrderItems[0].product_name || "—")
+      : "—";
+
+    // Preferred payment
+    const pmCounts = new Map<string, number>();
+    for (const o of orders) if (o.payment_method) pmCounts.set(o.payment_method, (pmCounts.get(o.payment_method) || 0) + 1);
+    let topPm = "—";
+    let topPmCount = 0;
+    pmCounts.forEach((c, k) => { if (c > topPmCount) { topPm = k; topPmCount = c; } });
+    const preferredPayment = paymentLabels[topPm] || topPm;
+
+    return { preferredDay, preferredHour, preferredChannel, avgIntervalDays, daysSinceLastOrder, lastProduct, preferredPayment };
+  };
+
+  const replaceVariables = (template: string, customer: CRMCustomer): string => {
+    const behavior = getCustomerBehavior(customer.phone);
+    const formatCurrency = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+    return template
+      .replace(/\{nome\}/g, customer.name)
+      .replace(/\{ultimo_produto\}/g, behavior.lastProduct)
+      .replace(/\{dias_ausente\}/g, String(behavior.daysSinceLastOrder))
+      .replace(/\{ticket_medio\}/g, formatCurrency(customer.avgTicket))
+      .replace(/\{total_pedidos\}/g, String(customer.totalOrders))
+      .replace(/\{dia_preferido\}/g, behavior.preferredDay);
+  };
+
   // Recurrence diagnostics
   const recurrenceStats = useMemo(() => {
     if (customers.length === 0) return null;
@@ -273,14 +338,12 @@ export function useCRM() {
       ? avgDaysBetween.reduce((a, b) => a + b, 0) / avgDaysBetween.length
       : 0;
 
-    // Retention funnel
     const total = customers.length;
     const with2 = customers.filter(c => c.totalOrders >= 2).length;
     const with3 = customers.filter(c => c.totalOrders >= 3).length;
     const with5 = customers.filter(c => c.totalOrders >= 5).length;
     const with10 = customers.filter(c => c.totalOrders >= 10).length;
 
-    // Lost revenue estimate (inactive * avg ticket)
     const inactives = customers.filter(c => c.status === "inactive");
     const lostRevenue = inactives.reduce((s, c) => s + c.avgTicket, 0);
 
@@ -301,9 +364,11 @@ export function useCRM() {
   return {
     customers, segments, filterBySegment,
     getCustomerReviews, getCustomerLoyalty, getCustomerOrders,
-    getCustomerCampaignLogs, getCustomerNotes,
+    getCustomerCampaignLogs, getCustomerNotes, getCustomerBehavior,
+    replaceVariables,
     upsertNotes: upsertNotesMutation.mutateAsync,
     campaigns: campaignsQuery.data || [],
+    activeCoupons: couponsQuery.data || [],
     recurrenceStats,
     isLoading: ordersQuery.isLoading,
     isError: ordersQuery.isError,

@@ -21,7 +21,7 @@ export default function POS() {
   const qc = useQueryClient();
   const { products, isLoading: loadingProducts } = useProducts();
   const { categories, isLoading: loadingCategories } = useCategories();
-  const { printer } = useThermalPrinter();
+  const { printOrder: thermalPrint, isConnected: printerConnected } = useThermalPrinter();
 
   const [operator, setOperator] = useState<{ id: string; name: string } | null>(null);
   const [cartItems, setCartItems] = useState<POSCartItem[]>([]);

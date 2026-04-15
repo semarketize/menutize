@@ -80,6 +80,9 @@ export default function Reports() {
   const [customEnd, setCustomEnd] = useState<Date>(new Date());
   const [showMovement, setShowMovement] = useState(false);
   const [cashChannelFilter, setCashChannelFilter] = useState<string>("all");
+  const [compareMode, setCompareMode] = useState<"auto" | "prev_month" | "custom">("auto");
+  const [compareStart, setCompareStart] = useState<Date>(subDays(new Date(), 14));
+  const [compareEnd, setCompareEnd] = useState<Date>(subDays(new Date(), 8));
 
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();

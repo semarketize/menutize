@@ -1694,3 +1694,49 @@ function DRESeparator() {
     </TableRow>
   );
 }
+
+function DRESection({ icon, title, total, positive, negative, children }: {
+  icon: React.ReactNode; title: string; total: number; positive?: boolean; negative?: boolean; children?: React.ReactNode;
+}) {
+  const fmtCurrency = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return (
+    <div className="border-b border-border/30">
+      <div className="flex items-center justify-between px-5 py-2.5 bg-muted/20">
+        <span className="text-xs font-semibold uppercase tracking-wider flex items-center gap-2">{icon} {title}</span>
+        <span className={cn("text-sm font-bold tabular-nums", positive && "text-emerald-600", negative && total < 0 && "text-destructive")}>
+          {fmtCurrency(total)}
+        </span>
+      </div>
+      {children && <div className="px-5 py-1.5 space-y-0.5">{children}</div>}
+    </div>
+  );
+}
+
+function DRELine({ label, value, icon, negative, note }: {
+  label: string; value: number; icon?: React.ReactNode; negative?: boolean; note?: string;
+}) {
+  const fmtCurrency = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return (
+    <div className="flex items-center justify-between py-1.5 text-sm">
+      <span className="flex items-center gap-2 text-muted-foreground">
+        {icon && <span className="opacity-60">{icon}</span>}
+        {label}
+      </span>
+      <div className="flex items-center gap-3">
+        <span className={cn("tabular-nums font-medium", negative && value < 0 && "text-destructive")}>
+          {fmtCurrency(value)}
+        </span>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
+      </div>
+    </div>
+  );
+}
+
+function IndicatorRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between py-1">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-sm font-semibold tabular-nums">{value}</span>
+    </div>
+  );
+}

@@ -579,7 +579,7 @@ export default function POS() {
       <CashMovementDialog
         open={showMovement}
         onClose={() => setShowMovement(false)}
-        onConfirm={(type, amount, reason) => addMovement.mutate({ type, amount, reason })}
+        onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
         isProcessing={addMovement.isPending}
       />
     </div>

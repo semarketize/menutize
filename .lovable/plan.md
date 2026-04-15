@@ -1,62 +1,92 @@
 
 
-## Plano: Relatório Financeiro Unificado com Abas
+# CMV (Custo de Mercadoria Vendida) Completo para Restaurantes
 
-### Situação Atual
-Existem duas páginas separadas na sidebar:
-- **Relatórios Financeiros** (`/admin/reports`) — KPIs, gráficos de vendas, insights, ranking de produtos, análise por horário/dia
-- **Relatório Caixa** (`/admin/cash-report`) — Turnos, fluxo de caixa (vendas + movimentações), operadores, formas de pagamento, exportação CSV
+## Visao Geral
 
-Ambas analisam os mesmos dados de pedidos mas com perspectivas diferentes. Ter duas páginas cria confusão e duplicação.
+O CMV e o principal indicador de saude financeira de um restaurante. Vamos implementar um sistema completo com: cadastro de insumos, fichas tecnicas (receitas) vinculadas aos produtos, calculo automatico do CMV ideal e real, e dashboard de analise.
 
-### Proposta
-Unificar em **uma única página** chamada **"Relatórios"** com **abas** que organizam o conteúdo por perspectiva:
+## Novas Tabelas (3 migrations)
 
-| Aba | Conteúdo |
-|-----|----------|
-| **Visão Geral** | KPIs (bruto, líquido, ticket médio, conversão, pedidos/dia, cancelados), insights automáticos, evolução diária |
-| **Vendas** | Gráficos por horário, por dia da semana, por canal, por pagamento, ranking de produtos (top 10 + bottom 5) |
-| **Caixa** | Turnos (com operador), fluxo de caixa unificado (vendas + movimentações manuais), saldo esperado em tempo real, botão de nova movimentação |
-| **Exportar** | Botão CSV com relatório completo (tudo junto) |
+### 1. `ingredients` (Insumos)
+Cadastro de todos os insumos comprados pelo restaurante.
+- `id`, `restaurant_id`, `name`, `unit` (kg, L, un, g, ml), `cost_per_unit` (custo por unidade de medida), `supplier` (fornecedor opcional), `min_stock` (estoque minimo alerta), `current_stock`, `is_active`, `created_at`, `updated_at`
+- RLS: admin do restaurante
 
-### Alterações
+### 2. `product_recipes` (Fichas Tecnicas)
+Vincula ingredientes a produtos com quantidades exatas.
+- `id`, `product_id`, `ingredient_id`, `quantity` (quantidade usada por unidade do produto), `unit`, `created_at`
+- RLS: admin do restaurante (join via product -> restaurant_id)
 
-#### 1. Criar página unificada (`src/pages/admin/Reports.tsx`)
-- Reescrever com `Tabs` (Visão Geral, Vendas, Caixa)
-- Manter o filtro de período no topo (compartilhado entre todas as abas)
-- Aba "Visão Geral": KPIs + insights + evolução diária (do Reports atual)
-- Aba "Vendas": gráficos de canal, pagamento, horário, dia da semana, produtos (do Reports atual)
-- Aba "Caixa": turnos com operador, fluxo unificado, movimentações (do CashReport atual)
-- Exportação CSV acessível de qualquer aba
+### 3. `stock_purchases` (Compras/Entradas de Estoque)
+Registro de compras de insumos para calculo do CMV real.
+- `id`, `restaurant_id`, `ingredient_id`, `quantity`, `unit_cost`, `total_cost`, `supplier`, `purchase_date`, `invoice_number` (nota fiscal), `created_at`
+- RLS: admin do restaurante
 
-#### 2. Remover página CashReport
-- Deletar `src/pages/admin/CashReport.tsx`
-- Remover rota `/admin/cash-report` do `App.tsx`
+## Nova Pagina: `/admin/cmv`
 
-#### 3. Atualizar sidebar
-- Remover "Relatório Caixa" da sidebar
-- Renomear para apenas **"Relatórios"** (com ícone BarChart3)
+### Abas da pagina
 
-#### 4. Hook unificado
-- Estender `useReports.ts` para incluir queries de `cash_registers`, `cash_movements` e `profiles` (operadores)
-- Ou manter queries separadas diretamente no componente (como o CashReport faz hoje)
+**1. Insumos** - CRUD completo de ingredientes
+- Tabela com nome, unidade, custo unitario, estoque atual, fornecedor
+- Dialog para adicionar/editar insumo
+- Indicador de estoque baixo (quando < min_stock)
 
-### Arquivos Afetados
+**2. Fichas Tecnicas** - Receitas dos produtos
+- Lista de produtos com custo calculado
+- Ao clicar em um produto, abre editor de receita: lista de ingredientes + quantidade
+- Calculo automatico do custo unitario do produto
+- Margem de contribuicao: (preco de venda - custo) / preco de venda
 
-| Arquivo | Alteração |
-|---------|-----------|
-| `src/pages/admin/Reports.tsx` | Reescrita completa com abas unificadas |
-| `src/pages/admin/CashReport.tsx` | Deletar |
-| `src/components/AdminSidebar.tsx` | Remover "Relatório Caixa", renomear para "Relatórios" |
-| `src/App.tsx` | Remover rota `/admin/cash-report` |
-| `src/hooks/useReports.ts` | Sem alteração (já tem tudo para vendas) |
+**3. Compras** - Registro de entradas
+- Formulario de registro de compra (ingrediente, qtd, custo, fornecedor, NF)
+- Historico de compras com filtro por periodo
+- Atualiza estoque automaticamente
 
-Sem mudanças no banco de dados.
+**4. Analise CMV** - Dashboard
+- **CMV Ideal**: calculado pela ficha tecnica x quantidade vendida no periodo
+- **CMV Real**: calculado pelas compras de insumos no periodo + variacao de estoque
+- **% CMV**: (CMV / Receita Liquida) x 100 — meta ideal: 28-35%
+- Grafico de evolucao do CMV % ao longo do tempo
+- Ranking de produtos por margem de contribuicao (maior e menor)
+- Alertas: produtos com margem negativa, CMV acima de 35%
+- Comparativo CMV ideal vs real (gap de desperdicio)
 
-### Detalhes Técnicos
-- As abas usam `Tabs`/`TabsContent` do Radix, mantendo estado local
-- O filtro de período fica acima das abas (compartilhado)
-- A aba "Caixa" mantém toda a lógica de queries de `cash_registers`, `cash_movements`, `profiles` e `orders` do turno
-- O botão de "Nova Movimentação" só aparece na aba Caixa
-- O CSV exporta dados de todas as abas de uma vez
+## Integracao com DRE
+
+- O CMV calculado sera adicionado ao DRE como linha "(-) CMV" entre Receita Liquida e Resultado Bruto
+- Novo indicador: **Lucro Bruto** = Receita Liquida - CMV
+- Nova linha: **Margem Bruta %** = Lucro Bruto / Receita Liquida
+
+## Integracao com Vendas
+
+- Ao registrar um pedido, o sistema calcula o CMV ideal daquele pedido baseado nas fichas tecnicas dos produtos vendidos
+- Isso alimenta o calculo de CMV ideal no periodo dos relatorios
+
+## Navegacao
+
+- Novo item no sidebar: "CMV" com icone `Package` no grupo "Negocio"
+- Nova rota lazy-loaded em App.tsx
+
+## Arquivos a criar/modificar
+
+1. **Migration SQL** — 3 tabelas + RLS + enable realtime
+2. **`src/pages/admin/CMV.tsx`** — Pagina principal com 4 abas
+3. **`src/components/admin/IngredientDialog.tsx`** — CRUD de insumos
+4. **`src/components/admin/RecipeEditor.tsx`** — Editor de ficha tecnica
+5. **`src/components/admin/PurchaseDialog.tsx`** — Registro de compras
+6. **`src/components/admin/CMVAnalysis.tsx`** — Dashboard de analise
+7. **`src/hooks/useCMV.ts`** — Hook para queries e calculos
+8. **`src/App.tsx`** — Nova rota `/admin/cmv`
+9. **`src/components/AdminSidebar.tsx`** — Novo item de menu
+10. **`src/pages/admin/Reports.tsx`** — Integrar CMV no DRE
+11. **`src/lib/export-reports.ts`** — Incluir CMV na exportacao
+
+## Detalhes Tecnicos
+
+- Custo unitario do produto = SUM(ingredient.cost_per_unit * recipe.quantity) para cada ingrediente da ficha tecnica
+- CMV Ideal do periodo = SUM(custo_unitario_produto * quantidade_vendida) para todos os pedidos ativos
+- CMV Real = Estoque inicial (valor) + Compras do periodo - Estoque final (valor)
+- O calculo usa os dados de `orders.items` (JSONB) cruzando com `product_recipes` via `product_id`
+- Produtos sem ficha tecnica serao sinalizados como "sem custo definido" na analise
 

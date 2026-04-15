@@ -436,6 +436,11 @@ export default function POS() {
                   Saída
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate("/admin/cash-report")} className="gap-2">
+                  <BarChart3 className="h-4 w-4" />
+                  Ver Relatório
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setShowCloseDialog(true)} className="gap-2 text-destructive focus:text-destructive">
                   <Lock className="h-4 w-4" />
                   Fechar Caixa

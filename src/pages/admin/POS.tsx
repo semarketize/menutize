@@ -118,6 +118,28 @@ export default function POS() {
     enabled: !!openRegister?.id,
   });
 
+  // Shift sales summary (orders since register opened)
+  const { data: shiftSales } = useQuery({
+    queryKey: ["shift_sales", openRegister?.id, restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("total_amount, payment_method")
+        .eq("restaurant_id", restaurant!.id)
+        .gte("created_at", openRegister!.opened_at)
+        .neq("status", "cancelled");
+      if (error) throw error;
+      const orders = data || [];
+      const total = orders.reduce((s, o) => s + Number(o.total_amount), 0);
+      const count = orders.length;
+      const avgTicket = count > 0 ? total / count : 0;
+      return { total, count, avgTicket };
+    },
+    enabled: !!openRegister?.id && !!restaurant?.id,
+    staleTime: 1000 * 30,
+    refetchInterval: 1000 * 60,
+  });
+
   // Open register
   const openCash = useMutation({
     mutationFn: async () => {

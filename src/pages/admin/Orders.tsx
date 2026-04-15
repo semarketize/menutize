@@ -165,6 +165,8 @@ export default function Orders() {
   const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
   const [deletingOrderIds, setDeletingOrderIds] = useState<string[]>([]);
 
+  const isAuthReady = !!user && !!session && !authLoading;
+
   const selectedPhone = selected?.customer_phone || null;
   const customerSummary = useQuery({
     queryKey: ["order-customer-summary", restaurant?.id, selectedPhone],
@@ -196,7 +198,6 @@ export default function Orders() {
     },
     staleTime: 1000 * 60 * 2,
   });
-  const isAuthReady = !!user && !!session && !authLoading;
 
   const handlePrint = useCallback((order: Order) => {
     if (thermalConnected) {

@@ -156,7 +156,7 @@ export function exportReportsPDF(d: ExportData) {
       margin: { left: 14, right: 14 },
       didParseCell: (data) => {
         const text = String(data.cell.raw || "");
-        if (text.startsWith("=") || text === "RECEITA BRUTA DE VENDAS" || text.includes("DESPESAS") || text.includes("SAÍDAS") || text.includes("OUTRAS RECEITAS")) {
+        if (text.startsWith("=") || text === "RECEITA BRUTA DE VENDAS" || text.includes("DESPESAS") || text.includes("SAÍDAS") || text.includes("OUTRAS RECEITAS") || text.includes("CMV") || text.includes("LUCRO BRUTO")) {
           data.cell.styles.fontStyle = "bold";
         }
       },

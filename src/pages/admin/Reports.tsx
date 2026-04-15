@@ -78,6 +78,7 @@ export default function Reports() {
   const [customStart, setCustomStart] = useState<Date>(subDays(new Date(), 7));
   const [customEnd, setCustomEnd] = useState<Date>(new Date());
   const [showMovement, setShowMovement] = useState(false);
+  const [cashChannelFilter, setCashChannelFilter] = useState<string>("all");
 
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();

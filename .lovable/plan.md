@@ -1,83 +1,62 @@
 
 
-## Plano: Relatórios Financeiros Completos (estilo BPO Financeiro)
+## Plano: Sincronização Completa do Controle de Caixa
 
-### Situação Atual
-A página de Relatórios tem 4 KPIs básicos (vendas, ticket médio, pedidos, cancelados), gráfico de vendas por dia, pizza por tipo de pedido, ranking de produtos e tabela de pagamentos. O hook `useReports` já busca todos os pedidos do período e calcula métricas derivadas no front-end.
+### Problemas Identificados
 
-### Objetivo
-Transformar em **"Relatórios Financeiros"** — um painel estratégico completo para o dono do restaurante, com métricas financeiras profundas que simulam um BPO financeiro.
+1. **Operador não aparece nos turnos** — O `cash_registers` armazena `operator_id` (UUID) mas a UI nunca busca o nome do operador. Precisa fazer JOIN com `profiles` ou `restaurant_operators`.
+
+2. **Fechamento vazio no turno aberto** — O valor "Esperado" só é calculado no momento do fechamento. Para turnos abertos, deveria mostrar o valor esperado em tempo real.
+
+3. **Faturamento de R$10 não aparece** — Existe 1 pedido de R$10 (cartão crédito, balcão) no banco. O relatório busca os pedidos corretamente mas o card de "Movimentações" só mostra `cash_movements` manuais (zero registros). As vendas não estão sendo consideradas como "entradas financeiras".
+
+4. **Vendas devem constar como entradas** — O conceito correto: vendas são entradas financeiras no caixa. O relatório deve unificar vendas + depósitos manuais como "Entradas" e saídas manuais como "Saídas", dando uma visão de fluxo de caixa real.
 
 ### Alterações
 
-#### 1. Renomear e atualizar header
-- Título: **"Relatórios Financeiros"**
-- Descrição: "Visão completa da operação financeira do seu restaurante"
-- Sidebar: Renomear de "Relatórios" para "Relatórios Financeiros"
-- Adicionar "Ontem" como preset de período
+#### 1. Mostrar nome do operador nos turnos
+- Na query de `cash_registers`, fazer JOIN com `profiles` para buscar `full_name` do operador
+- Adicionar coluna "Operador" na tabela de Turnos do CashReport e no Histórico do CashRegister
 
-#### 2. Expandir KPIs (2 linhas de cards)
-Linha 1 (existente, melhorada):
-- **Faturamento Bruto** (total de vendas)
-- **Ticket Médio**
-- **Total de Pedidos**
-- **Cancelados** (com % de cancelamento)
+#### 2. Calcular valor esperado em tempo real para turnos abertos
+- Para o registro aberto, calcular: `abertura + depósitos - saídas + vendas em dinheiro do turno`
+- Mostrar esse valor na coluna "Esperado" mesmo com caixa aberto (em vez de "—")
+- No CashReport, buscar vendas do período do turno e somar ao esperado
 
-Linha 2 (novos):
-- **Faturamento Líquido** (vendas - taxas de entrega)
-- **Taxa de Conversão** (pedidos concluídos vs total)
-- **Receita por Canal** (melhor canal com valor)
-- **Pedidos/Dia** (média diária)
+#### 3. Incluir vendas como entradas no fluxo financeiro
+- No card de "Movimentações", o valor de "Entradas" deve incluir: depósitos manuais + total de vendas do período
+- Criar uma seção unificada "Fluxo de Caixa" que mostra:
+  - Vendas (por pedido, como entradas automáticas)
+  - Depósitos manuais
+  - Saídas manuais
+- Na tabela de movimentações, adicionar as vendas como linhas com tipo "Venda" e categoria automática (Balcão/Delivery/Mesa/Retirada)
 
-#### 3. Novos gráficos e seções
+#### 4. Sincronizar movimentações no CashReport
+- A query de movimentações depende de `registers.length > 0` — se não há registros fechados no período mas há um aberto, as movimentações não aparecem
+- Corrigir para incluir movimentações do registro aberto atual também
+- Mostrar vendas realizadas durante cada turno na tabela de movimentações
 
-**Análise por Horário** (gráfico de barras)
-- Distribuição de pedidos por faixa horária (6h-9h, 9h-12h, 12h-15h, 15h-18h, 18h-21h, 21h-00h)
-- Identifica horários de pico
-
-**Evolução Diária** (gráfico de linha ou área)
-- Vendas + Qtd pedidos sobrepostos no mesmo gráfico com dois eixos Y
-
-**Receita por Canal** (gráfico de barras horizontais)
-- Delivery, Balcão, Mesa, Retirada com valor absoluto e %
-
-**Comparativo com Período Anterior**
-- Calcular variação % vs período anterior equivalente (ex: 7d atual vs 7d anterior)
-- Exibir setas de tendência (verde/vermelho) nos KPIs
-
-#### 4. Tabelas estratégicas expandidas
-
-**Produtos Mais e Menos Vendidos** (top 10 + bottom 5)
-- Adicionar coluna de % de participação na receita
-
-**Análise de Pagamentos**
-- Adicionar coluna de % do total
-
-**Resumo por Dia da Semana**
-- Tabela: Seg, Ter, Qua... com total de vendas e pedidos por dia da semana
-- Identifica quais dias são mais fortes
-
-#### 5. Seção de Insights Automáticos
-- Cards com textos gerados automaticamente a partir dos dados:
-  - "Seu melhor dia foi Sexta com R$ X em vendas"
-  - "Delivery representa X% do faturamento"
-  - "Horário de pico: 19h-21h com Y pedidos"
-  - "Ticket médio caiu X% vs período anterior"
+#### 5. Resumo do turno no CashRegister (Caixa Atual)
+- Quando o caixa está aberto, mostrar um resumo:
+  - Total de vendas do turno
+  - Vendas em dinheiro
+  - Depósitos manuais
+  - Saídas manuais
+  - Saldo esperado em tempo real
 
 ### Arquivos Afetados
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/hooks/useReports.ts` | Adicionar métricas: faturamento líquido, análise por horário, por dia da semana, comparativo período anterior, taxa de conversão, pedidos/dia |
-| `src/pages/admin/Reports.tsx` | Redesign completo com novas seções, gráficos, tabelas e insights |
-| `src/components/AdminSidebar.tsx` | Renomear "Relatórios" → "Relatórios Financeiros" |
+| `src/pages/admin/CashReport.tsx` | JOIN com profiles para operador; incluir vendas como entradas no card e tabela de movimentações; corrigir query de movements para incluir turno aberto; calcular esperado em tempo real |
+| `src/pages/admin/CashRegister.tsx` | Adicionar coluna "Operador" no histórico; mostrar resumo financeiro do turno aberto (vendas + movimentações + saldo esperado) |
+| `src/pages/admin/POS.tsx` | Incluir vendas no `cashBalance` do dropdown do caixa para mostrar saldo real |
 
-Sem mudanças no banco de dados — tudo calculado a partir dos dados de pedidos existentes.
+Sem mudanças no banco de dados.
 
 ### Detalhes Técnicos
-- O hook `useReports` fará uma segunda query para o período anterior (para comparativos)
-- Análise por horário usa `getHours()` do `created_at` para agrupar
-- Dia da semana usa `getDay()` do `created_at`
-- Faturamento líquido = `total_amount - delivery_fee`
-- Taxa de conversão = pedidos não-cancelados / total de pedidos
+- Operador: query `cash_registers` com subquery para buscar nome do perfil (`profiles.full_name` via `operator_id = profiles.user_id`)
+- Vendas como entradas: query orders no período do turno (`created_at >= opened_at`) e exibir junto com cash_movements
+- Saldo esperado em tempo real: `opening_amount + deposits - withdrawals + cash_sales` (somente vendas em dinheiro afetam o caixa físico)
+- Fluxo unificado: merge de arrays (orders como entradas + cash_movements) ordenados por `created_at`
 

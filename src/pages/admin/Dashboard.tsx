@@ -138,6 +138,45 @@ export default function Dashboard() {
   const stats = useDashboardStats();
   const navigate = useNavigate();
 
+  const { user } = useAuth();
+  const rid = restaurant?.id;
+
+  // Gross margin from CMV data
+  const cmvQuery = useQuery({
+    queryKey: ["dashboard-cmv", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const [productsRes, recipesRes, ingredientsRes] = await Promise.all([
+        supabase.from("products").select("id, price").eq("restaurant_id", rid!).eq("is_active", true),
+        supabase.from("product_recipes").select("product_id, ingredient_id, quantity"),
+        supabase.from("ingredients").select("id, cost_per_unit").eq("restaurant_id", rid!),
+      ]);
+      if (productsRes.error || recipesRes.error || ingredientsRes.error) return null;
+      const products = productsRes.data || [];
+      const recipes = recipesRes.data || [];
+      const ingredients = ingredientsRes.data || [];
+      // filter recipes to only this restaurant's products
+      const productIds = new Set(products.map(p => p.id));
+      const myRecipes = recipes.filter(r => productIds.has(r.product_id));
+      if (myRecipes.length === 0) return null;
+      // calc average margin
+      const ingMap = new Map(ingredients.map(i => [i.id, i.cost_per_unit]));
+      const costMap = new Map<string, number>();
+      for (const r of myRecipes) {
+        const c = ingMap.get(r.ingredient_id) || 0;
+        costMap.set(r.product_id, (costMap.get(r.product_id) || 0) + c * r.quantity);
+      }
+      let totalPrice = 0, totalCost = 0;
+      for (const p of products) {
+        const cost = costMap.get(p.id);
+        if (cost !== undefined) { totalPrice += p.price; totalCost += cost; }
+      }
+      if (totalPrice === 0) return null;
+      return { margin: ((totalPrice - totalCost) / totalPrice) * 100, productsWithRecipe: costMap.size, totalProducts: products.length };
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
   if (loadingRestaurant || stats.isLoading) return <DashboardSkeleton />;
 
   if (restaurantError || stats.isError) {

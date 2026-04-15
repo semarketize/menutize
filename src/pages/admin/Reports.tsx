@@ -1077,7 +1077,7 @@ export default function Reports() {
                     <DRESeparator />
                     <DRERow label="= RECEITA LÍQUIDA" value={dreData.receitaLiquida} bold highlight />
                     <DRESeparator />
-                    <DRERow label="DESPESAS OPERACIONAIS" value={-dreData.totalExpenses} bold header />
+                    <DRERow label="DESPESAS OPERACIONAIS (Registradas)" value={-dreData.totalExpenses} bold header />
                     {dreData.expensesByCategory.map(([cat, total]) => {
                       const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
                       return <DRERow key={cat} label={`  ${catLabel}`} value={-total} negative sub />;
@@ -1086,6 +1086,20 @@ export default function Reports() {
                       <DRERow label="  Nenhuma despesa registrada" value={null} sub note="Clique em + para adicionar" />
                     )}
                     <DRESeparator />
+                    <DRERow label="SAÍDAS DE CAIXA (Retiradas)" value={-dreData.totalCashWithdrawals} bold header />
+                    {dreData.withdrawalsByDRECategory.map(([cat, total]) => (
+                      <DRERow key={`wd-${cat}`} label={`  ${cat}`} value={-total} negative sub />
+                    ))}
+                    {dreData.withdrawalsByDRECategory.length === 0 && (
+                      <DRERow label="  Nenhuma retirada no período" value={null} sub />
+                    )}
+                    <DRESeparator />
+                    {dreData.totalCashDeposits > 0 && (
+                      <>
+                        <DRERow label="(+) OUTRAS RECEITAS (Depósitos)" value={dreData.totalCashDeposits} bold header />
+                        <DRESeparator />
+                      </>
+                    )}
                     <DRERow label="= RESULTADO OPERACIONAL" value={dreData.resultado} bold highlight />
                     <DRESeparator />
                     <DRERow label="INDICADORES OPERACIONAIS" value={null} bold header />

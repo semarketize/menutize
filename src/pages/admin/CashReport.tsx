@@ -1,17 +1,25 @@
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { Download, DollarSign, CreditCard, Users, TrendingUp, Package, Store, Truck, UtensilsCrossed, ShoppingBag } from "lucide-react";
+import { Download, DollarSign, CreditCard, Users, TrendingUp, Package, Store, Truck, UtensilsCrossed, ShoppingBag, CalendarIcon, Plus } from "lucide-react";
 import { SalesCharts } from "@/components/admin/SalesCharts";
+import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { cn } from "@/lib/utils";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -51,6 +59,17 @@ function getDateRange(period: string) {
     case "today":
       start.setHours(0, 0, 0, 0);
       break;
+    case "yesterday":
+      start.setDate(now.getDate() - 1);
+      start.setHours(0, 0, 0, 0);
+      const endYest = new Date(start);
+      endYest.setHours(23, 59, 59, 999);
+      return {
+        start: start.toISOString(),
+        end: endYest.toISOString(),
+        prevStart: new Date(start.getTime() - 86400000).toISOString(),
+        prevEnd: start.toISOString(),
+      };
     case "7d":
       start.setDate(now.getDate() - 7);
       start.setHours(0, 0, 0, 0);
@@ -79,9 +98,31 @@ function getDateRange(period: string) {
 
 export default function CashReport() {
   const { restaurant } = useRestaurant();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const qc = useQueryClient();
   const [period, setPeriod] = useState("today");
   const [channelFilter, setChannelFilter] = useState("all");
-  const range = useMemo(() => getDateRange(period), [period]);
+  const [customFrom, setCustomFrom] = useState<Date | undefined>();
+  const [customTo, setCustomTo] = useState<Date | undefined>();
+  const [showMovement, setShowMovement] = useState(false);
+
+  const range = useMemo(() => {
+    if (period === "custom" && customFrom && customTo) {
+      const start = new Date(customFrom);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(customTo);
+      end.setHours(23, 59, 59, 999);
+      const duration = end.getTime() - start.getTime();
+      return {
+        start: start.toISOString(),
+        end: end.toISOString(),
+        prevStart: new Date(start.getTime() - duration).toISOString(),
+        prevEnd: start.toISOString(),
+      };
+    }
+    return getDateRange(period);
+  }, [period, customFrom, customTo]);
 
   // ALL orders in period (no order_type filter)
   const { data: allOrders = [] } = useQuery({
@@ -149,6 +190,44 @@ export default function CashReport() {
       return data || [];
     },
     enabled: registers.length > 0,
+  });
+
+  // Current open register (for adding movements)
+  const { data: openRegister } = useQuery({
+    queryKey: ["open_cash_register", restaurant?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("cash_registers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("status", "open")
+        .maybeSingle();
+      return data;
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  // Add movement mutation
+  const addMovement = useMutation({
+    mutationFn: async ({ type, amount, reason, category }: { type: "withdrawal" | "deposit"; amount: number; reason: string; category?: string }) => {
+      if (!openRegister) throw new Error("Nenhum caixa aberto para registrar movimentação");
+      const { error } = await supabase.from("cash_movements").insert({
+        cash_register_id: openRegister.id,
+        type: type as any,
+        amount,
+        reason,
+        category,
+        operator_id: user!.id,
+      } as any);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cash_movements"] });
+      qc.invalidateQueries({ queryKey: ["cash-report-movements"] });
+      toast({ title: "Movimentação registrada!" });
+      setShowMovement(false);
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
   });
 
   // Filtered orders by channel
@@ -307,21 +386,56 @@ export default function CashReport() {
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-4">
         <h1 className="text-2xl font-bold">Relatório de Caixa</h1>
-        <div className="flex items-center gap-3">
-          <Select value={period} onValueChange={setPeriod}>
-            <SelectTrigger className="w-36">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Select value={period} onValueChange={(v) => { setPeriod(v); if (v !== "custom") { setCustomFrom(undefined); setCustomTo(undefined); } }}>
+            <SelectTrigger className="w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="today">Hoje</SelectItem>
+              <SelectItem value="yesterday">Ontem</SelectItem>
               <SelectItem value="7d">Últimos 7 dias</SelectItem>
               <SelectItem value="30d">Últimos 30 dias</SelectItem>
               <SelectItem value="month">Mês atual</SelectItem>
+              <SelectItem value="custom">Personalizado</SelectItem>
             </SelectContent>
           </Select>
+
+          {period === "custom" && (
+            <div className="flex items-center gap-2">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className={cn("gap-1.5 text-xs", !customFrom && "text-muted-foreground")}>
+                    <CalendarIcon className="h-3.5 w-3.5" />
+                    {customFrom ? format(customFrom, "dd/MM/yyyy") : "De"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar mode="single" selected={customFrom} onSelect={setCustomFrom} locale={ptBR} initialFocus className="p-3 pointer-events-auto" />
+                </PopoverContent>
+              </Popover>
+              <span className="text-xs text-muted-foreground">até</span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className={cn("gap-1.5 text-xs", !customTo && "text-muted-foreground")}>
+                    <CalendarIcon className="h-3.5 w-3.5" />
+                    {customTo ? format(customTo, "dd/MM/yyyy") : "Até"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar mode="single" selected={customTo} onSelect={setCustomTo} locale={ptBR} initialFocus className="p-3 pointer-events-auto" />
+                </PopoverContent>
+              </Popover>
+            </div>
+          )}
+
+          <Button onClick={() => { if (openRegister) { setShowMovement(true); } else { toast({ title: "Abra o caixa primeiro", description: "É necessário ter um caixa aberto para registrar movimentações.", variant: "destructive" }); } }} variant="outline" className="gap-2">
+            <Plus className="h-4 w-4" />
+            Movimentação
+          </Button>
           <Button onClick={exportCSV} variant="outline" className="gap-2">
             <Download className="h-4 w-4" />
-            Exportar CSV
+            CSV
           </Button>
         </div>
       </div>
@@ -682,12 +796,29 @@ export default function CashReport() {
       </Card>
 
       {/* Movements */}
-      {movements.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Movimentações (Entradas / Saídas)</CardTitle>
-          </CardHeader>
-          <CardContent>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <CardTitle className="text-base">Movimentações (Entradas / Saídas)</CardTitle>
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5"
+            onClick={() => {
+              if (openRegister) {
+                setShowMovement(true);
+              } else {
+                toast({ title: "Abra o caixa primeiro", description: "É necessário ter um caixa aberto para registrar movimentações.", variant: "destructive" });
+              }
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Nova
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {movements.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Nenhuma movimentação no período</p>
+          ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -714,9 +845,17 @@ export default function CashReport() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Cash movement dialog */}
+      <CashMovementDialog
+        open={showMovement}
+        onClose={() => setShowMovement(false)}
+        onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
+        isProcessing={addMovement.isPending}
+      />
     </div>
   );
 }

@@ -31,6 +31,9 @@ interface ExportData {
     cancelamentos: number;
     taxasEntrega: number;
     receitaLiquida: number;
+    cmvIdeal: number;
+    lucroBruto: number;
+    margemBruta: number;
     despesasOperacionais: number;
     despesasPorCategoria: { label: string; value: number }[];
     retiradasCaixa: number;

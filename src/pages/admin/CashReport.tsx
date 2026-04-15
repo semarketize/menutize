@@ -98,9 +98,31 @@ function getDateRange(period: string) {
 
 export default function CashReport() {
   const { restaurant } = useRestaurant();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const qc = useQueryClient();
   const [period, setPeriod] = useState("today");
   const [channelFilter, setChannelFilter] = useState("all");
-  const range = useMemo(() => getDateRange(period), [period]);
+  const [customFrom, setCustomFrom] = useState<Date | undefined>();
+  const [customTo, setCustomTo] = useState<Date | undefined>();
+  const [showMovement, setShowMovement] = useState(false);
+
+  const range = useMemo(() => {
+    if (period === "custom" && customFrom && customTo) {
+      const start = new Date(customFrom);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(customTo);
+      end.setHours(23, 59, 59, 999);
+      const duration = end.getTime() - start.getTime();
+      return {
+        start: start.toISOString(),
+        end: end.toISOString(),
+        prevStart: new Date(start.getTime() - duration).toISOString(),
+        prevEnd: start.toISOString(),
+      };
+    }
+    return getDateRange(period);
+  }, [period, customFrom, customTo]);
 
   // ALL orders in period (no order_type filter)
   const { data: allOrders = [] } = useQuery({

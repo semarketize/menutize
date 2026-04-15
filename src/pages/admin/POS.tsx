@@ -66,8 +66,10 @@ export default function POS() {
 
   const handleProductClick = useCallback((product: Product) => {
     const groups: OptionGroup[] = (product.option_groups as unknown as OptionGroup[]) || [];
-    if (groups.length > 0) {
-      // Has options — show dialog
+    const comboGroups = (product.combo_groups as unknown as any[]) || [];
+    const isCombo = product.is_combo && comboGroups.length > 0;
+    if (groups.length > 0 || isCombo) {
+      // Has options or is combo — show dialog
       setSelectedProduct(product);
     } else {
       // No options — add directly
@@ -119,6 +121,7 @@ export default function POS() {
         price: i.price,
         quantity: i.quantity,
         options: (i.options || []).map((o) => ({ name: o.name, price: o.price })),
+        combo_items: (i.comboItems || []).map((c) => ({ product_id: c.productId, name: c.name, group: c.groupName })),
       }));
 
       const { data: order, error } = await supabase

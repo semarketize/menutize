@@ -453,6 +453,7 @@ export default function CashRegister() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead>Operador</TableHead>
                   <TableHead>Abertura</TableHead>
                   <TableHead>Fechamento</TableHead>
                   <TableHead>Inicial</TableHead>
@@ -467,6 +468,7 @@ export default function CashRegister() {
                   const diff = Number(r.closing_amount || 0) - Number(r.expected_closing_amount || 0);
                   return (
                     <TableRow key={r.id}>
+                      <TableCell className="text-sm font-medium">{operatorNameMap[r.operator_id] || "—"}</TableCell>
                       <TableCell className="text-sm">{format(new Date(r.opened_at), "dd/MM HH:mm")}</TableCell>
                       <TableCell className="text-sm">{r.closed_at ? format(new Date(r.closed_at), "dd/MM HH:mm") : "—"}</TableCell>
                       <TableCell>{fmt(Number(r.opening_amount))}</TableCell>

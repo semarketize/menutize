@@ -492,6 +492,131 @@ export default function Reports() {
               </Card>
             </div>
 
+            {/* === COMPARATIVO: ATUAL vs ANTERIOR === */}
+            <Card className="border-border/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4" /> Comparativo: Período Atual vs Anterior
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                  <CompareCard label="Faturamento" current={data.totalRevenue} previous={data.prevRevenue} format="currency" />
+                  <CompareCard label="Pedidos" current={data.totalOrders} previous={data.prevOrderCount} />
+                  <CompareCard label="Ticket Médio" current={data.avgTicket} previous={data.prevAvgTicket} format="currency" />
+                  <CompareCard label="Cancelados" current={data.cancelledCount} previous={0} />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Comparative hourly chart */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <Clock className="h-4 w-4" /> Pedidos por Horário — Atual vs Anterior
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.hourlyData.map((h, i) => ({
+                      label: h.label,
+                      atual: h.count,
+                      anterior: data.prevHourlyData[i]?.count || 0,
+                    }))}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                      <XAxis dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                      <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} />
+                      <Legend />
+                      <Bar dataKey="atual" name="Atual" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="anterior" name="Anterior" fill="hsl(var(--muted-foreground))" opacity={0.5} radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4" /> Receita por Dia da Semana — Atual vs Anterior
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.weekdayData.map((w, i) => ({
+                      dia: w.day,
+                      atual: w.total,
+                      anterior: data.prevWeekdayData[i]?.total || 0,
+                    }))}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                      <XAxis dataKey="dia" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
+                      <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number) => [fmt(value), ""]} />
+                      <Legend />
+                      <Bar dataKey="atual" name="Atual" fill="hsl(var(--chart-2, 160 60% 45%))" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="anterior" name="Anterior" fill="hsl(var(--muted-foreground))" opacity={0.5} radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Comparative channel + payment */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold">Receita por Canal — Atual vs Anterior</CardTitle>
+                </CardHeader>
+                <CardContent className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={(() => {
+                      const allTypes = new Set([...data.orderTypeBreakdown.map(o => o.label), ...data.prevOrderTypeBreakdown.map(o => o.label)]);
+                      return Array.from(allTypes).map(label => ({
+                        label,
+                        atual: data.orderTypeBreakdown.find(o => o.label === label)?.total || 0,
+                        anterior: data.prevOrderTypeBreakdown.find(o => o.label === label)?.total || 0,
+                      }));
+                    })()} layout="vertical">
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                      <XAxis type="number" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
+                      <YAxis type="category" dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} width={80} />
+                      <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number) => [fmt(value), ""]} />
+                      <Legend />
+                      <Bar dataKey="atual" name="Atual" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="anterior" name="Anterior" fill="hsl(var(--muted-foreground))" opacity={0.5} radius={[0, 4, 4, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold">Pagamento — Atual vs Anterior</CardTitle>
+                </CardHeader>
+                <CardContent className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={(() => {
+                      const allMethods = new Set([...data.paymentBreakdown.map(p => p.label), ...data.prevPaymentBreakdown.map(p => p.label)]);
+                      return Array.from(allMethods).map(label => ({
+                        label,
+                        atual: data.paymentBreakdown.find(p => p.label === label)?.total || 0,
+                        anterior: data.prevPaymentBreakdown.find(p => p.label === label)?.total || 0,
+                      }));
+                    })()} layout="vertical">
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                      <XAxis type="number" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
+                      <YAxis type="category" dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} width={110} />
+                      <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number) => [fmt(value), ""]} />
+                      <Legend />
+                      <Bar dataKey="atual" name="Atual" fill="hsl(var(--chart-2, 160 60% 45%))" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="anterior" name="Anterior" fill="hsl(var(--muted-foreground))" opacity={0.5} radius={[0, 4, 4, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+            </div>
+
             {/* Payment + Products */}
             <div className="grid gap-4 lg:grid-cols-2">
               <Card className="border-border/40">
@@ -780,6 +905,28 @@ function KPICard({ icon: Icon, title, value, delta, subtitle, color }: {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function CompareCard({ label, current, previous, format: formatType }: {
+  label: string; current: number; previous: number; format?: "currency";
+}) {
+  const delta = previous > 0 ? ((current - previous) / previous) * 100 : null;
+  const fmtVal = (v: number) => formatType === "currency" ? fmt(v) : String(v);
+  return (
+    <div className="rounded-lg border bg-card p-3 space-y-1">
+      <p className="text-[11px] text-muted-foreground uppercase tracking-wider">{label}</p>
+      <div className="flex items-baseline gap-2">
+        <span className="text-lg font-bold">{fmtVal(current)}</span>
+        <span className="text-xs text-muted-foreground">vs {fmtVal(previous)}</span>
+      </div>
+      {delta !== null && (
+        <span className={cn("text-xs font-medium flex items-center gap-0.5", delta >= 0 ? "text-emerald-600" : "text-destructive")}>
+          {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+          {Math.abs(delta).toFixed(1)}%
+        </span>
+      )}
+    </div>
   );
 }
 

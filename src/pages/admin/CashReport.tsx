@@ -1,17 +1,25 @@
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { Download, DollarSign, CreditCard, Users, TrendingUp, Package, Store, Truck, UtensilsCrossed, ShoppingBag } from "lucide-react";
+import { Download, DollarSign, CreditCard, Users, TrendingUp, Package, Store, Truck, UtensilsCrossed, ShoppingBag, CalendarIcon, Plus } from "lucide-react";
 import { SalesCharts } from "@/components/admin/SalesCharts";
+import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { cn } from "@/lib/utils";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);

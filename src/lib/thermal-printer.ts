@@ -70,6 +70,19 @@ export interface ThermalOrderData {
   payment_method?: string | null;
 }
 
+export interface CashClosingData {
+  restaurantName: string;
+  operatorName?: string;
+  openedAt: string;
+  closedAt: string;
+  openingAmount: number;
+  expectedAmount: number;
+  closingAmount: number;
+  deposits: number;
+  withdrawals: number;
+  movements: { type: string; amount: number; reason?: string | null; time: string }[];
+}
+
 function buildReceipt(order: ThermalOrderData, restaurantName?: string): Uint8Array {
   const parts: Uint8Array[] = [];
   const push = (...items: Uint8Array[]) => items.forEach((i) => parts.push(i));
@@ -305,6 +318,28 @@ export class ThermalPrinter {
     }
   }
 
+  async printRaw(data: Uint8Array): Promise<void> {
+    if (!this.isConnected) throw new Error("Impressora não conectada");
+
+    if (this._connectionType === "usb" && this.usbDevice) {
+      const chunkSize = 64;
+      for (let i = 0; i < data.length; i += chunkSize) {
+        const chunk = data.slice(i, i + chunkSize);
+        await this.usbDevice.transferOut(this.usbEndpoint, chunk);
+      }
+    } else if (this._connectionType === "bluetooth" && this.btCharacteristic) {
+      const chunkSize = 20;
+      for (let i = 0; i < data.length; i += chunkSize) {
+        const chunk = data.slice(i, i + chunkSize);
+        if (this.btCharacteristic.properties.writeWithoutResponse) {
+          await this.btCharacteristic.writeValueWithoutResponse(chunk);
+        } else {
+          await this.btCharacteristic.writeValue(chunk);
+        }
+      }
+    }
+  }
+
   async printTest(): Promise<void> {
     const testOrder: ThermalOrderData = {
       order_number: 0,
@@ -320,4 +355,73 @@ export class ThermalPrinter {
     };
     await this.printOrder(testOrder, "=== TESTE ===");
   }
+}
+
+export function buildCashClosingReceipt(data: CashClosingData): Uint8Array {
+  const parts: Uint8Array[] = [];
+  const push = (...items: Uint8Array[]) => items.forEach((i) => parts.push(i));
+  const text = (s: string) => push(encode(s + "\n"));
+
+  push(INIT);
+  push(ALIGN_CENTER);
+  push(BOLD_ON);
+  push(DOUBLE_SIZE);
+  text(data.restaurantName);
+  push(NORMAL_SIZE);
+  text("FECHAMENTO DE CAIXA");
+  push(BOLD_OFF);
+
+  push(ALIGN_LEFT);
+  text(divider());
+
+  if (data.operatorName) text(`Operador: ${data.operatorName}`);
+  text(`Abertura: ${format(new Date(data.openedAt), "dd/MM/yyyy HH:mm")}`);
+  text(`Fechamento: ${format(new Date(data.closedAt), "dd/MM/yyyy HH:mm")}`);
+
+  text(divider());
+  push(BOLD_ON);
+  text("RESUMO FINANCEIRO");
+  push(BOLD_OFF);
+
+  text(line("Valor Abertura", fmt(data.openingAmount)));
+  text(line("Suprimentos", "+" + fmt(data.deposits)));
+  text(line("Sangrias", "-" + fmt(data.withdrawals)));
+  text(divider());
+  text(line("Valor Esperado", fmt(data.expectedAmount)));
+
+  push(BOLD_ON);
+  text(line("Valor Informado", fmt(data.closingAmount)));
+  push(BOLD_OFF);
+
+  const diff = data.closingAmount - data.expectedAmount;
+  text(line("Diferenca", (diff >= 0 ? "+" : "") + fmt(diff)));
+
+  if (data.movements.length > 0) {
+    text(divider());
+    push(BOLD_ON);
+    text("MOVIMENTACOES");
+    push(BOLD_OFF);
+    data.movements.forEach((m) => {
+      const label = m.type === "deposit" ? "Sup" : "San";
+      text(line(`${m.time} ${label}`, (m.type === "withdrawal" ? "-" : "+") + fmt(m.amount)));
+      if (m.reason) text(`  ${m.reason}`);
+    });
+  }
+
+  text(divider());
+  push(ALIGN_CENTER);
+  text(format(new Date(), "dd/MM/yyyy HH:mm"));
+  text("");
+  text("");
+
+  push(CUT);
+
+  const totalLength = parts.reduce((sum, p) => sum + p.length, 0);
+  const result = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
 }

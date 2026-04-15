@@ -121,13 +121,23 @@ export function exportReportsPDF(d: ExportData) {
       [`(-) Cancelamentos`, `${d.dre.cancelamentos} pedidos`],
       [`(-) Taxas de Entrega`, `R$ ${fmtBRL(d.dre.taxasEntrega)}`],
       ["= RECEITA LÍQUIDA", `R$ ${fmtBRL(d.dre.receitaLiquida)}`],
+    ];
+    if (d.dre.cmvIdeal > 0) {
+      dreBody.push(
+        ["", ""],
+        ["(-) CMV — Custo de Mercadoria Vendida", `R$ ${fmtBRL(d.dre.cmvIdeal)}`],
+        ["= LUCRO BRUTO", `R$ ${fmtBRL(d.dre.lucroBruto)}`],
+        ["Margem Bruta (%)", `${d.dre.margemBruta.toFixed(1)}%`],
+      );
+    }
+    dreBody.push(
       ["", ""],
       ["DESPESAS OPERACIONAIS (Registradas)", `R$ ${fmtBRL(d.dre.despesasOperacionais)}`],
       ...d.dre.despesasPorCategoria.map(c => [`  ${c.label}`, `R$ ${fmtBRL(c.value)}`]),
       ["", ""],
       ["SAÍDAS DE CAIXA (Retiradas)", `R$ ${fmtBRL(d.dre.retiradasCaixa)}`],
       ...d.dre.retiradasPorCategoria.map(c => [`  ${c.label}`, `R$ ${fmtBRL(c.value)}`]),
-    ];
+    );
     if (d.dre.depositosCaixa > 0) {
       dreBody.push(["", ""], ["(+) OUTRAS RECEITAS (Depósitos)", `R$ ${fmtBRL(d.dre.depositosCaixa)}`]);
     }
@@ -392,13 +402,23 @@ export function exportReportsExcel(d: ExportData) {
       ["(-) Cancelamentos", `${d.dre.cancelamentos} pedidos`],
       ["(-) Taxas de Entrega", d.dre.taxasEntrega],
       ["= RECEITA LÍQUIDA", d.dre.receitaLiquida],
+    ];
+    if (d.dre.cmvIdeal > 0) {
+      dreRows.push(
+        [],
+        ["(-) CMV — Custo de Mercadoria Vendida", d.dre.cmvIdeal],
+        ["= LUCRO BRUTO", d.dre.lucroBruto],
+        ["Margem Bruta (%)", d.dre.margemBruta],
+      );
+    }
+    dreRows.push(
       [],
       ["DESPESAS OPERACIONAIS (Registradas)", d.dre.despesasOperacionais],
       ...d.dre.despesasPorCategoria.map(c => [`  ${c.label}`, c.value]),
       [],
       ["SAÍDAS DE CAIXA (Retiradas)", d.dre.retiradasCaixa],
       ...d.dre.retiradasPorCategoria.map(c => [`  ${c.label}`, c.value]),
-    ];
+    );
     if (d.dre.depositosCaixa > 0) {
       dreRows.push([], ["(+) OUTRAS RECEITAS (Depósitos)", d.dre.depositosCaixa]);
     }

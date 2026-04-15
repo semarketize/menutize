@@ -560,6 +560,9 @@ export default function Reports() {
       cancelamentos: dreData.cancelamentos,
       taxasEntrega: dreData.taxasEntrega,
       receitaLiquida: dreData.receitaLiquida,
+      cmvIdeal: dreData.cmvIdeal,
+      lucroBruto: dreData.lucroBruto,
+      margemBruta: dreData.margemBruta,
       despesasOperacionais: dreData.totalExpenses,
       despesasPorCategoria: dreData.expensesByCategory.map(([cat, val]) => ({
         label: EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat, value: val,

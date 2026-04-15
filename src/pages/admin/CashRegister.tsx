@@ -329,7 +329,8 @@ export default function CashRegister() {
                       <TableRow>
                         <TableHead>Tipo</TableHead>
                         <TableHead>Valor</TableHead>
-                        <TableHead>Motivo</TableHead>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead>Observação</TableHead>
                         <TableHead>Hora</TableHead>
                       </TableRow>
                     </TableHeader>

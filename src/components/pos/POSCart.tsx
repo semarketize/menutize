@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Minus, Plus, Trash2, ShoppingCart } from "lucide-react";
-import type { POSCartOption } from "./POSProductOptionsDialog";
+import type { POSCartOption, POSComboItem } from "./POSProductOptionsDialog";
 
 export interface POSCartItem {
   id: string;
@@ -11,6 +11,7 @@ export interface POSCartItem {
   quantity: number;
   image_url?: string | null;
   options?: POSCartOption[];
+  comboItems?: POSComboItem[];
   notes?: string;
 }
 

@@ -1,0 +1,461 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useRestaurant } from "@/hooks/useRestaurant";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
+import { hashPin } from "@/lib/pin-hash";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Plus, DollarSign, ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Loader2, Trash2, UserPlus } from "lucide-react";
+import { format } from "date-fns";
+
+const fmt = (v: number) =>
+  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+export default function CashRegister() {
+  const { restaurant } = useRestaurant();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+
+  const [showOperatorDialog, setShowOperatorDialog] = useState(false);
+  const [newOpName, setNewOpName] = useState("");
+  const [newOpPin, setNewOpPin] = useState("");
+
+  const [showOpenDialog, setShowOpenDialog] = useState(false);
+  const [openingAmount, setOpeningAmount] = useState<number>(0);
+
+  const [showCloseDialog, setShowCloseDialog] = useState(false);
+  const [closingAmount, setClosingAmount] = useState<number>(0);
+
+  const [showMovement, setShowMovement] = useState(false);
+
+  // Operators
+  const { data: operators = [], isLoading: loadingOps } = useQuery({
+    queryKey: ["restaurant_operators", restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("restaurant_operators")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .order("name");
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  // Current open register
+  const { data: openRegister } = useQuery({
+    queryKey: ["open_cash_register", restaurant?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("cash_registers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("status", "open")
+        .maybeSingle();
+      return data;
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  // Movements for open register
+  const { data: movements = [] } = useQuery({
+    queryKey: ["cash_movements", openRegister?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("cash_movements")
+        .select("*")
+        .eq("cash_register_id", openRegister!.id)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!openRegister?.id,
+  });
+
+  // Recent closed registers
+  const { data: recentRegisters = [] } = useQuery({
+    queryKey: ["recent_cash_registers", restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("cash_registers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("status", "closed")
+        .order("closed_at", { ascending: false })
+        .limit(10);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  // Add operator
+  const addOperator = useMutation({
+    mutationFn: async () => {
+      if (!newOpName.trim() || newOpPin.length !== 4) throw new Error("Nome e PIN de 4 dígitos obrigatórios");
+      const pinHash = await hashPin(newOpPin);
+      const { error } = await supabase.from("restaurant_operators").insert({
+        restaurant_id: restaurant!.id,
+        name: newOpName.trim(),
+        pin_hash: pinHash,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["restaurant_operators"] });
+      toast({ title: "Operador cadastrado!" });
+      setShowOperatorDialog(false);
+      setNewOpName("");
+      setNewOpPin("");
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
+  // Delete operator
+  const deleteOperator = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("restaurant_operators").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["restaurant_operators"] });
+      toast({ title: "Operador removido!" });
+    },
+  });
+
+  // Open register
+  const openCash = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("cash_registers").insert({
+        restaurant_id: restaurant!.id,
+        operator_id: user!.id,
+        opening_amount: openingAmount,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["open_cash_register"] });
+      qc.invalidateQueries({ queryKey: ["recent_cash_registers"] });
+      toast({ title: "Caixa aberto!" });
+      setShowOpenDialog(false);
+      setOpeningAmount(0);
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
+  // Close register
+  const closeCash = useMutation({
+    mutationFn: async () => {
+      if (!openRegister) return;
+      // Calculate expected
+      const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+      const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+      // TODO: add cash sales total
+      const expected = Number(openRegister.opening_amount) + deposits - withdrawals;
+
+      const { error } = await supabase
+        .from("cash_registers")
+        .update({
+          status: "closed" as any,
+          closed_at: new Date().toISOString(),
+          closing_amount: closingAmount,
+          expected_closing_amount: expected,
+        })
+        .eq("id", openRegister.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["open_cash_register"] });
+      qc.invalidateQueries({ queryKey: ["recent_cash_registers"] });
+      toast({ title: "Caixa fechado!" });
+      setShowCloseDialog(false);
+      setClosingAmount(0);
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
+  // Add movement
+  const addMovement = useMutation({
+    mutationFn: async ({ type, amount, reason }: { type: "withdrawal" | "deposit"; amount: number; reason: string }) => {
+      if (!openRegister) throw new Error("Caixa não aberto");
+      const { error } = await supabase.from("cash_movements").insert({
+        cash_register_id: openRegister.id,
+        type: type as any,
+        amount,
+        reason,
+        operator_id: user!.id,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cash_movements"] });
+      toast({ title: "Movimentação registrada!" });
+      setShowMovement(false);
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
+  return (
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6">
+      <PageHeader title="Controle de Caixa" description="Gerencie operadores, abertura/fechamento e movimentações" />
+
+      {/* Operators section */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <CardTitle className="text-base">Operadores</CardTitle>
+          <Button size="sm" onClick={() => setShowOperatorDialog(true)}>
+            <UserPlus className="h-4 w-4 mr-1" />
+            Novo
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {operators.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum operador cadastrado</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {operators.map((op) => (
+                <div key={op.id} className="flex items-center justify-between p-2 border rounded-lg">
+                  <div>
+                    <p className="text-sm font-medium">{op.name}</p>
+                    <Badge variant={op.is_active ? "default" : "secondary"} className="text-[10px]">
+                      {op.is_active ? "Ativo" : "Inativo"}
+                    </Badge>
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => deleteOperator.mutate(op.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Cash register status */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <CardTitle className="text-base">Caixa Atual</CardTitle>
+          {!openRegister ? (
+            <Button size="sm" onClick={() => setShowOpenDialog(true)}>
+              <Unlock className="h-4 w-4 mr-1" />
+              Abrir Caixa
+            </Button>
+          ) : (
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => setShowMovement(true)}>
+                <DollarSign className="h-4 w-4 mr-1" />
+                Movimentação
+              </Button>
+              <Button size="sm" variant="destructive" onClick={() => setShowCloseDialog(true)}>
+                <Lock className="h-4 w-4 mr-1" />
+                Fechar Caixa
+              </Button>
+            </div>
+          )}
+        </CardHeader>
+        <CardContent>
+          {!openRegister ? (
+            <p className="text-sm text-muted-foreground">Nenhum caixa aberto</p>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex gap-4 text-sm">
+                <div>
+                  <span className="text-muted-foreground">Aberto em:</span>{" "}
+                  <strong>{format(new Date(openRegister.opened_at), "dd/MM/yyyy HH:mm")}</strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Valor inicial:</span>{" "}
+                  <strong>{fmt(Number(openRegister.opening_amount))}</strong>
+                </div>
+              </div>
+
+              {movements.length > 0 && (
+                <>
+                  <Separator />
+                  <p className="text-sm font-medium">Movimentações</p>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Tipo</TableHead>
+                        <TableHead>Valor</TableHead>
+                        <TableHead>Motivo</TableHead>
+                        <TableHead>Hora</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {movements.map((m) => (
+                        <TableRow key={m.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              {m.type === "withdrawal" ? (
+                                <ArrowUpCircle className="h-4 w-4 text-destructive" />
+                              ) : (
+                                <ArrowDownCircle className="h-4 w-4 text-success" />
+                              )}
+                              {m.type === "withdrawal" ? "Sangria" : "Suprimento"}
+                            </div>
+                          </TableCell>
+                          <TableCell className={m.type === "withdrawal" ? "text-destructive" : "text-success"}>
+                            {m.type === "withdrawal" ? "-" : "+"}{fmt(Number(m.amount))}
+                          </TableCell>
+                          <TableCell className="text-sm">{m.reason || "—"}</TableCell>
+                          <TableCell className="text-sm">{format(new Date(m.created_at), "HH:mm")}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Recent closed registers */}
+      {recentRegisters.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Histórico</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Abertura</TableHead>
+                  <TableHead>Fechamento</TableHead>
+                  <TableHead>Inicial</TableHead>
+                  <TableHead>Esperado</TableHead>
+                  <TableHead>Informado</TableHead>
+                  <TableHead>Diferença</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {recentRegisters.map((r) => {
+                  const diff = Number(r.closing_amount || 0) - Number(r.expected_closing_amount || 0);
+                  return (
+                    <TableRow key={r.id}>
+                      <TableCell className="text-sm">{format(new Date(r.opened_at), "dd/MM HH:mm")}</TableCell>
+                      <TableCell className="text-sm">{r.closed_at ? format(new Date(r.closed_at), "dd/MM HH:mm") : "—"}</TableCell>
+                      <TableCell>{fmt(Number(r.opening_amount))}</TableCell>
+                      <TableCell>{fmt(Number(r.expected_closing_amount || 0))}</TableCell>
+                      <TableCell>{fmt(Number(r.closing_amount || 0))}</TableCell>
+                      <TableCell className={diff < 0 ? "text-destructive font-medium" : diff > 0 ? "text-success font-medium" : ""}>
+                        {diff > 0 ? "+" : ""}{fmt(diff)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Add operator dialog */}
+      <Dialog open={showOperatorDialog} onOpenChange={setShowOperatorDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Novo Operador</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label>Nome</Label>
+              <Input value={newOpName} onChange={(e) => setNewOpName(e.target.value)} placeholder="Nome do operador" />
+            </div>
+            <div>
+              <Label>PIN (4 dígitos)</Label>
+              <Input
+                type="password"
+                maxLength={4}
+                value={newOpPin}
+                onChange={(e) => setNewOpPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                placeholder="••••"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowOperatorDialog(false)}>Cancelar</Button>
+            <Button disabled={!newOpName.trim() || newOpPin.length !== 4 || addOperator.isPending} onClick={() => addOperator.mutate()}>
+              {addOperator.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Cadastrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Open cash dialog */}
+      <Dialog open={showOpenDialog} onOpenChange={setShowOpenDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Abrir Caixa</DialogTitle>
+          </DialogHeader>
+          <div className="py-2">
+            <Label>Valor inicial em espécie</Label>
+            <Input
+              type="number"
+              min={0}
+              step={0.01}
+              value={openingAmount || ""}
+              onChange={(e) => setOpeningAmount(Number(e.target.value) || 0)}
+              placeholder="0,00"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowOpenDialog(false)}>Cancelar</Button>
+            <Button disabled={openCash.isPending} onClick={() => openCash.mutate()}>
+              {openCash.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Abrir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Close cash dialog */}
+      <Dialog open={showCloseDialog} onOpenChange={setShowCloseDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Fechar Caixa</DialogTitle>
+          </DialogHeader>
+          <div className="py-2">
+            <Label>Valor em espécie no caixa</Label>
+            <Input
+              type="number"
+              min={0}
+              step={0.01}
+              value={closingAmount || ""}
+              onChange={(e) => setClosingAmount(Number(e.target.value) || 0)}
+              placeholder="0,00"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCloseDialog(false)}>Cancelar</Button>
+            <Button variant="destructive" disabled={closeCash.isPending} onClick={() => closeCash.mutate()}>
+              {closeCash.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Fechar Caixa
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cash movement dialog */}
+      <CashMovementDialog
+        open={showMovement}
+        onClose={() => setShowMovement(false)}
+        onConfirm={(type, amount, reason) => addMovement.mutate({ type, amount, reason })}
+        isProcessing={addMovement.isPending}
+      />
+    </div>
+  );
+}

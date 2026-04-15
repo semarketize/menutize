@@ -3,39 +3,39 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- TODO: Set the document title to the name of your application -->
     <title>Menutize</title>
     <meta name="description" content="Gerencie o seu restaurante com um sistema completo com um cardápio digital focado em aumentar as suas vendas.">
     <meta name="author" content="Lovable" />
-
-
-    <!-- TODO: Update og:title to match your application name -->
-    
-    
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/XetVxmT7daclVhoyjZk1HJiAxAw2/social-images/social-1775926889093-banner-site-menutize.webp">
-
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@Lovable" />
     <meta name="twitter:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/XetVxmT7daclVhoyjZk1HJiAxAw2/social-images/social-1775926889093-banner-site-menutize.webp">
-    
-  
-  
-  
-  <link rel="preconnect" href="https://cdn.gpteng.co" crossorigin>
-  <meta property="og:title" content="Menutize">
-  <meta name="twitter:title" content="Menutize">
-  <meta property="og:description" content="Gerencie o seu restaurante com um sistema completo com um cardápio digital focado em aumentar as suas vendas.">
-  <meta name="twitter:description" content="Gerencie o seu restaurante com um sistema completo com um cardápio digital focado em aumentar as suas vendas.">
-</head>
-
+    <link rel="preconnect" href="https://cdn.gpteng.co" crossorigin>
+    <meta property="og:title" content="Menutize">
+    <meta name="twitter:title" content="Menutize">
+    <meta property="og:description" content="Gerencie o seu restaurante com um sistema completo com um cardápio digital focado em aumentar as suas vendas.">
+    <meta name="twitter:description" content="Gerencie o seu restaurante com um sistema completo com um cardápio digital focado em aumentar as suas vendas.">
+    <style>
+      @keyframes dot-bounce {
+        0%, 80%, 100% { transform: translateY(0); }
+        40% { transform: translateY(-8px); }
+      }
+      .loading-dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: hsl(24, 85%, 55%);
+        animation: dot-bounce 1.2s infinite ease-in-out;
+      }
+    </style>
+  </head>
   <body>
     <div id="root">
-      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:hsl(24,60%,97%)">
-        <div style="text-align:center">
-          <img src="/assets/logo-menutize-BKhTAw9f.png" alt="Menutize" width="299" height="64" style="height:4rem;margin:0 auto" />
-          <h1 style="font-size:2.25rem;font-weight:700;margin-top:2rem;color:hsl(20,14.3%,4.1%)">Seu cardápio digital completo</h1>
-          <p style="font-size:1.25rem;margin-top:1rem;color:hsl(20,5.9%,46.1%)">Sistema de cardápio digital para delivery, retirada e consumo na mesa.</p>
+      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:hsl(36,33%,97%);gap:24px">
+        <span style="font-size:1.75rem;font-weight:700;color:hsl(24,85%,55%);letter-spacing:-0.5px">Menutize</span>
+        <div style="display:flex;gap:6px">
+          <div class="loading-dot" style="animation-delay:0s"></div>
+          <div class="loading-dot" style="animation-delay:0.15s"></div>
+          <div class="loading-dot" style="animation-delay:0.3s"></div>
         </div>
       </div>
     </div>

@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import LoadingScreen from "@/components/LoadingScreen";
 
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, Settings } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -144,11 +145,7 @@ export default function AdminLayout() {
   const { user, isAdmin, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-pulse text-primary text-lg">Carregando...</div>
-      </div>
-    );
+    return <LoadingScreen message="Carregando painel..." />;
   }
 
   if (!user) return <Navigate to="/auth" replace />;

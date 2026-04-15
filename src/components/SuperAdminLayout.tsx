@@ -2,16 +2,13 @@ import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { SuperAdminSidebar } from "@/components/SuperAdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import LoadingScreen from "@/components/LoadingScreen";
 
 export default function SuperAdminLayout() {
   const { user, isSuperAdmin, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-pulse text-primary text-lg">Carregando...</div>
-      </div>
-    );
+    return <LoadingScreen message="Verificando acesso..." />;
   }
 
   if (!user) return <Navigate to="/auth" replace />;

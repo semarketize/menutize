@@ -266,6 +266,36 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_notes: {
+        Row: {
+          created_at: string
+          customer_phone: string
+          id: string
+          notes: string | null
+          restaurant_id: string
+          tags: string[]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          customer_phone: string
+          id?: string
+          notes?: string | null
+          restaurant_id: string
+          tags?: string[]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_phone?: string
+          id?: string
+          notes?: string | null
+          restaurant_id?: string
+          tags?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ingredients: {
         Row: {
           cost_per_unit: number

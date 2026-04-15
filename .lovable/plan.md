@@ -1,48 +1,53 @@
 
 
-## Plano: Melhorar Modo Garçom e Gestão de Mesas Admin
+## Plano: Dashboard Estratégico com KPIs Avançados
 
-### Problemas Identificados
+### Situação Atual
+O dashboard exibe 5 cards (Vendas Hoje, Pedidos Pendentes, Produtos Ativos, Total do Mês, Avaliação Média), um gráfico de vendas de 7 dias e uma tabela de pedidos recentes. Faltam métricas estratégicas essenciais para gestão do negócio.
 
-1. **Link do garçom com "restaurante não encontrado"**: O link usa UUID (`/waiter/{id}`), mas a Edge Function `verify-waiter-code` tem CORS restritivo com origens hardcoded. Além disso, o link deve usar o slug amigável para melhor UX.
+### Novos KPIs e Seções
 
-2. **Isolamento do garçom**: O modo garçom público (`/waiter/:slugOrId`) já é isolado — não tem acesso ao admin. Ele só vê mesas, cardápio e cria pedidos. Isso está correto, mas precisa ficar mais claro na interface.
+**Cards principais (reorganizar para 6 cards, 3x2 no desktop):**
+1. Vendas Hoje (mantém, com variação vs ontem)
+2. Pedidos Hoje (total de pedidos do dia, não só pendentes)
+3. Ticket Médio (vendas hoje / qtd pedidos hoje)
+4. Total do Mês (mantém)
+5. Pedidos Pendentes (mantém, link para pedidos)
+6. Avaliação Média (mantém)
 
-3. **Visão de mesas no admin**: Atualmente o admin só vê mesa livre/ocupada. Falta ver detalhes em tempo real de cada mesa sem precisar clicar.
+**Nova seção: Top 5 Produtos Mais Vendidos (hoje/semana/mês)**
+- Ranking com nome do produto, quantidade vendida, faturamento gerado
+- Extrai dados do campo JSONB `items` dos pedidos
+- Seletor de período (Hoje / 7 dias / 30 dias) inline
 
----
+**Nova seção: Vendas por Tipo de Pedido**
+- Gráfico de pizza/donut: Delivery vs Retirada vs Mesa vs Balcão
+- Mostra percentual e valor de cada tipo
 
-### Mudanças Planejadas
+**Nova seção: Vendas por Forma de Pagamento**
+- Barras horizontais: PIX, Dinheiro, Cartão, etc.
+- Dados do campo `payment_method` dos pedidos do mês
 
-#### 1. Corrigir Link do Garçom
-- Usar o **slug** do restaurante em vez do UUID no link compartilhável
-- Atualizar a Edge Function para usar CORS aberto (`*`) via import do SDK, igual às outras funções
-- Redeployar a função
+**Melhorias no gráfico existente:**
+- Manter o gráfico de vendas 7 dias
+- Adicionar linha de ticket médio sobreposta
 
-#### 2. Melhorar Visão de Mesas no Admin (WaiterMode.tsx)
-- Mostrar **resumo direto nos cards das mesas** ocupadas: quantidade de itens, valor total, tempo desde abertura
-- Expandir o dialog de detalhes da mesa com:
-  - Todos os itens com opções/adicionais detalhados
-  - Status de cada pedido com possibilidade de alterar status
-  - Tempo total da mesa aberta
-  - Botão de imprimir conta
-- Adicionar **indicador visual** para mesas com pedidos "prontos" (cor diferente, ex: verde pulsante)
-- Permitir clicar em mesas **livres** também, com opção de abrir pedido direto
-
-#### 3. Reforçar Isolamento Visual do Garçom
-- Na página admin, deixar claro que o link compartilhado **não dá acesso ao painel**
-- Adicionar texto explicativo: "O garçom só tem acesso para fazer pedidos e gerenciar mesas"
-
----
+**Tabela de pedidos recentes:** mantém como está
 
 ### Detalhes Técnicos
 
-**Arquivos modificados:**
-- `supabase/functions/verify-waiter-code/index.ts` — CORS com `*` via SDK
-- `src/pages/admin/WaiterMode.tsx` — Visão rica de mesas com resumo inline, dialog expandido, status management
-- Possível novo componente `src/components/admin/TableDetailPanel.tsx` para o painel de detalhes
+**Arquivo `src/hooks/useDashboardStats.ts`:**
+- Adicionar query para pedidos do mês com `items`, `order_type`, `payment_method` (para calcular top produtos, distribuição por tipo e por pagamento)
+- Calcular ticket médio (salesToday / ordersToday)
+- Processar JSONB `items` para extrair ranking de produtos
+- Retornar: `ordersToday`, `avgTicket`, `topProducts`, `ordersByType`, `ordersByPayment`
 
-**Dados já disponíveis:** A query de `activeOrders` já traz todos os pedidos dine_in ativos com items JSONB. Basta agrupar por mesa e exibir mais dados nos cards.
+**Arquivo `src/pages/admin/Dashboard.tsx`:**
+- Reorganizar cards para 6 (grid 2x3 mobile, 3x2 md, 6x1 lg)
+- Adicionar seção Top Produtos com mini-tabela e seletor de período
+- Adicionar gráfico donut (Recharts PieChart) para tipos de pedido
+- Adicionar barras horizontais para formas de pagamento
+- Tudo com estados vazios amigáveis ("Nenhuma venda ainda")
 
-**Segurança:** O modo garçom público continua usando apenas a Edge Function para autenticação por código — sem acesso a sessão admin.
+**Nenhuma mudança no banco de dados** — todos os dados já existem nas tabelas `orders` e `products`.
 

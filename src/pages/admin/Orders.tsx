@@ -575,6 +575,47 @@ export default function Orders() {
                 {selected.customer_phone && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Telefone</span><span>{selected.customer_phone}</span></div>}
                 {selected.table_number && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mesa</span><span>{selected.table_number}</span></div>}
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
+
+                {/* Mini CRM Summary */}
+                {selected.customer_phone && customerSummary.data && (
+                  <div
+                    className="rounded-lg border bg-muted/30 p-3 space-y-2 cursor-pointer hover:bg-muted/50 transition-colors"
+                    onClick={() => { setSelected(null); navigate(`/admin/crm?phone=${encodeURIComponent(selected.customer_phone!)}`) }}
+                    title="Clique para abrir o perfil completo no CRM"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <Users className="h-3.5 w-3.5 text-primary" />
+                        <span className="text-xs font-semibold">Resumo do Cliente</span>
+                      </div>
+                      <Badge variant="outline" className={`text-[10px] ${
+                        customerSummary.data.status === "active" ? "bg-emerald-500/10 text-emerald-700 border-emerald-200" :
+                        customerSummary.data.status === "new" ? "bg-blue-500/10 text-blue-700 border-blue-200" :
+                        "bg-red-500/10 text-red-700 border-red-200"
+                      }`}>
+                        {customerSummary.data.status === "active" ? "Ativo" : customerSummary.data.status === "new" ? "Novo" : "Inativo"}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="text-center">
+                        <p className="text-[10px] text-muted-foreground">Pedidos</p>
+                        <p className="text-sm font-bold">{customerSummary.data.totalOrders}</p>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-[10px] text-muted-foreground">Total Gasto</p>
+                        <p className="text-sm font-bold">{fmt(customerSummary.data.totalSpent)}</p>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-[10px] text-muted-foreground">Ticket Médio</p>
+                        <p className="text-sm font-bold">{fmt(customerSummary.data.avgTicket)}</p>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground text-center">
+                      Última compra: {format(new Date(customerSummary.data.lastOrder), "dd/MM/yyyy", { locale: ptBR })} · Clique para ver perfil completo
+                    </p>
+                  </div>
+                )}
+
                 <Separator />
                 {((selected.items as any[]) || []).map((item: any, idx: number) => (
                   <div key={idx} className="flex justify-between text-sm"><span>{item.quantity}x {item.name}</span><span>{fmt(item.price * item.quantity)}</span></div>

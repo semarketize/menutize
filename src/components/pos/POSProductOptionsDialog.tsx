@@ -21,6 +21,12 @@ export interface POSCartOption {
   price: number;
 }
 
+export interface POSComboItem {
+  groupName: string;
+  productId: string;
+  name: string;
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;

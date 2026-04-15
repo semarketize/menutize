@@ -60,8 +60,8 @@ const menuGroups = [
     label: "Operação",
     items: [
       { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
-      { title: "PDV", url: "/admin/pos", icon: MonitorSmartphone },
-      { title: "Caixa", url: "/admin/cash-register", icon: Wallet },
+      { title: "PDV / Caixa", url: "/admin/pos", icon: MonitorSmartphone },
+      { title: "Operadores", url: "/admin/cash-register", icon: Wallet },
       { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
       { title: "QR Codes", url: "/admin/qrcodes", icon: QrCode },
     ],

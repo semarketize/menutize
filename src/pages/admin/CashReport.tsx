@@ -176,8 +176,8 @@ export default function CashReport() {
     lines.push(`Total de Vendas${sep}${orders.length}`);
     lines.push(`Faturamento${sep}${totalSales.toFixed(2)}`);
     lines.push(`Ticket Médio${sep}${avgTicket.toFixed(2)}`);
-    lines.push(`Suprimentos${sep}${deposits.toFixed(2)}`);
-    lines.push(`Sangrias${sep}${withdrawals.toFixed(2)}`);
+    lines.push(`Entradas${sep}${deposits.toFixed(2)}`);
+    lines.push(`Saídas${sep}${withdrawals.toFixed(2)}`);
     lines.push("");
 
     // By operator
@@ -208,7 +208,7 @@ export default function CashReport() {
     lines.push("=== MOVIMENTAÇÕES ===");
     lines.push(`Data${sep}Tipo${sep}Valor${sep}Motivo`);
     movements.forEach((m) => {
-      lines.push(`${fmtDate(m.created_at)}${sep}${m.type === "deposit" ? "Suprimento" : "Sangria"}${sep}${Number(m.amount).toFixed(2)}${sep}${m.reason || ""}`);
+      lines.push(`${fmtDate(m.created_at)}${sep}${m.type === "deposit" ? "Entrada" : "Saída"}${sep}${Number(m.amount).toFixed(2)}${sep}${m.reason || ""}`);
     });
     lines.push("");
 
@@ -436,7 +436,7 @@ export default function CashReport() {
       {movements.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Movimentações (Sangrias / Suprimentos)</CardTitle>
+            <CardTitle className="text-base">Movimentações (Entradas / Saídas)</CardTitle>
           </CardHeader>
           <CardContent>
             <Table>
@@ -454,7 +454,7 @@ export default function CashReport() {
                     <TableCell>{fmtDate(m.created_at)}</TableCell>
                     <TableCell>
                       <span className={`text-xs font-medium ${m.type === "deposit" ? "text-success" : "text-destructive"}`}>
-                        {m.type === "deposit" ? "Suprimento" : "Sangria"}
+                        {m.type === "deposit" ? "Entrada" : "Saída"}
                       </span>
                     </TableCell>
                     <TableCell className="text-right">{fmt(Number(m.amount))}</TableCell>

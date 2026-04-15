@@ -383,6 +383,36 @@ export default function CashRegister() {
                       <TableCell className={diff < 0 ? "text-destructive font-medium" : diff > 0 ? "text-success font-medium" : ""}>
                         {diff > 0 ? "+" : ""}{fmt(diff)}
                       </TableCell>
+                      {printerConnected && (
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={async () => {
+                              try {
+                                const receipt = buildCashClosingReceipt({
+                                  restaurantName: restaurant?.name || "",
+                                  openedAt: r.opened_at,
+                                  closedAt: r.closed_at || new Date().toISOString(),
+                                  openingAmount: Number(r.opening_amount),
+                                  expectedAmount: Number(r.expected_closing_amount || 0),
+                                  closingAmount: Number(r.closing_amount || 0),
+                                  deposits: 0,
+                                  withdrawals: 0,
+                                  movements: [],
+                                });
+                                await printRaw(receipt);
+                                toast({ title: "Resumo impresso!" });
+                              } catch {
+                                toast({ title: "Erro ao imprimir", variant: "destructive" });
+                              }
+                            }}
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   );
                 })}

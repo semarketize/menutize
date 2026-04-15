@@ -25,6 +25,8 @@ const paymentLabels: Record<string, string> = {
   other: "Outro",
 };
 
+const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"];
+
 function getDateRange(period: string) {
   const now = new Date();
   const start = new Date();

@@ -1,102 +1,95 @@
 
 
-# CRM Completo para Restaurantes
+# Funcionalidades Adicionais para o CRM de Restaurantes
 
-## Visao Geral
+Baseado na analise de CRMs especializados em delivery/restaurantes (Repediu, Anota AI, Goomer), identifiquei as funcionalidades que faltam para tornar o CRM completo e competitivo.
 
-Um modulo de CRM integrado ao painel admin que transforma os dados de pedidos existentes em uma base de clientes acionavel. O sistema agrupa pedidos por telefone do cliente para construir perfis automaticos, permitindo segmentacao, campanhas de reativacao via WhatsApp, envio de cupons direcionados e analise de comportamento de compra.
+## O que ja existe
+- Base de clientes agregada por telefone
+- Segmentos basicos (Ativo, Inativo, Novo, VIP, Frequente)
+- Campanhas manuais via WhatsApp
+- Perfil do cliente com historico e produtos favoritos
+- Insights com graficos e KPIs
 
-## Fonte de Dados
+## Funcionalidades que faltam (priorizadas)
 
-Os dados ja existem na tabela `orders` (customer_name, customer_phone, items, total_amount, created_at, order_type, status). O CRM sera construido como uma **view materializada** sobre pedidos, sem necessidade de cadastro manual de clientes.
+### 1. Segmentacao RFV (Recencia, Frequencia, Valor)
+O modelo RFV e o padrao da industria para CRM de restaurantes. Classifica cada cliente em uma matriz 3D:
+- **Recencia**: ha quanto tempo fez o ultimo pedido
+- **Frequencia**: quantas vezes comprou no periodo
+- **Valor**: quanto gastou no total
 
-## Nova Tabela: `customer_campaigns`
+Gera automaticamente segmentos como: "Campeoes" (alta R+F+V), "Em risco" (era bom mas sumiu), "Promessas" (novo mas ja gastou bastante), "Hibernando" (baixa em tudo). Muito mais poderoso que os segmentos fixos atuais.
 
-Registro de campanhas/acoes enviadas para clientes:
-- `id`, `restaurant_id`, `name`, `type` (reactivation, loyalty_reward, welcome_back, custom), `message_template`, `coupon_id` (opcional, referencia cupom existente), `target_segment` (jsonb com filtros usados), `sent_count`, `status` (draft, sent), `created_at`
+### 2. Automacao de Campanhas por Gatilho
+Hoje as campanhas sao 100% manuais. Falta criar regras automaticas:
+- **Pos-primeiro pedido** (1h depois): mensagem de boas-vindas
+- **Cliente sumiu** (X dias sem comprar): cupom de reativacao
+- **Aniversario de cliente** (1 ano desde o primeiro pedido)
+- **Queda de frequencia**: detectar quando um cliente frequente comeca a comprar menos
 
-## Nova Tabela: `customer_campaign_logs`
+Cada regra ficaria salva e executaria automaticamente (checada ao receber novos pedidos).
 
-Log de cada envio individual:
-- `id`, `campaign_id`, `customer_phone`, `customer_name`, `sent_at`, `coupon_code` (se aplicavel)
+### 3. Analise de Cohort / Retencao
+Grafico que mostra: "Dos clientes que compraram em Janeiro, quantos voltaram em Fevereiro, Marco..." Permite identificar QUANDO os clientes param de voltar e medir o impacto de campanhas de retencao.
 
-## Nova Pagina: `/admin/crm`
+### 4. Diagnostico de Recorrencia
+KPI central: "Qual a frequencia media de recompra dos seus clientes?" Mostra:
+- Tempo medio entre pedidos (em dias)
+- % de clientes que fizeram 2o pedido, 3o pedido, etc (funil de retencao)
+- Receita perdida estimada por clientes inativos
 
-### Aba 1 — Base de Clientes
+### 5. Tags e Notas nos Clientes
+Permitir ao dono marcar clientes com tags manuais ("alergia a gluten", "cliente corporativo", "reclamou da entrega") e adicionar notas livres. Isso enriquece o perfil alem dos dados automaticos.
 
-Lista agregada de clientes (agrupados por telefone) com colunas:
-- Nome, Telefone, Total de pedidos, Valor total gasto, Ticket medio, Ultimo pedido, Frequencia, Status (Ativo / Inativo / Novo)
+### 6. Historico de Campanhas no Perfil
+No perfil do cliente, mostrar quais campanhas/cupons ele ja recebeu e se usou ou nao. Evita enviar a mesma oferta repetida.
 
-**Regras de status:**
-- Novo: apenas 1 pedido
-- Ativo: ultimo pedido nos ultimos 30 dias
-- Inativo: ultimo pedido ha mais de 30 dias
+### 7. Cupom Automatico no CRM
+Hoje o botao "Enviar Cupom" abre WhatsApp com uma mensagem generica. Deveria: criar automaticamente um cupom unico no sistema, vincular ao cliente, e incluir o codigo na mensagem. Assim o dono consegue rastrear se o cupom foi usado.
 
-**Filtros:** por status, periodo, faixa de gasto, tipo de pedido
-**Acoes:** Ver perfil detalhado, Enviar cupom via WhatsApp, Adicionar a campanha
+### 8. Exportar Base de Clientes
+CSV/Excel com todos os dados agregados para uso externo (Meta Ads, planilhas, etc).
 
-### Aba 2 — Perfil do Cliente (panel lateral ou dialog)
+---
 
-Ao clicar em um cliente:
-- Historico completo de pedidos (lista com data, itens, valor, status)
-- Produtos mais comprados (ranking)
-- Grafico de frequencia de compra (timeline)
-- Dados de fidelidade (se loyalty habilitado)
-- Avaliacoes feitas
-- Botao "Enviar Cupom" (gera cupom automatico e abre link WhatsApp)
-- Botao "Enviar Mensagem" (abre WhatsApp com template)
+## Recomendacao de Implementacao
 
-### Aba 3 — Segmentos e Campanhas
+Sugiro implementar em 2 fases:
 
-**Segmentos pre-definidos:**
-- Clientes inativos (sem compra ha 30+ dias)
-- Clientes VIP (top 10% por gasto)
-- Novos clientes (1 pedido apenas)
-- Clientes frequentes (5+ pedidos)
-- Aniversariantes do mes (se disponivel)
+**Fase 1 (maior impacto imediato):**
+- Segmentacao RFV com matriz visual
+- Tags e notas nos clientes
+- Cupom automatico integrado
+- Exportar base em CSV
+- Historico de campanhas no perfil
 
-**Criar campanha:**
-1. Selecionar segmento ou filtro personalizado
-2. Escolher acao: enviar cupom existente, criar cupom novo, ou mensagem livre
-3. Gerar links WhatsApp individuais com mensagem pre-formatada
-4. Registrar no log de campanhas
+**Fase 2 (automacao e analise avancada):**
+- Automacao de campanhas por gatilho
+- Analise de Cohort
+- Diagnostico de recorrencia (funil de retencao)
 
-### Aba 4 — Insights e Metricas
+### Detalhes tecnicos
 
-KPIs do CRM:
-- Total de clientes unicos
-- Taxa de retorno (% que comprou mais de 1 vez)
-- Clientes ativos vs inativos (donut chart)
-- Ticket medio por segmento
-- Evolucao da base de clientes ao longo do tempo (area chart)
-- Top 10 clientes por valor gasto
+**Fase 1:**
+- Novo campo `tags` (text[]) e `notes` (jsonb) na tabela de campanhas logs ou criar tabela `customer_tags`
+- Logica RFV calculada client-side sobre os dados existentes (sem nova tabela)
+- Funcao de criacao automatica de cupom ao enviar via CRM (reutiliza tabela `coupons`)
+- Export CSV usando logica existente em `export-reports.ts`
 
-## Integracoes com Sistema Existente
+**Fase 2:**
+- Nova tabela `campaign_automations` com regras de gatilho
+- Logica de cohort calculada via query SQL agrupando por mes do primeiro pedido
+- KPIs de recorrencia calculados no hook `useCRM`
 
-1. **Cupons** — Criar cupom direcionado a partir do CRM (reutiliza tabela `coupons` existente)
-2. **Fidelidade** — Mostrar progresso de fidelidade no perfil do cliente (dados de `loyalty_progress`)
-3. **Avaliacoes** — Cruzar com tabela `reviews` para mostrar avaliacoes do cliente
-4. **WhatsApp** — Gerar deep links `wa.me/{phone}?text={encoded_message}` para comunicacao direta
-5. **Dashboard** — Adicionar card "Clientes Ativos" e "Taxa de Retorno" ao dashboard principal
-6. **Pedidos** — Link do pedido para o perfil do cliente no CRM
+### Arquivos a criar/modificar
+1. `src/hooks/useCRM.ts` — Adicionar calculo RFV, cohort, metricas de recorrencia
+2. `src/pages/admin/CRM.tsx` — Nova aba RFV, export CSV, melhorias na UI
+3. `src/components/admin/CustomerProfile.tsx` — Tags, notas, historico de campanhas, cupom automatico
+4. `src/components/admin/CRMInsights.tsx` — Cohort chart, diagnostico de recorrencia
+5. `src/components/admin/RFVMatrix.tsx` — Componente visual da matriz RFV (novo)
+6. `src/lib/export-reports.ts` — Funcao de export da base de clientes
+7. Migration SQL — Tabela `customer_tags` (se necessario)
 
-## Arquivos a Criar/Modificar
-
-1. **Migration SQL** — 2 tabelas novas (customer_campaigns, customer_campaign_logs) + RLS
-2. **`src/pages/admin/CRM.tsx`** — Pagina principal com 4 abas
-3. **`src/hooks/useCRM.ts`** — Hook com queries de agregacao de clientes e segmentos
-4. **`src/components/admin/CustomerProfile.tsx`** — Painel lateral de perfil do cliente
-5. **`src/components/admin/CampaignDialog.tsx`** — Criar/enviar campanha
-6. **`src/components/admin/CRMInsights.tsx`** — Dashboard de metricas do CRM
-7. **`src/App.tsx`** — Nova rota `/admin/crm`
-8. **`src/components/AdminSidebar.tsx`** — Novo item "Clientes" no grupo Negocio
-9. **`src/pages/admin/Dashboard.tsx`** — Cards de clientes ativos e taxa de retorno
-
-## Detalhes Tecnicos
-
-- Clientes sao agregados via query SQL agrupando orders por `customer_phone` (NOT NULL)
-- Toda a logica de segmentacao roda client-side sobre os dados agregados (nao precisa de tabela de clientes)
-- Campanhas de WhatsApp usam `window.open(wa.me/...)` — sem integracao de API (gratuito, sem custo)
-- Cupons direcionados reutilizam a infraestrutura existente de `coupons` + `validate_coupon`
-- Empty states com guia explicativo seguindo o padrao do CMV
+Qual fase voce quer implementar primeiro, ou quer ambas de uma vez?
 

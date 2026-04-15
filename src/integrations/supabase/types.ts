@@ -416,6 +416,39 @@ export type Database = {
         }
         Relationships: []
       }
+      restaurant_operators: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          pin_hash: string
+          restaurant_id: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          pin_hash: string
+          restaurant_id: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          pin_hash?: string
+          restaurant_id?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       restaurants: {
         Row: {
           address: string | null
@@ -628,6 +661,10 @@ export type Database = {
       validate_coupon: {
         Args: { _code: string; _order_subtotal: number; _restaurant_id: string }
         Returns: Json
+      }
+      verify_operator_pin: {
+        Args: { _operator_id: string; _pin_hash: string }
+        Returns: boolean
       }
     }
     Enums: {

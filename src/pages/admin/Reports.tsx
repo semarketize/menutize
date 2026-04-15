@@ -922,7 +922,7 @@ export default function Reports() {
                     <DollarSign className="h-4 w-4" /> Faturamento
                   </div>
                   <p className="text-2xl font-bold">{fmt(cashSalesTotal)}</p>
-                  <p className="text-xs text-muted-foreground">{cashOrders.length} vendas</p>
+                  <p className="text-xs text-muted-foreground">{filteredCashOrders.length} vendas</p>
                 </CardContent>
               </Card>
               <Card>
@@ -930,7 +930,7 @@ export default function Reports() {
                   <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
                     <TrendingUp className="h-4 w-4" /> Ticket Médio
                   </div>
-                  <p className="text-2xl font-bold">{fmt(cashOrders.length > 0 ? cashSalesTotal / cashOrders.length : 0)}</p>
+                  <p className="text-2xl font-bold">{fmt(filteredCashOrders.length > 0 ? cashSalesTotal / filteredCashOrders.length : 0)}</p>
                 </CardContent>
               </Card>
               <Card>

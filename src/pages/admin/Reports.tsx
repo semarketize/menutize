@@ -211,14 +211,14 @@ export default function Reports() {
   const unifiedFlow = useMemo(() => {
     type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal"; amount: number; description: string; category: string };
     const items: FlowItem[] = [];
-    cashOrders.forEach((o) => {
+    filteredCashOrders.forEach((o) => {
       items.push({ id: o.id, created_at: o.created_at, type: "sale", amount: Number(o.total_amount), description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`, category: channelLabels[o.order_type] || o.order_type });
     });
     movements.forEach((m) => {
       items.push({ id: m.id, created_at: m.created_at, type: m.type as "deposit" | "withdrawal", amount: Number(m.amount), description: m.reason || "—", category: (m as any).category || "Manual" });
     });
     return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [cashOrders, movements]);
+  }, [filteredCashOrders, movements]);
 
   const registerExpected = useMemo(() => {
     const map: Record<string, number> = {};

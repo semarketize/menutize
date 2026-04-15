@@ -351,22 +351,22 @@ export default function POS() {
     : 0;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)]">
+    <div className="flex flex-col h-[calc(100vh-3.5rem)] overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b bg-card shadow-sm">
-        <div className="flex items-center gap-3">
-          <h1 className="text-lg font-bold">PDV</h1>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Avatar className="h-6 w-6">
+      <div className="flex items-center justify-between px-4 py-2 border-b bg-card shadow-sm shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <h1 className="text-lg font-bold shrink-0">PDV</h1>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
+            <Avatar className="h-6 w-6 shrink-0">
               <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-bold">
                 {operator.name[0]?.toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            {operator.name}
+            <span className="truncate">{operator.name}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Cash register status & actions */}
           {!openRegister ? (
             <Button size="sm" variant="outline" onClick={() => setShowOpenDialog(true)} className="gap-1.5">
@@ -429,7 +429,7 @@ export default function POS() {
 
       {/* Cash not open warning */}
       {!openRegister && (
-        <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800/50 px-4 py-2 flex items-center justify-between">
+        <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800/50 px-4 py-2 flex items-center justify-between shrink-0">
           <p className="text-sm text-amber-700 dark:text-amber-400 font-medium flex items-center gap-2">
             <Unlock className="h-4 w-4" />
             Abra o caixa para começar a vender
@@ -441,11 +441,11 @@ export default function POS() {
       )}
 
       {/* Main content */}
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex-1 p-4 overflow-hidden">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className="flex-1 p-4 min-w-0 overflow-hidden">
           <POSProductGrid products={products} categories={categories} onAdd={handleProductClick} />
         </div>
-        <div className="w-80 shrink-0">
+        <div className="w-72 shrink-0">
           <POSCart
             items={cartItems}
             onUpdateQty={updateQty}

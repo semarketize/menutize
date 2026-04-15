@@ -407,6 +407,41 @@ export default function Reports() {
 
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
 
+  // === CMV DATA FOR DRE ===
+  const { data: cmvRecipes = [] } = useQuery({
+    queryKey: ["cmv-recipes-dre", restaurant?.id],
+    queryFn: async () => {
+      const { data: products } = await supabase.from("products").select("id").eq("restaurant_id", restaurant!.id);
+      if (!products?.length) return [];
+      const { data: recipes, error } = await supabase.from("product_recipes").select("product_id, ingredient_id, quantity, ingredients(cost_per_unit)").in("product_id", products.map(p => p.id));
+      if (error) throw error;
+      return recipes || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  const cmvIdeal = useMemo(() => {
+    if (!cmvRecipes.length || !data.orders?.length) return 0;
+    const costMap = new Map<string, number>();
+    for (const r of cmvRecipes as any[]) {
+      const pid = r.product_id;
+      const ingCost = r.ingredients?.cost_per_unit || 0;
+      costMap.set(pid, (costMap.get(pid) || 0) + ingCost * r.quantity);
+    }
+    const validStatuses = ["confirmed", "preparing", "ready", "delivered"];
+    let total = 0;
+    for (const order of data.orders) {
+      if (!validStatuses.includes(order.status)) continue;
+      const items = (order.items || []) as any[];
+      for (const item of items) {
+        if (!item.product_id) continue;
+        const cost = costMap.get(item.product_id);
+        if (cost) total += cost * item.quantity;
+      }
+    }
+    return total;
+  }, [cmvRecipes, data.orders]);
+
   // === UNIFIED FLOW (after expenses are available) ===
   const unifiedFlow = useMemo(() => {
     type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal" | "expense"; amount: number; description: string; category: string };
@@ -424,17 +459,21 @@ export default function Reports() {
     return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [filteredCashOrders, movements, expenses]);
 
-  // === DRE DATA (integrated: operational expenses + cash withdrawals + deposits) ===
+  // === DRE DATA (integrated: operational expenses + cash withdrawals + deposits + CMV) ===
   const dreData = useMemo(() => {
     const vendasPorCanal = data.orderTypeBreakdown;
     const totalAllExpenses = totalExpenses + totalCashWithdrawals;
-    const resultado = data.netRevenue + totalCashDeposits - totalAllExpenses;
+    const lucroBruto = data.netRevenue - cmvIdeal;
+    const resultado = lucroBruto + totalCashDeposits - totalAllExpenses;
     return {
       receitaBruta: data.totalRevenue,
       cancelamentos: data.cancelledCount,
       taxaCancelamento: data.cancelledRate,
       taxasEntrega: data.totalDeliveryFees,
       receitaLiquida: data.netRevenue,
+      cmvIdeal,
+      lucroBruto,
+      margemBruta: data.netRevenue > 0 ? (lucroBruto / data.netRevenue) * 100 : 0,
       totalOrders: data.totalOrders,
       avgTicket: data.avgTicket,
       vendasPorCanal,
@@ -447,7 +486,7 @@ export default function Reports() {
       totalAllExpenses,
       resultado,
     };
-  }, [data, totalExpenses, expensesByCategory, totalCashWithdrawals, withdrawalsByDRECategory, totalCashDeposits]);
+  }, [data, totalExpenses, expensesByCategory, totalCashWithdrawals, withdrawalsByDRECategory, totalCashDeposits, cmvIdeal]);
 
   // === CASH FLOW STATEMENT (integrated with operational expenses) ===
   const cashFlowStatement = useMemo(() => {

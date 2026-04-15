@@ -329,7 +329,7 @@ export default function CRM() {
         restaurantPhone={crm.restaurant?.phone}
         campaignLogs={selectedCustomer ? crm.getCustomerCampaignLogs(selectedCustomer.phone) : []}
         customerNotes={selectedCustomer ? crm.getCustomerNotes(selectedCustomer.phone) : null}
-        onSaveNotes={crm.upsertNotes}
+        onSaveNotes={(phone, tags, notes) => crm.upsertNotes({ phone, tags, notes })}
         restaurantId={crm.restaurant?.id}
       />
 

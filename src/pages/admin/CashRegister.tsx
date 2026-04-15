@@ -367,6 +367,7 @@ export default function CashRegister() {
                   <TableHead>Esperado</TableHead>
                   <TableHead>Informado</TableHead>
                   <TableHead>Diferença</TableHead>
+                  {printerConnected && <TableHead></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>

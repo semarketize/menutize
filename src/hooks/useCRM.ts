@@ -127,6 +127,22 @@ export function useCRM() {
     staleTime: 1000 * 60 * 2,
   });
 
+  const couponsQuery = useQuery({
+    queryKey: ["crm-coupons", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("coupons")
+        .select("*")
+        .eq("restaurant_id", rid!)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+
   const upsertNotesMutation = useMutation({
     mutationFn: async (payload: { phone: string; tags: string[]; notes: string }) => {
       const { error } = await supabase

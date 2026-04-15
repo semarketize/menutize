@@ -69,6 +69,7 @@ const menuGroups = [
   {
     label: "Negócio",
     items: [
+      { title: "Clientes (CRM)", url: "/admin/crm", icon: Users },
       { title: "Cupons", url: "/admin/coupons", icon: Ticket },
       { title: "CMV", url: "/admin/cmv", icon: Package },
       { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },

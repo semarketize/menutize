@@ -1,0 +1,204 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { useRestaurant } from "@/hooks/useRestaurant";
+import { useMemo } from "react";
+
+export interface CRMCustomer {
+  phone: string;
+  name: string;
+  totalOrders: number;
+  totalSpent: number;
+  avgTicket: number;
+  firstOrder: string;
+  lastOrder: string;
+  status: "new" | "active" | "inactive";
+  orderTypes: string[];
+  favoriteProducts: { name: string; count: number }[];
+}
+
+export type CustomerSegment = "all" | "new" | "active" | "inactive" | "vip" | "frequent";
+
+export function useCRM() {
+  const { user } = useAuth();
+  const { restaurant } = useRestaurant();
+  const rid = restaurant?.id;
+
+  const ordersQuery = useQuery({
+    queryKey: ["crm-orders", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      // Fetch all delivered/ready orders with customer phone
+      const { data, error } = await supabase
+        .from("orders")
+        .select("customer_phone, customer_name, total_amount, created_at, order_type, status, items")
+        .eq("restaurant_id", rid!)
+        .not("customer_phone", "is", null)
+        .in("status", ["confirmed", "preparing", "ready", "delivered"])
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const reviewsQuery = useQuery({
+    queryKey: ["crm-reviews", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("reviews")
+        .select("customer_phone, rating, comment, created_at, order_id")
+        .eq("restaurant_id", rid!);
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const loyaltyQuery = useQuery({
+    queryKey: ["crm-loyalty", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("loyalty_progress")
+        .select("customer_phone, orders_count, last_reward_at")
+        .eq("restaurant_id", rid!);
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const campaignsQuery = useQuery({
+    queryKey: ["crm-campaigns", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_campaigns")
+        .select("*")
+        .eq("restaurant_id", rid!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const customers = useMemo<CRMCustomer[]>(() => {
+    if (!ordersQuery.data) return [];
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const map = new Map<string, {
+      name: string;
+      orders: typeof ordersQuery.data;
+    }>();
+
+    for (const o of ordersQuery.data) {
+      if (!o.customer_phone) continue;
+      const phone = o.customer_phone;
+      if (!map.has(phone)) {
+        map.set(phone, { name: o.customer_name || "Sem nome", orders: [] });
+      }
+      map.get(phone)!.orders.push(o);
+    }
+
+    return Array.from(map.entries()).map(([phone, { name, orders }]) => {
+      const totalSpent = orders.reduce((s, o) => s + (o.total_amount || 0), 0);
+      const sorted = [...orders].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      const lastOrder = sorted[0]?.created_at || "";
+      const firstOrder = sorted[sorted.length - 1]?.created_at || "";
+      const lastDate = new Date(lastOrder);
+
+      let status: CRMCustomer["status"] = "active";
+      if (orders.length === 1) status = "new";
+      else if (lastDate < thirtyDaysAgo) status = "inactive";
+
+      // Favorite products
+      const prodCount = new Map<string, number>();
+      for (const o of orders) {
+        const items = o.items as any[];
+        if (Array.isArray(items)) {
+          for (const item of items) {
+            const n = item.name || item.product_name || "Desconhecido";
+            prodCount.set(n, (prodCount.get(n) || 0) + (item.quantity || 1));
+          }
+        }
+      }
+      const favoriteProducts = Array.from(prodCount.entries())
+        .map(([n, count]) => ({ name: n, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 5);
+
+      return {
+        phone,
+        name,
+        totalOrders: orders.length,
+        totalSpent,
+        avgTicket: totalSpent / orders.length,
+        firstOrder,
+        lastOrder,
+        status,
+        orderTypes: [...new Set(orders.map(o => o.order_type))],
+        favoriteProducts,
+      };
+    }).sort((a, b) => b.totalSpent - a.totalSpent);
+  }, [ordersQuery.data]);
+
+  const segments = useMemo(() => {
+    const total = customers.length;
+    if (total === 0) return { all: 0, new: 0, active: 0, inactive: 0, vip: 0, frequent: 0 };
+    const vipThreshold = Math.max(1, Math.floor(total * 0.1));
+    const sortedBySpent = [...customers].sort((a, b) => b.totalSpent - a.totalSpent);
+    const vipPhones = new Set(sortedBySpent.slice(0, vipThreshold).map(c => c.phone));
+    return {
+      all: total,
+      new: customers.filter(c => c.status === "new").length,
+      active: customers.filter(c => c.status === "active").length,
+      inactive: customers.filter(c => c.status === "inactive").length,
+      vip: vipPhones.size,
+      frequent: customers.filter(c => c.totalOrders >= 5).length,
+    };
+  }, [customers]);
+
+  const filterBySegment = (segment: CustomerSegment): CRMCustomer[] => {
+    if (segment === "all") return customers;
+    if (segment === "new") return customers.filter(c => c.status === "new");
+    if (segment === "active") return customers.filter(c => c.status === "active");
+    if (segment === "inactive") return customers.filter(c => c.status === "inactive");
+    if (segment === "frequent") return customers.filter(c => c.totalOrders >= 5);
+    if (segment === "vip") {
+      const n = Math.max(1, Math.floor(customers.length * 0.1));
+      const sorted = [...customers].sort((a, b) => b.totalSpent - a.totalSpent);
+      return sorted.slice(0, n);
+    }
+    return customers;
+  };
+
+  const getCustomerReviews = (phone: string) => {
+    return (reviewsQuery.data || []).filter(r => r.customer_phone === phone);
+  };
+
+  const getCustomerLoyalty = (phone: string) => {
+    return (loyaltyQuery.data || []).find(l => l.customer_phone === phone) || null;
+  };
+
+  const getCustomerOrders = (phone: string) => {
+    return (ordersQuery.data || []).filter(o => o.customer_phone === phone);
+  };
+
+  return {
+    customers,
+    segments,
+    filterBySegment,
+    getCustomerReviews,
+    getCustomerLoyalty,
+    getCustomerOrders,
+    campaigns: campaignsQuery.data || [],
+    isLoading: ordersQuery.isLoading,
+    isError: ordersQuery.isError,
+    refetch: ordersQuery.refetch,
+    restaurant,
+  };
+}

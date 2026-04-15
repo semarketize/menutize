@@ -189,6 +189,83 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_campaign_logs: {
+        Row: {
+          campaign_id: string
+          coupon_code: string | null
+          customer_name: string | null
+          customer_phone: string
+          id: string
+          sent_at: string
+        }
+        Insert: {
+          campaign_id: string
+          coupon_code?: string | null
+          customer_name?: string | null
+          customer_phone: string
+          id?: string
+          sent_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          coupon_code?: string | null
+          customer_name?: string | null
+          customer_phone?: string
+          id?: string
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_campaign_logs_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "customer_campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_campaigns: {
+        Row: {
+          coupon_id: string | null
+          created_at: string
+          id: string
+          message_template: string | null
+          name: string
+          restaurant_id: string
+          sent_count: number
+          status: string
+          target_segment: Json | null
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          coupon_id?: string | null
+          created_at?: string
+          id?: string
+          message_template?: string | null
+          name: string
+          restaurant_id: string
+          sent_count?: number
+          status?: string
+          target_segment?: Json | null
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          coupon_id?: string | null
+          created_at?: string
+          id?: string
+          message_template?: string | null
+          name?: string
+          restaurant_id?: string
+          sent_count?: number
+          status?: string
+          target_segment?: Json | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ingredients: {
         Row: {
           cost_per_unit: number

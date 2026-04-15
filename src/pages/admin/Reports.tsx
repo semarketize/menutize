@@ -85,6 +85,8 @@ export default function Reports() {
   const [compareMode, setCompareMode] = useState<"auto" | "prev_month" | "custom">("auto");
   const [compareStart, setCompareStart] = useState<Date>(subDays(new Date(), 14));
   const [compareEnd, setCompareEnd] = useState<Date>(subDays(new Date(), 8));
+  const [showExpense, setShowExpense] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<any>(null);
 
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();

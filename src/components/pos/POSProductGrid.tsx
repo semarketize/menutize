@@ -66,7 +66,7 @@ export function POSProductGrid({ products, categories, onAdd }: Props) {
       </div>
 
       {/* Product grid */}
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 overflow-y-auto flex-1">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 overflow-y-auto flex-1 content-start">
         {filtered.map((product) => {
           const onSale = isSaleActiveToday(product as any);
           const price = onSale && product.sale_price ? product.sale_price : product.price;
@@ -77,29 +77,33 @@ export function POSProductGrid({ products, categories, onAdd }: Props) {
               key={product.id}
               disabled={paused}
               onClick={() => onAdd(product)}
-              className="relative flex flex-col items-center p-2 rounded-lg border border-border/60 bg-card hover:border-primary/50 hover:shadow-sm transition-all text-center disabled:opacity-40 disabled:cursor-not-allowed group"
+              className="relative flex items-center gap-2 p-1.5 rounded-lg border border-border/60 bg-card hover:border-primary/50 hover:shadow-sm transition-all text-left disabled:opacity-40 disabled:cursor-not-allowed h-fit"
             >
               {onSale && (
-                <span className="absolute top-1 right-1 bg-destructive text-destructive-foreground text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">
-                  OFERTA
+                <span className="absolute top-0.5 right-0.5 bg-destructive text-destructive-foreground text-[8px] font-bold px-1 py-0.5 rounded-full leading-none z-10">
+                  %
                 </span>
               )}
               {product.image_url ? (
                 <img
                   src={product.image_url}
                   alt={product.name}
-                  className="h-12 w-12 rounded-md object-cover mb-1"
+                  className="h-10 w-10 rounded-md object-cover shrink-0"
                 />
               ) : (
-                <div className="h-12 w-12 rounded-md bg-muted flex items-center justify-center mb-1">
-                  <UtensilsCrossed className="h-5 w-5 text-muted-foreground/50" />
+                <div className="h-10 w-10 rounded-md bg-muted flex items-center justify-center shrink-0">
+                  <UtensilsCrossed className="h-4 w-4 text-muted-foreground/50" />
                 </div>
               )}
-              <span className="text-[11px] font-medium leading-tight line-clamp-2">{product.name}</span>
-              <span className="text-[11px] font-bold text-primary mt-0.5">{fmt(price)}</span>
-              {onSale && product.sale_price && (
-                <span className="text-[9px] text-muted-foreground line-through">{fmt(product.price)}</span>
-              )}
+              <div className="flex flex-col min-w-0">
+                <span className="text-[11px] font-medium leading-tight line-clamp-2">{product.name}</span>
+                <div className="flex items-center gap-1 mt-0.5">
+                  <span className="text-[11px] font-bold text-primary">{fmt(price)}</span>
+                  {onSale && product.sale_price && (
+                    <span className="text-[9px] text-muted-foreground line-through">{fmt(product.price)}</span>
+                  )}
+                </div>
+              </div>
             </button>
           );
         })}

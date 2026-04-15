@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { Skeleton } from "@/components/ui/skeleton";
+import LoadingScreen from "@/components/LoadingScreen";
 
 // Eager-loaded (critical path)
 import Auth from "./pages/Auth";
@@ -56,15 +56,7 @@ const queryClient = new QueryClient({
 });
 
 function PageLoader() {
-  return (
-    <div className="flex items-center justify-center min-h-screen">
-      <div className="space-y-4 w-full max-w-md px-4">
-        <Skeleton className="h-8 w-48 mx-auto" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-3/4" />
-      </div>
-    </div>
-  );
+  return <LoadingScreen />;
 }
 
 const App = () => (

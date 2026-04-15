@@ -144,11 +144,7 @@ export default function AdminLayout() {
   const { user, isAdmin, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-pulse text-primary text-lg">Carregando...</div>
-      </div>
-    );
+    return <LoadingScreen message="Carregando painel..." />;
   }
 
   if (!user) return <Navigate to="/auth" replace />;

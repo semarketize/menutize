@@ -44,6 +44,7 @@ import {
   Loader2,
   Printer,
   ChevronDown,
+  BarChart3,
 } from "lucide-react";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import { format } from "date-fns";

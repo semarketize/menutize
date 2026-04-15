@@ -5,6 +5,8 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { hashPin } from "@/lib/pin-hash";
+import { buildCashClosingReceipt } from "@/lib/thermal-printer";
+import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, DollarSign, ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Loader2, Trash2, UserPlus } from "lucide-react";
+import { Plus, DollarSign, ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Loader2, Trash2, UserPlus, Printer } from "lucide-react";
 import { format } from "date-fns";
 
 const fmt = (v: number) =>
@@ -26,6 +28,7 @@ export default function CashRegister() {
   const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { printRaw, isConnected: printerConnected } = useThermalPrinter();
 
   const [showOperatorDialog, setShowOperatorDialog] = useState(false);
   const [newOpName, setNewOpName] = useState("");
@@ -162,19 +165,44 @@ export default function CashRegister() {
       // Calculate expected
       const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
       const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
-      // TODO: add cash sales total
       const expected = Number(openRegister.opening_amount) + deposits - withdrawals;
+      const closedAt = new Date().toISOString();
 
       const { error } = await supabase
         .from("cash_registers")
         .update({
           status: "closed" as any,
-          closed_at: new Date().toISOString(),
+          closed_at: closedAt,
           closing_amount: closingAmount,
           expected_closing_amount: expected,
         })
         .eq("id", openRegister.id);
       if (error) throw error;
+
+      // Print closing receipt
+      if (printerConnected) {
+        try {
+          const receipt = buildCashClosingReceipt({
+            restaurantName: restaurant?.name || "",
+            openedAt: openRegister.opened_at,
+            closedAt,
+            openingAmount: Number(openRegister.opening_amount),
+            expectedAmount: expected,
+            closingAmount,
+            deposits,
+            withdrawals,
+            movements: movements.map((m) => ({
+              type: m.type,
+              amount: Number(m.amount),
+              reason: m.reason,
+              time: format(new Date(m.created_at), "HH:mm"),
+            })),
+          });
+          await printRaw(receipt);
+        } catch {
+          // Ignore print errors
+        }
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["open_cash_register"] });
@@ -339,6 +367,7 @@ export default function CashRegister() {
                   <TableHead>Esperado</TableHead>
                   <TableHead>Informado</TableHead>
                   <TableHead>Diferença</TableHead>
+                  {printerConnected && <TableHead></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -354,6 +383,36 @@ export default function CashRegister() {
                       <TableCell className={diff < 0 ? "text-destructive font-medium" : diff > 0 ? "text-success font-medium" : ""}>
                         {diff > 0 ? "+" : ""}{fmt(diff)}
                       </TableCell>
+                      {printerConnected && (
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={async () => {
+                              try {
+                                const receipt = buildCashClosingReceipt({
+                                  restaurantName: restaurant?.name || "",
+                                  openedAt: r.opened_at,
+                                  closedAt: r.closed_at || new Date().toISOString(),
+                                  openingAmount: Number(r.opening_amount),
+                                  expectedAmount: Number(r.expected_closing_amount || 0),
+                                  closingAmount: Number(r.closing_amount || 0),
+                                  deposits: 0,
+                                  withdrawals: 0,
+                                  movements: [],
+                                });
+                                await printRaw(receipt);
+                                toast({ title: "Resumo impresso!" });
+                              } catch {
+                                toast({ title: "Erro ao imprimir", variant: "destructive" });
+                              }
+                            }}
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   );
                 })}

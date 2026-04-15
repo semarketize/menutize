@@ -12,6 +12,7 @@ interface ThermalPrinterContextType {
   connectBluetooth: () => Promise<void>;
   disconnect: () => Promise<void>;
   printOrder: (order: ThermalOrderData, restaurantName?: string) => Promise<void>;
+  printRaw: (data: Uint8Array) => Promise<void>;
   printTest: () => Promise<void>;
   isUSBSupported: boolean;
   isBluetoothSupported: boolean;
@@ -27,6 +28,7 @@ const ThermalPrinterContext = createContext<ThermalPrinterContextType>({
   connectBluetooth: async () => {},
   disconnect: async () => {},
   printOrder: async () => {},
+  printRaw: async () => {},
   printTest: async () => {},
   isUSBSupported: false,
   isBluetoothSupported: false,
@@ -98,6 +100,15 @@ export function ThermalPrinterProvider({ children }: { children: ReactNode }) {
     }
   }, [syncState]);
 
+  const printRaw = useCallback(async (data: Uint8Array) => {
+    try {
+      await printerRef.current.printRaw(data);
+    } catch (e: any) {
+      syncState();
+      throw e;
+    }
+  }, [syncState]);
+
   const printTest = useCallback(async () => {
     try {
       await printerRef.current.printTest();
@@ -120,6 +131,7 @@ export function ThermalPrinterProvider({ children }: { children: ReactNode }) {
         connectBluetooth,
         disconnect,
         printOrder,
+        printRaw,
         printTest,
         isUSBSupported: ThermalPrinter.isUSBSupported,
         isBluetoothSupported: ThermalPrinter.isBluetoothSupported,

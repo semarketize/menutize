@@ -68,7 +68,7 @@ export function POSProductGrid({ products, categories, onAdd }: Props) {
       {/* Product grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 overflow-y-auto flex-1">
         {filtered.map((product) => {
-          const onSale = isOnSaleNow(product as any);
+          const onSale = isSaleActiveToday(product as any);
           const price = onSale && product.sale_price ? product.sale_price : product.price;
           const paused = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
 

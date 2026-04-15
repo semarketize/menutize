@@ -70,8 +70,7 @@ const menuGroups = [
     label: "Negócio",
     items: [
       { title: "Cupons", url: "/admin/coupons", icon: Ticket },
-      { title: "Relatórios Financeiros", url: "/admin/reports", icon: BarChart3 },
-      { title: "Relatório Caixa", url: "/admin/cash-report", icon: FileBarChart },
+      { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
       { title: "Avaliações", url: "/admin/reviews", icon: Star },
     ],
   },

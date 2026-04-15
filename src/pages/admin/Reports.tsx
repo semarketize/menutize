@@ -1,9 +1,16 @@
 import { useState, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useRestaurant } from "@/hooks/useRestaurant";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { format, subDays, startOfMonth } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import {
   CalendarIcon, DollarSign, ShoppingBag, TrendingUp, TrendingDown, XCircle,
-  ArrowUpRight, ArrowDownRight, Minus, Clock, CalendarDays, Lightbulb,
-  BarChart3, Receipt, Target, Repeat,
+  ArrowUpRight, ArrowDownRight, Clock, CalendarDays, Lightbulb,
+  BarChart3, Receipt, Target, Repeat, Download, CreditCard, Users,
+  Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -16,9 +23,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useReports } from "@/hooks/useReports";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { SalesCharts } from "@/components/admin/SalesCharts";
+import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 
 const COLORS = [
   "hsl(var(--primary))",
@@ -28,12 +38,44 @@ const COLORS = [
   "hsl(var(--chart-5, 340 75% 55%))",
 ];
 
+const channelLabels: Record<string, string> = {
+  counter: "Balcão",
+  delivery: "Delivery",
+  pickup: "Retirada",
+  dine_in: "Mesa",
+};
+
+const channelIcons: Record<string, React.ReactNode> = {
+  counter: <Store className="h-3.5 w-3.5" />,
+  delivery: <Truck className="h-3.5 w-3.5" />,
+  pickup: <ShoppingBag className="h-3.5 w-3.5" />,
+  dine_in: <UtensilsCrossed className="h-3.5 w-3.5" />,
+};
+
+const paymentLabels: Record<string, string> = {
+  pix: "PIX",
+  credit_card: "Cartão Crédito",
+  debit_card: "Cartão Débito",
+  cash: "Dinheiro",
+  other: "Outro",
+};
+
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "custom";
 
+const fmt = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtDate = (d: string) =>
+  new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+
 export default function Reports() {
+  const { restaurant } = useRestaurant();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+
   const [preset, setPreset] = useState<Preset>("7d");
   const [customStart, setCustomStart] = useState<Date>(subDays(new Date(), 7));
   const [customEnd, setCustomEnd] = useState<Date>(new Date());
+  const [showMovement, setShowMovement] = useState(false);
 
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();
@@ -48,7 +90,6 @@ export default function Reports() {
   }, [preset, customStart, customEnd]);
 
   const data = useReports(startDate, endDate);
-  const fmt = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
   const presets: { key: Preset; label: string }[] = [
     { key: "today", label: "Hoje" },
@@ -59,10 +100,180 @@ export default function Reports() {
     { key: "custom", label: "Personalizado" },
   ];
 
+  // === CASH TAB DATA ===
+  const rangeStart = format(startDate, "yyyy-MM-dd'T'00:00:00");
+  const rangeEnd = format(endDate, "yyyy-MM-dd'T'23:59:59");
+
+  const { data: cashOrders = [] } = useQuery({
+    queryKey: ["reports-cash-orders", restaurant?.id, rangeStart, rangeEnd],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .gte("created_at", rangeStart)
+        .lte("created_at", rangeEnd)
+        .neq("status", "cancelled")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  const { data: registers = [] } = useQuery({
+    queryKey: ["reports-cash-registers", restaurant?.id, rangeStart, rangeEnd],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("cash_registers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .gte("opened_at", rangeStart)
+        .lte("opened_at", rangeEnd)
+        .order("opened_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  const { data: operatorProfiles = [] } = useQuery({
+    queryKey: ["reports-operator-profiles", registers.map((r) => r.operator_id)],
+    queryFn: async () => {
+      const ids = [...new Set(registers.map((r) => r.operator_id))];
+      if (ids.length === 0) return [];
+      const { data, error } = await supabase.from("profiles").select("user_id, full_name").in("user_id", ids);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: registers.length > 0,
+  });
+
+  const operatorNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    operatorProfiles.forEach((p) => { map[p.user_id] = p.full_name || "Sem nome"; });
+    return map;
+  }, [operatorProfiles]);
+
+  const { data: movements = [] } = useQuery({
+    queryKey: ["reports-cash-movements", registers.map((r) => r.id)],
+    queryFn: async () => {
+      const ids = registers.map((r) => r.id);
+      if (ids.length === 0) return [];
+      const { data, error } = await supabase.from("cash_movements").select("*").in("cash_register_id", ids).order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: registers.length > 0,
+  });
+
+  const { data: openRegister } = useQuery({
+    queryKey: ["open_cash_register", restaurant?.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("cash_registers").select("*").eq("restaurant_id", restaurant!.id).eq("status", "open").maybeSingle();
+      return data;
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  const addMovement = useMutation({
+    mutationFn: async ({ type, amount, reason, category }: { type: "withdrawal" | "deposit"; amount: number; reason: string; category?: string }) => {
+      if (!openRegister) throw new Error("Nenhum caixa aberto");
+      const { error } = await supabase.from("cash_movements").insert({
+        cash_register_id: openRegister.id, type: type as any, amount, reason, category, operator_id: user!.id,
+      } as any);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["reports-cash-movements"] });
+      toast({ title: "Movimentação registrada!" });
+      setShowMovement(false);
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
+  // Cash computed values
+  const manualDeposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+  const manualWithdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+  const cashSalesTotal = cashOrders.reduce((s, o) => s + Number(o.total_amount), 0);
+  const totalEntries = cashSalesTotal + manualDeposits;
+  const totalExits = manualWithdrawals;
+
+  const unifiedFlow = useMemo(() => {
+    type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal"; amount: number; description: string; category: string };
+    const items: FlowItem[] = [];
+    cashOrders.forEach((o) => {
+      items.push({ id: o.id, created_at: o.created_at, type: "sale", amount: Number(o.total_amount), description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`, category: channelLabels[o.order_type] || o.order_type });
+    });
+    movements.forEach((m) => {
+      items.push({ id: m.id, created_at: m.created_at, type: m.type as "deposit" | "withdrawal", amount: Number(m.amount), description: m.reason || "—", category: (m as any).category || "Manual" });
+    });
+    return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [cashOrders, movements]);
+
+  const registerExpected = useMemo(() => {
+    const map: Record<string, number> = {};
+    registers.forEach((r) => {
+      if (r.status === "closed") {
+        map[r.id] = Number(r.expected_closing_amount || 0);
+      } else {
+        const regMov = movements.filter((m) => m.cash_register_id === r.id);
+        const deps = regMov.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+        const wds = regMov.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+        const cs = cashOrders.filter((o) => o.payment_method === "cash" && new Date(o.created_at) >= new Date(r.opened_at)).reduce((s, o) => s + Number(o.total_amount), 0);
+        map[r.id] = Number(r.opening_amount) + deps - wds + cs;
+      }
+    });
+    return map;
+  }, [registers, movements, cashOrders]);
+
+  // CSV Export (all data)
+  const exportCSV = () => {
+    const sep = ";";
+    const lines: string[] = [];
+    lines.push(`Relatório Financeiro - ${restaurant?.name || ""}`);
+    lines.push(`Período: ${format(startDate, "dd/MM/yyyy")} a ${format(endDate, "dd/MM/yyyy")}`);
+    lines.push("");
+    lines.push("=== RESUMO ===");
+    lines.push(`Faturamento Bruto${sep}${data.totalRevenue.toFixed(2)}`);
+    lines.push(`Faturamento Líquido${sep}${data.netRevenue.toFixed(2)}`);
+    lines.push(`Ticket Médio${sep}${data.avgTicket.toFixed(2)}`);
+    lines.push(`Total de Pedidos${sep}${data.totalOrders}`);
+    lines.push(`Cancelados${sep}${data.cancelledCount}`);
+    lines.push("");
+    lines.push("=== VENDAS POR DIA ===");
+    lines.push(`Data${sep}Vendas${sep}Pedidos`);
+    data.dailySales.forEach((d) => lines.push(`${d.date}${sep}${d.total.toFixed(2)}${sep}${d.count}`));
+    lines.push("");
+    lines.push("=== FLUXO DE CAIXA ===");
+    lines.push(`Data${sep}Tipo${sep}Valor${sep}Categoria${sep}Descrição`);
+    unifiedFlow.forEach((item) => {
+      const typeLabel = item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída";
+      lines.push(`${fmtDate(item.created_at)}${sep}${typeLabel}${sep}${item.amount.toFixed(2)}${sep}${item.category}${sep}${item.description}`);
+    });
+    lines.push("");
+    lines.push("=== TURNOS ===");
+    lines.push(`Operador${sep}Abertura${sep}Fechamento${sep}Abertura (R$)${sep}Esperado${sep}Fechamento (R$)${sep}Diferença${sep}Status`);
+    registers.forEach((r) => {
+      const expected = registerExpected[r.id] || 0;
+      const closing = Number(r.closing_amount || 0);
+      const diff = r.status === "closed" ? closing - expected : 0;
+      lines.push(`${operatorNameMap[r.operator_id] || "—"}${sep}${fmtDate(r.opened_at)}${sep}${r.closed_at ? fmtDate(r.closed_at) : "-"}${sep}${Number(r.opening_amount).toFixed(2)}${sep}${expected.toFixed(2)}${sep}${r.status === "closed" ? closing.toFixed(2) : "-"}${sep}${r.status === "closed" ? diff.toFixed(2) : "-"}${sep}${r.status === "closed" ? "Fechado" : "Aberto"}`);
+    });
+
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `relatorio-financeiro-${format(new Date(), "yyyy-MM-dd")}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Relatórios Financeiros"
+        title="Relatórios"
         description="Visão completa da operação financeira do seu restaurante"
         icon={<BarChart3 className="h-6 w-6 text-primary" />}
       />
@@ -81,6 +292,11 @@ export default function Reports() {
             <DatePicker date={customEnd} onSelect={(d) => d && setCustomEnd(d)} />
           </div>
         )}
+        <div className="ml-auto">
+          <Button onClick={exportCSV} variant="outline" size="sm" className="gap-2">
+            <Download className="h-4 w-4" /> Exportar CSV
+          </Button>
+        </div>
       </div>
 
       {data.isLoading ? (
@@ -88,54 +304,54 @@ export default function Reports() {
           {[...Array(8)].map((_, i) => <Skeleton key={i} className="h-28" />)}
         </div>
       ) : (
-        <>
-          {/* KPI Row 1 */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <KPICard icon={DollarSign} title="Faturamento Bruto" value={fmt(data.totalRevenue)} delta={data.revenueDelta} color="emerald" />
-            <KPICard icon={TrendingUp} title="Ticket Médio" value={fmt(data.avgTicket)} delta={data.ticketDelta} color="blue" />
-            <KPICard icon={ShoppingBag} title="Total de Pedidos" value={String(data.totalOrders)} delta={data.ordersDelta} color="violet" />
-            <KPICard icon={XCircle} title="Cancelados" value={`${data.cancelledCount} (${data.cancelledRate.toFixed(1)}%)`} color="red" />
-          </div>
+        <Tabs defaultValue="overview" className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="overview">Visão Geral</TabsTrigger>
+            <TabsTrigger value="sales">Vendas</TabsTrigger>
+            <TabsTrigger value="cash">Caixa</TabsTrigger>
+          </TabsList>
 
-          {/* KPI Row 2 */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <KPICard icon={Receipt} title="Faturamento Líquido" value={fmt(data.netRevenue)} subtitle={`Taxas: ${fmt(data.totalDeliveryFees)}`} color="emerald" />
-            <KPICard icon={Target} title="Taxa de Conversão" value={`${data.conversionRate.toFixed(1)}%`} subtitle="Pedidos concluídos vs total" color="blue" />
-            <KPICard
-              icon={Repeat}
-              title="Melhor Canal"
-              value={data.bestChannel ? `${data.bestChannel.label}` : "—"}
-              subtitle={data.bestChannel ? `${fmt(data.bestChannel.total)} (${data.bestChannel.percentage.toFixed(0)}%)` : ""}
-              color="violet"
-            />
-            <KPICard icon={CalendarDays} title="Pedidos/Dia" value={data.ordersPerDay.toFixed(1)} subtitle="Média diária" color="amber" />
-          </div>
+          {/* === VISÃO GERAL === */}
+          <TabsContent value="overview" className="space-y-6">
+            {/* KPI Row 1 */}
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <KPICard icon={DollarSign} title="Faturamento Bruto" value={fmt(data.totalRevenue)} delta={data.revenueDelta} color="emerald" />
+              <KPICard icon={TrendingUp} title="Ticket Médio" value={fmt(data.avgTicket)} delta={data.ticketDelta} color="blue" />
+              <KPICard icon={ShoppingBag} title="Total de Pedidos" value={String(data.totalOrders)} delta={data.ordersDelta} color="violet" />
+              <KPICard icon={XCircle} title="Cancelados" value={`${data.cancelledCount} (${data.cancelledRate.toFixed(1)}%)`} color="red" />
+            </div>
 
-          {/* Insights */}
-          {data.insights.length > 0 && (
-            <Card className="border-primary/20 bg-primary/5">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Lightbulb className="h-4 w-4 text-primary" />
-                  Insights Automáticos
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {data.insights.map((insight, i) => (
-                    <div key={i} className="flex items-start gap-2 text-sm">
-                      <span className="text-primary font-bold">•</span>
-                      <span className="text-foreground">{insight}</span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
+            {/* KPI Row 2 */}
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <KPICard icon={Receipt} title="Faturamento Líquido" value={fmt(data.netRevenue)} subtitle={`Taxas: ${fmt(data.totalDeliveryFees)}`} color="emerald" />
+              <KPICard icon={Target} title="Taxa de Conversão" value={`${data.conversionRate.toFixed(1)}%`} subtitle="Pedidos concluídos vs total" color="blue" />
+              <KPICard icon={Repeat} title="Melhor Canal" value={data.bestChannel ? data.bestChannel.label : "—"} subtitle={data.bestChannel ? `${fmt(data.bestChannel.total)} (${data.bestChannel.percentage.toFixed(0)}%)` : ""} color="violet" />
+              <KPICard icon={CalendarDays} title="Pedidos/Dia" value={data.ordersPerDay.toFixed(1)} subtitle="Média diária" color="amber" />
+            </div>
 
-          {/* Charts row 1: Daily evolution + Order type pie */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2 border-border/40">
+            {/* Insights */}
+            {data.insights.length > 0 && (
+              <Card className="border-primary/20 bg-primary/5">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <Lightbulb className="h-4 w-4 text-primary" /> Insights Automáticos
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {data.insights.map((insight, i) => (
+                      <div key={i} className="flex items-start gap-2 text-sm">
+                        <span className="text-primary font-bold">•</span>
+                        <span className="text-foreground">{insight}</span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Daily evolution */}
+            <Card className="border-border/40">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold">Evolução Diária</CardTitle>
               </CardHeader>
@@ -155,10 +371,7 @@ export default function Reports() {
                       <YAxis yAxisId="right" orientation="right" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
                       <Tooltip
                         contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }}
-                        formatter={(value: number, name: string) => [
-                          name === "total" ? fmt(value) : value,
-                          name === "total" ? "Vendas" : "Pedidos",
-                        ]}
+                        formatter={(value: number, name: string) => [name === "total" ? fmt(value) : value, name === "total" ? "Vendas" : "Pedidos"]}
                       />
                       <Area yAxisId="left" type="monotone" dataKey="total" stroke="hsl(var(--primary))" fill="url(#gradTotal)" strokeWidth={2} />
                       <Line yAxisId="right" type="monotone" dataKey="count" stroke="hsl(var(--chart-2, 160 60% 45%))" strokeWidth={2} dot={false} />
@@ -169,190 +382,171 @@ export default function Reports() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
 
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">Por Tipo de Pedido</CardTitle>
-              </CardHeader>
-              <CardContent className="h-72">
-                {data.orderTypeBreakdown.length > 0 ? (
+          {/* === VENDAS === */}
+          <TabsContent value="sales" className="space-y-6">
+            {/* Order type pie + Channel bars */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold">Por Tipo de Pedido</CardTitle>
+                </CardHeader>
+                <CardContent className="h-72">
+                  {data.orderTypeBreakdown.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={data.orderTypeBreakdown} dataKey="total" nameKey="label" cx="50%" cy="50%" outerRadius={75}
+                          label={({ label, percentage }) => `${label} ${percentage.toFixed(0)}%`}>
+                          {data.orderTypeBreakdown.map((_, i) => (<Cell key={i} fill={COLORS[i % COLORS.length]} />))}
+                        </Pie>
+                        <Tooltip formatter={(value: number) => [fmt(value), "Receita"]} />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  ) : (<EmptyChart />)}
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold">Receita por Canal</CardTitle>
+                </CardHeader>
+                <CardContent className="h-72">
+                  {data.orderTypeBreakdown.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.orderTypeBreakdown} layout="vertical">
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                        <XAxis type="number" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
+                        <YAxis type="category" dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} width={80} />
+                        <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number) => [fmt(value), "Receita"]} />
+                        <Bar dataKey="total" fill="hsl(var(--chart-2, 160 60% 45%))" radius={[0, 4, 4, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (<EmptyChart />)}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Hourly + Weekday */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <Clock className="h-4 w-4" /> Análise por Horário
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={data.orderTypeBreakdown} dataKey="total" nameKey="label" cx="50%" cy="50%" outerRadius={75}
-                        label={({ label, percentage }) => `${label} ${percentage.toFixed(0)}%`}
-                      >
-                        {data.orderTypeBreakdown.map((_, i) => (
-                          <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(value: number) => [fmt(value), "Receita"]} />
-                      <Legend />
-                    </PieChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <EmptyChart />
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Charts row 2: Hourly + Channel bars */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Clock className="h-4 w-4" /> Análise por Horário
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.hourlyData}>
-                    <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
-                    <XAxis dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
-                    <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }}
-                      formatter={(value: number, name: string) => [
-                        name === "count" ? value : fmt(value),
-                        name === "count" ? "Pedidos" : "Receita",
-                      ]}
-                    />
-                    <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">Receita por Canal</CardTitle>
-              </CardHeader>
-              <CardContent className="h-64">
-                {data.orderTypeBreakdown.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.orderTypeBreakdown} layout="vertical">
+                    <BarChart data={data.hourlyData}>
                       <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
-                      <XAxis type="number" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
-                      <YAxis type="category" dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} width={80} />
-                      <Tooltip
-                        contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }}
-                        formatter={(value: number) => [fmt(value), "Receita"]}
-                      />
-                      <Bar dataKey="total" fill="hsl(var(--chart-2, 160 60% 45%))" radius={[0, 4, 4, 0]} />
+                      <XAxis dataKey="label" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                      <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number, name: string) => [name === "count" ? value : fmt(value), name === "count" ? "Pedidos" : "Receita"]} />
+                      <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
-                ) : (
-                  <EmptyChart />
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                </CardContent>
+              </Card>
 
-          {/* Weekday table + Payments */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4" /> Resumo por Dia da Semana
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Dia</TableHead>
-                      <TableHead className="text-right">Pedidos</TableHead>
-                      <TableHead className="text-right">Receita</TableHead>
-                      <TableHead className="text-right">Ticket Médio</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.weekdayData.map((w) => (
-                      <TableRow key={w.day} className={w.day === data.bestWeekday?.day && w.total > 0 ? "bg-primary/5" : ""}>
-                        <TableCell className="font-medium">
-                          {w.day}
-                          {w.day === data.bestWeekday?.day && w.total > 0 && (
-                            <Badge variant="secondary" className="ml-2 text-[10px]">Melhor</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">{w.count}</TableCell>
-                        <TableCell className="text-right">{fmt(w.total)}</TableCell>
-                        <TableCell className="text-right">{fmt(w.avgTicket)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">Métodos de Pagamento</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {data.paymentBreakdown.length > 0 ? (
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4" /> Resumo por Dia da Semana
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Método</TableHead>
+                        <TableHead>Dia</TableHead>
                         <TableHead className="text-right">Pedidos</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                        <TableHead className="text-right">%</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {data.paymentBreakdown.map((p) => (
-                        <TableRow key={p.method}>
-                          <TableCell>{p.label}</TableCell>
-                          <TableCell className="text-right">{p.count}</TableCell>
-                          <TableCell className="text-right">{fmt(p.total)}</TableCell>
-                          <TableCell className="text-right">{p.percentage.toFixed(1)}%</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Sem dados no período.</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Product tables */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">Top 10 Produtos</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {data.productRanking.length > 0 ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>#</TableHead>
-                        <TableHead>Produto</TableHead>
-                        <TableHead className="text-right">Qtd</TableHead>
                         <TableHead className="text-right">Receita</TableHead>
-                        <TableHead className="text-right">%</TableHead>
+                        <TableHead className="text-right">Ticket Médio</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.productRanking.map((p, i) => (
-                        <TableRow key={p.name}>
-                          <TableCell className="font-medium">{i + 1}</TableCell>
-                          <TableCell>{p.name}</TableCell>
-                          <TableCell className="text-right">{p.quantity}</TableCell>
-                          <TableCell className="text-right">{fmt(p.revenue)}</TableCell>
-                          <TableCell className="text-right">{p.revenueShare.toFixed(1)}%</TableCell>
+                      {data.weekdayData.map((w) => (
+                        <TableRow key={w.day} className={w.day === data.bestWeekday?.day && w.total > 0 ? "bg-primary/5" : ""}>
+                          <TableCell className="font-medium">
+                            {w.day}
+                            {w.day === data.bestWeekday?.day && w.total > 0 && <Badge variant="secondary" className="ml-2 text-[10px]">Melhor</Badge>}
+                          </TableCell>
+                          <TableCell className="text-right">{w.count}</TableCell>
+                          <TableCell className="text-right">{fmt(w.total)}</TableCell>
+                          <TableCell className="text-right">{fmt(w.avgTicket)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
                   </Table>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Nenhum produto vendido no período.</p>
-                )}
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Payment + Products */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold">Métodos de Pagamento</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {data.paymentBreakdown.length > 0 ? (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Método</TableHead>
+                          <TableHead className="text-right">Pedidos</TableHead>
+                          <TableHead className="text-right">Total</TableHead>
+                          <TableHead className="text-right">%</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.paymentBreakdown.map((p) => (
+                          <TableRow key={p.method}>
+                            <TableCell>{p.label}</TableCell>
+                            <TableCell className="text-right">{p.count}</TableCell>
+                            <TableCell className="text-right">{fmt(p.total)}</TableCell>
+                            <TableCell className="text-right">{p.percentage.toFixed(1)}%</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  ) : (<p className="text-sm text-muted-foreground">Sem dados no período.</p>)}
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold">Top 10 Produtos</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {data.productRanking.length > 0 ? (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>#</TableHead>
+                          <TableHead>Produto</TableHead>
+                          <TableHead className="text-right">Qtd</TableHead>
+                          <TableHead className="text-right">Receita</TableHead>
+                          <TableHead className="text-right">%</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.productRanking.map((p, i) => (
+                          <TableRow key={p.name}>
+                            <TableCell className="font-medium">{i + 1}</TableCell>
+                            <TableCell>{p.name}</TableCell>
+                            <TableCell className="text-right">{p.quantity}</TableCell>
+                            <TableCell className="text-right">{fmt(p.revenue)}</TableCell>
+                            <TableCell className="text-right">{p.revenueShare.toFixed(1)}%</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  ) : (<p className="text-sm text-muted-foreground">Nenhum produto vendido no período.</p>)}
+                </CardContent>
+              </Card>
+            </div>
 
             {data.leastSold.length > 0 && (
               <Card className="border-border/40">
@@ -385,22 +579,169 @@ export default function Reports() {
                 </CardContent>
               </Card>
             )}
-          </div>
-        </>
+          </TabsContent>
+
+          {/* === CAIXA === */}
+          <TabsContent value="cash" className="space-y-6">
+            {/* Summary cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <Card>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+                    <DollarSign className="h-4 w-4" /> Faturamento
+                  </div>
+                  <p className="text-2xl font-bold">{fmt(cashSalesTotal)}</p>
+                  <p className="text-xs text-muted-foreground">{cashOrders.length} vendas</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+                    <TrendingUp className="h-4 w-4" /> Ticket Médio
+                  </div>
+                  <p className="text-2xl font-bold">{fmt(cashOrders.length > 0 ? cashSalesTotal / cashOrders.length : 0)}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+                    <ArrowDownCircle className="h-4 w-4 text-emerald-500" /> Entradas
+                  </div>
+                  <p className="text-2xl font-bold text-emerald-600">{fmt(totalEntries)}</p>
+                  <div className="text-xs text-muted-foreground space-y-0.5 mt-1">
+                    <p>Vendas: {fmt(cashSalesTotal)}</p>
+                    {manualDeposits > 0 && <p>Depósitos: {fmt(manualDeposits)}</p>}
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+                    <ArrowUpCircle className="h-4 w-4 text-destructive" /> Saídas
+                  </div>
+                  <p className="text-2xl font-bold text-destructive">{fmt(totalExits)}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Saldo: <span className={totalEntries - totalExits >= 0 ? "text-emerald-600 font-medium" : "text-destructive font-medium"}>{fmt(totalEntries - totalExits)}</span>
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Shifts */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Turnos</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Operador</TableHead>
+                      <TableHead>Abertura</TableHead>
+                      <TableHead>Fechamento</TableHead>
+                      <TableHead className="text-right">Abertura (R$)</TableHead>
+                      <TableHead className="text-right">Esperado</TableHead>
+                      <TableHead className="text-right">Fechamento (R$)</TableHead>
+                      <TableHead className="text-right">Diferença</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {registers.length === 0 && (
+                      <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Sem turnos no período</TableCell></TableRow>
+                    )}
+                    {registers.map((r) => {
+                      const expected = registerExpected[r.id] || 0;
+                      const closing = Number(r.closing_amount || 0);
+                      const diff = r.status === "closed" ? closing - expected : 0;
+                      return (
+                        <TableRow key={r.id}>
+                          <TableCell className="font-medium text-sm">{operatorNameMap[r.operator_id] || "—"}</TableCell>
+                          <TableCell>{fmtDate(r.opened_at)}</TableCell>
+                          <TableCell>{r.closed_at ? fmtDate(r.closed_at) : <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-300">Aberto</Badge>}</TableCell>
+                          <TableCell className="text-right">{fmt(Number(r.opening_amount))}</TableCell>
+                          <TableCell className="text-right">{fmt(expected)}</TableCell>
+                          <TableCell className="text-right">{r.status === "closed" ? fmt(closing) : "—"}</TableCell>
+                          <TableCell className={`text-right font-medium ${diff > 0 ? "text-emerald-600" : diff < 0 ? "text-destructive" : ""}`}>
+                            {r.status === "closed" ? fmt(diff) : "—"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+
+            {/* Unified Cash Flow */}
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-3">
+                <CardTitle className="text-base">Fluxo de Caixa (Vendas + Movimentações)</CardTitle>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  onClick={() => {
+                    if (openRegister) { setShowMovement(true); }
+                    else { toast({ title: "Abra o caixa primeiro", description: "É necessário ter um caixa aberto para registrar movimentações.", variant: "destructive" }); }
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" /> Nova Movimentação
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {unifiedFlow.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">Nenhuma movimentação no período</p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Data</TableHead>
+                        <TableHead>Tipo</TableHead>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead className="text-right">Valor</TableHead>
+                        <TableHead>Descrição</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {unifiedFlow.slice(0, 50).map((item) => (
+                        <TableRow key={item.id}>
+                          <TableCell className="text-sm">{fmtDate(item.created_at)}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              {item.type === "sale" ? <DollarSign className="h-3.5 w-3.5 text-emerald-500" /> : item.type === "deposit" ? <ArrowDownCircle className="h-3.5 w-3.5 text-emerald-500" /> : <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />}
+                              <span className={`text-xs font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
+                                {item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm">{item.category}</TableCell>
+                          <TableCell className={`text-right font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
+                            {item.type === "withdrawal" ? "-" : "+"}{fmt(item.amount)}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{item.description}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       )}
+
+      <CashMovementDialog
+        open={showMovement}
+        onClose={() => setShowMovement(false)}
+        onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
+        isProcessing={addMovement.isPending}
+      />
     </div>
   );
 }
 
-function KPICard({
-  icon: Icon, title, value, delta, subtitle, color,
-}: {
-  icon: React.ElementType;
-  title: string;
-  value: string;
-  delta?: number | null;
-  subtitle?: string;
-  color: string;
+function KPICard({ icon: Icon, title, value, delta, subtitle, color }: {
+  icon: React.ElementType; title: string; value: string; delta?: number | null; subtitle?: string; color: string;
 }) {
   const colorMap: Record<string, { gradient: string; iconBg: string; iconColor: string }> = {
     emerald: { gradient: "from-emerald-500/10 to-emerald-600/5", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600" },
@@ -410,15 +751,12 @@ function KPICard({
     amber: { gradient: "from-amber-500/10 to-amber-600/5", iconBg: "bg-amber-500/10", iconColor: "text-amber-600" },
   };
   const c = colorMap[color] || colorMap.emerald;
-
   return (
     <Card className="admin-card border-border/40 overflow-hidden relative">
       <div className={`absolute inset-0 bg-gradient-to-br ${c.gradient} pointer-events-none`} />
       <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-1 pt-4 px-4">
         <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">{title}</CardTitle>
-        <div className={`admin-stat-icon ${c.iconBg}`}>
-          <Icon className={`h-4 w-4 ${c.iconColor}`} />
-        </div>
+        <div className={`admin-stat-icon ${c.iconBg}`}><Icon className={`h-4 w-4 ${c.iconColor}`} /></div>
       </CardHeader>
       <CardContent className="relative pb-4 px-4">
         <div className="text-xl font-bold">{value}</div>

@@ -314,9 +314,11 @@ export default function Reports() {
         </div>
       ) : (
         <Tabs defaultValue="overview" className="space-y-6">
-          <TabsList>
+          <TabsList className="flex-wrap">
             <TabsTrigger value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger value="sales">Vendas</TabsTrigger>
+            <TabsTrigger value="dre">DRE</TabsTrigger>
+            <TabsTrigger value="cashflow">Fluxo de Caixa</TabsTrigger>
             <TabsTrigger value="cash">Caixa</TabsTrigger>
           </TabsList>
 

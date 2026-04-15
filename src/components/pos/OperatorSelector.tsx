@@ -104,7 +104,7 @@ export function OperatorSelector({ operators, isLoading, onSelect }: Props) {
             <DialogTitle>PIN de {selected?.name}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col items-center gap-4 py-4">
-            <InputOTP maxLength={4} value={pin} onChange={(v) => setPin(v)}>
+            <InputOTP maxLength={4} value={pin} onChange={(v) => { setPin(v); }} onComplete={handleVerify}>
               <InputOTPGroup>
                 <InputOTPSlot index={0} />
                 <InputOTPSlot index={1} />

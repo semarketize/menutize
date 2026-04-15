@@ -43,6 +43,7 @@ const orderTypeLabels: Record<string, string> = {
   delivery: "DELIVERY",
   pickup: "RETIRADA",
   dine_in: "MESA",
+  counter: "BALCÃO",
 };
 
 const paymentLabels: Record<string, string> = {

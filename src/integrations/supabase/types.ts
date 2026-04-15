@@ -14,6 +14,89 @@ export type Database = {
   }
   public: {
     Tables: {
+      cash_movements: {
+        Row: {
+          amount: number
+          cash_register_id: string
+          created_at: string
+          id: string
+          operator_id: string
+          reason: string | null
+          type: Database["public"]["Enums"]["cash_movement_type"]
+        }
+        Insert: {
+          amount: number
+          cash_register_id: string
+          created_at?: string
+          id?: string
+          operator_id: string
+          reason?: string | null
+          type: Database["public"]["Enums"]["cash_movement_type"]
+        }
+        Update: {
+          amount?: number
+          cash_register_id?: string
+          created_at?: string
+          id?: string
+          operator_id?: string
+          reason?: string | null
+          type?: Database["public"]["Enums"]["cash_movement_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_movements_cash_register_id_fkey"
+            columns: ["cash_register_id"]
+            isOneToOne: false
+            referencedRelation: "cash_registers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cash_registers: {
+        Row: {
+          closed_at: string | null
+          closing_amount: number | null
+          created_at: string
+          expected_closing_amount: number | null
+          id: string
+          notes: string | null
+          opened_at: string
+          opening_amount: number
+          operator_id: string
+          restaurant_id: string
+          status: Database["public"]["Enums"]["cash_register_status"]
+          updated_at: string
+        }
+        Insert: {
+          closed_at?: string | null
+          closing_amount?: number | null
+          created_at?: string
+          expected_closing_amount?: number | null
+          id?: string
+          notes?: string | null
+          opened_at?: string
+          opening_amount?: number
+          operator_id: string
+          restaurant_id: string
+          status?: Database["public"]["Enums"]["cash_register_status"]
+          updated_at?: string
+        }
+        Update: {
+          closed_at?: string | null
+          closing_amount?: number | null
+          created_at?: string
+          expected_closing_amount?: number | null
+          id?: string
+          notes?: string | null
+          opened_at?: string
+          opening_amount?: number
+          operator_id?: string
+          restaurant_id?: string
+          status?: Database["public"]["Enums"]["cash_register_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           created_at: string
@@ -150,6 +233,7 @@ export type Database = {
           notes: string | null
           order_number: number
           order_type: Database["public"]["Enums"]["order_type"]
+          payment_details: Json | null
           payment_method: Database["public"]["Enums"]["payment_method"] | null
           restaurant_id: string
           status: Database["public"]["Enums"]["order_status"]
@@ -174,6 +258,7 @@ export type Database = {
           notes?: string | null
           order_number?: number
           order_type: Database["public"]["Enums"]["order_type"]
+          payment_details?: Json | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           restaurant_id: string
           status?: Database["public"]["Enums"]["order_status"]
@@ -198,6 +283,7 @@ export type Database = {
           notes?: string | null
           order_number?: number
           order_type?: Database["public"]["Enums"]["order_type"]
+          payment_details?: Json | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           restaurant_id?: string
           status?: Database["public"]["Enums"]["order_status"]
@@ -327,6 +413,39 @@ export type Database = {
           id?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      restaurant_operators: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          pin_hash: string
+          restaurant_id: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          pin_hash: string
+          restaurant_id: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          pin_hash?: string
+          restaurant_id?: string
+          updated_at?: string
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -543,9 +662,15 @@ export type Database = {
         Args: { _code: string; _order_subtotal: number; _restaurant_id: string }
         Returns: Json
       }
+      verify_operator_pin: {
+        Args: { _operator_id: string; _pin_hash: string }
+        Returns: boolean
+      }
     }
     Enums: {
       app_role: "admin" | "user" | "super_admin"
+      cash_movement_type: "withdrawal" | "deposit"
+      cash_register_status: "open" | "closed"
       delivery_mode:
         | "delivery"
         | "pickup"
@@ -561,7 +686,7 @@ export type Database = {
         | "ready"
         | "delivered"
         | "cancelled"
-      order_type: "delivery" | "pickup" | "dine_in"
+      order_type: "delivery" | "pickup" | "dine_in" | "counter"
       payment_method: "pix" | "credit_card" | "debit_card" | "cash" | "other"
     }
     CompositeTypes: {
@@ -691,6 +816,8 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "user", "super_admin"],
+      cash_movement_type: ["withdrawal", "deposit"],
+      cash_register_status: ["open", "closed"],
       delivery_mode: [
         "delivery",
         "pickup",
@@ -708,7 +835,7 @@ export const Constants = {
         "delivered",
         "cancelled",
       ],
-      order_type: ["delivery", "pickup", "dine_in"],
+      order_type: ["delivery", "pickup", "dine_in", "counter"],
       payment_method: ["pix", "credit_card", "debit_card", "cash", "other"],
     },
   },

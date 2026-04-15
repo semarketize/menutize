@@ -396,9 +396,28 @@ export default function Reports() {
 
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
 
-  // === DRE DATA ===
+  // === UNIFIED FLOW (after expenses are available) ===
+  const unifiedFlow = useMemo(() => {
+    type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal" | "expense"; amount: number; description: string; category: string };
+    const items: FlowItem[] = [];
+    filteredCashOrders.forEach((o) => {
+      items.push({ id: o.id, created_at: o.created_at, type: "sale", amount: Number(o.total_amount), description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`, category: channelLabels[o.order_type] || o.order_type });
+    });
+    movements.forEach((m) => {
+      items.push({ id: m.id, created_at: m.created_at, type: m.type as "deposit" | "withdrawal", amount: Number(m.amount), description: m.reason || "—", category: (m as any).category || "Manual" });
+    });
+    expenses.forEach((e) => {
+      const catLabel = EXPENSE_CATEGORIES.find(c => c.value === e.category)?.label || e.category;
+      items.push({ id: e.id, created_at: e.created_at, type: "expense", amount: Number(e.amount), description: e.description || catLabel, category: `Despesa: ${catLabel}` });
+    });
+    return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [filteredCashOrders, movements, expenses]);
+
+  // === DRE DATA (integrated: operational expenses + cash withdrawals + deposits) ===
   const dreData = useMemo(() => {
     const vendasPorCanal = data.orderTypeBreakdown;
+    const totalAllExpenses = totalExpenses + totalCashWithdrawals;
+    const resultado = data.netRevenue + totalCashDeposits - totalAllExpenses;
     return {
       receitaBruta: data.totalRevenue,
       cancelamentos: data.cancelledCount,
@@ -411,11 +430,15 @@ export default function Reports() {
       paymentBreakdown: data.paymentBreakdown,
       totalExpenses,
       expensesByCategory,
-      resultado: data.netRevenue - totalExpenses,
+      totalCashWithdrawals,
+      withdrawalsByDRECategory,
+      totalCashDeposits,
+      totalAllExpenses,
+      resultado,
     };
-  }, [data, totalExpenses, expensesByCategory]);
+  }, [data, totalExpenses, expensesByCategory, totalCashWithdrawals, withdrawalsByDRECategory, totalCashDeposits]);
 
-  // === CASH FLOW STATEMENT ===
+  // === CASH FLOW STATEMENT (integrated with operational expenses) ===
   const cashFlowStatement = useMemo(() => {
     const vendasDinheiro = filteredCashOrders.filter(o => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
     const vendasPix = filteredCashOrders.filter(o => o.payment_method === "pix").reduce((s, o) => s + Number(o.total_amount), 0);
@@ -435,7 +458,7 @@ export default function Reports() {
     });
 
     const totalOpening = registers.reduce((s, r) => s + Number(r.opening_amount), 0);
-    const saldoFinal = totalOpening + cashSalesTotal + manualDeposits - manualWithdrawals;
+    const saldoFinal = totalOpening + cashSalesTotal + manualDeposits - manualWithdrawals - totalExpenses;
 
     return {
       vendasDinheiro, vendasPix, vendasCartaoCredito, vendasCartaoDebito, vendasOutros,
@@ -444,8 +467,9 @@ export default function Reports() {
       withdrawalsByCategory: Array.from(withdrawalsByCategory.entries()),
       manualDeposits, manualWithdrawals,
       totalOpening, saldoFinal,
+      totalExpenses, expensesByCategory,
     };
-  }, [filteredCashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals]);
+  }, [filteredCashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals, totalExpenses, expensesByCategory]);
 
   const buildExportData = () => ({
     restaurantName: restaurant?.name || "",
@@ -477,12 +501,43 @@ export default function Reports() {
     }),
     cashFlow: unifiedFlow.map((item) => ({
       date: fmtDate(item.created_at),
-      type: item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída",
+      type: item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : item.type === "expense" ? "Despesa" : "Saída",
       amount: item.amount,
       category: item.category,
       description: item.description,
     })),
     cashSummary: { totalEntries, totalExits, salesTotal: cashSalesTotal, deposits: manualDeposits, withdrawals: manualWithdrawals },
+    dre: {
+      receitaBruta: dreData.receitaBruta,
+      cancelamentos: dreData.cancelamentos,
+      taxasEntrega: dreData.taxasEntrega,
+      receitaLiquida: dreData.receitaLiquida,
+      despesasOperacionais: dreData.totalExpenses,
+      despesasPorCategoria: dreData.expensesByCategory.map(([cat, val]) => ({
+        label: EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat, value: val,
+      })),
+      retiradasCaixa: dreData.totalCashWithdrawals,
+      retiradasPorCategoria: dreData.withdrawalsByDRECategory.map(([cat, val]) => ({ label: cat, value: val })),
+      depositosCaixa: dreData.totalCashDeposits,
+      resultadoOperacional: dreData.resultado,
+      margemOperacional: dreData.receitaLiquida > 0 ? ((dreData.resultado / dreData.receitaLiquida) * 100) : 0,
+    },
+    cashFlowStatement: {
+      saldoInicial: cashFlowStatement.totalOpening,
+      vendasDinheiro: cashFlowStatement.vendasDinheiro,
+      vendasPix: cashFlowStatement.vendasPix,
+      vendasCartaoCredito: cashFlowStatement.vendasCartaoCredito,
+      vendasCartaoDebito: cashFlowStatement.vendasCartaoDebito,
+      vendasOutros: cashFlowStatement.vendasOutros,
+      totalVendas: cashFlowStatement.totalVendas,
+      depositos: cashFlowStatement.manualDeposits,
+      retiradas: cashFlowStatement.manualWithdrawals,
+      despesasOperacionais: cashFlowStatement.totalExpenses,
+      despesasPorCategoria: cashFlowStatement.expensesByCategory.map(([cat, val]) => ({
+        label: EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat, value: val,
+      })),
+      saldoFinal: cashFlowStatement.saldoFinal,
+    },
   });
 
   return (

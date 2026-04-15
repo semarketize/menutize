@@ -16,7 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2 } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -148,6 +148,7 @@ function openWhatsApp(phone: string | null | undefined, orderNumber: number) {
 }
 
 export default function Orders() {
+  const navigate = useNavigate();
   const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
   const { user, session, loading: authLoading } = useAuth();
   const { toast } = useToast();
@@ -452,9 +453,14 @@ export default function Orders() {
                           <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => setSelected(o)}><Eye className="h-4 w-4" /></Button>
                           <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
                           {o.customer_phone && (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
-                              <MessageCircle className="h-4 w-4" />
-                            </Button>
+                            <>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
+                                <MessageCircle className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-primary opacity-70 hover:opacity-100" title="Ver no CRM" onClick={() => navigate(`/admin/crm?phone=${encodeURIComponent(o.customer_phone!)}`)}>
+                                <Users className="h-4 w-4" />
+                              </Button>
+                            </>
                           )}
                           <Button
                             variant="ghost"
@@ -518,9 +524,14 @@ export default function Orders() {
                       <Printer className="h-4 w-4" />
                     </Button>
                     {selected.customer_phone && (
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" onClick={() => openWhatsApp(selected.customer_phone, selected.order_number)}>
-                        <MessageCircle className="h-4 w-4" />
-                      </Button>
+                      <>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" onClick={() => openWhatsApp(selected.customer_phone, selected.order_number)}>
+                          <MessageCircle className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" title="Ver no CRM" onClick={() => { setSelected(null); navigate(`/admin/crm?phone=${encodeURIComponent(selected.customer_phone!)}`) }}>
+                          <Users className="h-4 w-4" />
+                        </Button>
+                      </>
                     )}
                   </div>
                 </DialogTitle>

@@ -1414,9 +1414,9 @@ export default function Reports() {
                           <TableCell className="text-sm">{fmtDate(item.created_at)}</TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
-                              {item.type === "sale" ? <DollarSign className="h-3.5 w-3.5 text-emerald-500" /> : item.type === "deposit" ? <ArrowDownCircle className="h-3.5 w-3.5 text-emerald-500" /> : <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />}
-                              <span className={`text-xs font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
-                                {item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída"}
+                              {item.type === "sale" ? <DollarSign className="h-3.5 w-3.5 text-emerald-500" /> : item.type === "deposit" ? <ArrowDownCircle className="h-3.5 w-3.5 text-emerald-500" /> : item.type === "expense" ? <Receipt className="h-3.5 w-3.5 text-destructive" /> : <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />}
+                              <span className={`text-xs font-medium ${(item.type === "withdrawal" || item.type === "expense") ? "text-destructive" : "text-emerald-600"}`}>
+                                {item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : item.type === "expense" ? "Despesa" : "Saída"}
                               </span>
                             </div>
                           </TableCell>

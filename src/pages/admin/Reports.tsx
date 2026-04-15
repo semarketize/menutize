@@ -10,7 +10,7 @@ import {
   CalendarIcon, DollarSign, ShoppingBag, TrendingUp, TrendingDown, XCircle,
   ArrowUpRight, ArrowDownRight, Clock, CalendarDays, Lightbulb,
   BarChart3, Receipt, Target, Repeat, Download, CreditCard, Users,
-  Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
+  Package as PackageIcon, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
   Pencil, Trash2,
 } from "lucide-react";
 import {

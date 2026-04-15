@@ -20,6 +20,8 @@ const Products = lazy(() => import("./pages/admin/Products"));
 const Orders = lazy(() => import("./pages/admin/Orders"));
 const Coupons = lazy(() => import("./pages/admin/Coupons"));
 const WaiterMode = lazy(() => import("./pages/admin/WaiterMode"));
+const POS = lazy(() => import("./pages/admin/POS"));
+const CashRegisterPage = lazy(() => import("./pages/admin/CashRegister"));
 const TableQRCodes = lazy(() => import("./pages/admin/TableQRCodes"));
 const MenuPreview = lazy(() => import("./pages/admin/MenuPreview"));
 const Profile = lazy(() => import("./pages/admin/Profile"));
@@ -107,6 +109,8 @@ const App = () => (
                 <Route path="products" element={<Products />} />
                 <Route path="orders" element={<Orders />} />
                 <Route path="coupons" element={<Coupons />} />
+                <Route path="pos" element={<POS />} />
+                <Route path="cash-register" element={<CashRegisterPage />} />
                 <Route path="waiter" element={<WaiterMode />} />
                 <Route path="qrcodes" element={<TableQRCodes />} />
                 <Route path="preview" element={<MenuPreview />} />

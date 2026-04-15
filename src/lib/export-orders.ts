@@ -4,6 +4,7 @@ const orderTypeLabels: Record<string, string> = {
   delivery: "Delivery",
   pickup: "Retirada",
   dine_in: "Mesa",
+  counter: "Balcão",
 };
 
 const statusLabels: Record<string, string> = {

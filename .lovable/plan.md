@@ -1,58 +1,102 @@
 
 
-# Melhorar UX do CMV e Integrar com Todo o Sistema
+# CRM Completo para Restaurantes
 
-## Problemas Identificados
+## Visao Geral
 
-1. **Botao "Adicionar Insumo" na ficha tecnica nao faz nada** quando nao existem insumos cadastrados -- confunde o usuario
-2. **Falta de orientacao/onboarding** -- nenhuma explicacao de como o CMV funciona ou qual a ordem de cadastro
-3. **Tabs de Insumos e Compras sem empty states informativos** -- apenas "Nenhum insumo cadastrado" sem contexto
-4. **Ficha tecnica sem dicas visuais** sobre custos, margem ideal, o que significam os valores
-5. **Integracao DRE ja existe** mas falta integrar CMV com: Dashboard (KPI de margem bruta) e export PDF/Excel completo
-6. **Falta fluxo guiado** -- o usuario precisa saber que primeiro cadastra insumos, depois fichas tecnicas, depois compras
+Um modulo de CRM integrado ao painel admin que transforma os dados de pedidos existentes em uma base de clientes acionavel. O sistema agrupa pedidos por telefone do cliente para construir perfis automaticos, permitindo segmentacao, campanhas de reativacao via WhatsApp, envio de cupons direcionados e analise de comportamento de compra.
 
-## Plano de Implementacao
+## Fonte de Dados
 
-### 1. Onboarding/Guia no topo da pagina CMV (`CMV.tsx`)
-- Adicionar um card de "Como funciona" com 4 passos numerados (Insumos -> Fichas Tecnicas -> Compras -> Analise)
-- Destacar visualmente a etapa atual (ex: se nao tem insumos, destaca passo 1)
-- Botao para fechar/minimizar o guia (localStorage)
+Os dados ja existem na tabela `orders` (customer_name, customer_phone, items, total_amount, created_at, order_type, status). O CRM sera construido como uma **view materializada** sobre pedidos, sem necessidade de cadastro manual de clientes.
 
-### 2. Empty States inteligentes em cada aba (`CMV.tsx`)
-- **Insumos vazio**: EmptyState com icone, explicacao e botao "Cadastrar primeiro insumo"
-- **Fichas Tecnicas**: Se nao tem insumos, mostrar alerta "Cadastre insumos primeiro" com link/botao para aba Insumos. Se tem insumos mas nenhuma ficha, mostrar EmptyState explicativo
-- **Compras vazio**: Se nao tem insumos, alerta. Se tem, EmptyState com explicacao de que compras alimentam o CMV Real
-- **Analise**: Se nao tem fichas nem compras, mostrar EmptyState explicando pre-requisitos
+## Nova Tabela: `customer_campaigns`
 
-### 3. RecipeEditor melhorado (`RecipeEditor.tsx`)
-- Se `ingredients.length === 0`: desabilitar botao "Adicionar Insumo" e mostrar alerta inline "Cadastre insumos na aba Insumos antes de criar fichas tecnicas"
-- Adicionar tooltips/dicas explicando: "Margem ideal para restaurantes: 65-70%", "Custo = soma de todos insumos usados"
-- Mostrar badge de status da margem (Otima/Boa/Ruim)
+Registro de campanhas/acoes enviadas para clientes:
+- `id`, `restaurant_id`, `name`, `type` (reactivation, loyalty_reward, welcome_back, custom), `message_template`, `coupon_id` (opcional, referencia cupom existente), `target_segment` (jsonb com filtros usados), `sent_count`, `status` (draft, sent), `created_at`
 
-### 4. Dicas contextuais em cada aba (`CMV.tsx`)
-- Pequenos cards de dica (Lightbulb icon) com textos como:
-  - Insumos: "Cadastre todos os ingredientes que voce compra. O custo por unidade sera atualizado automaticamente a cada compra."
-  - Fichas Tecnicas: "Vincule os insumos a cada produto com a quantidade exata usada. Isso calcula o custo unitario e a margem de contribuicao."
-  - Compras: "Registre suas compras para calcular o CMV Real e manter o estoque atualizado."
-  - Analise: "Compare o CMV Ideal (fichas tecnicas x vendas) com o CMV Real (compras) para identificar desperdicios."
+## Nova Tabela: `customer_campaign_logs`
 
-### 5. Integracao com Dashboard (`Dashboard.tsx`)
-- Adicionar card de "Margem Bruta" no dashboard quando existem fichas tecnicas cadastradas
-- Mostra margem bruta % do dia com indicador de tendencia
+Log de cada envio individual:
+- `id`, `campaign_id`, `customer_phone`, `customer_name`, `sent_at`, `coupon_code` (se aplicavel)
 
-### 6. Botoes desabilitados com explicacao (`CMV.tsx`, `PurchaseDialog.tsx`)
-- Botao "Nova Compra" desabilitado se nao tem insumos, com tooltip explicando
-- Botao "Adicionar Insumo" no RecipeEditor desabilitado com mensagem clara
+## Nova Pagina: `/admin/crm`
 
-### Arquivos a modificar
-1. `src/pages/admin/CMV.tsx` — Empty states, guia de passos, dicas contextuais, botoes condicionais
-2. `src/components/admin/RecipeEditor.tsx` — Alerta quando sem insumos, dicas de margem
-3. `src/pages/admin/Dashboard.tsx` — Card de Margem Bruta do CMV
-4. `src/hooks/useDashboardStats.ts` — Query para CMV do dia
+### Aba 1 — Base de Clientes
 
-### Detalhes Tecnicos
-- Reutilizar componente `EmptyState` existente para consistencia visual
-- Estado de "guia fechado" salvo em `localStorage` com chave `cmv_guide_dismissed`
-- Dashboard query de CMV: reutiliza logica do `useMemo` de `Reports.tsx` para calcular margem bruta do dia
-- Nenhuma alteracao de schema necessaria
+Lista agregada de clientes (agrupados por telefone) com colunas:
+- Nome, Telefone, Total de pedidos, Valor total gasto, Ticket medio, Ultimo pedido, Frequencia, Status (Ativo / Inativo / Novo)
+
+**Regras de status:**
+- Novo: apenas 1 pedido
+- Ativo: ultimo pedido nos ultimos 30 dias
+- Inativo: ultimo pedido ha mais de 30 dias
+
+**Filtros:** por status, periodo, faixa de gasto, tipo de pedido
+**Acoes:** Ver perfil detalhado, Enviar cupom via WhatsApp, Adicionar a campanha
+
+### Aba 2 — Perfil do Cliente (panel lateral ou dialog)
+
+Ao clicar em um cliente:
+- Historico completo de pedidos (lista com data, itens, valor, status)
+- Produtos mais comprados (ranking)
+- Grafico de frequencia de compra (timeline)
+- Dados de fidelidade (se loyalty habilitado)
+- Avaliacoes feitas
+- Botao "Enviar Cupom" (gera cupom automatico e abre link WhatsApp)
+- Botao "Enviar Mensagem" (abre WhatsApp com template)
+
+### Aba 3 — Segmentos e Campanhas
+
+**Segmentos pre-definidos:**
+- Clientes inativos (sem compra ha 30+ dias)
+- Clientes VIP (top 10% por gasto)
+- Novos clientes (1 pedido apenas)
+- Clientes frequentes (5+ pedidos)
+- Aniversariantes do mes (se disponivel)
+
+**Criar campanha:**
+1. Selecionar segmento ou filtro personalizado
+2. Escolher acao: enviar cupom existente, criar cupom novo, ou mensagem livre
+3. Gerar links WhatsApp individuais com mensagem pre-formatada
+4. Registrar no log de campanhas
+
+### Aba 4 — Insights e Metricas
+
+KPIs do CRM:
+- Total de clientes unicos
+- Taxa de retorno (% que comprou mais de 1 vez)
+- Clientes ativos vs inativos (donut chart)
+- Ticket medio por segmento
+- Evolucao da base de clientes ao longo do tempo (area chart)
+- Top 10 clientes por valor gasto
+
+## Integracoes com Sistema Existente
+
+1. **Cupons** — Criar cupom direcionado a partir do CRM (reutiliza tabela `coupons` existente)
+2. **Fidelidade** — Mostrar progresso de fidelidade no perfil do cliente (dados de `loyalty_progress`)
+3. **Avaliacoes** — Cruzar com tabela `reviews` para mostrar avaliacoes do cliente
+4. **WhatsApp** — Gerar deep links `wa.me/{phone}?text={encoded_message}` para comunicacao direta
+5. **Dashboard** — Adicionar card "Clientes Ativos" e "Taxa de Retorno" ao dashboard principal
+6. **Pedidos** — Link do pedido para o perfil do cliente no CRM
+
+## Arquivos a Criar/Modificar
+
+1. **Migration SQL** — 2 tabelas novas (customer_campaigns, customer_campaign_logs) + RLS
+2. **`src/pages/admin/CRM.tsx`** — Pagina principal com 4 abas
+3. **`src/hooks/useCRM.ts`** — Hook com queries de agregacao de clientes e segmentos
+4. **`src/components/admin/CustomerProfile.tsx`** — Painel lateral de perfil do cliente
+5. **`src/components/admin/CampaignDialog.tsx`** — Criar/enviar campanha
+6. **`src/components/admin/CRMInsights.tsx`** — Dashboard de metricas do CRM
+7. **`src/App.tsx`** — Nova rota `/admin/crm`
+8. **`src/components/AdminSidebar.tsx`** — Novo item "Clientes" no grupo Negocio
+9. **`src/pages/admin/Dashboard.tsx`** — Cards de clientes ativos e taxa de retorno
+
+## Detalhes Tecnicos
+
+- Clientes sao agregados via query SQL agrupando orders por `customer_phone` (NOT NULL)
+- Toda a logica de segmentacao roda client-side sobre os dados agregados (nao precisa de tabela de clientes)
+- Campanhas de WhatsApp usam `window.open(wa.me/...)` — sem integracao de API (gratuito, sem custo)
+- Cupons direcionados reutilizam a infraestrutura existente de `coupons` + `validate_coupon`
+- Empty states com guia explicativo seguindo o padrao do CMV
 

@@ -288,8 +288,23 @@ export default function Reports() {
   const totalEntries = cashSalesTotal + manualDeposits;
   const totalExits = manualWithdrawals;
 
+  // Withdrawal categories for DRE integration
+  const withdrawalsByDRECategory = useMemo(() => {
+    const map = new Map<string, number>();
+    movements.filter(m => m.type === "withdrawal").forEach(m => {
+      const cat = (m as any).category || "Outros";
+      map.set(cat, (map.get(cat) || 0) + Number(m.amount));
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [movements]);
+
+  const totalCashWithdrawals = manualWithdrawals;
+
+  // Deposit totals for DRE "Other Income"
+  const totalCashDeposits = manualDeposits;
+
   const unifiedFlow = useMemo(() => {
-    type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal"; amount: number; description: string; category: string };
+    type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal" | "expense"; amount: number; description: string; category: string };
     const items: FlowItem[] = [];
     filteredCashOrders.forEach((o) => {
       items.push({ id: o.id, created_at: o.created_at, type: "sale", amount: Number(o.total_amount), description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`, category: channelLabels[o.order_type] || o.order_type });
@@ -297,8 +312,12 @@ export default function Reports() {
     movements.forEach((m) => {
       items.push({ id: m.id, created_at: m.created_at, type: m.type as "deposit" | "withdrawal", amount: Number(m.amount), description: m.reason || "—", category: (m as any).category || "Manual" });
     });
+    expenses.forEach((e) => {
+      const catLabel = EXPENSE_CATEGORIES.find(c => c.value === e.category)?.label || e.category;
+      items.push({ id: e.id, created_at: e.created_at, type: "expense", amount: Number(e.amount), description: e.description || catLabel, category: `Despesa: ${catLabel}` });
+    });
     return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [filteredCashOrders, movements]);
+  }, [filteredCashOrders, movements, expenses]);
 
   const registerExpected = useMemo(() => {
     const map: Record<string, number> = {};

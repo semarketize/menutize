@@ -1061,65 +1061,134 @@ export default function Reports() {
 
           {/* === DRE === */}
           <TabsContent value="dre" className="space-y-6">
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
+            {/* DRE Summary Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="rounded-xl border bg-card p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <DollarSign className="h-3.5 w-3.5" /> Receita Bruta
+                </p>
+                <p className="text-xl font-bold">{fmt(dreData.receitaBruta)}</p>
+              </div>
+              <div className="rounded-xl border bg-card p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <TrendingUp className="h-3.5 w-3.5" /> Receita Líquida
+                </p>
+                <p className="text-xl font-bold">{fmt(dreData.receitaLiquida)}</p>
+              </div>
+              <div className="rounded-xl border bg-card p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <ArrowDownCircle className="h-3.5 w-3.5" /> Total Despesas
+                </p>
+                <p className="text-xl font-bold text-destructive">{fmt(dreData.totalExpenses + dreData.totalCashWithdrawals)}</p>
+              </div>
+              <div className={cn("rounded-xl border p-4 space-y-1", dreData.resultado >= 0 ? "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800" : "bg-red-50 border-red-200 dark:bg-red-950/20 dark:border-red-800")}>
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <Target className="h-3.5 w-3.5" /> Resultado
+                </p>
+                <p className={cn("text-xl font-bold", dreData.resultado >= 0 ? "text-emerald-600" : "text-destructive")}>{fmt(dreData.resultado)}</p>
+                {dreData.receitaLiquida > 0 && (
+                  <p className="text-xs text-muted-foreground">Margem: {((dreData.resultado / dreData.receitaLiquida) * 100).toFixed(1)}%</p>
+                )}
+              </div>
+            </div>
+
+            {/* DRE Detailed Breakdown */}
+            <Card className="border-border/40 overflow-hidden">
+              <CardHeader className="pb-2 bg-muted/20">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Receipt className="h-4 w-4" /> Demonstração do Resultado do Exercício (DRE)
+                  <Receipt className="h-4 w-4" /> Demonstração do Resultado (DRE)
                 </CardTitle>
-                <p className="text-xs text-muted-foreground">Período: {format(startDate, "dd/MM/yyyy")} a {format(endDate, "dd/MM/yyyy")}</p>
+                <p className="text-xs text-muted-foreground">{format(startDate, "dd/MM/yyyy")} a {format(endDate, "dd/MM/yyyy")}</p>
               </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableBody>
-                    <DRERow label="RECEITA BRUTA DE VENDAS" value={dreData.receitaBruta} bold header />
-                    {dreData.vendasPorCanal.map(c => (
-                      <DRERow key={c.type} label={`  ${c.label}`} value={c.total} sub />
-                    ))}
-                    <DRERow label="(-) Cancelamentos" value={0} note={`${dreData.cancelamentos} pedidos cancelados`} negative />
-                    <DRERow label="(-) Taxas de Entrega" value={-dreData.taxasEntrega} negative />
-                    <DRESeparator />
-                    <DRERow label="= RECEITA LÍQUIDA" value={dreData.receitaLiquida} bold highlight />
-                    <DRESeparator />
-                    <DRERow label="DESPESAS OPERACIONAIS (Registradas)" value={-dreData.totalExpenses} bold header />
-                    {dreData.expensesByCategory.map(([cat, total]) => {
-                      const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
-                      return <DRERow key={cat} label={`  ${catLabel}`} value={-total} negative sub />;
-                    })}
-                    {dreData.expensesByCategory.length === 0 && (
-                      <DRERow label="  Nenhuma despesa registrada" value={null} sub note="Clique em + para adicionar" />
-                    )}
-                    <DRESeparator />
-                    <DRERow label="SAÍDAS DE CAIXA (Retiradas)" value={-dreData.totalCashWithdrawals} bold header />
-                    {dreData.withdrawalsByDRECategory.map(([cat, total]) => (
-                      <DRERow key={`wd-${cat}`} label={`  ${cat}`} value={-total} negative sub />
-                    ))}
-                    {dreData.withdrawalsByDRECategory.length === 0 && (
-                      <DRERow label="  Nenhuma retirada no período" value={null} sub />
-                    )}
-                    <DRESeparator />
-                    {dreData.totalCashDeposits > 0 && (
-                      <>
-                        <DRERow label="(+) OUTRAS RECEITAS (Depósitos)" value={dreData.totalCashDeposits} bold header />
-                        <DRESeparator />
-                      </>
-                    )}
-                    <DRERow label="= RESULTADO OPERACIONAL" value={dreData.resultado} bold highlight />
-                    <DRESeparator />
-                    <DRERow label="INDICADORES OPERACIONAIS" value={null} bold header />
-                    <DRERow label="  Total de Pedidos" value={dreData.totalOrders} raw />
-                    <DRERow label="  Ticket Médio" value={dreData.avgTicket} />
-                    <DRERow label="  Margem Operacional" value={null} note={dreData.receitaLiquida > 0 ? `${((dreData.resultado / dreData.receitaLiquida) * 100).toFixed(1)}%` : "—"} />
-                    <DRERow label="  Taxa de Cancelamento" value={null} note={`${dreData.taxaCancelamento.toFixed(1)}%`} />
-                    <DRERow label="  Taxa de Conversão" value={null} note={`${data.conversionRate.toFixed(1)}%`} />
-                    <DRESeparator />
-                    <DRERow label="COMPOSIÇÃO POR FORMA DE PAGAMENTO" value={null} bold header />
-                    {dreData.paymentBreakdown.map(p => (
-                      <DRERow key={p.method} label={`  ${p.label}`} value={p.total} note={`${p.percentage.toFixed(1)}% — ${p.count} pedidos`} />
-                    ))}
-                  </TableBody>
-                </Table>
+              <CardContent className="p-0">
+                <DRESection icon={<DollarSign className="h-4 w-4 text-emerald-600" />} title="RECEITA BRUTA DE VENDAS" total={dreData.receitaBruta} positive>
+                  {dreData.vendasPorCanal.map(c => (
+                    <DRELine key={c.type} label={c.label} value={c.total} icon={channelIcons[c.type]} />
+                  ))}
+                </DRESection>
+
+                <DRESection icon={<ArrowDownRight className="h-4 w-4 text-orange-500" />} title="DEDUÇÕES" total={-(dreData.taxasEntrega)}>
+                  <DRELine label="Cancelamentos" value={0} note={`${dreData.cancelamentos} pedidos`} />
+                  <DRELine label="Taxas de Entrega" value={-dreData.taxasEntrega} negative />
+                </DRESection>
+
+                <div className="flex items-center justify-between px-5 py-3 bg-primary/5 border-y border-primary/10">
+                  <span className="font-bold text-sm flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-primary" /> RECEITA LÍQUIDA
+                  </span>
+                  <span className="font-bold text-base">{fmt(dreData.receitaLiquida)}</span>
+                </div>
+
+                <DRESection icon={<ArrowUpCircle className="h-4 w-4 text-destructive" />} title="DESPESAS OPERACIONAIS" total={-dreData.totalExpenses} negative>
+                  {dreData.expensesByCategory.map(([cat, total]) => {
+                    const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
+                    return <DRELine key={cat} label={catLabel} value={-total} negative />;
+                  })}
+                  {dreData.expensesByCategory.length === 0 && (
+                    <p className="text-xs text-muted-foreground py-2 pl-6 italic">Nenhuma despesa registrada</p>
+                  )}
+                </DRESection>
+
+                <DRESection icon={<ArrowDownCircle className="h-4 w-4 text-destructive" />} title="SAÍDAS DE CAIXA (RETIRADAS)" total={-dreData.totalCashWithdrawals} negative>
+                  {dreData.withdrawalsByDRECategory.map(([cat, total]) => (
+                    <DRELine key={`wd-${cat}`} label={cat} value={-total} negative />
+                  ))}
+                  {dreData.withdrawalsByDRECategory.length === 0 && (
+                    <p className="text-xs text-muted-foreground py-2 pl-6 italic">Nenhuma retirada no período</p>
+                  )}
+                </DRESection>
+
+                {dreData.totalCashDeposits > 0 && (
+                  <DRESection icon={<ArrowUpRight className="h-4 w-4 text-emerald-600" />} title="OUTRAS RECEITAS (DEPÓSITOS)" total={dreData.totalCashDeposits} positive />
+                )}
+
+                <div className={cn("flex items-center justify-between px-5 py-4 border-t-2", dreData.resultado >= 0 ? "bg-emerald-50 border-emerald-300 dark:bg-emerald-950/20 dark:border-emerald-700" : "bg-red-50 border-red-300 dark:bg-red-950/20 dark:border-red-700")}>
+                  <span className="font-bold text-sm flex items-center gap-2">
+                    <Target className="h-4 w-4" /> RESULTADO OPERACIONAL
+                  </span>
+                  <span className={cn("font-bold text-lg", dreData.resultado >= 0 ? "text-emerald-600" : "text-destructive")}>{fmt(dreData.resultado)}</span>
+                </div>
               </CardContent>
             </Card>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <BarChart3 className="h-4 w-4" /> Indicadores Operacionais
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <IndicatorRow label="Total de Pedidos" value={String(dreData.totalOrders)} />
+                  <IndicatorRow label="Ticket Médio" value={fmt(dreData.avgTicket)} />
+                  <IndicatorRow label="Margem Operacional" value={dreData.receitaLiquida > 0 ? `${((dreData.resultado / dreData.receitaLiquida) * 100).toFixed(1)}%` : "—"} />
+                  <IndicatorRow label="Taxa de Cancelamento" value={`${dreData.taxaCancelamento.toFixed(1)}%`} />
+                  <IndicatorRow label="Taxa de Conversão" value={`${data.conversionRate.toFixed(1)}%`} />
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/40">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <CreditCard className="h-4 w-4" /> Formas de Pagamento
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {dreData.paymentBreakdown.map(p => (
+                    <div key={p.method} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 rounded-full bg-primary" />
+                        <span className="text-sm">{p.label}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-sm font-medium">{fmt(p.total)}</span>
+                        <span className="text-xs text-muted-foreground ml-2">{p.percentage.toFixed(0)}%</span>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
 
             {/* Expense Management */}
             <Card className="border-border/40">
@@ -1176,64 +1245,86 @@ export default function Reports() {
 
           {/* === FLUXO DE CAIXA === */}
           <TabsContent value="cashflow" className="space-y-6">
-            <Card className="border-border/40">
-              <CardHeader className="pb-2">
+            {/* Cash Flow Summary Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="rounded-xl border bg-card p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Saldo Inicial</p>
+                <p className="text-xl font-bold">{fmt(cashFlowStatement.totalOpening)}</p>
+              </div>
+              <div className="rounded-xl border bg-emerald-50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800 p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1"><ArrowDownCircle className="h-3.5 w-3.5 text-emerald-500" /> Entradas</p>
+                <p className="text-xl font-bold text-emerald-600">{fmt(cashFlowStatement.totalVendas + cashFlowStatement.manualDeposits)}</p>
+              </div>
+              <div className="rounded-xl border bg-red-50 border-red-200 dark:bg-red-950/20 dark:border-red-800 p-4 space-y-1">
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1"><ArrowUpCircle className="h-3.5 w-3.5 text-destructive" /> Saídas</p>
+                <p className="text-xl font-bold text-destructive">{fmt(cashFlowStatement.manualWithdrawals + cashFlowStatement.totalExpenses)}</p>
+              </div>
+              <div className={cn("rounded-xl border p-4 space-y-1", cashFlowStatement.saldoFinal >= 0 ? "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-800" : "bg-red-50 border-red-200 dark:bg-red-950/20 dark:border-red-800")}>
+                <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Saldo Final</p>
+                <p className={cn("text-xl font-bold", cashFlowStatement.saldoFinal >= 0 ? "text-emerald-600" : "text-destructive")}>{fmt(cashFlowStatement.saldoFinal)}</p>
+              </div>
+            </div>
+
+            {/* Cash Flow Detailed */}
+            <Card className="border-border/40 overflow-hidden">
+              <CardHeader className="pb-2 bg-muted/20">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <DollarSign className="h-4 w-4" /> Fluxo de Caixa
+                  <DollarSign className="h-4 w-4" /> Fluxo de Caixa Detalhado
                 </CardTitle>
-                <p className="text-xs text-muted-foreground">Período: {format(startDate, "dd/MM/yyyy")} a {format(endDate, "dd/MM/yyyy")}</p>
+                <p className="text-xs text-muted-foreground">{format(startDate, "dd/MM/yyyy")} a {format(endDate, "dd/MM/yyyy")}</p>
               </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableBody>
-                    <DRERow label="SALDO INICIAL (Abertura de Caixas)" value={cashFlowStatement.totalOpening} bold header />
-                    <DRESeparator />
-                    <DRERow label="(+) ENTRADAS OPERACIONAIS" value={null} bold header />
-                    <DRERow label="  Vendas em Dinheiro" value={cashFlowStatement.vendasDinheiro} />
-                    <DRERow label="  Vendas em PIX" value={cashFlowStatement.vendasPix} />
-                    <DRERow label="  Vendas em Cartão de Crédito" value={cashFlowStatement.vendasCartaoCredito} />
-                    <DRERow label="  Vendas em Cartão de Débito" value={cashFlowStatement.vendasCartaoDebito} />
-                    {cashFlowStatement.vendasOutros > 0 && (
-                      <DRERow label="  Vendas em Outros" value={cashFlowStatement.vendasOutros} />
-                    )}
-                    <DRERow label="  Total de Vendas" value={cashFlowStatement.totalVendas} bold highlight />
-                    <DRESeparator />
-                    {(cashFlowStatement.depositsByCategory.length > 0 || cashFlowStatement.manualDeposits > 0) && (
-                      <>
-                        <DRERow label="(+) DEPÓSITOS MANUAIS" value={null} bold header />
-                        {cashFlowStatement.depositsByCategory.map(([cat, val]) => (
-                          <DRERow key={`dep-${cat}`} label={`  ${cat}`} value={val} />
-                        ))}
-                        <DRERow label="  Total Depósitos" value={cashFlowStatement.manualDeposits} bold />
-                        <DRESeparator />
-                      </>
-                    )}
-                    <DRERow label="TOTAL DE ENTRADAS" value={cashFlowStatement.totalVendas + cashFlowStatement.manualDeposits} bold highlight />
-                    <DRESeparator />
-                    {(cashFlowStatement.withdrawalsByCategory.length > 0 || cashFlowStatement.manualWithdrawals > 0) && (
-                      <>
-                        <DRERow label="(-) SAÍDAS / RETIRADAS" value={null} bold header />
-                        {cashFlowStatement.withdrawalsByCategory.map(([cat, val]) => (
-                          <DRERow key={`wd-${cat}`} label={`  ${cat}`} value={-val} negative />
-                        ))}
-                        <DRERow label="  Total Saídas" value={-cashFlowStatement.manualWithdrawals} bold negative />
-                        <DRESeparator />
-                      </>
-                    )}
-                    {cashFlowStatement.totalExpenses > 0 && (
-                      <>
-                        <DRERow label="(-) DESPESAS OPERACIONAIS" value={null} bold header />
-                        {cashFlowStatement.expensesByCategory.map(([cat, total]) => {
-                          const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
-                          return <DRERow key={`exp-${cat}`} label={`  ${catLabel}`} value={-total} negative sub />;
-                        })}
-                        <DRERow label="  Total Despesas" value={-cashFlowStatement.totalExpenses} bold negative />
-                        <DRESeparator />
-                      </>
-                    )}
-                    <DRERow label="= SALDO FINAL" value={cashFlowStatement.saldoFinal} bold highlight />
-                  </TableBody>
-                </Table>
+              <CardContent className="p-0">
+                <div className="flex items-center justify-between px-5 py-3 bg-muted/30 border-b">
+                  <span className="text-sm font-semibold flex items-center gap-2">
+                    <Store className="h-4 w-4 text-muted-foreground" /> SALDO INICIAL (Abertura de Caixas)
+                  </span>
+                  <span className="font-bold">{fmt(cashFlowStatement.totalOpening)}</span>
+                </div>
+
+                <DRESection icon={<ArrowDownCircle className="h-4 w-4 text-emerald-600" />} title="ENTRADAS OPERACIONAIS" total={cashFlowStatement.totalVendas} positive>
+                  <DRELine label="Vendas em Dinheiro" value={cashFlowStatement.vendasDinheiro} />
+                  <DRELine label="Vendas em PIX" value={cashFlowStatement.vendasPix} />
+                  <DRELine label="Vendas em Cartão Crédito" value={cashFlowStatement.vendasCartaoCredito} />
+                  <DRELine label="Vendas em Cartão Débito" value={cashFlowStatement.vendasCartaoDebito} />
+                  {cashFlowStatement.vendasOutros > 0 && <DRELine label="Vendas Outros" value={cashFlowStatement.vendasOutros} />}
+                </DRESection>
+
+                {(cashFlowStatement.depositsByCategory.length > 0 || cashFlowStatement.manualDeposits > 0) && (
+                  <DRESection icon={<ArrowUpRight className="h-4 w-4 text-emerald-600" />} title="DEPÓSITOS MANUAIS" total={cashFlowStatement.manualDeposits} positive>
+                    {cashFlowStatement.depositsByCategory.map(([cat, val]) => (
+                      <DRELine key={`dep-${cat}`} label={cat} value={val} />
+                    ))}
+                  </DRESection>
+                )}
+
+                <div className="flex items-center justify-between px-5 py-3 bg-emerald-50/50 border-y border-emerald-200/50 dark:bg-emerald-950/10 dark:border-emerald-800/30">
+                  <span className="font-bold text-sm text-emerald-700 dark:text-emerald-400">TOTAL DE ENTRADAS</span>
+                  <span className="font-bold text-emerald-600">{fmt(cashFlowStatement.totalVendas + cashFlowStatement.manualDeposits)}</span>
+                </div>
+
+                {(cashFlowStatement.withdrawalsByCategory.length > 0 || cashFlowStatement.manualWithdrawals > 0) && (
+                  <DRESection icon={<ArrowUpCircle className="h-4 w-4 text-destructive" />} title="SAÍDAS / RETIRADAS" total={-cashFlowStatement.manualWithdrawals} negative>
+                    {cashFlowStatement.withdrawalsByCategory.map(([cat, val]) => (
+                      <DRELine key={`wd-${cat}`} label={cat} value={-val} negative />
+                    ))}
+                  </DRESection>
+                )}
+
+                {cashFlowStatement.totalExpenses > 0 && (
+                  <DRESection icon={<FileText className="h-4 w-4 text-destructive" />} title="DESPESAS OPERACIONAIS" total={-cashFlowStatement.totalExpenses} negative>
+                    {cashFlowStatement.expensesByCategory.map(([cat, total]) => {
+                      const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
+                      return <DRELine key={`exp-${cat}`} label={catLabel} value={-total} negative />;
+                    })}
+                  </DRESection>
+                )}
+
+                <div className={cn("flex items-center justify-between px-5 py-4 border-t-2", cashFlowStatement.saldoFinal >= 0 ? "bg-emerald-50 border-emerald-300 dark:bg-emerald-950/20 dark:border-emerald-700" : "bg-red-50 border-red-300 dark:bg-red-950/20 dark:border-red-700")}>
+                  <span className="font-bold text-sm flex items-center gap-2">
+                    <Target className="h-4 w-4" /> SALDO FINAL
+                  </span>
+                  <span className={cn("font-bold text-lg", cashFlowStatement.saldoFinal >= 0 ? "text-emerald-600" : "text-destructive")}>{fmt(cashFlowStatement.saldoFinal)}</span>
+                </div>
               </CardContent>
             </Card>
 
@@ -1601,5 +1692,51 @@ function DRESeparator() {
         <div className="border-t border-border/40" />
       </TableCell>
     </TableRow>
+  );
+}
+
+function DRESection({ icon, title, total, positive, negative, children }: {
+  icon: React.ReactNode; title: string; total: number; positive?: boolean; negative?: boolean; children?: React.ReactNode;
+}) {
+  const fmtCurrency = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return (
+    <div className="border-b border-border/30">
+      <div className="flex items-center justify-between px-5 py-2.5 bg-muted/20">
+        <span className="text-xs font-semibold uppercase tracking-wider flex items-center gap-2">{icon} {title}</span>
+        <span className={cn("text-sm font-bold tabular-nums", positive && "text-emerald-600", negative && total < 0 && "text-destructive")}>
+          {fmtCurrency(total)}
+        </span>
+      </div>
+      {children && <div className="px-5 py-1.5 space-y-0.5">{children}</div>}
+    </div>
+  );
+}
+
+function DRELine({ label, value, icon, negative, note }: {
+  label: string; value: number; icon?: React.ReactNode; negative?: boolean; note?: string;
+}) {
+  const fmtCurrency = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return (
+    <div className="flex items-center justify-between py-1.5 text-sm">
+      <span className="flex items-center gap-2 text-muted-foreground">
+        {icon && <span className="opacity-60">{icon}</span>}
+        {label}
+      </span>
+      <div className="flex items-center gap-3">
+        <span className={cn("tabular-nums font-medium", negative && value < 0 && "text-destructive")}>
+          {fmtCurrency(value)}
+        </span>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
+      </div>
+    </div>
+  );
+}
+
+function IndicatorRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between py-1">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-sm font-semibold tabular-nums">{value}</span>
+    </div>
   );
 }

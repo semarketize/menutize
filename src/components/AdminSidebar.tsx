@@ -16,6 +16,7 @@ import {
   Loader2,
   MonitorSmartphone,
   Wallet,
+  Package,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";

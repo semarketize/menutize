@@ -316,6 +316,81 @@ export default function Reports() {
     return map;
   }, [registers, movements, cashOrders]);
 
+  // === EXPENSES ===
+  const { data: expenses = [], refetch: refetchExpenses } = useQuery({
+    queryKey: ["operational-expenses", restaurant?.id, rangeStart, rangeEnd],
+    queryFn: async () => {
+      const { data: d, error } = await supabase
+        .from("operational_expenses")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .gte("reference_month", format(startDate, "yyyy-MM-01"))
+        .lte("reference_month", format(endDate, "yyyy-MM-01"))
+        .order("reference_month", { ascending: false });
+      if (error) throw error;
+      return d || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  const addExpense = useMutation({
+    mutationFn: async (formData: ExpenseFormData) => {
+      const { error } = await supabase.from("operational_expenses").insert({
+        restaurant_id: restaurant!.id,
+        category: formData.category,
+        description: formData.description || null,
+        amount: formData.amount,
+        reference_month: formData.reference_month,
+        is_recurring: formData.is_recurring,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchExpenses();
+      setShowExpense(false);
+      toast({ title: "Despesa registrada" });
+    },
+  });
+
+  const updateExpense = useMutation({
+    mutationFn: async ({ id, ...formData }: ExpenseFormData & { id: string }) => {
+      const { error } = await supabase.from("operational_expenses").update({
+        category: formData.category,
+        description: formData.description || null,
+        amount: formData.amount,
+        reference_month: formData.reference_month,
+        is_recurring: formData.is_recurring,
+      }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchExpenses();
+      setEditingExpense(null);
+      toast({ title: "Despesa atualizada" });
+    },
+  });
+
+  const deleteExpense = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("operational_expenses").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchExpenses();
+      toast({ title: "Despesa removida" });
+    },
+  });
+
+  const expensesByCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    expenses.forEach(e => {
+      map.set(e.category, (map.get(e.category) || 0) + Number(e.amount));
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [expenses]);
+
+  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
+
   // === DRE DATA ===
   const dreData = useMemo(() => {
     const vendasPorCanal = data.orderTypeBreakdown;
@@ -329,8 +404,11 @@ export default function Reports() {
       avgTicket: data.avgTicket,
       vendasPorCanal,
       paymentBreakdown: data.paymentBreakdown,
+      totalExpenses,
+      expensesByCategory,
+      resultado: data.netRevenue - totalExpenses,
     };
-  }, [data]);
+  }, [data, totalExpenses, expensesByCategory]);
 
   // === CASH FLOW STATEMENT ===
   const cashFlowStatement = useMemo(() => {

@@ -2,15 +2,25 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { startOfDay, subDays, format } from "date-fns";
+import { useState } from "react";
+
+type TopProduct = { name: string; quantity: number; revenue: number };
+type OrdersByType = Record<string, { count: number; total: number }>;
+type OrdersByPayment = Record<string, { count: number; total: number }>;
 
 export function useDashboardStats() {
   const { restaurant } = useRestaurant();
   const restaurantId = restaurant?.id;
+  const [topPeriod, setTopPeriod] = useState<"today" | "7days" | "30days">("7days");
 
   const today = startOfDay(new Date()).toISOString();
   const yesterday = startOfDay(subDays(new Date(), 1)).toISOString();
   const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
   const sevenDaysAgo = startOfDay(subDays(new Date(), 6)).toISOString();
+
+  const topPeriodStart = topPeriod === "today" ? today
+    : topPeriod === "7days" ? sevenDaysAgo
+    : startOfMonth;
 
   // Consolidated: sales today + yesterday + month in one query
   const salesQuery = useQuery({
@@ -41,8 +51,14 @@ export function useDashboardStats() {
       if (yesterdayRes.error) throw yesterdayRes.error;
       if (monthRes.error) throw monthRes.error;
 
+      const todayData = todayRes.data || [];
+      const salesToday = todayData.reduce((s, o) => s + Number(o.total_amount), 0);
+      const ordersToday = todayData.length;
+
       return {
-        salesToday: (todayRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
+        salesToday,
+        ordersToday,
+        avgTicket: ordersToday > 0 ? salesToday / ordersToday : 0,
         salesYesterday: (yesterdayRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
         monthTotal: (monthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
       };
@@ -51,7 +67,7 @@ export function useDashboardStats() {
     staleTime: 1000 * 60 * 2,
   });
 
-  // Consolidated: counts + rating
+  // Counts + rating
   const countsQuery = useQuery({
     queryKey: ["dashboard-counts", restaurantId],
     queryFn: async () => {
@@ -90,7 +106,7 @@ export function useDashboardStats() {
     staleTime: 1000 * 60 * 2,
   });
 
-  // Consolidated: recent orders + chart data
+  // Recent orders + chart data
   const ordersQuery = useQuery({
     queryKey: ["dashboard-orders", restaurantId],
     queryFn: async () => {
@@ -130,22 +146,85 @@ export function useDashboardStats() {
     staleTime: 1000 * 60 * 2,
   });
 
-  const isError = salesQuery.isError || countsQuery.isError || ordersQuery.isError;
+  // Month orders for analytics (type, payment, top products)
+  const analyticsQuery = useQuery({
+    queryKey: ["dashboard-analytics", restaurantId, topPeriod],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("items, order_type, payment_method, total_amount")
+        .eq("restaurant_id", restaurantId!)
+        .gte("created_at", topPeriodStart)
+        .neq("status", "cancelled");
+
+      if (error) throw error;
+      const orders = data || [];
+
+      // Top products from JSONB items
+      const productMap = new Map<string, { quantity: number; revenue: number }>();
+      for (const order of orders) {
+        const items = Array.isArray(order.items) ? order.items : [];
+        for (const item of items as any[]) {
+          const name = item.name || item.product_name || "Desconhecido";
+          const qty = Number(item.quantity) || 1;
+          const price = Number(item.price || item.unit_price || 0) * qty;
+          const existing = productMap.get(name) || { quantity: 0, revenue: 0 };
+          productMap.set(name, { quantity: existing.quantity + qty, revenue: existing.revenue + price });
+        }
+      }
+      const topProducts: TopProduct[] = [...productMap.entries()]
+        .map(([name, v]) => ({ name, ...v }))
+        .sort((a, b) => b.quantity - a.quantity)
+        .slice(0, 5);
+
+      // Orders by type
+      const ordersByType: OrdersByType = {};
+      for (const o of orders) {
+        const t = o.order_type || "other";
+        if (!ordersByType[t]) ordersByType[t] = { count: 0, total: 0 };
+        ordersByType[t].count++;
+        ordersByType[t].total += Number(o.total_amount);
+      }
+
+      // Orders by payment
+      const ordersByPayment: OrdersByPayment = {};
+      for (const o of orders) {
+        const p = o.payment_method || "não informado";
+        if (!ordersByPayment[p]) ordersByPayment[p] = { count: 0, total: 0 };
+        ordersByPayment[p].count++;
+        ordersByPayment[p].total += Number(o.total_amount);
+      }
+
+      return { topProducts, ordersByType, ordersByPayment };
+    },
+    enabled: !!restaurantId,
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const isError = salesQuery.isError || countsQuery.isError || ordersQuery.isError || analyticsQuery.isError;
   const refetchAll = () => {
     salesQuery.refetch();
     countsQuery.refetch();
     ordersQuery.refetch();
+    analyticsQuery.refetch();
   };
 
   return {
     salesToday: salesQuery.data?.salesToday ?? 0,
     salesYesterday: salesQuery.data?.salesYesterday ?? 0,
+    ordersToday: salesQuery.data?.ordersToday ?? 0,
+    avgTicket: salesQuery.data?.avgTicket ?? 0,
     pendingOrders: countsQuery.data?.pendingOrders ?? 0,
     activeProducts: countsQuery.data?.activeProducts ?? 0,
     monthTotal: salesQuery.data?.monthTotal ?? 0,
     avgRating: countsQuery.data?.avgRating ?? 0,
     recentOrders: ordersQuery.data?.recentOrders ?? [],
     chartData: ordersQuery.data?.chartData ?? [],
+    topProducts: analyticsQuery.data?.topProducts ?? [],
+    ordersByType: analyticsQuery.data?.ordersByType ?? {},
+    ordersByPayment: analyticsQuery.data?.ordersByPayment ?? {},
+    topPeriod,
+    setTopPeriod,
     isLoading: salesQuery.isLoading,
     isError,
     refetch: refetchAll,

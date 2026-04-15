@@ -192,6 +192,44 @@ export default function CashReport() {
     enabled: registers.length > 0,
   });
 
+  // Current open register (for adding movements)
+  const { data: openRegister } = useQuery({
+    queryKey: ["open_cash_register", restaurant?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("cash_registers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("status", "open")
+        .maybeSingle();
+      return data;
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  // Add movement mutation
+  const addMovement = useMutation({
+    mutationFn: async ({ type, amount, reason, category }: { type: "withdrawal" | "deposit"; amount: number; reason: string; category?: string }) => {
+      if (!openRegister) throw new Error("Nenhum caixa aberto para registrar movimentação");
+      const { error } = await supabase.from("cash_movements").insert({
+        cash_register_id: openRegister.id,
+        type: type as any,
+        amount,
+        reason,
+        category,
+        operator_id: user!.id,
+      } as any);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cash_movements"] });
+      qc.invalidateQueries({ queryKey: ["cash-report-movements"] });
+      toast({ title: "Movimentação registrada!" });
+      setShowMovement(false);
+    },
+    onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
+  });
+
   // Filtered orders by channel
   const orders = useMemo(() => {
     if (channelFilter === "all") return allOrders;

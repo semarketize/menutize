@@ -59,6 +59,17 @@ function getDateRange(period: string) {
     case "today":
       start.setHours(0, 0, 0, 0);
       break;
+    case "yesterday":
+      start.setDate(now.getDate() - 1);
+      start.setHours(0, 0, 0, 0);
+      const endYest = new Date(start);
+      endYest.setHours(23, 59, 59, 999);
+      return {
+        start: start.toISOString(),
+        end: endYest.toISOString(),
+        prevStart: new Date(start.getTime() - 86400000).toISOString(),
+        prevEnd: start.toISOString(),
+      };
     case "7d":
       start.setDate(now.getDate() - 7);
       start.setHours(0, 0, 0, 0);

@@ -421,17 +421,15 @@ export default function Reports() {
   });
 
   const cmvIdeal = useMemo(() => {
-    if (!cmvRecipes.length || !data.orders?.length) return 0;
+    if (!cmvRecipes.length || !cashOrders.length) return 0;
     const costMap = new Map<string, number>();
     for (const r of cmvRecipes as any[]) {
       const pid = r.product_id;
       const ingCost = r.ingredients?.cost_per_unit || 0;
       costMap.set(pid, (costMap.get(pid) || 0) + ingCost * r.quantity);
     }
-    const validStatuses = ["confirmed", "preparing", "ready", "delivered"];
     let total = 0;
-    for (const order of data.orders) {
-      if (!validStatuses.includes(order.status)) continue;
+    for (const order of cashOrders) {
       const items = (order.items || []) as any[];
       for (const item of items) {
         if (!item.product_id) continue;
@@ -440,7 +438,7 @@ export default function Reports() {
       }
     }
     return total;
-  }, [cmvRecipes, data.orders]);
+  }, [cmvRecipes, cashOrders]);
 
   // === UNIFIED FLOW (after expenses are available) ===
   const unifiedFlow = useMemo(() => {

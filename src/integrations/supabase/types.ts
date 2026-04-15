@@ -14,6 +14,44 @@ export type Database = {
   }
   public: {
     Tables: {
+      cash_movements: {
+        Row: {
+          amount: number
+          cash_register_id: string
+          created_at: string
+          id: string
+          operator_id: string
+          reason: string | null
+          type: Database["public"]["Enums"]["cash_movement_type"]
+        }
+        Insert: {
+          amount: number
+          cash_register_id: string
+          created_at?: string
+          id?: string
+          operator_id: string
+          reason?: string | null
+          type: Database["public"]["Enums"]["cash_movement_type"]
+        }
+        Update: {
+          amount?: number
+          cash_register_id?: string
+          created_at?: string
+          id?: string
+          operator_id?: string
+          reason?: string | null
+          type?: Database["public"]["Enums"]["cash_movement_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_movements_cash_register_id_fkey"
+            columns: ["cash_register_id"]
+            isOneToOne: false
+            referencedRelation: "cash_registers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cash_registers: {
         Row: {
           closed_at: string | null
@@ -594,6 +632,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "user" | "super_admin"
+      cash_movement_type: "withdrawal" | "deposit"
       cash_register_status: "open" | "closed"
       delivery_mode:
         | "delivery"
@@ -740,6 +779,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "user", "super_admin"],
+      cash_movement_type: ["withdrawal", "deposit"],
       cash_register_status: ["open", "closed"],
       delivery_mode: [
         "delivery",

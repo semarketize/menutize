@@ -796,12 +796,29 @@ export default function CashReport() {
       </Card>
 
       {/* Movements */}
-      {movements.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Movimentações (Entradas / Saídas)</CardTitle>
-          </CardHeader>
-          <CardContent>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <CardTitle className="text-base">Movimentações (Entradas / Saídas)</CardTitle>
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5"
+            onClick={() => {
+              if (openRegister) {
+                setShowMovement(true);
+              } else {
+                toast({ title: "Abra o caixa primeiro", description: "É necessário ter um caixa aberto para registrar movimentações.", variant: "destructive" });
+              }
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Nova
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {movements.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Nenhuma movimentação no período</p>
+          ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -828,9 +845,17 @@ export default function CashReport() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Cash movement dialog */}
+      <CashMovementDialog
+        open={showMovement}
+        onClose={() => setShowMovement(false)}
+        onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
+        isProcessing={addMovement.isPending}
+      />
     </div>
   );
 }

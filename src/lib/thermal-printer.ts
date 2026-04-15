@@ -384,8 +384,8 @@ export function buildCashClosingReceipt(data: CashClosingData): Uint8Array {
   push(BOLD_OFF);
 
   text(line("Valor Abertura", fmt(data.openingAmount)));
-  text(line("Suprimentos", "+" + fmt(data.deposits)));
-  text(line("Sangrias", "-" + fmt(data.withdrawals)));
+  text(line("Entradas", "+" + fmt(data.deposits)));
+  text(line("Saídas", "-" + fmt(data.withdrawals)));
   text(divider());
   text(line("Valor Esperado", fmt(data.expectedAmount)));
 
@@ -402,7 +402,7 @@ export function buildCashClosingReceipt(data: CashClosingData): Uint8Array {
     text("MOVIMENTACOES");
     push(BOLD_OFF);
     data.movements.forEach((m) => {
-      const label = m.type === "deposit" ? "Sup" : "San";
+      const label = m.type === "deposit" ? "Ent" : "Sai";
       text(line(`${m.time} ${label}`, (m.type === "withdrawal" ? "-" : "+") + fmt(m.amount)));
       if (m.reason) text(`  ${m.reason}`);
     });

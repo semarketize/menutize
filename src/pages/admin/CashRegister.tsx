@@ -327,12 +327,12 @@ export default function CashRegister() {
                         <TableRow key={m.id}>
                           <TableCell>
                             <div className="flex items-center gap-1">
-                              {m.type === "withdrawal" ? (
+                           {m.type === "withdrawal" ? (
                                 <ArrowUpCircle className="h-4 w-4 text-destructive" />
                               ) : (
                                 <ArrowDownCircle className="h-4 w-4 text-success" />
                               )}
-                              {m.type === "withdrawal" ? "Sangria" : "Suprimento"}
+                              {m.type === "withdrawal" ? "Saída" : "Entrada"}
                             </div>
                           </TableCell>
                           <TableCell className={m.type === "withdrawal" ? "text-destructive" : "text-success"}>

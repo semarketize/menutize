@@ -37,11 +37,11 @@ export function CashMovementDialog({ open, onClose, onConfirm, isProcessing }: P
           <RadioGroup value={type} onValueChange={(v) => setType(v as any)} className="flex gap-4">
             <div className="flex items-center gap-2">
               <RadioGroupItem value="withdrawal" id="withdrawal" />
-              <Label htmlFor="withdrawal">Sangria</Label>
+              <Label htmlFor="withdrawal">Saída</Label>
             </div>
             <div className="flex items-center gap-2">
               <RadioGroupItem value="deposit" id="deposit" />
-              <Label htmlFor="deposit">Suprimento</Label>
+              <Label htmlFor="deposit">Entrada</Label>
             </div>
           </RadioGroup>
 

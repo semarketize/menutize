@@ -229,6 +229,54 @@ export default function Reports() {
     return map;
   }, [registers, movements, cashOrders]);
 
+  // === DRE DATA ===
+  const dreData = useMemo(() => {
+    const vendasPorCanal = data.orderTypeBreakdown;
+    return {
+      receitaBruta: data.totalRevenue,
+      cancelamentos: data.cancelledCount,
+      taxaCancelamento: data.cancelledRate,
+      taxasEntrega: data.totalDeliveryFees,
+      receitaLiquida: data.netRevenue,
+      totalOrders: data.totalOrders,
+      avgTicket: data.avgTicket,
+      vendasPorCanal,
+      paymentBreakdown: data.paymentBreakdown,
+    };
+  }, [data]);
+
+  // === CASH FLOW STATEMENT ===
+  const cashFlowStatement = useMemo(() => {
+    const vendasDinheiro = cashOrders.filter(o => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasPix = cashOrders.filter(o => o.payment_method === "pix").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasCartaoCredito = cashOrders.filter(o => o.payment_method === "credit_card").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasCartaoDebito = cashOrders.filter(o => o.payment_method === "debit_card").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasOutros = cashOrders.filter(o => !o.payment_method || o.payment_method === "other").reduce((s, o) => s + Number(o.total_amount), 0);
+
+    const depositsByCategory = new Map<string, number>();
+    const withdrawalsByCategory = new Map<string, number>();
+    movements.forEach(m => {
+      const cat = (m as any).category || "Outros";
+      if (m.type === "deposit") {
+        depositsByCategory.set(cat, (depositsByCategory.get(cat) || 0) + Number(m.amount));
+      } else {
+        withdrawalsByCategory.set(cat, (withdrawalsByCategory.get(cat) || 0) + Number(m.amount));
+      }
+    });
+
+    const totalOpening = registers.reduce((s, r) => s + Number(r.opening_amount), 0);
+    const saldoFinal = totalOpening + cashSalesTotal + manualDeposits - manualWithdrawals;
+
+    return {
+      vendasDinheiro, vendasPix, vendasCartaoCredito, vendasCartaoDebito, vendasOutros,
+      totalVendas: cashSalesTotal,
+      depositsByCategory: Array.from(depositsByCategory.entries()),
+      withdrawalsByCategory: Array.from(withdrawalsByCategory.entries()),
+      manualDeposits, manualWithdrawals,
+      totalOpening, saldoFinal,
+    };
+  }, [cashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals]);
+
   const buildExportData = () => ({
     restaurantName: restaurant?.name || "",
     periodLabel: `${format(startDate, "dd/MM/yyyy")} a ${format(endDate, "dd/MM/yyyy")}`,

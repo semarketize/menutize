@@ -257,6 +257,10 @@ export function useDashboardStats() {
     topProducts: analyticsQuery.data?.topProducts ?? [],
     ordersByType: analyticsQuery.data?.ordersByType ?? {},
     ordersByPayment: analyticsQuery.data?.ordersByPayment ?? {},
+    todayFinancial: salesQuery.data?.todayFinancial ?? {
+      gross: 0, net: 0, deliveryFees: 0, cancelledCount: 0, cancelledTotal: 0,
+      totalOrders: 0, activeOrders: 0, byPayment: {}, byChannel: {},
+    },
     topPeriod,
     setTopPeriod,
     isLoading: salesQuery.isLoading,

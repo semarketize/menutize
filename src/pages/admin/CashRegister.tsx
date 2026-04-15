@@ -350,6 +350,7 @@ export default function CashRegister() {
                           <TableCell className={m.type === "withdrawal" ? "text-destructive" : "text-success"}>
                             {m.type === "withdrawal" ? "-" : "+"}{fmt(Number(m.amount))}
                           </TableCell>
+                          <TableCell className="text-sm">{(m as any).category || "—"}</TableCell>
                           <TableCell className="text-sm">{m.reason || "—"}</TableCell>
                           <TableCell className="text-sm">{format(new Date(m.created_at), "HH:mm")}</TableCell>
                         </TableRow>

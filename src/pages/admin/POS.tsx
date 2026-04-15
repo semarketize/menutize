@@ -1,26 +1,28 @@
 import { useState, useCallback } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
-import { useProducts, Product } from "@/hooks/useProducts";
+import { useProducts, Product, OptionGroup } from "@/hooks/useProducts";
 import { useCategories } from "@/hooks/useCategories";
 import { useToast } from "@/hooks/use-toast";
 import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import { OperatorSelector } from "@/components/pos/OperatorSelector";
 import { POSProductGrid } from "@/components/pos/POSProductGrid";
 import { POSCart, POSCartItem } from "@/components/pos/POSCart";
+import { POSProductOptionsDialog } from "@/components/pos/POSProductOptionsDialog";
 import { PaymentDialog } from "@/components/pos/PaymentDialog";
 import { Button } from "@/components/ui/button";
 import { LogOut } from "lucide-react";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 
 export default function POS() {
   const { restaurant } = useRestaurant();
   const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
-  const { products, isLoading: loadingProducts } = useProducts();
-  const { categories, isLoading: loadingCategories } = useCategories();
+  const { products } = useProducts();
+  const { categories } = useCategories();
   const { printOrder: thermalPrint, isConnected: printerConnected } = useThermalPrinter();
 
   const [operator, setOperator] = useState<{ id: string; name: string } | null>(null);
@@ -28,6 +30,7 @@ export default function POS() {
   const [discount, setDiscount] = useState(0);
   const [showPayment, setShowPayment] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   // Fetch operators
   const { data: operators = [], isLoading: loadingOps } = useQuery({
@@ -61,24 +64,34 @@ export default function POS() {
     enabled: !!restaurant?.id && !!operator && !!user,
   });
 
-  const addToCart = useCallback((product: Product) => {
-    setCartItems((prev) => {
-      const existing = prev.find((i) => i.product_id === product.id);
-      if (existing) {
-        return prev.map((i) =>
-          i.product_id === product.id ? { ...i, quantity: i.quantity + 1 } : i
-        );
-      }
-      const price = product.sale_price && product.is_on_sale ? product.sale_price : product.price;
-      return [...prev, {
-        id: crypto.randomUUID(),
-        product_id: product.id,
-        name: product.name,
-        price,
-        quantity: 1,
-        image_url: product.image_url,
-      }];
-    });
+  const handleProductClick = useCallback((product: Product) => {
+    const groups: OptionGroup[] = (product.option_groups as unknown as OptionGroup[]) || [];
+    if (groups.length > 0) {
+      // Has options — show dialog
+      setSelectedProduct(product);
+    } else {
+      // No options — add directly
+      const isOnSale = isSaleActiveToday(product);
+      const price = isOnSale && product.sale_price ? product.sale_price : product.price;
+      setCartItems((prev) => {
+        const existing = prev.find((i) => i.product_id === product.id && (!i.options || i.options.length === 0));
+        if (existing) {
+          return prev.map((i) => i.id === existing.id ? { ...i, quantity: i.quantity + 1 } : i);
+        }
+        return [...prev, {
+          id: crypto.randomUUID(),
+          product_id: product.id,
+          name: product.name,
+          price,
+          quantity: 1,
+          image_url: product.image_url,
+        }];
+      });
+    }
+  }, []);
+
+  const handleAddFromDialog = useCallback((item: POSCartItem) => {
+    setCartItems((prev) => [...prev, item]);
   }, []);
 
   const updateQty = (id: string, qty: number) => {
@@ -105,7 +118,7 @@ export default function POS() {
         name: i.name,
         price: i.price,
         quantity: i.quantity,
-        options: [],
+        options: (i.options || []).map((o) => ({ name: o.name, price: o.price })),
       }));
 
       const { data: order, error } = await supabase
@@ -156,7 +169,6 @@ export default function POS() {
     }
   };
 
-  // If no operator selected, show selector
   if (!operator) {
     return <OperatorSelector operators={operators} isLoading={loadingOps} onSelect={setOperator} />;
   }
@@ -180,16 +192,9 @@ export default function POS() {
 
       {/* Main content */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Product grid */}
         <div className="flex-1 p-4 overflow-hidden">
-          <POSProductGrid
-            products={products}
-            categories={categories}
-            onAdd={addToCart}
-          />
+          <POSProductGrid products={products} categories={categories} onAdd={handleProductClick} />
         </div>
-
-        {/* Cart */}
         <div className="w-80 shrink-0">
           <POSCart
             items={cartItems}
@@ -202,6 +207,13 @@ export default function POS() {
           />
         </div>
       </div>
+
+      <POSProductOptionsDialog
+        open={!!selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+        product={selectedProduct}
+        onAdd={handleAddFromDialog}
+      />
 
       <PaymentDialog
         open={showPayment}

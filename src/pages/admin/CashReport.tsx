@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Separator } from "@/components/ui/separator";
 import { Download, DollarSign, CreditCard, Users, TrendingUp, Package } from "lucide-react";
+import { SalesCharts } from "@/components/admin/SalesCharts";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -45,7 +46,15 @@ function getDateRange(period: string) {
     default:
       start.setHours(0, 0, 0, 0);
   }
-  return { start: start.toISOString(), end: now.toISOString() };
+  const duration = now.getTime() - start.getTime();
+  const prevEnd = new Date(start.getTime());
+  const prevStart = new Date(start.getTime() - duration);
+  return {
+    start: start.toISOString(),
+    end: now.toISOString(),
+    prevStart: prevStart.toISOString(),
+    prevEnd: prevEnd.toISOString(),
+  };
 }
 
 export default function CashReport() {
@@ -64,6 +73,24 @@ export default function CashReport() {
         .eq("order_type", "counter" as any)
         .gte("created_at", range.start)
         .lte("created_at", range.end)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  // Previous period orders (for weekly comparison)
+  const { data: previousOrders = [] } = useQuery({
+    queryKey: ["cash-report-prev-orders", restaurant?.id, range],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("order_type", "counter" as any)
+        .gte("created_at", range.prevStart)
+        .lte("created_at", range.prevEnd)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data || [];
@@ -290,6 +317,9 @@ export default function CashReport() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Charts */}
+      <SalesCharts orders={orders} previousOrders={previousOrders} period={period} />
 
       <div className="grid md:grid-cols-2 gap-6">
         {/* By operator */}

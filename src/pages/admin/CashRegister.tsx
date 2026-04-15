@@ -162,10 +162,20 @@ export default function CashRegister() {
   const closeCash = useMutation({
     mutationFn: async () => {
       if (!openRegister) return;
-      // Calculate expected
-      const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
-      const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
-      const expected = Number(openRegister.opening_amount) + deposits - withdrawals;
+      const movDeposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+      const movWithdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+
+      // Include cash sales from ALL channels during this shift
+      const { data: cashSales } = await supabase
+        .from("orders")
+        .select("total_amount")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("payment_method", "cash" as any)
+        .neq("status", "cancelled")
+        .gte("created_at", openRegister!.opened_at);
+      const totalCashSales = (cashSales || []).reduce((s, o) => s + Number(o.total_amount), 0);
+
+      const expected = Number(openRegister.opening_amount) + movDeposits - movWithdrawals + totalCashSales;
       const closedAt = new Date().toISOString();
 
       const { error } = await supabase

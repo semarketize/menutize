@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
@@ -72,6 +72,26 @@ export default function CashRegister() {
     enabled: !!restaurant?.id,
   });
 
+  // Shift sales for open register
+  const { data: shiftOrders = [] } = useQuery({
+    queryKey: ["shift_orders_register", openRegister?.id, restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("total_amount, payment_method, order_type, order_number, customer_name, created_at")
+        .eq("restaurant_id", restaurant!.id)
+        .neq("status", "cancelled")
+        .gte("created_at", openRegister!.opened_at)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!openRegister?.id && !!restaurant?.id,
+    staleTime: 1000 * 30,
+    refetchInterval: 1000 * 60,
+  });
+
+
   // Movements for open register
   const { data: movements = [] } = useQuery({
     queryKey: ["cash_movements", openRegister?.id],
@@ -103,6 +123,30 @@ export default function CashRegister() {
     },
     enabled: !!restaurant?.id,
   });
+
+  // Operator profiles for history
+  const { data: operatorProfiles = [] } = useQuery({
+    queryKey: ["register_operator_profiles", recentRegisters.map((r) => r.operator_id)],
+    queryFn: async () => {
+      const allIds = [...new Set([...recentRegisters.map((r) => r.operator_id), openRegister?.operator_id].filter(Boolean) as string[])];
+      if (allIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("user_id, full_name")
+        .in("user_id", allIds);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: recentRegisters.length > 0 || !!openRegister,
+  });
+
+  const operatorNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    operatorProfiles.forEach((p) => {
+      map[p.user_id] = p.full_name || "Sem nome";
+    });
+    return map;
+  }, [operatorProfiles]);
 
   // Add operator
   const addOperator = useMutation({
@@ -309,7 +353,11 @@ export default function CashRegister() {
             <p className="text-sm text-muted-foreground">Nenhum caixa aberto</p>
           ) : (
             <div className="space-y-3">
-              <div className="flex gap-4 text-sm">
+              <div className="flex gap-4 flex-wrap text-sm">
+                <div>
+                  <span className="text-muted-foreground">Operador:</span>{" "}
+                  <strong>{operatorNameMap[openRegister.operator_id] || "—"}</strong>
+                </div>
                 <div>
                   <span className="text-muted-foreground">Aberto em:</span>{" "}
                   <strong>{format(new Date(openRegister.opened_at), "dd/MM/yyyy HH:mm")}</strong>
@@ -317,6 +365,37 @@ export default function CashRegister() {
                 <div>
                   <span className="text-muted-foreground">Valor inicial:</span>{" "}
                   <strong>{fmt(Number(openRegister.opening_amount))}</strong>
+                </div>
+              </div>
+
+              {/* Shift financial summary */}
+              <Separator />
+              <p className="text-sm font-medium">Resumo do Turno</p>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Vendas</p>
+                  <p className="text-sm font-bold">{shiftOrders.length}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Faturamento</p>
+                  <p className="text-sm font-bold">{fmt(shiftOrders.reduce((s, o) => s + Number(o.total_amount), 0))}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Vendas Dinheiro</p>
+                  <p className="text-sm font-bold">{fmt(shiftOrders.filter((o) => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0))}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Depósitos</p>
+                  <p className="text-sm font-bold text-success">+{fmt(movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0))}</p>
+                </div>
+                <div className="p-2 border rounded-lg text-center">
+                  <p className="text-xs text-muted-foreground">Saldo Esperado</p>
+                  <p className="text-sm font-bold">{fmt(
+                    Number(openRegister.opening_amount)
+                    + movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0)
+                    - movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0)
+                    + shiftOrders.filter((o) => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0)
+                  )}</p>
                 </div>
               </div>
 
@@ -374,6 +453,7 @@ export default function CashRegister() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead>Operador</TableHead>
                   <TableHead>Abertura</TableHead>
                   <TableHead>Fechamento</TableHead>
                   <TableHead>Inicial</TableHead>
@@ -388,6 +468,7 @@ export default function CashRegister() {
                   const diff = Number(r.closing_amount || 0) - Number(r.expected_closing_amount || 0);
                   return (
                     <TableRow key={r.id}>
+                      <TableCell className="text-sm font-medium">{operatorNameMap[r.operator_id] || "—"}</TableCell>
                       <TableCell className="text-sm">{format(new Date(r.opened_at), "dd/MM HH:mm")}</TableCell>
                       <TableCell className="text-sm">{r.closed_at ? format(new Date(r.closed_at), "dd/MM HH:mm") : "—"}</TableCell>
                       <TableCell>{fmt(Number(r.opening_amount))}</TableCell>

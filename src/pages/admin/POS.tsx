@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -137,7 +137,8 @@ export default function POS() {
       const total = orders.reduce((s, o) => s + Number(o.total_amount), 0);
       const count = orders.length;
       const avgTicket = count > 0 ? total / count : 0;
-      return { total, count, avgTicket };
+      const cashTotal = orders.filter((o) => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
+      return { total, count, avgTicket, cashTotal };
     },
     enabled: !!openRegister?.id && !!restaurant?.id,
     staleTime: 1000 * 30,
@@ -362,7 +363,7 @@ export default function POS() {
   const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
   const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
   const cashBalance = openRegister
-    ? Number(openRegister.opening_amount) + deposits - withdrawals
+    ? Number(openRegister.opening_amount) + deposits - withdrawals + (shiftSales?.cashTotal ?? 0)
     : 0;
 
   return (

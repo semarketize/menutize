@@ -13,7 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { Download, DollarSign, CreditCard, Users, TrendingUp, Package, Store, Truck, UtensilsCrossed, ShoppingBag, CalendarIcon, Plus } from "lucide-react";
+import { Download, DollarSign, CreditCard, Users, TrendingUp, Package, Store, Truck, UtensilsCrossed, ShoppingBag, CalendarIcon, Plus, ArrowDownCircle, ArrowUpCircle } from "lucide-react";
 import { SalesCharts } from "@/components/admin/SalesCharts";
 import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
@@ -124,7 +124,7 @@ export default function CashReport() {
     return getDateRange(period);
   }, [period, customFrom, customTo]);
 
-  // ALL orders in period (no order_type filter)
+  // ALL orders in period
   const { data: allOrders = [] } = useQuery({
     queryKey: ["cash-report-orders", restaurant?.id, range],
     queryFn: async () => {
@@ -158,7 +158,7 @@ export default function CashReport() {
     enabled: !!restaurant?.id,
   });
 
-  // Cash registers in period
+  // Cash registers in period (including open ones)
   const { data: registers = [] } = useQuery({
     queryKey: ["cash-report-registers", restaurant?.id, range],
     queryFn: async () => {
@@ -175,9 +175,33 @@ export default function CashReport() {
     enabled: !!restaurant?.id,
   });
 
-  // Cash movements in period
+  // Operator profiles for registers
+  const { data: operatorProfiles = [] } = useQuery({
+    queryKey: ["cash-report-operator-profiles", registers.map((r) => r.operator_id)],
+    queryFn: async () => {
+      const operatorIds = [...new Set(registers.map((r) => r.operator_id))];
+      if (operatorIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("user_id, full_name")
+        .in("user_id", operatorIds);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: registers.length > 0,
+  });
+
+  const operatorNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    operatorProfiles.forEach((p) => {
+      map[p.user_id] = p.full_name || "Sem nome";
+    });
+    return map;
+  }, [operatorProfiles]);
+
+  // Cash movements - query by register IDs (include all registers in period)
   const { data: movements = [] } = useQuery({
-    queryKey: ["cash-report-movements", restaurant?.id, range],
+    queryKey: ["cash-report-movements", registers.map((r) => r.id)],
     queryFn: async () => {
       const registerIds = registers.map((r) => r.id);
       if (registerIds.length === 0) return [];
@@ -241,16 +265,84 @@ export default function CashReport() {
     return allPreviousOrders.filter((o) => o.order_type === channelFilter);
   }, [allPreviousOrders, channelFilter]);
 
+  // Active (non-cancelled) orders for financial calculations
+  const activeOrders = useMemo(() => orders.filter((o) => o.status !== "cancelled"), [orders]);
+
   // Computed stats
-  const totalSales = orders.reduce((s, o) => s + Number(o.total_amount), 0);
-  const avgTicket = orders.length > 0 ? totalSales / orders.length : 0;
-  const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
-  const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+  const totalSales = activeOrders.reduce((s, o) => s + Number(o.total_amount), 0);
+  const avgTicket = activeOrders.length > 0 ? totalSales / activeOrders.length : 0;
+  const manualDeposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+  const manualWithdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+
+  // Total entries = sales + manual deposits
+  const totalEntries = totalSales + manualDeposits;
+  const totalExits = manualWithdrawals;
+
+  // Unified flow: merge sales as entries + manual movements
+  const unifiedFlow = useMemo(() => {
+    type FlowItem = {
+      id: string;
+      created_at: string;
+      type: "sale" | "deposit" | "withdrawal";
+      amount: number;
+      description: string;
+      category: string;
+    };
+
+    const items: FlowItem[] = [];
+
+    // Add sales as entries
+    activeOrders.forEach((o) => {
+      items.push({
+        id: o.id,
+        created_at: o.created_at,
+        type: "sale",
+        amount: Number(o.total_amount),
+        description: `Venda #${o.order_number} - ${o.customer_name || "Cliente"}`,
+        category: channelLabels[o.order_type] || o.order_type,
+      });
+    });
+
+    // Add manual movements
+    movements.forEach((m) => {
+      items.push({
+        id: m.id,
+        created_at: m.created_at,
+        type: m.type as "deposit" | "withdrawal",
+        amount: Number(m.amount),
+        description: m.reason || "—",
+        category: (m as any).category || "Manual",
+      });
+    });
+
+    return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [activeOrders, movements]);
+
+  // Calculate expected amount per register (real-time for open ones)
+  const registerExpected = useMemo(() => {
+    const map: Record<string, number> = {};
+    registers.forEach((r) => {
+      if (r.status === "closed") {
+        map[r.id] = Number(r.expected_closing_amount || 0);
+      } else {
+        // Real-time calc for open registers
+        const regMovements = movements.filter((m) => m.cash_register_id === r.id);
+        const deps = regMovements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+        const wds = regMovements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+        // Cash sales during this shift
+        const cashSales = activeOrders
+          .filter((o) => o.payment_method === "cash" && new Date(o.created_at) >= new Date(r.opened_at))
+          .reduce((s, o) => s + Number(o.total_amount), 0);
+        map[r.id] = Number(r.opening_amount) + deps - wds + cashSales;
+      }
+    });
+    return map;
+  }, [registers, movements, activeOrders]);
 
   // By channel breakdown
   const byChannel = useMemo(() => {
     const map: Record<string, { channel: string; count: number; total: number }> = {};
-    allOrders.forEach((o) => {
+    allOrders.filter((o) => o.status !== "cancelled").forEach((o) => {
       const ch = o.order_type;
       if (!map[ch]) map[ch] = { channel: ch, count: 0, total: 0 };
       map[ch].count++;
@@ -259,7 +351,7 @@ export default function CashReport() {
     return Object.values(map).sort((a, b) => b.total - a.total);
   }, [allOrders]);
 
-  const allTotal = allOrders.reduce((s, o) => s + Number(o.total_amount), 0);
+  const allTotal = allOrders.filter((o) => o.status !== "cancelled").reduce((s, o) => s + Number(o.total_amount), 0);
 
   // By operator
   const byOperator = useMemo(() => {
@@ -276,7 +368,7 @@ export default function CashReport() {
   // By payment method
   const byPayment = useMemo(() => {
     const map: Record<string, { method: string; count: number; total: number }> = {};
-    orders.forEach((o) => {
+    activeOrders.forEach((o) => {
       const details = o.payment_details as { method: string; amount: number }[] | null;
       if (details && Array.isArray(details)) {
         details.forEach((d) => {
@@ -293,12 +385,12 @@ export default function CashReport() {
       }
     });
     return Object.values(map).sort((a, b) => b.total - a.total);
-  }, [orders]);
+  }, [activeOrders]);
 
   // Top products
   const topProducts = useMemo(() => {
     const map: Record<string, { name: string; qty: number; total: number }> = {};
-    orders.forEach((o) => {
+    activeOrders.forEach((o) => {
       const items = o.items as any[];
       if (!Array.isArray(items)) return;
       items.forEach((item) => {
@@ -309,7 +401,7 @@ export default function CashReport() {
       });
     });
     return Object.values(map).sort((a, b) => b.qty - a.qty).slice(0, 10);
-  }, [orders]);
+  }, [activeOrders]);
 
   // CSV Export
   const exportCSV = () => {
@@ -322,24 +414,17 @@ export default function CashReport() {
     lines.push("");
 
     lines.push("=== RESUMO ===");
-    lines.push(`Total de Vendas${sep}${orders.length}`);
+    lines.push(`Total de Vendas${sep}${activeOrders.length}`);
     lines.push(`Faturamento${sep}${totalSales.toFixed(2)}`);
     lines.push(`Ticket Médio${sep}${avgTicket.toFixed(2)}`);
-    lines.push(`Entradas${sep}${deposits.toFixed(2)}`);
-    lines.push(`Saídas${sep}${withdrawals.toFixed(2)}`);
+    lines.push(`Entradas (Vendas + Depósitos)${sep}${totalEntries.toFixed(2)}`);
+    lines.push(`Saídas${sep}${totalExits.toFixed(2)}`);
     lines.push("");
 
     lines.push("=== VENDAS POR CANAL ===");
     lines.push(`Canal${sep}Vendas${sep}Total`);
     byChannel.forEach((ch) => {
       lines.push(`${channelLabels[ch.channel] || ch.channel}${sep}${ch.count}${sep}${ch.total.toFixed(2)}`);
-    });
-    lines.push("");
-
-    lines.push("=== VENDAS POR OPERADOR ===");
-    lines.push(`Operador${sep}Vendas${sep}Total`);
-    byOperator.forEach((op) => {
-      lines.push(`${op.name}${sep}${op.count}${sep}${op.total.toFixed(2)}`);
     });
     lines.push("");
 
@@ -357,20 +442,22 @@ export default function CashReport() {
     });
     lines.push("");
 
-    lines.push("=== MOVIMENTAÇÕES ===");
-    lines.push(`Data${sep}Tipo${sep}Valor${sep}Motivo`);
-    movements.forEach((m) => {
-      lines.push(`${fmtDate(m.created_at)}${sep}${m.type === "deposit" ? "Entrada" : "Saída"}${sep}${Number(m.amount).toFixed(2)}${sep}${m.reason || ""}`);
+    lines.push("=== FLUXO DE CAIXA ===");
+    lines.push(`Data${sep}Tipo${sep}Valor${sep}Categoria${sep}Descrição`);
+    unifiedFlow.forEach((item) => {
+      const typeLabel = item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída";
+      lines.push(`${fmtDate(item.created_at)}${sep}${typeLabel}${sep}${item.amount.toFixed(2)}${sep}${item.category}${sep}${item.description}`);
     });
     lines.push("");
 
     lines.push("=== TURNOS ===");
-    lines.push(`Abertura${sep}Fechamento${sep}Valor Abertura${sep}Valor Esperado${sep}Valor Fechamento${sep}Diferença${sep}Status`);
+    lines.push(`Operador${sep}Abertura${sep}Fechamento${sep}Valor Abertura${sep}Valor Esperado${sep}Valor Fechamento${sep}Diferença${sep}Status`);
     registers.forEach((r) => {
-      const expected = Number(r.expected_closing_amount || 0);
+      const expected = registerExpected[r.id] || 0;
       const closing = Number(r.closing_amount || 0);
       const diff = r.status === "closed" ? closing - expected : 0;
-      lines.push(`${fmtDate(r.opened_at)}${sep}${r.closed_at ? fmtDate(r.closed_at) : "-"}${sep}${Number(r.opening_amount).toFixed(2)}${sep}${expected.toFixed(2)}${sep}${r.status === "closed" ? closing.toFixed(2) : "-"}${sep}${r.status === "closed" ? diff.toFixed(2) : "-"}${sep}${r.status === "closed" ? "Fechado" : "Aberto"}`);
+      const opName = operatorNameMap[r.operator_id] || "—";
+      lines.push(`${opName}${sep}${fmtDate(r.opened_at)}${sep}${r.closed_at ? fmtDate(r.closed_at) : "-"}${sep}${Number(r.opening_amount).toFixed(2)}${sep}${expected.toFixed(2)}${sep}${r.status === "closed" ? closing.toFixed(2) : "-"}${sep}${r.status === "closed" ? diff.toFixed(2) : "-"}${sep}${r.status === "closed" ? "Fechado" : "Aberto"}`);
     });
 
     const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -467,6 +554,7 @@ export default function CashReport() {
               <DollarSign className="h-4 w-4" /> Faturamento
             </div>
             <p className="text-2xl font-bold">{fmt(totalSales)}</p>
+            <p className="text-xs text-muted-foreground">{activeOrders.length} vendas</p>
           </CardContent>
         </Card>
         <Card>
@@ -480,18 +568,24 @@ export default function CashReport() {
         <Card>
           <CardContent className="pt-4 pb-3">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
-              <Package className="h-4 w-4" /> Vendas
+              <ArrowDownCircle className="h-4 w-4 text-emerald-500" /> Entradas
             </div>
-            <p className="text-2xl font-bold">{orders.length}</p>
+            <p className="text-2xl font-bold text-emerald-600">{fmt(totalEntries)}</p>
+            <div className="text-xs text-muted-foreground space-y-0.5 mt-1">
+              <p>Vendas: {fmt(totalSales)}</p>
+              {manualDeposits > 0 && <p>Depósitos: {fmt(manualDeposits)}</p>}
+            </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 pb-3">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
-              <CreditCard className="h-4 w-4" /> Movimentações
+              <ArrowUpCircle className="h-4 w-4 text-destructive" /> Saídas
             </div>
-            <p className="text-xl font-bold text-success">+{fmt(deposits)}</p>
-            <p className="text-sm text-destructive">-{fmt(withdrawals)}</p>
+            <p className="text-2xl font-bold text-destructive">{fmt(totalExits)}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Saldo: <span className={totalEntries - totalExits >= 0 ? "text-emerald-600 font-medium" : "text-destructive font-medium"}>{fmt(totalEntries - totalExits)}</span>
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -523,7 +617,7 @@ export default function CashReport() {
       <SalesCharts orders={orders} previousOrders={previousOrders} period={period} />
 
       <div className="grid md:grid-cols-2 gap-6">
-        {/* By channel pie (only in "all" view) */}
+        {/* By channel pie */}
         {channelFilter === "all" && byChannel.length > 0 && (
           <Card>
             <CardHeader className="pb-3">
@@ -711,7 +805,7 @@ export default function CashReport() {
         </CardContent>
       </Card>
 
-      {/* Recent orders with channel column */}
+      {/* Recent orders */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Vendas Recentes</CardTitle>
@@ -761,6 +855,7 @@ export default function CashReport() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>Operador</TableHead>
                 <TableHead>Abertura</TableHead>
                 <TableHead>Fechamento</TableHead>
                 <TableHead className="text-right">Abertura (R$)</TableHead>
@@ -771,21 +866,22 @@ export default function CashReport() {
             </TableHeader>
             <TableBody>
               {registers.length === 0 && (
-                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
               )}
               {registers.map((r) => {
-                const expected = Number(r.expected_closing_amount || 0);
+                const expected = registerExpected[r.id] || 0;
                 const closing = Number(r.closing_amount || 0);
                 const diff = r.status === "closed" ? closing - expected : 0;
                 return (
                   <TableRow key={r.id}>
+                    <TableCell className="font-medium text-sm">{operatorNameMap[r.operator_id] || "—"}</TableCell>
                     <TableCell>{fmtDate(r.opened_at)}</TableCell>
-                    <TableCell>{r.closed_at ? fmtDate(r.closed_at) : <span className="text-success text-xs font-medium">Aberto</span>}</TableCell>
+                    <TableCell>{r.closed_at ? fmtDate(r.closed_at) : <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-300">Aberto</Badge>}</TableCell>
                     <TableCell className="text-right">{fmt(Number(r.opening_amount))}</TableCell>
                     <TableCell className="text-right">{fmt(expected)}</TableCell>
-                    <TableCell className="text-right">{r.status === "closed" ? fmt(closing) : "-"}</TableCell>
-                    <TableCell className={`text-right font-medium ${diff > 0 ? "text-success" : diff < 0 ? "text-destructive" : ""}`}>
-                      {r.status === "closed" ? fmt(diff) : "-"}
+                    <TableCell className="text-right">{r.status === "closed" ? fmt(closing) : "—"}</TableCell>
+                    <TableCell className={`text-right font-medium ${diff > 0 ? "text-emerald-600" : diff < 0 ? "text-destructive" : ""}`}>
+                      {r.status === "closed" ? fmt(diff) : "—"}
                     </TableCell>
                   </TableRow>
                 );
@@ -795,10 +891,10 @@ export default function CashReport() {
         </CardContent>
       </Card>
 
-      {/* Movements */}
+      {/* Unified Cash Flow */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-3">
-          <CardTitle className="text-base">Movimentações (Entradas / Saídas)</CardTitle>
+          <CardTitle className="text-base">Fluxo de Caixa (Vendas + Movimentações)</CardTitle>
           <Button
             size="sm"
             variant="outline"
@@ -816,7 +912,7 @@ export default function CashReport() {
           </Button>
         </CardHeader>
         <CardContent>
-          {movements.length === 0 ? (
+          {unifiedFlow.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">Nenhuma movimentação no período</p>
           ) : (
             <Table>
@@ -826,21 +922,32 @@ export default function CashReport() {
                   <TableHead>Tipo</TableHead>
                   <TableHead>Categoria</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead>Observação</TableHead>
+                  <TableHead>Descrição</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {movements.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell>{fmtDate(m.created_at)}</TableCell>
+                {unifiedFlow.slice(0, 50).map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell className="text-sm">{fmtDate(item.created_at)}</TableCell>
                     <TableCell>
-                      <span className={`text-xs font-medium ${m.type === "deposit" ? "text-success" : "text-destructive"}`}>
-                        {m.type === "deposit" ? "Entrada" : "Saída"}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {item.type === "sale" ? (
+                          <DollarSign className="h-3.5 w-3.5 text-emerald-500" />
+                        ) : item.type === "deposit" ? (
+                          <ArrowDownCircle className="h-3.5 w-3.5 text-emerald-500" />
+                        ) : (
+                          <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />
+                        )}
+                        <span className={`text-xs font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
+                          {item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída"}
+                        </span>
+                      </div>
                     </TableCell>
-                    <TableCell className="text-sm">{(m as any).category || "-"}</TableCell>
-                    <TableCell className="text-right">{fmt(Number(m.amount))}</TableCell>
-                    <TableCell className="text-muted-foreground">{m.reason || "-"}</TableCell>
+                    <TableCell className="text-sm">{item.category}</TableCell>
+                    <TableCell className={`text-right font-medium ${item.type === "withdrawal" ? "text-destructive" : "text-emerald-600"}`}>
+                      {item.type === "withdrawal" ? "-" : "+"}{fmt(item.amount)}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{item.description}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

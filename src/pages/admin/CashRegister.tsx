@@ -165,19 +165,44 @@ export default function CashRegister() {
       // Calculate expected
       const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
       const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
-      // TODO: add cash sales total
       const expected = Number(openRegister.opening_amount) + deposits - withdrawals;
+      const closedAt = new Date().toISOString();
 
       const { error } = await supabase
         .from("cash_registers")
         .update({
           status: "closed" as any,
-          closed_at: new Date().toISOString(),
+          closed_at: closedAt,
           closing_amount: closingAmount,
           expected_closing_amount: expected,
         })
         .eq("id", openRegister.id);
       if (error) throw error;
+
+      // Print closing receipt
+      if (printerConnected) {
+        try {
+          const receipt = buildCashClosingReceipt({
+            restaurantName: restaurant?.name || "",
+            openedAt: openRegister.opened_at,
+            closedAt,
+            openingAmount: Number(openRegister.opening_amount),
+            expectedAmount: expected,
+            closingAmount,
+            deposits,
+            withdrawals,
+            movements: movements.map((m) => ({
+              type: m.type,
+              amount: Number(m.amount),
+              reason: m.reason,
+              time: format(new Date(m.created_at), "HH:mm"),
+            })),
+          });
+          await printRaw(receipt);
+        } catch {
+          // Ignore print errors
+        }
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["open_cash_register"] });

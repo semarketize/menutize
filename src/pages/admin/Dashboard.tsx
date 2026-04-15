@@ -245,6 +245,85 @@ export default function Dashboard() {
         </CardContent>
       </Card>
 
+      {/* Financial Summary of the Day */}
+      <Card className="border-border/40 overflow-hidden relative">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent pointer-events-none" />
+        <CardHeader className="relative pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <DollarSign className="h-4 w-4 text-primary" /> Resumo Financeiro do Dia
+          </CardTitle>
+          <p className="text-[11px] text-muted-foreground">{format(new Date(), "EEEE, dd 'de' MMMM", { locale: ptBR })}</p>
+        </CardHeader>
+        <CardContent className="relative">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            <div className="space-y-0.5">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Receita Bruta</p>
+              <p className="text-lg font-bold">{formatCurrency(stats.todayFinancial.gross)}</p>
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Receita Líquida</p>
+              <p className="text-lg font-bold text-emerald-600">{formatCurrency(stats.todayFinancial.net)}</p>
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Taxas de Entrega</p>
+              <p className="text-lg font-bold">{formatCurrency(stats.todayFinancial.deliveryFees)}</p>
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Cancelados</p>
+              <p className="text-lg font-bold text-destructive">
+                {stats.todayFinancial.cancelledCount > 0 ? `${stats.todayFinancial.cancelledCount} (${formatCurrency(stats.todayFinancial.cancelledTotal)})` : "0"}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            {/* By payment */}
+            <div className="rounded-lg border bg-background/50 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Por Forma de Pagamento</p>
+              {Object.keys(stats.todayFinancial.byPayment).length === 0 ? (
+                <p className="text-xs text-muted-foreground">Nenhuma venda hoje</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {Object.entries(stats.todayFinancial.byPayment)
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([method, total]) => (
+                      <div key={method} className="flex items-center justify-between text-xs">
+                        <span className="text-muted-foreground">{paymentLabels[method] || method}</span>
+                        <span className="font-medium tabular-nums">{formatCurrency(total)}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            {/* By channel */}
+            <div className="rounded-lg border bg-background/50 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Por Canal de Venda</p>
+              {Object.keys(stats.todayFinancial.byChannel).length === 0 ? (
+                <p className="text-xs text-muted-foreground">Nenhuma venda hoje</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {Object.entries(stats.todayFinancial.byChannel)
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([channel, total]) => (
+                      <div key={channel} className="flex items-center justify-between text-xs">
+                        <span className="text-muted-foreground">{orderTypeLabels[channel] || channel}</span>
+                        <span className="font-medium tabular-nums">{formatCurrency(total)}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-3 flex justify-end">
+            <Button variant="ghost" size="sm" className="text-xs h-7 gap-1" onClick={() => navigate("/admin/reports")}>
+              Ver relatório completo <ArrowUpRight className="h-3 w-3" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Top Products + Analytics Row */}
       <div className="grid md:grid-cols-2 gap-6">
         {/* Top 5 Products */}

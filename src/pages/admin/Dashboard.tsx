@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Onboarding } from "@/components/admin/Onboarding";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Star, ArrowUpRight, ArrowDownRight, Receipt, Target } from "lucide-react";
+import { ShoppingBag, ClipboardList, DollarSign, TrendingUp, Star, ArrowUpRight, ArrowDownRight, Receipt, Target, Users, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";

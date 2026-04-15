@@ -135,6 +135,61 @@ export function useReports(startDate: Date, endDate: Date) {
   const prevRevenue = prevActive.reduce((s, o) => s + Number(o.total_amount), 0);
   const prevAvgTicket = prevActive.length > 0 ? prevRevenue / prevActive.length : 0;
 
+  // Previous period order type breakdown
+  const prevTypeMap = new Map<string, { count: number; total: number }>();
+  prevActive.forEach((o) => {
+    const entry = prevTypeMap.get(o.order_type) || { count: 0, total: 0 };
+    entry.count += 1;
+    entry.total += Number(o.total_amount);
+    prevTypeMap.set(o.order_type, entry);
+  });
+  const prevOrderTypeBreakdown: OrderTypeBreakdown[] = Array.from(prevTypeMap.entries())
+    .map(([type, v]) => ({
+      type, label: ORDER_TYPE_LABELS[type] || type, count: v.count,
+      total: Number(v.total.toFixed(2)),
+      percentage: prevRevenue > 0 ? (v.total / prevRevenue) * 100 : 0,
+    }));
+
+  // Previous period payment breakdown
+  const prevPayMap = new Map<string, { count: number; total: number }>();
+  prevActive.forEach((o) => {
+    const method = o.payment_method || "other";
+    const entry = prevPayMap.get(method) || { count: 0, total: 0 };
+    entry.count += 1;
+    entry.total += Number(o.total_amount);
+    prevPayMap.set(method, entry);
+  });
+  const prevPaymentBreakdown: PaymentBreakdown[] = Array.from(prevPayMap.entries())
+    .map(([method, v]) => ({
+      method, label: PAYMENT_LABELS[method] || method, count: v.count,
+      total: Number(v.total.toFixed(2)),
+      percentage: prevRevenue > 0 ? (v.total / prevRevenue) * 100 : 0,
+    }));
+
+  // Previous period hourly
+  const prevHourlyBuckets = HOUR_RANGES.map((r) => ({ ...r, count: 0, total: 0 }));
+  prevActive.forEach((o) => {
+    const hour = new Date(o.created_at as string).getHours();
+    const bucket = prevHourlyBuckets.find((b) => hour >= b.min && hour < b.max);
+    if (bucket) { bucket.count += 1; bucket.total += Number(o.total_amount); }
+  });
+  const prevHourlyData: HourlyData[] = prevHourlyBuckets.map((b) => ({
+    label: b.label, count: b.count, total: Number(b.total.toFixed(2)),
+  }));
+
+  // Previous period weekday
+  const prevWeekdayBuckets = WEEKDAY_LABELS.map(() => ({ count: 0, total: 0 }));
+  prevActive.forEach((o) => {
+    const dow = new Date(o.created_at as string).getDay();
+    prevWeekdayBuckets[dow].count += 1;
+    prevWeekdayBuckets[dow].total += Number(o.total_amount);
+  });
+  const prevWeekdayData: WeekdayData[] = WEEKDAY_LABELS.map((day, i) => ({
+    day, count: prevWeekdayBuckets[i].count,
+    total: Number(prevWeekdayBuckets[i].total.toFixed(2)),
+    avgTicket: prevWeekdayBuckets[i].count > 0 ? Number((prevWeekdayBuckets[i].total / prevWeekdayBuckets[i].count).toFixed(2)) : 0,
+  }));
+
   // Summary
   const totalRevenue = activeOrders.reduce((sum, o) => sum + Number(o.total_amount), 0);
   const totalOrders = activeOrders.length;

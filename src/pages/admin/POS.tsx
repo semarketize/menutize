@@ -352,10 +352,17 @@ export default function POS() {
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)]">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b bg-background">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between px-4 py-2 border-b bg-card shadow-sm">
+        <div className="flex items-center gap-3">
           <h1 className="text-lg font-bold">PDV</h1>
-          <span className="text-sm text-muted-foreground">• {operator.name}</span>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Avatar className="h-6 w-6">
+              <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-bold">
+                {operator.name[0]?.toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            {operator.name}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">

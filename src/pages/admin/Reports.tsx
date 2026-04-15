@@ -96,7 +96,17 @@ export default function Reports() {
     }
   }, [preset, customStart, customEnd]);
 
-  const data = useReports(startDate, endDate);
+  const { customPrevStart, customPrevEnd } = useMemo(() => {
+    if (compareMode === "auto") return { customPrevStart: undefined, customPrevEnd: undefined };
+    if (compareMode === "prev_month") {
+      const ps = subMonths(startDate, 1);
+      const pe = subMonths(endDate, 1);
+      return { customPrevStart: ps, customPrevEnd: pe };
+    }
+    return { customPrevStart: compareStart, customPrevEnd: compareEnd };
+  }, [compareMode, startDate, endDate, compareStart, compareEnd]);
+
+  const data = useReports(startDate, endDate, customPrevStart, customPrevEnd);
 
   const presets: { key: Preset; label: string }[] = [
     { key: "today", label: "Hoje" },

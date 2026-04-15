@@ -26,6 +26,31 @@ interface ExportData {
   shifts: { operator: string; openedAt: string; closedAt: string | null; opening: number; expected: number; closing: number | null; diff: number | null; status: string }[];
   cashFlow: { date: string; type: string; amount: number; category: string; description: string }[];
   cashSummary: { totalEntries: number; totalExits: number; salesTotal: number; deposits: number; withdrawals: number };
+  dre: {
+    receitaBruta: number;
+    cancelamentos: number;
+    taxaCancelamento: number;
+    taxasEntrega: number;
+    receitaLiquida: number;
+    totalExpenses: number;
+    expensesByCategory: [string, number][];
+    resultado: number;
+    margemOperacional: number;
+  };
+  cashFlowStatement: {
+    vendasDinheiro: number;
+    vendasPix: number;
+    vendasCartaoCredito: number;
+    vendasCartaoDebito: number;
+    vendasOutros: number;
+    totalVendas: number;
+    manualDeposits: number;
+    manualWithdrawals: number;
+    depositsByCategory: [string, number][];
+    withdrawalsByCategory: [string, number][];
+    totalOpening: number;
+    saldoFinal: number;
+  };
 }
 
 const fmtBRL = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

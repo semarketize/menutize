@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -352,10 +353,17 @@ export default function POS() {
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)]">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b bg-background">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between px-4 py-2 border-b bg-card shadow-sm">
+        <div className="flex items-center gap-3">
           <h1 className="text-lg font-bold">PDV</h1>
-          <span className="text-sm text-muted-foreground">• {operator.name}</span>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Avatar className="h-6 w-6">
+              <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-bold">
+                {operator.name[0]?.toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            {operator.name}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -421,11 +429,12 @@ export default function POS() {
 
       {/* Cash not open warning */}
       {!openRegister && (
-        <div className="bg-destructive/10 border-b border-destructive/20 px-4 py-2 flex items-center justify-between">
-          <p className="text-sm text-destructive font-medium">
-            ⚠ Abra o caixa para começar a vender
+        <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800/50 px-4 py-2 flex items-center justify-between">
+          <p className="text-sm text-amber-700 dark:text-amber-400 font-medium flex items-center gap-2">
+            <Unlock className="h-4 w-4" />
+            Abra o caixa para começar a vender
           </p>
-          <Button size="sm" variant="destructive" onClick={() => setShowOpenDialog(true)}>
+          <Button size="sm" onClick={() => setShowOpenDialog(true)} className="gap-1.5">
             Abrir agora
           </Button>
         </div>

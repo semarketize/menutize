@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Minus, Plus, Trash2, ShoppingCart } from "lucide-react";
+import { Minus, Plus, Trash2, ShoppingCart, CreditCard } from "lucide-react";
 import type { POSCartOption, POSComboItem } from "./POSProductOptionsDialog";
 
 export interface POSCartItem {
@@ -31,47 +31,58 @@ const fmt = (v: number) =>
 export function POSCart({ items, onUpdateQty, onRemove, onClear, onCheckout, discount, onDiscountChange }: Props) {
   const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
   const total = Math.max(0, subtotal - discount);
+  const totalItems = items.reduce((s, i) => s + i.quantity, 0);
 
   return (
-    <div className="flex flex-col h-full border-l">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h3 className="font-semibold flex items-center gap-2">
+    <div className="flex flex-col h-full border-l bg-card">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/40">
+        <h3 className="font-semibold flex items-center gap-2 text-sm">
           <ShoppingCart className="h-4 w-4" />
           Venda
+          {totalItems > 0 && (
+            <span className="bg-primary text-primary-foreground text-[10px] font-bold rounded-full h-5 min-w-[20px] flex items-center justify-center px-1">
+              {totalItems}
+            </span>
+          )}
         </h3>
         {items.length > 0 && (
-          <Button variant="ghost" size="sm" onClick={onClear} className="text-destructive text-xs">
+          <Button variant="ghost" size="sm" onClick={onClear} className="text-destructive text-xs h-7">
             Limpar
           </Button>
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-2 space-y-2">
+      {/* Items */}
+      <div className="flex-1 overflow-y-auto px-4 py-2 space-y-1">
         {items.length === 0 && (
-          <p className="text-sm text-muted-foreground text-center py-8">Adicione produtos</p>
+          <div className="flex flex-col items-center justify-center py-12 gap-3 text-muted-foreground">
+            <ShoppingCart className="h-10 w-10 opacity-20" />
+            <p className="text-sm">Adicione produtos</p>
+            <p className="text-xs opacity-60">Clique nos itens ao lado</p>
+          </div>
         )}
         {items.map((item) => (
-          <div key={item.id} className="py-1.5 border-b last:border-0">
+          <div key={item.id} className="py-2 border-b border-border/40 last:border-0">
             <div className="flex items-center gap-2">
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{item.name}</p>
                 <p className="text-xs text-muted-foreground">{fmt(item.price)}</p>
               </div>
               <div className="flex items-center gap-1">
-                <Button variant="outline" size="icon" className="h-6 w-6" onClick={() => onUpdateQty(item.id, item.quantity - 1)}>
+                <Button variant="outline" size="icon" className="h-6 w-6 rounded-full" onClick={() => onUpdateQty(item.id, item.quantity - 1)}>
                   <Minus className="h-3 w-3" />
                 </Button>
                 <span className="text-sm font-medium w-6 text-center">{item.quantity}</span>
-                <Button variant="outline" size="icon" className="h-6 w-6" onClick={() => onUpdateQty(item.id, item.quantity + 1)}>
+                <Button variant="outline" size="icon" className="h-6 w-6 rounded-full" onClick={() => onUpdateQty(item.id, item.quantity + 1)}>
                   <Plus className="h-3 w-3" />
                 </Button>
               </div>
               <span className="text-sm font-semibold w-16 text-right">{fmt(item.price * item.quantity)}</span>
-              <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={() => onRemove(item.id)}>
+              <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive" onClick={() => onRemove(item.id)}>
                 <Trash2 className="h-3 w-3" />
               </Button>
             </div>
-            {/* Options */}
             {item.options && item.options.length > 0 && (
               <div className="ml-2 mt-0.5 space-y-0">
                 {item.options.map((opt, i) => (
@@ -88,13 +99,14 @@ export function POSCart({ items, onUpdateQty, onRemove, onClear, onCheckout, dis
         ))}
       </div>
 
-      <div className="border-t px-4 py-3 space-y-2">
+      {/* Totals */}
+      <div className="border-t px-4 py-3 space-y-2 bg-muted/20">
         <div className="flex justify-between text-sm">
-          <span>Subtotal</span>
+          <span className="text-muted-foreground">Subtotal</span>
           <span>{fmt(subtotal)}</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm">Desconto</span>
+          <span className="text-sm text-muted-foreground">Desconto</span>
           <Input
             type="number"
             min={0}
@@ -105,11 +117,12 @@ export function POSCart({ items, onUpdateQty, onRemove, onClear, onCheckout, dis
             placeholder="0,00"
           />
         </div>
-        <div className="flex justify-between text-lg font-bold pt-1 border-t">
+        <div className="flex justify-between items-center text-lg font-bold pt-2 border-t">
           <span>Total</span>
-          <span>{fmt(total)}</span>
+          <span className="text-primary">{fmt(total)}</span>
         </div>
-        <Button className="w-full" size="lg" disabled={items.length === 0} onClick={onCheckout}>
+        <Button className="w-full gap-2" size="lg" disabled={items.length === 0} onClick={onCheckout}>
+          <CreditCard className="h-4 w-4" />
           Finalizar Venda
         </Button>
       </div>

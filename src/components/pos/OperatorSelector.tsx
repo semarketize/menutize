@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Loader2 } from "lucide-react";
+import { Loader2, Store } from "lucide-react";
 import { hashPin } from "@/lib/pin-hash";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -17,6 +17,14 @@ interface Props {
   isLoading: boolean;
   onSelect: (operator: Operator) => void;
 }
+
+const avatarColors = [
+  "bg-primary/15 text-primary",
+  "bg-chart-1/15 text-chart-1",
+  "bg-chart-2/15 text-chart-2",
+  "bg-chart-3/15 text-chart-3",
+  "bg-chart-4/15 text-chart-4",
+];
 
 export function OperatorSelector({ operators, isLoading, onSelect }: Props) {
   const [selected, setSelected] = useState<Operator | null>(null);
@@ -58,6 +66,7 @@ export function OperatorSelector({ operators, isLoading, onSelect }: Props) {
   if (operators.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4 text-center">
+        <Store className="h-12 w-12 text-muted-foreground/30" />
         <p className="text-muted-foreground">Nenhum operador cadastrado.</p>
         <p className="text-sm text-muted-foreground">
           Cadastre operadores na página de <strong>Caixa</strong> antes de usar o PDV.
@@ -67,17 +76,20 @@ export function OperatorSelector({ operators, isLoading, onSelect }: Props) {
   }
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6">
-      <h2 className="text-xl font-semibold">Selecione o Operador</h2>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-w-md">
-        {operators.map((op) => (
+    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-8">
+      <div className="text-center space-y-2">
+        <h2 className="text-xl font-semibold">Ponto de Venda</h2>
+        <p className="text-sm text-muted-foreground">Selecione o operador para iniciar</p>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-w-lg">
+        {operators.map((op, idx) => (
           <button
             key={op.id}
             onClick={() => { setSelected(op); setPin(""); setError(""); }}
-            className="flex flex-col items-center gap-2 p-4 rounded-lg border hover:bg-accent transition-colors"
+            className="flex flex-col items-center gap-3 p-5 rounded-xl border border-border/60 bg-card hover:border-primary/50 hover:shadow-md transition-all"
           >
-            <Avatar className="h-12 w-12">
-              <AvatarFallback className="bg-primary/10 text-primary font-bold">
+            <Avatar className="h-14 w-14">
+              <AvatarFallback className={`${avatarColors[idx % avatarColors.length]} font-bold text-lg`}>
                 {op.name[0]?.toUpperCase()}
               </AvatarFallback>
             </Avatar>

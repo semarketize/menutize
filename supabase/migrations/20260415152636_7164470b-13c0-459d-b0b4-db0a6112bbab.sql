@@ -1,0 +1,1 @@
+ALTER TABLE public.cash_movements ADD COLUMN category text;

@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           amount: number
           cash_register_id: string
+          category: string | null
           created_at: string
           id: string
           operator_id: string
@@ -27,6 +28,7 @@ export type Database = {
         Insert: {
           amount: number
           cash_register_id: string
+          category?: string | null
           created_at?: string
           id?: string
           operator_id: string
@@ -36,6 +38,7 @@ export type Database = {
         Update: {
           amount?: number
           cash_register_id?: string
+          category?: string | null
           created_at?: string
           id?: string
           operator_id?: string

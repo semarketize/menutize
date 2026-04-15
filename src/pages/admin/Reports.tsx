@@ -1017,9 +1017,21 @@ export default function Reports() {
                     <DRESeparator />
                     <DRERow label="= RECEITA LÍQUIDA" value={dreData.receitaLiquida} bold highlight />
                     <DRESeparator />
+                    <DRERow label="DESPESAS OPERACIONAIS" value={-dreData.totalExpenses} bold header />
+                    {dreData.expensesByCategory.map(([cat, total]) => {
+                      const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
+                      return <DRERow key={cat} label={`  ${catLabel}`} value={-total} negative sub />;
+                    })}
+                    {dreData.expensesByCategory.length === 0 && (
+                      <DRERow label="  Nenhuma despesa registrada" value={null} sub note="Clique em + para adicionar" />
+                    )}
+                    <DRESeparator />
+                    <DRERow label="= RESULTADO OPERACIONAL" value={dreData.resultado} bold highlight />
+                    <DRESeparator />
                     <DRERow label="INDICADORES OPERACIONAIS" value={null} bold header />
                     <DRERow label="  Total de Pedidos" value={dreData.totalOrders} raw />
                     <DRERow label="  Ticket Médio" value={dreData.avgTicket} />
+                    <DRERow label="  Margem Operacional" value={null} note={dreData.receitaLiquida > 0 ? `${((dreData.resultado / dreData.receitaLiquida) * 100).toFixed(1)}%` : "—"} />
                     <DRERow label="  Taxa de Cancelamento" value={null} note={`${dreData.taxaCancelamento.toFixed(1)}%`} />
                     <DRERow label="  Taxa de Conversão" value={null} note={`${data.conversionRate.toFixed(1)}%`} />
                     <DRESeparator />
@@ -1029,6 +1041,58 @@ export default function Reports() {
                     ))}
                   </TableBody>
                 </Table>
+              </CardContent>
+            </Card>
+
+            {/* Expense Management */}
+            <Card className="border-border/40">
+              <CardHeader className="flex flex-row items-center justify-between pb-3">
+                <CardTitle className="text-sm font-semibold">Despesas Operacionais</CardTitle>
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setEditingExpense(null); setShowExpense(true); }}>
+                  <Plus className="h-3.5 w-3.5" /> Nova Despesa
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {expenses.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">Nenhuma despesa registrada no período</p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead>Descrição</TableHead>
+                        <TableHead>Mês Ref.</TableHead>
+                        <TableHead className="text-right">Valor</TableHead>
+                        <TableHead className="text-center">Recorrente</TableHead>
+                        <TableHead className="text-right">Ações</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {expenses.map((e) => (
+                        <TableRow key={e.id}>
+                          <TableCell className="text-sm font-medium">{EXPENSE_CATEGORIES.find(c => c.value === e.category)?.label || e.category}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{e.description || "—"}</TableCell>
+                          <TableCell className="text-sm">{format(parseISO(e.reference_month), "MMM/yy", { locale: ptBR })}</TableCell>
+                          <TableCell className="text-right font-medium text-destructive">{fmt(Number(e.amount))}</TableCell>
+                          <TableCell className="text-center">{e.is_recurring ? <Badge variant="outline" className="text-[10px]">Sim</Badge> : "—"}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => {
+                                setEditingExpense(e);
+                                setShowExpense(true);
+                              }}>
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive" onClick={() => deleteExpense.mutate(e.id)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

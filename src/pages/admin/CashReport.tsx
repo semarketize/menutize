@@ -318,6 +318,9 @@ export default function CashReport() {
         </Card>
       </div>
 
+      {/* Charts */}
+      <SalesCharts orders={orders} previousOrders={previousOrders} period={period} />
+
       <div className="grid md:grid-cols-2 gap-6">
         {/* By operator */}
         <Card>

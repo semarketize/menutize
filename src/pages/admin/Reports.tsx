@@ -10,7 +10,7 @@ import {
   CalendarIcon, DollarSign, ShoppingBag, TrendingUp, TrendingDown, XCircle,
   ArrowUpRight, ArrowDownRight, Clock, CalendarDays, Lightbulb,
   BarChart3, Receipt, Target, Repeat, Download, CreditCard, Users,
-  Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle,
+  Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -29,6 +29,8 @@ import { useReports } from "@/hooks/useReports";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SalesCharts } from "@/components/admin/SalesCharts";
 import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
+import { exportReportsPDF, exportReportsExcel } from "@/lib/export-reports";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const COLORS = [
   "hsl(var(--primary))",
@@ -227,48 +229,43 @@ export default function Reports() {
     return map;
   }, [registers, movements, cashOrders]);
 
-  // CSV Export (all data)
-  const exportCSV = () => {
-    const sep = ";";
-    const lines: string[] = [];
-    lines.push(`Relatório Financeiro - ${restaurant?.name || ""}`);
-    lines.push(`Período: ${format(startDate, "dd/MM/yyyy")} a ${format(endDate, "dd/MM/yyyy")}`);
-    lines.push("");
-    lines.push("=== RESUMO ===");
-    lines.push(`Faturamento Bruto${sep}${data.totalRevenue.toFixed(2)}`);
-    lines.push(`Faturamento Líquido${sep}${data.netRevenue.toFixed(2)}`);
-    lines.push(`Ticket Médio${sep}${data.avgTicket.toFixed(2)}`);
-    lines.push(`Total de Pedidos${sep}${data.totalOrders}`);
-    lines.push(`Cancelados${sep}${data.cancelledCount}`);
-    lines.push("");
-    lines.push("=== VENDAS POR DIA ===");
-    lines.push(`Data${sep}Vendas${sep}Pedidos`);
-    data.dailySales.forEach((d) => lines.push(`${d.date}${sep}${d.total.toFixed(2)}${sep}${d.count}`));
-    lines.push("");
-    lines.push("=== FLUXO DE CAIXA ===");
-    lines.push(`Data${sep}Tipo${sep}Valor${sep}Categoria${sep}Descrição`);
-    unifiedFlow.forEach((item) => {
-      const typeLabel = item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída";
-      lines.push(`${fmtDate(item.created_at)}${sep}${typeLabel}${sep}${item.amount.toFixed(2)}${sep}${item.category}${sep}${item.description}`);
-    });
-    lines.push("");
-    lines.push("=== TURNOS ===");
-    lines.push(`Operador${sep}Abertura${sep}Fechamento${sep}Abertura (R$)${sep}Esperado${sep}Fechamento (R$)${sep}Diferença${sep}Status`);
-    registers.forEach((r) => {
+  const buildExportData = () => ({
+    restaurantName: restaurant?.name || "",
+    periodLabel: `${format(startDate, "dd/MM/yyyy")} a ${format(endDate, "dd/MM/yyyy")}`,
+    summary: {
+      totalRevenue: data.totalRevenue, netRevenue: data.netRevenue, avgTicket: data.avgTicket,
+      totalOrders: data.totalOrders, cancelledCount: data.cancelledCount, cancelledRate: data.cancelledRate,
+      conversionRate: data.conversionRate, ordersPerDay: data.ordersPerDay, totalDeliveryFees: data.totalDeliveryFees,
+    },
+    dailySales: data.dailySales,
+    orderTypeBreakdown: data.orderTypeBreakdown,
+    paymentBreakdown: data.paymentBreakdown,
+    productRanking: data.productRanking,
+    weekdayData: data.weekdayData,
+    hourlyData: data.hourlyData,
+    shifts: registers.map((r) => {
       const expected = registerExpected[r.id] || 0;
-      const closing = Number(r.closing_amount || 0);
-      const diff = r.status === "closed" ? closing - expected : 0;
-      lines.push(`${operatorNameMap[r.operator_id] || "—"}${sep}${fmtDate(r.opened_at)}${sep}${r.closed_at ? fmtDate(r.closed_at) : "-"}${sep}${Number(r.opening_amount).toFixed(2)}${sep}${expected.toFixed(2)}${sep}${r.status === "closed" ? closing.toFixed(2) : "-"}${sep}${r.status === "closed" ? diff.toFixed(2) : "-"}${sep}${r.status === "closed" ? "Fechado" : "Aberto"}`);
-    });
-
-    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `relatorio-financeiro-${format(new Date(), "yyyy-MM-dd")}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+      const closing = r.status === "closed" ? Number(r.closing_amount || 0) : null;
+      return {
+        operator: operatorNameMap[r.operator_id] || "—",
+        openedAt: fmtDate(r.opened_at),
+        closedAt: r.closed_at ? fmtDate(r.closed_at) : null,
+        opening: Number(r.opening_amount),
+        expected,
+        closing,
+        diff: r.status === "closed" ? (closing! - expected) : null,
+        status: r.status === "closed" ? "Fechado" : "Aberto",
+      };
+    }),
+    cashFlow: unifiedFlow.map((item) => ({
+      date: fmtDate(item.created_at),
+      type: item.type === "sale" ? "Venda" : item.type === "deposit" ? "Entrada" : "Saída",
+      amount: item.amount,
+      category: item.category,
+      description: item.description,
+    })),
+    cashSummary: { totalEntries, totalExits, salesTotal: cashSalesTotal, deposits: manualDeposits, withdrawals: manualWithdrawals },
+  });
 
   return (
     <div className="space-y-6">
@@ -293,9 +290,21 @@ export default function Reports() {
           </div>
         )}
         <div className="ml-auto">
-          <Button onClick={exportCSV} variant="outline" size="sm" className="gap-2">
-            <Download className="h-4 w-4" /> Exportar CSV
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-2">
+                <Download className="h-4 w-4" /> Exportar
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => exportReportsPDF(buildExportData())} className="gap-2">
+                <FileText className="h-4 w-4" /> PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportReportsExcel(buildExportData())} className="gap-2">
+                <FileSpreadsheet className="h-4 w-4" /> Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 

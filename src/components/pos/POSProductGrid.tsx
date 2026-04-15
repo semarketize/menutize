@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Search } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import type { Category } from "@/hooks/useCategories";
-import { isOnSaleNow } from "@/lib/sale-utils";
+import { isSaleActiveToday } from "@/lib/sale-utils";
 
 interface Props {
   products: Product[];

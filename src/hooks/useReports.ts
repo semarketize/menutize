@@ -112,7 +112,7 @@ export function useReports(startDate: Date, endDate: Date) {
       const endStr = format(prevEnd, "yyyy-MM-dd'T'23:59:59");
       const { data, error } = await supabase
         .from("orders")
-        .select("total_amount, delivery_fee, status, order_type, payment_method")
+        .select("total_amount, delivery_fee, status, order_type, payment_method, created_at")
         .eq("restaurant_id", restaurant!.id)
         .gte("created_at", startStr)
         .lte("created_at", endStr);

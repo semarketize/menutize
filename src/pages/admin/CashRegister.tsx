@@ -199,8 +199,8 @@ export default function CashRegister() {
             openingAmount: Number(openRegister.opening_amount),
             expectedAmount: expected,
             closingAmount,
-            deposits,
-            withdrawals,
+            deposits: movDeposits,
+            withdrawals: movWithdrawals,
             movements: movements.map((m) => ({
               type: m.type,
               amount: Number(m.amount),

@@ -510,6 +510,45 @@ export default function Reports() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Monthly comparison */}
+            {monthlyComparison && (
+              <Card className="border-border/40">
+                <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                  <div>
+                    <CardTitle className="text-sm font-semibold">Evolução Mensal Acumulada</CardTitle>
+                    <p className="text-xs text-muted-foreground mt-0.5 capitalize">
+                      {monthlyComparison.curMonth} vs {monthlyComparison.prevMonth}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary inline-block" /> {fmt(monthlyComparison.curTotal)}</span>
+                    <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full inline-block" style={{ background: "hsl(var(--muted-foreground))" }} /> {fmt(monthlyComparison.prevTotal)}</span>
+                    {monthlyComparison.delta !== null && (
+                      <Badge variant={monthlyComparison.delta >= 0 ? "default" : "destructive"} className="text-[10px] px-1.5 py-0">
+                        {monthlyComparison.delta >= 0 ? "+" : ""}{monthlyComparison.delta.toFixed(1)}%
+                      </Badge>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={monthlyComparison.chartData}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                      <XAxis dataKey="day" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} label={{ value: "Dia do mês", position: "insideBottom", offset: -2, fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
+                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }}
+                        formatter={(value: number | null, name: string) => [value !== null ? fmt(value) : "—", name === "atual" ? `${monthlyComparison.curMonth} (acum.)` : `${monthlyComparison.prevMonth} (acum.)`]}
+                        labelFormatter={(label) => `Dia ${label}`}
+                      />
+                      <Line type="monotone" dataKey="atual" stroke="hsl(var(--primary))" strokeWidth={2.5} dot={false} connectNulls={false} />
+                      <Line type="monotone" dataKey="anterior" stroke="hsl(var(--muted-foreground))" strokeWidth={2} strokeDasharray="5 5" dot={false} connectNulls={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           {/* === VENDAS === */}

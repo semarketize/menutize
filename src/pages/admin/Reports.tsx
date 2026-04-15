@@ -10,7 +10,7 @@ import {
   CalendarIcon, DollarSign, ShoppingBag, TrendingUp, TrendingDown, XCircle,
   ArrowUpRight, ArrowDownRight, Clock, CalendarDays, Lightbulb,
   BarChart3, Receipt, Target, Repeat, Download, CreditCard, Users,
-  Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
+  Package as PackageIcon, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
   Pencil, Trash2,
 } from "lucide-react";
 import {
@@ -407,6 +407,39 @@ export default function Reports() {
 
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
 
+  // === CMV DATA FOR DRE ===
+  const { data: cmvRecipes = [] } = useQuery({
+    queryKey: ["cmv-recipes-dre", restaurant?.id],
+    queryFn: async () => {
+      const { data: products } = await supabase.from("products").select("id").eq("restaurant_id", restaurant!.id);
+      if (!products?.length) return [];
+      const { data: recipes, error } = await supabase.from("product_recipes").select("product_id, ingredient_id, quantity, ingredients(cost_per_unit)").in("product_id", products.map(p => p.id));
+      if (error) throw error;
+      return recipes || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  const cmvIdeal = useMemo(() => {
+    if (!cmvRecipes.length || !cashOrders.length) return 0;
+    const costMap = new Map<string, number>();
+    for (const r of cmvRecipes as any[]) {
+      const pid = r.product_id;
+      const ingCost = r.ingredients?.cost_per_unit || 0;
+      costMap.set(pid, (costMap.get(pid) || 0) + ingCost * r.quantity);
+    }
+    let total = 0;
+    for (const order of cashOrders) {
+      const items = (order.items || []) as any[];
+      for (const item of items) {
+        if (!item.product_id) continue;
+        const cost = costMap.get(item.product_id);
+        if (cost) total += cost * item.quantity;
+      }
+    }
+    return total;
+  }, [cmvRecipes, cashOrders]);
+
   // === UNIFIED FLOW (after expenses are available) ===
   const unifiedFlow = useMemo(() => {
     type FlowItem = { id: string; created_at: string; type: "sale" | "deposit" | "withdrawal" | "expense"; amount: number; description: string; category: string };
@@ -424,17 +457,21 @@ export default function Reports() {
     return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [filteredCashOrders, movements, expenses]);
 
-  // === DRE DATA (integrated: operational expenses + cash withdrawals + deposits) ===
+  // === DRE DATA (integrated: operational expenses + cash withdrawals + deposits + CMV) ===
   const dreData = useMemo(() => {
     const vendasPorCanal = data.orderTypeBreakdown;
     const totalAllExpenses = totalExpenses + totalCashWithdrawals;
-    const resultado = data.netRevenue + totalCashDeposits - totalAllExpenses;
+    const lucroBruto = data.netRevenue - cmvIdeal;
+    const resultado = lucroBruto + totalCashDeposits - totalAllExpenses;
     return {
       receitaBruta: data.totalRevenue,
       cancelamentos: data.cancelledCount,
       taxaCancelamento: data.cancelledRate,
       taxasEntrega: data.totalDeliveryFees,
       receitaLiquida: data.netRevenue,
+      cmvIdeal,
+      lucroBruto,
+      margemBruta: data.netRevenue > 0 ? (lucroBruto / data.netRevenue) * 100 : 0,
       totalOrders: data.totalOrders,
       avgTicket: data.avgTicket,
       vendasPorCanal,
@@ -447,7 +484,7 @@ export default function Reports() {
       totalAllExpenses,
       resultado,
     };
-  }, [data, totalExpenses, expensesByCategory, totalCashWithdrawals, withdrawalsByDRECategory, totalCashDeposits]);
+  }, [data, totalExpenses, expensesByCategory, totalCashWithdrawals, withdrawalsByDRECategory, totalCashDeposits, cmvIdeal]);
 
   // === CASH FLOW STATEMENT (integrated with operational expenses) ===
   const cashFlowStatement = useMemo(() => {
@@ -1126,6 +1163,24 @@ export default function Reports() {
                   </span>
                   <span className="font-bold text-base">{fmt(dreData.receitaLiquida)}</span>
                 </div>
+
+                {dreData.cmvIdeal > 0 && (
+                  <>
+                    <DRESection icon={<PackageIcon className="h-4 w-4 text-orange-500" />} title="(-) CMV — CUSTO DE MERCADORIA VENDIDA" total={-dreData.cmvIdeal} negative>
+                      <DRELine label="CMV Ideal (Fichas Técnicas × Vendas)" value={-dreData.cmvIdeal} negative />
+                    </DRESection>
+
+                    <div className="flex items-center justify-between px-5 py-3 bg-emerald-50/50 border-y border-emerald-200/50 dark:bg-emerald-950/10 dark:border-emerald-800/30">
+                      <span className="font-bold text-sm flex items-center gap-2">
+                        <TrendingUp className="h-4 w-4 text-emerald-600" /> LUCRO BRUTO
+                      </span>
+                      <div className="text-right">
+                        <span className="font-bold text-base">{fmt(dreData.lucroBruto)}</span>
+                        <span className="text-xs text-muted-foreground ml-2">Margem {dreData.margemBruta.toFixed(1)}%</span>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <DRESection icon={<ArrowUpCircle className="h-4 w-4 text-destructive" />} title="DESPESAS OPERACIONAIS" total={-dreData.totalExpenses} negative>
                   {dreData.expensesByCategory.map(([cat, total]) => {

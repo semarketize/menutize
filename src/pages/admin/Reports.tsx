@@ -1355,6 +1355,26 @@ export default function Reports() {
         onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
         isProcessing={addMovement.isPending}
       />
+
+      <ExpenseDialog
+        open={showExpense}
+        onClose={() => { setShowExpense(false); setEditingExpense(null); }}
+        onConfirm={(formData) => {
+          if (editingExpense) {
+            updateExpense.mutate({ ...formData, id: editingExpense.id });
+          } else {
+            addExpense.mutate(formData);
+          }
+        }}
+        isProcessing={addExpense.isPending || updateExpense.isPending}
+        initialData={editingExpense ? {
+          category: editingExpense.category,
+          description: editingExpense.description || "",
+          amount: Number(editingExpense.amount),
+          reference_month: editingExpense.reference_month,
+          is_recurring: editingExpense.is_recurring,
+        } : null}
+      />
     </div>
   );
 }

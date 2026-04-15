@@ -290,9 +290,21 @@ export default function Reports() {
           </div>
         )}
         <div className="ml-auto">
-          <Button onClick={exportCSV} variant="outline" size="sm" className="gap-2">
-            <Download className="h-4 w-4" /> Exportar CSV
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-2">
+                <Download className="h-4 w-4" /> Exportar
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => exportReportsPDF(buildExportData())} className="gap-2">
+                <FileText className="h-4 w-4" /> PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportReportsExcel(buildExportData())} className="gap-2">
+                <FileSpreadsheet className="h-4 w-4" /> Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 

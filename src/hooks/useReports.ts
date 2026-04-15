@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { format, eachDayOfInterval, parseISO } from "date-fns";
+import { format, eachDayOfInterval, parseISO, subDays, differenceInDays } from "date-fns";
 
 interface OrderItem {
   product_id?: string;
@@ -20,6 +20,7 @@ export interface ProductRanking {
   name: string;
   quantity: number;
   revenue: number;
+  revenueShare: number;
 }
 
 export interface OrderTypeBreakdown {
@@ -27,6 +28,7 @@ export interface OrderTypeBreakdown {
   label: string;
   count: number;
   total: number;
+  percentage: number;
 }
 
 export interface PaymentBreakdown {
@@ -34,6 +36,20 @@ export interface PaymentBreakdown {
   label: string;
   count: number;
   total: number;
+  percentage: number;
+}
+
+export interface HourlyData {
+  label: string;
+  count: number;
+  total: number;
+}
+
+export interface WeekdayData {
+  day: string;
+  count: number;
+  total: number;
+  avgTicket: number;
 }
 
 const ORDER_TYPE_LABELS: Record<string, string> = {
@@ -51,15 +67,30 @@ const PAYMENT_LABELS: Record<string, string> = {
   other: "Outro",
 };
 
+const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+const HOUR_RANGES = [
+  { label: "6h-9h", min: 6, max: 9 },
+  { label: "9h-12h", min: 9, max: 12 },
+  { label: "12h-15h", min: 12, max: 15 },
+  { label: "15h-18h", min: 15, max: 18 },
+  { label: "18h-21h", min: 18, max: 21 },
+  { label: "21h-00h", min: 21, max: 24 },
+];
+
 export function useReports(startDate: Date, endDate: Date) {
   const { restaurant } = useRestaurant();
 
+  const periodDays = differenceInDays(endDate, startDate) + 1;
+  const prevStart = subDays(startDate, periodDays);
+  const prevEnd = subDays(startDate, 1);
+
+  // Current period query
   const query = useQuery({
     queryKey: ["reports", restaurant?.id, startDate.toISOString(), endDate.toISOString()],
     queryFn: async () => {
       const startStr = format(startDate, "yyyy-MM-dd'T'00:00:00");
       const endStr = format(endDate, "yyyy-MM-dd'T'23:59:59");
-
       const { data, error } = await supabase
         .from("orders")
         .select("*")
@@ -67,7 +98,24 @@ export function useReports(startDate: Date, endDate: Date) {
         .gte("created_at", startStr)
         .lte("created_at", endStr)
         .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!restaurant?.id,
+  });
 
+  // Previous period query for comparison
+  const prevQuery = useQuery({
+    queryKey: ["reports-prev", restaurant?.id, prevStart.toISOString(), prevEnd.toISOString()],
+    queryFn: async () => {
+      const startStr = format(prevStart, "yyyy-MM-dd'T'00:00:00");
+      const endStr = format(prevEnd, "yyyy-MM-dd'T'23:59:59");
+      const { data, error } = await supabase
+        .from("orders")
+        .select("total_amount, delivery_fee, status, order_type, payment_method")
+        .eq("restaurant_id", restaurant!.id)
+        .gte("created_at", startStr)
+        .lte("created_at", endStr);
       if (error) throw error;
       return data || [];
     },
@@ -75,21 +123,43 @@ export function useReports(startDate: Date, endDate: Date) {
   });
 
   const orders = query.data || [];
+  const prevOrders = prevQuery.data || [];
 
   // Separate cancelled
   const activeOrders = orders.filter((o) => o.status !== "cancelled");
   const cancelledCount = orders.filter((o) => o.status === "cancelled").length;
+  const cancelledRate = orders.length > 0 ? (cancelledCount / orders.length) * 100 : 0;
+
+  // Previous period basics
+  const prevActive = prevOrders.filter((o) => o.status !== "cancelled");
+  const prevRevenue = prevActive.reduce((s, o) => s + Number(o.total_amount), 0);
+  const prevAvgTicket = prevActive.length > 0 ? prevRevenue / prevActive.length : 0;
 
   // Summary
   const totalRevenue = activeOrders.reduce((sum, o) => sum + Number(o.total_amount), 0);
   const totalOrders = activeOrders.length;
   const avgTicket = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
+  // Net revenue (minus delivery fees)
+  const totalDeliveryFees = activeOrders.reduce((s, o) => s + Number(o.delivery_fee || 0), 0);
+  const netRevenue = totalRevenue - totalDeliveryFees;
+
+  // Conversion rate
+  const conversionRate = orders.length > 0 ? (totalOrders / orders.length) * 100 : 0;
+
+  // Orders per day
+  const ordersPerDay = periodDays > 0 ? totalOrders / periodDays : 0;
+
+  // Comparison deltas
+  const revenueDelta = prevRevenue > 0 ? ((totalRevenue - prevRevenue) / prevRevenue) * 100 : null;
+  const ticketDelta = prevAvgTicket > 0 ? ((avgTicket - prevAvgTicket) / prevAvgTicket) * 100 : null;
+  const prevOrderCount = prevActive.length;
+  const ordersDelta = prevOrderCount > 0 ? ((totalOrders - prevOrderCount) / prevOrderCount) * 100 : null;
+
   // Daily sales
   const dailyMap = new Map<string, { total: number; count: number }>();
   const days = eachDayOfInterval({ start: startDate, end: endDate });
   days.forEach((d) => dailyMap.set(format(d, "yyyy-MM-dd"), { total: 0, count: 0 }));
-
   activeOrders.forEach((o) => {
     const day = format(parseISO(o.created_at), "yyyy-MM-dd");
     const entry = dailyMap.get(day) || { total: 0, count: 0 };
@@ -97,7 +167,6 @@ export function useReports(startDate: Date, endDate: Date) {
     entry.count += 1;
     dailyMap.set(day, entry);
   });
-
   const dailySales: DailySales[] = Array.from(dailyMap.entries()).map(([date, v]) => ({
     date: format(parseISO(date), "dd/MM"),
     total: Number(v.total.toFixed(2)),
@@ -112,12 +181,18 @@ export function useReports(startDate: Date, endDate: Date) {
     entry.total += Number(o.total_amount);
     typeMap.set(o.order_type, entry);
   });
-  const orderTypeBreakdown: OrderTypeBreakdown[] = Array.from(typeMap.entries()).map(([type, v]) => ({
-    type,
-    label: ORDER_TYPE_LABELS[type] || type,
-    count: v.count,
-    total: Number(v.total.toFixed(2)),
-  }));
+  const orderTypeBreakdown: OrderTypeBreakdown[] = Array.from(typeMap.entries())
+    .map(([type, v]) => ({
+      type,
+      label: ORDER_TYPE_LABELS[type] || type,
+      count: v.count,
+      total: Number(v.total.toFixed(2)),
+      percentage: totalRevenue > 0 ? (v.total / totalRevenue) * 100 : 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  // Best channel
+  const bestChannel = orderTypeBreakdown.length > 0 ? orderTypeBreakdown[0] : null;
 
   // Payment breakdown
   const payMap = new Map<string, { count: number; total: number }>();
@@ -128,14 +203,17 @@ export function useReports(startDate: Date, endDate: Date) {
     entry.total += Number(o.total_amount);
     payMap.set(method, entry);
   });
-  const paymentBreakdown: PaymentBreakdown[] = Array.from(payMap.entries()).map(([method, v]) => ({
-    method,
-    label: PAYMENT_LABELS[method] || method,
-    count: v.count,
-    total: Number(v.total.toFixed(2)),
-  }));
+  const paymentBreakdown: PaymentBreakdown[] = Array.from(payMap.entries())
+    .map(([method, v]) => ({
+      method,
+      label: PAYMENT_LABELS[method] || method,
+      count: v.count,
+      total: Number(v.total.toFixed(2)),
+      percentage: totalRevenue > 0 ? (v.total / totalRevenue) * 100 : 0,
+    }))
+    .sort((a, b) => b.total - a.total);
 
-  // Product ranking
+  // Product ranking (top 10 + bottom 5)
   const prodMap = new Map<string, { quantity: number; revenue: number }>();
   activeOrders.forEach((o) => {
     const items = (o.items as unknown as OrderItem[]) || [];
@@ -147,10 +225,70 @@ export function useReports(startDate: Date, endDate: Date) {
       prodMap.set(name, entry);
     });
   });
-  const productRanking: ProductRanking[] = Array.from(prodMap.entries())
-    .map(([name, v]) => ({ name, quantity: v.quantity, revenue: Number(v.revenue.toFixed(2)) }))
-    .sort((a, b) => b.quantity - a.quantity)
-    .slice(0, 10);
+  const totalProductRevenue = Array.from(prodMap.values()).reduce((s, v) => s + v.revenue, 0);
+  const allProducts = Array.from(prodMap.entries())
+    .map(([name, v]) => ({
+      name,
+      quantity: v.quantity,
+      revenue: Number(v.revenue.toFixed(2)),
+      revenueShare: totalProductRevenue > 0 ? (v.revenue / totalProductRevenue) * 100 : 0,
+    }))
+    .sort((a, b) => b.quantity - a.quantity);
+
+  const productRanking: ProductRanking[] = allProducts.slice(0, 10);
+  const leastSold: ProductRanking[] = allProducts.length > 5
+    ? allProducts.slice(-5).reverse()
+    : [];
+
+  // Hourly analysis
+  const hourlyBuckets = HOUR_RANGES.map((r) => ({ ...r, count: 0, total: 0 }));
+  activeOrders.forEach((o) => {
+    const hour = parseISO(o.created_at).getHours();
+    const bucket = hourlyBuckets.find((b) => hour >= b.min && hour < b.max);
+    if (bucket) {
+      bucket.count += 1;
+      bucket.total += Number(o.total_amount);
+    }
+  });
+  const hourlyData: HourlyData[] = hourlyBuckets.map((b) => ({
+    label: b.label,
+    count: b.count,
+    total: Number(b.total.toFixed(2)),
+  }));
+  const peakHour = hourlyData.reduce((best, h) => (h.count > best.count ? h : best), hourlyData[0]);
+
+  // Weekday analysis
+  const weekdayBuckets = WEEKDAY_LABELS.map(() => ({ count: 0, total: 0 }));
+  activeOrders.forEach((o) => {
+    const dow = parseISO(o.created_at).getDay();
+    weekdayBuckets[dow].count += 1;
+    weekdayBuckets[dow].total += Number(o.total_amount);
+  });
+  const weekdayData: WeekdayData[] = WEEKDAY_LABELS.map((day, i) => ({
+    day,
+    count: weekdayBuckets[i].count,
+    total: Number(weekdayBuckets[i].total.toFixed(2)),
+    avgTicket: weekdayBuckets[i].count > 0
+      ? Number((weekdayBuckets[i].total / weekdayBuckets[i].count).toFixed(2))
+      : 0,
+  }));
+  const bestWeekday = weekdayData.reduce((best, w) => (w.total > best.total ? w : best), weekdayData[0]);
+
+  // Insights
+  const insights: string[] = [];
+  if (bestWeekday && bestWeekday.total > 0) {
+    insights.push(`Melhor dia: ${bestWeekday.day} com R$ ${bestWeekday.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`);
+  }
+  if (bestChannel && bestChannel.total > 0) {
+    insights.push(`${bestChannel.label} representa ${bestChannel.percentage.toFixed(0)}% do faturamento`);
+  }
+  if (peakHour && peakHour.count > 0) {
+    insights.push(`Horário de pico: ${peakHour.label} com ${peakHour.count} pedidos`);
+  }
+  if (ticketDelta !== null) {
+    const dir = ticketDelta >= 0 ? "subiu" : "caiu";
+    insights.push(`Ticket médio ${dir} ${Math.abs(ticketDelta).toFixed(1)}% vs período anterior`);
+  }
 
   return {
     isLoading: query.isLoading,
@@ -158,9 +296,24 @@ export function useReports(startDate: Date, endDate: Date) {
     totalOrders,
     avgTicket,
     cancelledCount,
+    cancelledRate,
+    netRevenue,
+    totalDeliveryFees,
+    conversionRate,
+    ordersPerDay,
+    revenueDelta,
+    ticketDelta,
+    ordersDelta,
     dailySales,
     orderTypeBreakdown,
     paymentBreakdown,
     productRanking,
+    leastSold,
+    hourlyData,
+    weekdayData,
+    bestChannel,
+    bestWeekday,
+    peakHour,
+    insights,
   };
 }

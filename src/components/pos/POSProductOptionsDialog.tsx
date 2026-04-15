@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -7,8 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Minus, Plus } from "lucide-react";
-import type { Product, OptionGroup } from "@/hooks/useProducts";
+import { Minus, Plus, Package } from "lucide-react";
+import type { Product, OptionGroup, ComboGroup } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import type { POSCartItem } from "./POSCart";
 
@@ -21,6 +23,12 @@ export interface POSCartOption {
   price: number;
 }
 
+export interface POSComboItem {
+  groupName: string;
+  productId: string;
+  name: string;
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -31,12 +39,14 @@ interface Props {
 export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props) {
   const [quantity, setQuantity] = useState(1);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
+  const [comboSelections, setComboSelections] = useState<Record<string, string[]>>({});
   const [observations, setObservations] = useState("");
 
   useEffect(() => {
     if (open) {
       setQuantity(1);
       setSelections({});
+      setComboSelections({});
       setObservations("");
     }
   }, [open]);
@@ -44,7 +54,21 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
   if (!product) return null;
 
   const groups: OptionGroup[] = (product.option_groups as unknown as OptionGroup[]) || [];
-  const hasOptions = groups.length > 0;
+  const comboGroups: ComboGroup[] = (product.combo_groups as unknown as ComboGroup[]) || [];
+  const isCombo = product.is_combo && comboGroups.length > 0;
+  const comboProductIds = comboGroups.flatMap((g) => g.product_ids);
+
+  const { data: comboProducts } = useQuery({
+    queryKey: ["combo-products", comboProductIds],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("products")
+        .select("id, name, price, image_url")
+        .in("id", comboProductIds);
+      return data || [];
+    },
+    enabled: !!isCombo && comboProductIds.length > 0,
+  });
 
   const isOnSale = isSaleActiveToday(product);
   const basePrice = isOnSale && product.sale_price ? product.sale_price : product.price;
@@ -66,6 +90,11 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
     return sel.length >= (g.min || 1);
   });
 
+  const combosValid = !isCombo || comboGroups.every((g) => {
+    const sel = comboSelections[g.name] || [];
+    return sel.length >= g.min;
+  });
+
   const handleSingleSelect = (groupName: string, value: string) => {
     setSelections((prev) => ({ ...prev, [groupName]: [value] }));
   };
@@ -76,6 +105,15 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
       if (current.includes(optName)) return { ...prev, [groupName]: current.filter((n) => n !== optName) };
       if (max && current.length >= max) return prev;
       return { ...prev, [groupName]: [...current, optName] };
+    });
+  };
+
+  const handleComboToggle = (groupName: string, productId: string, max: number) => {
+    setComboSelections((prev) => {
+      const current = prev[groupName] || [];
+      if (current.includes(productId)) return { ...prev, [groupName]: current.filter((id) => id !== productId) };
+      if (current.length >= max) return prev;
+      return { ...prev, [groupName]: [...current, productId] };
     });
   };
 
@@ -90,6 +128,16 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
       });
     });
 
+    const cartComboItems: POSComboItem[] = [];
+    if (isCombo) {
+      Object.entries(comboSelections).forEach(([groupName, productIds]) => {
+        productIds.forEach((pid) => {
+          const p = comboProducts?.find((cp) => cp.id === pid);
+          if (p) cartComboItems.push({ productId: p.id, name: p.name, groupName });
+        });
+      });
+    }
+
     onAdd({
       id: crypto.randomUUID(),
       product_id: product.id,
@@ -98,6 +146,7 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
       quantity,
       image_url: product.image_url,
       options: cartOptions,
+      comboItems: cartComboItems.length > 0 ? cartComboItems : undefined,
       notes: observations.trim() || undefined,
     });
     onClose();
@@ -107,7 +156,15 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{product.name}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            {product.name}
+            {isCombo && (
+              <Badge variant="secondary" className="text-xs">
+                <Package className="h-3 w-3 mr-1" />
+                Combo
+              </Badge>
+            )}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -116,6 +173,7 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
             {isOnSale && <span className="text-sm line-through text-destructive">{fmt(product.price)}</span>}
           </div>
 
+          {/* Option groups */}
           {groups.map((group) => (
             <div key={group.name} className="space-y-2">
               <Separator />
@@ -171,6 +229,47 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
             </div>
           ))}
 
+          {/* Combo groups */}
+          {isCombo && comboGroups.map((group) => {
+            const groupProducts = (comboProducts || []).filter((p) => group.product_ids.includes(p.id));
+            const selected = comboSelections[group.name] || [];
+            return (
+              <div key={group.name} className="space-y-2">
+                <Separator />
+                <div className="flex items-center justify-between">
+                  <h4 className="font-semibold text-sm flex items-center gap-1.5">
+                    <Package className="h-4 w-4 text-primary" />
+                    {group.name}
+                  </h4>
+                  <div className="flex gap-1">
+                    <Badge variant="destructive" className="text-[10px]">Obrigatório</Badge>
+                    <Badge variant="outline" className="text-[10px]">
+                      {group.min === group.max ? `Escolha ${group.min}` : `${group.min}-${group.max}`}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  {groupProducts.map((p) => {
+                    const isSelected = selected.includes(p.id);
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => handleComboToggle(group.name, p.id, group.max)}
+                        className={`flex items-center gap-3 p-2 rounded-md border-2 transition-colors cursor-pointer ${
+                          isSelected ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
+                        }`}
+                      >
+                        <Checkbox checked={isSelected} onCheckedChange={() => handleComboToggle(group.name, p.id, group.max)} />
+                        {p.image_url && <img src={p.image_url} alt={p.name} className="w-10 h-10 rounded object-cover shrink-0" />}
+                        <p className="font-medium text-sm flex-1">{p.name}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
           <div>
             <Separator className="mb-2" />
             <Label className="text-sm">Observações</Label>
@@ -198,7 +297,7 @@ export function POSProductOptionsDialog({ open, onClose, product, onAdd }: Props
             <span className="text-lg font-bold">{fmt(totalPrice)}</span>
           </div>
 
-          <Button className="w-full" disabled={!optionsValid} onClick={handleAdd}>
+          <Button className="w-full" disabled={!optionsValid || !combosValid} onClick={handleAdd}>
             Adicionar
           </Button>
         </div>

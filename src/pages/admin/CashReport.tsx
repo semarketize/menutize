@@ -176,8 +176,8 @@ export default function CashReport() {
     lines.push(`Total de Vendas${sep}${orders.length}`);
     lines.push(`Faturamento${sep}${totalSales.toFixed(2)}`);
     lines.push(`Ticket Médio${sep}${avgTicket.toFixed(2)}`);
-    lines.push(`Suprimentos${sep}${deposits.toFixed(2)}`);
-    lines.push(`Sangrias${sep}${withdrawals.toFixed(2)}`);
+    lines.push(`Entradas${sep}${deposits.toFixed(2)}`);
+    lines.push(`Saídas${sep}${withdrawals.toFixed(2)}`);
     lines.push("");
 
     // By operator

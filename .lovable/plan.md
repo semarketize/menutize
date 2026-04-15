@@ -1,47 +1,19 @@
 
+## Plano: Compactar Cards de Produto do PDV
 
-## Plano: Redesign Visual e UX do PDV
+### Problema
+O card do produto está se esticando verticalmente, ocupando toda a altura disponível do grid. Isso acontece porque o grid usa `flex-1` e os cards herdam essa altura.
 
-### Problemas Identificados (via screenshot)
-1. **Cards de produto muito grandes** — ocupam espaço demais, com hover laranja cobrindo tudo (feio)
-2. **Grid de produtos com pouca densidade** — poucos produtos visíveis por vez
-3. **Carrinho lateral sem personalidade** — visual básico, sem hierarquia clara
-4. **Header do PDV simples demais** — pouca diferenciação visual
-5. **Estado vazio do carrinho** — texto simples sem ilustração
+### Solução
+- Adicionar `content-start` ao grid para que os cards se alinhem ao topo em vez de esticar
+- Adicionar `h-fit` ou `self-start` aos cards para que respeitem seu tamanho natural
+- Reduzir padding interno e usar layout horizontal (imagem ao lado do texto) para cards mais compactos
+- Limitar a altura máxima do card
 
-### Mudanças Propostas
-
-**1. POSProductGrid — Cards compactos e elegantes**
-- Reduzir tamanho dos cards (imagem 48x48 em vez de 64x64)
-- Hover sutil: `hover:border-primary/50 hover:shadow-sm` em vez do `hover:bg-accent` que pinta tudo de laranja
-- Grid mais denso: `grid-cols-3 sm:grid-cols-4 md:grid-cols-5`
-- Placeholder sem imagem: ícone de utensílios em vez de texto "Sem img"
-- Badge de promoção discreta no canto
-
-**2. POSCart — Carrinho mais polido**
-- Header com fundo sutil (`bg-muted/50`) e contagem de itens
-- Estado vazio com ícone de carrinho grande e texto convidativo
-- Itens com layout mais limpo, separadores sutis
-- Área de totais com destaque visual (fundo primário no total)
-- Botão "Finalizar Venda" com cor de destaque e ícone
-
-**3. Header do PDV — Mais profissional**
-- Nome do operador com avatar small
-- Badge do caixa com cor verde quando aberto
-- Alerta de caixa fechado mais discreto (banner slim)
-
-**4. Tela de Seleção de Operador — Mais acolhedora**
-- Título melhor, subtítulo explicativo
-- Cards maiores com avatar colorido
-
-### Arquivos Afetados
+### Arquivo Afetado
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/components/pos/POSProductGrid.tsx` | Cards compactos, hover sutil, grid denso, ícone placeholder |
-| `src/components/pos/POSCart.tsx` | Visual polido, estado vazio melhor, totais destacados |
-| `src/pages/admin/POS.tsx` | Header refinado, banner de caixa fechado mais discreto |
-| `src/components/pos/OperatorSelector.tsx` | Layout mais acolhedor |
+| `src/components/pos/POSProductGrid.tsx` | Adicionar `content-start` no grid container e layout horizontal compacto nos cards |
 
-Nenhuma mudança no banco de dados.
-
+Sem mudanças no banco de dados.

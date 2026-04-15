@@ -345,6 +345,9 @@ export default function CRM() {
         customerNotes={selectedCustomer ? crm.getCustomerNotes(selectedCustomer.phone) : null}
         onSaveNotes={(phone, tags, notes) => crm.upsertNotes({ phone, tags, notes })}
         restaurantId={crm.restaurant?.id}
+        behavior={selectedCustomer ? crm.getCustomerBehavior(selectedCustomer.phone) : undefined}
+        activeCoupons={crm.activeCoupons}
+        replaceVariables={crm.replaceVariables}
       />
 
       {/* Campaign Dialog */}
@@ -355,6 +358,7 @@ export default function CRM() {
           restaurantId={crm.restaurant.id}
           segment={segment}
           targetCustomers={filtered}
+          replaceVariables={crm.replaceVariables}
         />
       )}
     </div>

@@ -6,11 +6,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
-import { MessageCircle, Send, Loader2 } from "lucide-react";
+import { MessageCircle, Send, Loader2, Eye, Ticket } from "lucide-react";
 
 const segmentLabels: Record<CustomerSegment, string> = {
   all: "Todos os Clientes",
@@ -29,11 +30,20 @@ const campaignTypes = [
 ];
 
 const templateSuggestions: Record<string, string> = {
-  reactivation: "Olá {nome}! 😊 Sentimos sua falta! Que tal aproveitar um desconto especial na sua próxima compra? Estamos esperando por você!",
-  loyalty_reward: "Olá {nome}! 🎉 Parabéns! Você ganhou uma recompensa especial por ser um cliente fiel. Venha resgatar!",
-  welcome_back: "Olá {nome}! 👋 Que bom te ver de volta! Preparamos algo especial para você. Confira nosso cardápio atualizado!",
+  reactivation: "Olá {nome}! 😊 Sentimos sua falta! Faz {dias_ausente} dias que você não pede. Que tal {ultimo_produto} novamente? Estamos esperando por você!",
+  loyalty_reward: "Olá {nome}! 🎉 Com {total_pedidos} pedidos, você ganhou uma recompensa especial! Venha resgatar!",
+  welcome_back: "Olá {nome}! 👋 Que bom te ver de volta! Você costuma pedir {dia_preferido}. Confira nosso cardápio atualizado!",
   custom: "Olá {nome}! ",
 };
+
+const messageVariables = [
+  { var: "{nome}", desc: "Nome" },
+  { var: "{ultimo_produto}", desc: "Último produto" },
+  { var: "{dias_ausente}", desc: "Dias ausente" },
+  { var: "{ticket_medio}", desc: "Ticket médio" },
+  { var: "{total_pedidos}", desc: "Nº pedidos" },
+  { var: "{dia_preferido}", desc: "Dia preferido" },
+];
 
 interface Props {
   open: boolean;
@@ -41,21 +51,46 @@ interface Props {
   restaurantId: string;
   segment: CustomerSegment;
   targetCustomers: CRMCustomer[];
+  replaceVariables?: (template: string, customer: CRMCustomer) => string;
 }
 
-export function CampaignDialog({ open, onClose, restaurantId, segment, targetCustomers }: Props) {
+export function CampaignDialog({ open, onClose, restaurantId, segment, targetCustomers, replaceVariables }: Props) {
   const [name, setName] = useState("");
   const [type, setType] = useState("custom");
   const [template, setTemplate] = useState(templateSuggestions.custom);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  const [attachCoupon, setAttachCoupon] = useState(false);
+  const [selectedCouponId, setSelectedCouponId] = useState("");
   const { toast } = useToast();
   const qc = useQueryClient();
+
+  const couponsQuery = useQuery({
+    queryKey: ["campaign-coupons", restaurantId],
+    enabled: !!restaurantId && open,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("coupons")
+        .select("*")
+        .eq("restaurant_id", restaurantId)
+        .eq("is_active", true);
+      if (error) throw error;
+      return data || [];
+    },
+  });
+
+  const activeCoupons = couponsQuery.data || [];
 
   const handleTypeChange = (v: string) => {
     setType(v);
     setTemplate(templateSuggestions[v] || templateSuggestions.custom);
   };
+
+  // Preview with first customer's data
+  const previewCustomer = targetCustomers[0];
+  const previewMessage = previewCustomer && replaceVariables
+    ? replaceVariables(template, previewCustomer)
+    : template;
 
   const handleSave = async (andSend: boolean) => {
     if (!name.trim()) {
@@ -64,32 +99,39 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
     }
     setSaving(true);
     try {
+      const selectedCoupon = attachCoupon ? activeCoupons.find((c: any) => c.id === selectedCouponId) : null;
+      let finalTemplate = template;
+      if (selectedCoupon) {
+        const discountLabel = selectedCoupon.discount_type === "percentage" ? `${selectedCoupon.discount_value}%` : `R$ ${selectedCoupon.discount_value}`;
+        finalTemplate += `\n\n🎁 Use o cupom ${selectedCoupon.code} e ganhe ${discountLabel} de desconto!`;
+      }
+
       const { data, error } = await supabase.from("customer_campaigns").insert({
         restaurant_id: restaurantId,
         name: name.trim(),
         type,
-        message_template: template,
+        message_template: finalTemplate,
         target_segment: { segment, count: targetCustomers.length },
         status: andSend ? "sent" : "draft",
         sent_count: andSend ? targetCustomers.length : 0,
+        coupon_id: selectedCoupon?.id || null,
       }).select().single();
 
       if (error) throw error;
 
       if (andSend && data) {
         setSending(true);
-        // Log sends
         const logs = targetCustomers.map(c => ({
           campaign_id: data.id,
           customer_phone: c.phone,
           customer_name: c.name,
+          coupon_code: selectedCoupon?.code || null,
         }));
         await supabase.from("customer_campaign_logs").insert(logs);
 
-        // Open WhatsApp for each (first 10 max to avoid popup blocking)
         const batch = targetCustomers.slice(0, 10);
         for (const c of batch) {
-          const msg = template.replace("{nome}", c.name);
+          const msg = replaceVariables ? replaceVariables(finalTemplate, c) : finalTemplate.replace(/\{nome\}/g, c.name);
           const phone = c.phone.replace(/\D/g, "");
           const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
           window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
@@ -99,7 +141,7 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
         if (targetCustomers.length > 10) {
           toast({
             title: `Campanha enviada!`,
-            description: `WhatsApp aberto para os primeiros 10 clientes. Total da campanha: ${targetCustomers.length} clientes registrados.`,
+            description: `WhatsApp aberto para os primeiros 10 clientes. Total: ${targetCustomers.length} registrados.`,
           });
         } else {
           toast({ title: "Campanha enviada com sucesso!" });
@@ -152,9 +194,57 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
           </div>
 
           <div className="space-y-2">
-            <Label>Mensagem (use {"{nome}"} para personalizar)</Label>
+            <Label>Variáveis de personalização</Label>
+            <div className="flex flex-wrap gap-1">
+              {messageVariables.map(v => (
+                <Badge key={v.var} variant="outline" className="text-[10px] cursor-pointer hover:bg-primary/10" onClick={() => setTemplate(prev => prev + v.var)}>
+                  {v.var}
+                </Badge>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Mensagem</Label>
             <Textarea value={template} onChange={e => setTemplate(e.target.value)} rows={4} />
-            <p className="text-[10px] text-muted-foreground">A mensagem será enviada via WhatsApp Web para cada cliente.</p>
+          </div>
+
+          {/* Preview */}
+          {previewCustomer && (
+            <div className="space-y-1.5">
+              <Label className="text-xs flex items-center gap-1"><Eye className="h-3 w-3" /> Preview ({previewCustomer.name})</Label>
+              <div className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{previewMessage}</div>
+            </div>
+          )}
+
+          <Separator />
+
+          {/* Coupon attachment */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Ticket className="h-4 w-4 text-primary" />
+              <Label>Anexar Cupom</Label>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant={!attachCoupon ? "default" : "outline"} onClick={() => setAttachCoupon(false)}>
+                Sem cupom
+              </Button>
+              <Button size="sm" variant={attachCoupon ? "default" : "outline"} onClick={() => setAttachCoupon(true)} disabled={activeCoupons.length === 0}>
+                Selecionar cupom ({activeCoupons.length})
+              </Button>
+            </div>
+            {attachCoupon && (
+              <Select value={selectedCouponId} onValueChange={setSelectedCouponId}>
+                <SelectTrigger><SelectValue placeholder="Selecione um cupom..." /></SelectTrigger>
+                <SelectContent>
+                  {activeCoupons.map((c: any) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.code} — {c.discount_type === "percentage" ? `${c.discount_value}%` : `R$ ${c.discount_value}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
         </div>
 

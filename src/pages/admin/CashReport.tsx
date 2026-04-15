@@ -4,10 +4,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
-import { Download, DollarSign, CreditCard, Users, TrendingUp, Package } from "lucide-react";
+import { Download, DollarSign, CreditCard, Users, TrendingUp, Package, Store, Truck, UtensilsCrossed, ShoppingBag } from "lucide-react";
 import { SalesCharts } from "@/components/admin/SalesCharts";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
@@ -25,7 +27,22 @@ const paymentLabels: Record<string, string> = {
   other: "Outro",
 };
 
+const channelLabels: Record<string, string> = {
+  counter: "Balcão",
+  delivery: "Delivery",
+  pickup: "Retirada",
+  dine_in: "Mesa",
+};
+
+const channelIcons: Record<string, React.ReactNode> = {
+  counter: <Store className="h-3.5 w-3.5" />,
+  delivery: <Truck className="h-3.5 w-3.5" />,
+  pickup: <ShoppingBag className="h-3.5 w-3.5" />,
+  dine_in: <UtensilsCrossed className="h-3.5 w-3.5" />,
+};
+
 const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"];
+const CHANNEL_COLORS = ["hsl(var(--chart-1))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))"];
 
 function getDateRange(period: string) {
   const now = new Date();
@@ -63,17 +80,17 @@ function getDateRange(period: string) {
 export default function CashReport() {
   const { restaurant } = useRestaurant();
   const [period, setPeriod] = useState("today");
+  const [channelFilter, setChannelFilter] = useState("all");
   const range = useMemo(() => getDateRange(period), [period]);
 
-  // Counter orders in period
-  const { data: orders = [] } = useQuery({
+  // ALL orders in period (no order_type filter)
+  const { data: allOrders = [] } = useQuery({
     queryKey: ["cash-report-orders", restaurant?.id, range],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
         .select("*")
         .eq("restaurant_id", restaurant!.id)
-        .eq("order_type", "counter" as any)
         .gte("created_at", range.start)
         .lte("created_at", range.end)
         .order("created_at", { ascending: false });
@@ -83,15 +100,14 @@ export default function CashReport() {
     enabled: !!restaurant?.id,
   });
 
-  // Previous period orders (for weekly comparison)
-  const { data: previousOrders = [] } = useQuery({
+  // Previous period orders
+  const { data: allPreviousOrders = [] } = useQuery({
     queryKey: ["cash-report-prev-orders", restaurant?.id, range],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
         .select("*")
         .eq("restaurant_id", restaurant!.id)
-        .eq("order_type", "counter" as any)
         .gte("created_at", range.prevStart)
         .lte("created_at", range.prevEnd)
         .order("created_at", { ascending: false });
@@ -135,11 +151,36 @@ export default function CashReport() {
     enabled: registers.length > 0,
   });
 
+  // Filtered orders by channel
+  const orders = useMemo(() => {
+    if (channelFilter === "all") return allOrders;
+    return allOrders.filter((o) => o.order_type === channelFilter);
+  }, [allOrders, channelFilter]);
+
+  const previousOrders = useMemo(() => {
+    if (channelFilter === "all") return allPreviousOrders;
+    return allPreviousOrders.filter((o) => o.order_type === channelFilter);
+  }, [allPreviousOrders, channelFilter]);
+
   // Computed stats
   const totalSales = orders.reduce((s, o) => s + Number(o.total_amount), 0);
   const avgTicket = orders.length > 0 ? totalSales / orders.length : 0;
   const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
   const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+
+  // By channel breakdown
+  const byChannel = useMemo(() => {
+    const map: Record<string, { channel: string; count: number; total: number }> = {};
+    allOrders.forEach((o) => {
+      const ch = o.order_type;
+      if (!map[ch]) map[ch] = { channel: ch, count: 0, total: 0 };
+      map[ch].count++;
+      map[ch].total += Number(o.total_amount);
+    });
+    return Object.values(map).sort((a, b) => b.total - a.total);
+  }, [allOrders]);
+
+  const allTotal = allOrders.reduce((s, o) => s + Number(o.total_amount), 0);
 
   // By operator
   const byOperator = useMemo(() => {
@@ -196,12 +237,11 @@ export default function CashReport() {
     const lines: string[] = [];
     const sep = ";";
 
-    // Header
     lines.push(`Relatório de Caixa - ${restaurant?.name || ""}`);
     lines.push(`Período: ${new Date(range.start).toLocaleDateString("pt-BR")} a ${new Date(range.end).toLocaleDateString("pt-BR")}`);
+    lines.push(`Canal: ${channelFilter === "all" ? "Todos" : channelLabels[channelFilter] || channelFilter}`);
     lines.push("");
 
-    // Summary
     lines.push("=== RESUMO ===");
     lines.push(`Total de Vendas${sep}${orders.length}`);
     lines.push(`Faturamento${sep}${totalSales.toFixed(2)}`);
@@ -210,7 +250,13 @@ export default function CashReport() {
     lines.push(`Saídas${sep}${withdrawals.toFixed(2)}`);
     lines.push("");
 
-    // By operator
+    lines.push("=== VENDAS POR CANAL ===");
+    lines.push(`Canal${sep}Vendas${sep}Total`);
+    byChannel.forEach((ch) => {
+      lines.push(`${channelLabels[ch.channel] || ch.channel}${sep}${ch.count}${sep}${ch.total.toFixed(2)}`);
+    });
+    lines.push("");
+
     lines.push("=== VENDAS POR OPERADOR ===");
     lines.push(`Operador${sep}Vendas${sep}Total`);
     byOperator.forEach((op) => {
@@ -218,7 +264,6 @@ export default function CashReport() {
     });
     lines.push("");
 
-    // By payment
     lines.push("=== FORMAS DE PAGAMENTO ===");
     lines.push(`Forma${sep}Transações${sep}Total`);
     byPayment.forEach((p) => {
@@ -226,7 +271,6 @@ export default function CashReport() {
     });
     lines.push("");
 
-    // Top products
     lines.push("=== PRODUTOS MAIS VENDIDOS ===");
     lines.push(`Produto${sep}Qtd${sep}Total`);
     topProducts.forEach((p) => {
@@ -234,7 +278,6 @@ export default function CashReport() {
     });
     lines.push("");
 
-    // Movements
     lines.push("=== MOVIMENTAÇÕES ===");
     lines.push(`Data${sep}Tipo${sep}Valor${sep}Motivo`);
     movements.forEach((m) => {
@@ -242,7 +285,6 @@ export default function CashReport() {
     });
     lines.push("");
 
-    // Shifts
     lines.push("=== TURNOS ===");
     lines.push(`Abertura${sep}Fechamento${sep}Valor Abertura${sep}Valor Esperado${sep}Valor Fechamento${sep}Diferença${sep}Status`);
     registers.forEach((r) => {
@@ -284,6 +326,25 @@ export default function CashReport() {
         </div>
       </div>
 
+      {/* Channel tabs */}
+      <Tabs value={channelFilter} onValueChange={setChannelFilter}>
+        <TabsList>
+          <TabsTrigger value="all">Todos</TabsTrigger>
+          <TabsTrigger value="counter" className="gap-1.5">
+            <Store className="h-3.5 w-3.5" /> Balcão
+          </TabsTrigger>
+          <TabsTrigger value="delivery" className="gap-1.5">
+            <Truck className="h-3.5 w-3.5" /> Delivery
+          </TabsTrigger>
+          <TabsTrigger value="pickup" className="gap-1.5">
+            <ShoppingBag className="h-3.5 w-3.5" /> Retirada
+          </TabsTrigger>
+          <TabsTrigger value="dine_in" className="gap-1.5">
+            <UtensilsCrossed className="h-3.5 w-3.5" /> Mesa
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
@@ -321,11 +382,157 @@ export default function CashReport() {
         </Card>
       </div>
 
+      {/* Channel KPI cards */}
+      {channelFilter === "all" && byChannel.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {byChannel.map((ch, i) => {
+            const pct = allTotal > 0 ? ((ch.total / allTotal) * 100).toFixed(0) : "0";
+            return (
+              <Card key={ch.channel} className="cursor-pointer hover:border-primary/40 transition-colors" onClick={() => setChannelFilter(ch.channel)}>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+                    {channelIcons[ch.channel]} {channelLabels[ch.channel] || ch.channel}
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <p className="text-lg font-bold">{fmt(ch.total)}</p>
+                    <Badge variant="secondary" className="text-[10px]">{pct}%</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{ch.count} vendas</p>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
       {/* Charts */}
       <SalesCharts orders={orders} previousOrders={previousOrders} period={period} />
 
       <div className="grid md:grid-cols-2 gap-6">
+        {/* By channel pie (only in "all" view) */}
+        {channelFilter === "all" && byChannel.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Store className="h-4 w-4" /> Vendas por Canal
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-4">
+                <ResponsiveContainer width="50%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={byChannel.map((ch) => ({ name: channelLabels[ch.channel] || ch.channel, value: ch.total }))}
+                      dataKey="value" cx="50%" cy="50%" innerRadius={35} outerRadius={65} paddingAngle={3}
+                    >
+                      {byChannel.map((_, i) => (
+                        <Cell key={i} fill={CHANNEL_COLORS[i % CHANNEL_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: number) => fmt(value)}
+                      contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px", color: "hsl(var(--foreground))" }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="flex-1 space-y-2">
+                  {byChannel.map((ch, i) => {
+                    const pct = allTotal > 0 ? ((ch.total / allTotal) * 100).toFixed(0) : "0";
+                    return (
+                      <div key={ch.channel} className="flex items-center gap-2 text-xs">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: CHANNEL_COLORS[i % CHANNEL_COLORS.length] }} />
+                        <span className="flex-1 truncate">{channelLabels[ch.channel] || ch.channel}</span>
+                        <span className="font-medium">{pct}%</span>
+                        <span className="text-muted-foreground">{fmt(ch.total)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* By payment */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <CreditCard className="h-4 w-4" /> Formas de Pagamento
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {byPayment.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">Sem dados</p>
+            ) : (
+              <div className="flex items-center gap-4">
+                <ResponsiveContainer width="50%" height={180}>
+                  <PieChart>
+                    <Pie data={byPayment.map(p => ({ name: paymentLabels[p.method] || p.method, value: p.total }))} dataKey="value" cx="50%" cy="50%" innerRadius={35} outerRadius={65} paddingAngle={3}>
+                      {byPayment.map((_, i) => (
+                        <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: number) => fmt(value)}
+                      contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px", color: "hsl(var(--foreground))" }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="flex-1 space-y-2">
+                  {byPayment.map((p, i) => {
+                    const pct = totalSales > 0 ? ((p.total / totalSales) * 100).toFixed(0) : "0";
+                    return (
+                      <div key={p.method} className="flex items-center gap-2 text-xs">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                        <span className="flex-1 truncate">{paymentLabels[p.method] || p.method}</span>
+                        <span className="font-medium">{pct}%</span>
+                        <span className="text-muted-foreground">{fmt(p.total)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         {/* By operator */}
+        {channelFilter !== "all" && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Users className="h-4 w-4" /> Vendas por Operador
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Operador</TableHead>
+                    <TableHead className="text-center">Vendas</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {byOperator.length === 0 && (
+                    <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
+                  )}
+                  {byOperator.map((op) => (
+                    <TableRow key={op.name}>
+                      <TableCell className="font-medium">{op.name}</TableCell>
+                      <TableCell className="text-center">{op.count}</TableCell>
+                      <TableCell className="text-right">{fmt(op.total)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {/* By operator when "all" */}
+      {channelFilter === "all" && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
@@ -356,52 +563,7 @@ export default function CashReport() {
             </Table>
           </CardContent>
         </Card>
-
-        {/* By payment */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <CreditCard className="h-4 w-4" /> Formas de Pagamento
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {byPayment.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">Sem dados</p>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex items-center gap-4">
-                  <ResponsiveContainer width="50%" height={180}>
-                    <PieChart>
-                      <Pie data={byPayment.map(p => ({ name: paymentLabels[p.method] || p.method, value: p.total }))} dataKey="value" cx="50%" cy="50%" innerRadius={35} outerRadius={65} paddingAngle={3}>
-                        {byPayment.map((_, i) => (
-                          <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(value: number) => fmt(value)}
-                        contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px", color: "hsl(var(--foreground))" }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="flex-1 space-y-2">
-                    {byPayment.map((p, i) => {
-                      const pct = totalSales > 0 ? ((p.total / totalSales) * 100).toFixed(0) : "0";
-                      return (
-                        <div key={p.method} className="flex items-center gap-2 text-xs">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
-                          <span className="flex-1 truncate">{paymentLabels[p.method] || p.method}</span>
-                          <span className="font-medium">{pct}%</span>
-                          <span className="text-muted-foreground">{fmt(p.total)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      )}
 
       {/* Top products */}
       <Card>
@@ -428,6 +590,47 @@ export default function CashReport() {
                   <TableCell className="font-medium">{p.name}</TableCell>
                   <TableCell className="text-center">{p.qty}</TableCell>
                   <TableCell className="text-right">{fmt(p.total)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      {/* Recent orders with channel column */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Vendas Recentes</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>#</TableHead>
+                <TableHead>Canal</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Pagamento</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Data</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {orders.length === 0 && (
+                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
+              )}
+              {orders.slice(0, 20).map((o) => (
+                <TableRow key={o.id}>
+                  <TableCell className="font-mono text-xs">{o.order_number}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className="text-[10px] gap-1">
+                      {channelIcons[o.order_type]}
+                      {channelLabels[o.order_type] || o.order_type}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-sm">{o.customer_name || "—"}</TableCell>
+                  <TableCell className="text-xs">{paymentLabels[o.payment_method || "cash"] || o.payment_method}</TableCell>
+                  <TableCell className="text-right font-medium">{fmt(Number(o.total_amount))}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{fmtDate(o.created_at)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

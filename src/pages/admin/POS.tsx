@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
@@ -43,6 +44,7 @@ import {
   Loader2,
   Printer,
   ChevronDown,
+  BarChart3,
 } from "lucide-react";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import { format } from "date-fns";
@@ -51,6 +53,7 @@ const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export default function POS() {
+  const navigate = useNavigate();
   const { restaurant } = useRestaurant();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -164,9 +167,20 @@ export default function POS() {
   const closeCash = useMutation({
     mutationFn: async () => {
       if (!openRegister) return;
-      const deposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
-      const withdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
-      const expected = Number(openRegister.opening_amount) + deposits - withdrawals;
+      const movDeposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
+      const movWithdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
+
+      // Include cash sales from ALL channels during this shift
+      const { data: cashSales } = await supabase
+        .from("orders")
+        .select("total_amount")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("payment_method", "cash" as any)
+        .neq("status", "cancelled")
+        .gte("created_at", openRegister!.opened_at);
+      const totalCashSales = (cashSales || []).reduce((s, o) => s + Number(o.total_amount), 0);
+
+      const expected = Number(openRegister.opening_amount) + movDeposits - movWithdrawals + totalCashSales;
       const closedAt = new Date().toISOString();
 
       const { error } = await supabase
@@ -190,8 +204,8 @@ export default function POS() {
             openingAmount: Number(openRegister.opening_amount),
             expectedAmount: expected,
             closingAmount,
-            deposits,
-            withdrawals,
+            deposits: movDeposits,
+            withdrawals: movWithdrawals,
             movements: movements.map((m) => ({
               type: m.type,
               amount: Number(m.amount),
@@ -420,6 +434,11 @@ export default function POS() {
                 <DropdownMenuItem onClick={() => setShowMovement(true)} className="gap-2">
                   <ArrowUpCircle className="h-4 w-4 text-destructive" />
                   Saída
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate("/admin/cash-report")} className="gap-2">
+                  <BarChart3 className="h-4 w-4" />
+                  Ver Relatório
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setShowCloseDialog(true)} className="gap-2 text-destructive focus:text-destructive">

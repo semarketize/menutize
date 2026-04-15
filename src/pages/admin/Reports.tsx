@@ -195,10 +195,16 @@ export default function Reports() {
     onError: (e) => toast({ title: "Erro", description: e.message, variant: "destructive" }),
   });
 
+  // Filtered cash orders by channel
+  const filteredCashOrders = useMemo(() =>
+    cashChannelFilter === "all" ? cashOrders : cashOrders.filter(o => o.order_type === cashChannelFilter),
+    [cashOrders, cashChannelFilter]
+  );
+
   // Cash computed values
   const manualDeposits = movements.filter((m) => m.type === "deposit").reduce((s, m) => s + Number(m.amount), 0);
   const manualWithdrawals = movements.filter((m) => m.type === "withdrawal").reduce((s, m) => s + Number(m.amount), 0);
-  const cashSalesTotal = cashOrders.reduce((s, o) => s + Number(o.total_amount), 0);
+  const cashSalesTotal = filteredCashOrders.reduce((s, o) => s + Number(o.total_amount), 0);
   const totalEntries = cashSalesTotal + manualDeposits;
   const totalExits = manualWithdrawals;
 

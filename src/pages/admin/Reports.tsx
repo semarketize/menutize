@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { format, subDays, startOfMonth, subMonths, getDaysInMonth, eachDayOfInterval, parseISO } from "date-fns";
+import { format, subDays, startOfMonth, subMonths, getDaysInMonth, eachDayOfInterval, parseISO, differenceInDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
   CalendarIcon, DollarSign, ShoppingBag, TrendingUp, TrendingDown, XCircle,
@@ -115,7 +115,6 @@ export default function Reports() {
 
   // Comparison period label for KPI cards
   const comparisonLabel = useMemo(() => {
-    const { differenceInDays } = require("date-fns");
     const periodDays = differenceInDays(endDate, startDate) + 1;
     const prevStart = customPrevStart ?? subDays(startDate, periodDays);
     const prevEnd = customPrevEnd ?? subDays(startDate, 1);

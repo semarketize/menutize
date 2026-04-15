@@ -38,17 +38,81 @@ const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2))", "hsl(var(--cha
 function DashboardSkeleton() {
   return (
     <div className="space-y-6">
-      <Skeleton className="h-8 w-48" />
+      {/* Header */}
+      <div className="space-y-1">
+        <Skeleton className="h-7 w-32" />
+        <Skeleton className="h-4 w-56" />
+      </div>
+
+      {/* KPI Cards */}
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-3">
         {[...Array(6)].map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-4 w-4 rounded" />
+          <Card key={i} className="border-border/40 overflow-hidden">
+            <CardHeader className="flex flex-row items-center justify-between pb-1 pt-4 px-4">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-8 w-8 rounded-lg" />
             </CardHeader>
-            <CardContent><Skeleton className="h-8 w-20" /></CardContent>
+            <CardContent className="pb-4 px-4 space-y-2">
+              <Skeleton className="h-6 w-24" />
+              <Skeleton className="h-3 w-16" />
+            </CardContent>
           </Card>
         ))}
+      </div>
+
+      {/* Chart */}
+      <Card className="border-border/40">
+        <CardHeader className="pb-2">
+          <Skeleton className="h-4 w-44" />
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-end gap-2 h-[260px] pt-4">
+            {[40, 65, 45, 80, 55, 70, 50].map((h, i) => (
+              <div key={i} className="flex-1 flex flex-col justify-end gap-1">
+                <Skeleton className="w-full rounded-t" style={{ height: `${h}%` }} />
+                <Skeleton className="h-3 w-full" />
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Bottom row */}
+      <div className="grid md:grid-cols-2 gap-6">
+        <Card className="border-border/40">
+          <CardHeader className="pb-2">
+            <Skeleton className="h-4 w-32" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <Skeleton className="h-4 w-5" />
+                <div className="flex-1 space-y-1">
+                  <Skeleton className="h-3.5 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+                <Skeleton className="h-1.5 w-16 rounded-full" />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+        <Card className="border-border/40">
+          <CardHeader className="pb-2">
+            <Skeleton className="h-4 w-44" />
+          </CardHeader>
+          <CardContent className="flex items-center gap-4">
+            <Skeleton className="h-[140px] w-[140px] rounded-full" />
+            <div className="flex-1 space-y-2">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Skeleton className="h-2.5 w-2.5 rounded-full" />
+                  <Skeleton className="h-3 flex-1" />
+                  <Skeleton className="h-3 w-8" />
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Loader2,
   UtensilsCrossed,
@@ -15,6 +16,8 @@ import {
   CheckCircle2,
   Clock,
   ShieldCheck,
+  History,
+  CalendarIcon,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -22,14 +25,25 @@ import { EmptyState } from "@/components/admin/EmptyState";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableDetailPanel } from "@/components/admin/TableDetailPanel";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { cn } from "@/lib/utils";
+import { format, startOfDay, endOfDay } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+const statusLabels: Record<string, string> = {
+  pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
+  ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+};
 
 export default function WaiterMode() {
   const { restaurant, isLoading } = useRestaurant();
   const { toast } = useToast();
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
+  const [historyDate, setHistoryDate] = useState<Date>(new Date());
 
   const { data: activeOrders = [] } = useQuery({
     queryKey: ["admin-waiter-active-orders", restaurant?.id],
@@ -46,6 +60,28 @@ export default function WaiterMode() {
     },
     enabled: !!restaurant?.id,
     refetchInterval: 15000,
+  });
+
+  // Closed tables history
+  const { data: closedOrders = [], isLoading: loadingHistory } = useQuery({
+    queryKey: ["admin-waiter-closed-orders", restaurant?.id, historyDate.toDateString()],
+    queryFn: async () => {
+      const dayStart = startOfDay(historyDate).toISOString();
+      const dayEnd = endOfDay(historyDate).toISOString();
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("order_type", "dine_in")
+        .in("status", ["delivered", "cancelled"])
+        .gte("created_at", dayStart)
+        .lte("created_at", dayEnd)
+        .order("updated_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!restaurant?.id,
+    staleTime: 1000 * 60,
   });
 
   if (isLoading) {
@@ -85,7 +121,6 @@ export default function WaiterMode() {
     toast({ title: "Link copiado!" });
   };
 
-  // Get summary for a table
   const getTableSummary = (tableNum: string) => {
     const orders = ordersByTable[tableNum] || [];
     const total = orders.reduce((s, o) => s + Number(o.total_amount), 0);
@@ -97,6 +132,17 @@ export default function WaiterMode() {
   };
 
   const tableOrders = selectedTable ? (ordersByTable[selectedTable] || []) : [];
+
+  // Group closed orders by table for summary
+  const closedByTable: Record<string, { count: number; total: number; lastTime: string }> = {};
+  for (const o of closedOrders) {
+    const t = o.table_number || "?";
+    if (!closedByTable[t]) closedByTable[t] = { count: 0, total: 0, lastTime: o.updated_at };
+    closedByTable[t].count++;
+    closedByTable[t].total += Number(o.total_amount);
+  }
+
+  const historyTotal = closedOrders.reduce((s, o) => s + Number(o.total_amount), 0);
 
   return (
     <div className="space-y-6">
@@ -215,6 +261,88 @@ export default function WaiterMode() {
               );
             })}
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Histórico de Mesas Fechadas */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              <History className="h-5 w-5 text-primary" />
+              Histórico de Mesas Fechadas
+            </CardTitle>
+            <div className="flex items-center gap-3">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className={cn("gap-2 text-xs h-8", !historyDate && "text-muted-foreground")}>
+                    <CalendarIcon className="h-3.5 w-3.5" />
+                    {format(historyDate, "dd/MM/yyyy", { locale: ptBR })}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end">
+                  <Calendar
+                    mode="single"
+                    selected={historyDate}
+                    onSelect={(d) => d && setHistoryDate(d)}
+                    disabled={(d) => d > new Date()}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                  />
+                </PopoverContent>
+              </Popover>
+              {closedOrders.length > 0 && (
+                <Badge variant="secondary" className="text-xs">
+                  {closedOrders.length} pedidos • {fmt(historyTotal)}
+                </Badge>
+              )}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loadingHistory ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : closedOrders.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-8">Nenhuma mesa fechada neste dia.</p>
+          ) : (
+            <div className="w-full overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="text-xs">Mesa</TableHead>
+                    <TableHead className="text-xs">Cliente</TableHead>
+                    <TableHead className="text-xs">Itens</TableHead>
+                    <TableHead className="text-xs">Total</TableHead>
+                    <TableHead className="text-xs">Status</TableHead>
+                    <TableHead className="text-xs">Fechada em</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {closedOrders.map((order) => {
+                    const items = Array.isArray(order.items) ? order.items : [];
+                    return (
+                      <TableRow key={order.id} className="text-sm">
+                        <TableCell className="font-medium">Mesa {order.table_number || "?"}</TableCell>
+                        <TableCell>{order.customer_name || "—"}</TableCell>
+                        <TableCell className="text-muted-foreground">{items.length} {items.length === 1 ? "item" : "itens"}</TableCell>
+                        <TableCell className="font-medium">{fmt(Number(order.total_amount))}</TableCell>
+                        <TableCell>
+                          <Badge variant={order.status === "delivered" ? "default" : "destructive"} className="text-[10px]">
+                            {statusLabels[order.status] || order.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-xs">
+                          {format(new Date(order.updated_at), "HH:mm", { locale: ptBR })}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
 

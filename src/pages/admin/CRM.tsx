@@ -358,6 +358,7 @@ export default function CRM() {
           restaurantId={crm.restaurant.id}
           segment={segment}
           targetCustomers={filtered}
+          replaceVariables={crm.replaceVariables}
         />
       )}
     </div>

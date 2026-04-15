@@ -478,6 +478,31 @@ export default function Reports() {
       description: item.description,
     })),
     cashSummary: { totalEntries, totalExits, salesTotal: cashSalesTotal, deposits: manualDeposits, withdrawals: manualWithdrawals },
+    dre: {
+      receitaBruta: dreData.receitaBruta,
+      cancelamentos: dreData.cancelamentos,
+      taxaCancelamento: dreData.taxaCancelamento,
+      taxasEntrega: dreData.taxasEntrega,
+      receitaLiquida: dreData.receitaLiquida,
+      totalExpenses: dreData.totalExpenses,
+      expensesByCategory: dreData.expensesByCategory,
+      resultado: dreData.resultado,
+      margemOperacional: dreData.receitaLiquida > 0 ? (dreData.resultado / dreData.receitaLiquida) * 100 : 0,
+    },
+    cashFlowStatement: {
+      vendasDinheiro: cashFlowStatement.vendasDinheiro,
+      vendasPix: cashFlowStatement.vendasPix,
+      vendasCartaoCredito: cashFlowStatement.vendasCartaoCredito,
+      vendasCartaoDebito: cashFlowStatement.vendasCartaoDebito,
+      vendasOutros: cashFlowStatement.vendasOutros,
+      totalVendas: cashFlowStatement.totalVendas,
+      manualDeposits: cashFlowStatement.manualDeposits,
+      manualWithdrawals: cashFlowStatement.manualWithdrawals,
+      depositsByCategory: cashFlowStatement.depositsByCategory,
+      withdrawalsByCategory: cashFlowStatement.withdrawalsByCategory,
+      totalOpening: cashFlowStatement.totalOpening,
+      saldoFinal: cashFlowStatement.saldoFinal,
+    },
   });
 
   return (

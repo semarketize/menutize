@@ -1164,6 +1164,24 @@ export default function Reports() {
                   <span className="font-bold text-base">{fmt(dreData.receitaLiquida)}</span>
                 </div>
 
+                {dreData.cmvIdeal > 0 && (
+                  <>
+                    <DRESection icon={<PackageIcon className="h-4 w-4 text-orange-500" />} title="(-) CMV — CUSTO DE MERCADORIA VENDIDA" total={-dreData.cmvIdeal} negative>
+                      <DRELine label="CMV Ideal (Fichas Técnicas × Vendas)" value={-dreData.cmvIdeal} negative />
+                    </DRESection>
+
+                    <div className="flex items-center justify-between px-5 py-3 bg-emerald-50/50 border-y border-emerald-200/50 dark:bg-emerald-950/10 dark:border-emerald-800/30">
+                      <span className="font-bold text-sm flex items-center gap-2">
+                        <TrendingUp className="h-4 w-4 text-emerald-600" /> LUCRO BRUTO
+                      </span>
+                      <div className="text-right">
+                        <span className="font-bold text-base">{fmt(dreData.lucroBruto)}</span>
+                        <span className="text-xs text-muted-foreground ml-2">Margem {dreData.margemBruta.toFixed(1)}%</span>
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 <DRESection icon={<ArrowUpCircle className="h-4 w-4 text-destructive" />} title="DESPESAS OPERACIONAIS" total={-dreData.totalExpenses} negative>
                   {dreData.expensesByCategory.map(([cat, total]) => {
                     const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;

@@ -5,6 +5,8 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { hashPin } from "@/lib/pin-hash";
+import { buildCashClosingReceipt } from "@/lib/thermal-printer";
+import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, DollarSign, ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Loader2, Trash2, UserPlus } from "lucide-react";
+import { Plus, DollarSign, ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Loader2, Trash2, UserPlus, Printer } from "lucide-react";
 import { format } from "date-fns";
 
 const fmt = (v: number) =>
@@ -26,6 +28,7 @@ export default function CashRegister() {
   const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { printRaw, isConnected: printerConnected } = useThermalPrinter();
 
   const [showOperatorDialog, setShowOperatorDialog] = useState(false);
   const [newOpName, setNewOpName] = useState("");

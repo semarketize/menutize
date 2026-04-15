@@ -254,11 +254,11 @@ export default function Reports() {
 
   // === CASH FLOW STATEMENT ===
   const cashFlowStatement = useMemo(() => {
-    const vendasDinheiro = cashOrders.filter(o => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasPix = cashOrders.filter(o => o.payment_method === "pix").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasCartaoCredito = cashOrders.filter(o => o.payment_method === "credit_card").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasCartaoDebito = cashOrders.filter(o => o.payment_method === "debit_card").reduce((s, o) => s + Number(o.total_amount), 0);
-    const vendasOutros = cashOrders.filter(o => !o.payment_method || o.payment_method === "other").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasDinheiro = filteredCashOrders.filter(o => o.payment_method === "cash").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasPix = filteredCashOrders.filter(o => o.payment_method === "pix").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasCartaoCredito = filteredCashOrders.filter(o => o.payment_method === "credit_card").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasCartaoDebito = filteredCashOrders.filter(o => o.payment_method === "debit_card").reduce((s, o) => s + Number(o.total_amount), 0);
+    const vendasOutros = filteredCashOrders.filter(o => !o.payment_method || o.payment_method === "other").reduce((s, o) => s + Number(o.total_amount), 0);
 
     const depositsByCategory = new Map<string, number>();
     const withdrawalsByCategory = new Map<string, number>();
@@ -282,7 +282,7 @@ export default function Reports() {
       manualDeposits, manualWithdrawals,
       totalOpening, saldoFinal,
     };
-  }, [cashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals]);
+  }, [filteredCashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals]);
 
   const buildExportData = () => ({
     restaurantName: restaurant?.name || "",

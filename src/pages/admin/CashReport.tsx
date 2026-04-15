@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Separator } from "@/components/ui/separator";
 import { Download, DollarSign, CreditCard, Users, TrendingUp, Package } from "lucide-react";
 import { SalesCharts } from "@/components/admin/SalesCharts";
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -23,6 +24,8 @@ const paymentLabels: Record<string, string> = {
   debit_card: "Cartão Débito",
   other: "Outro",
 };
+
+const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"];
 
 function getDateRange(period: string) {
   const now = new Date();
@@ -362,27 +365,40 @@ export default function CashReport() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Forma</TableHead>
-                  <TableHead className="text-center">Transações</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {byPayment.length === 0 && (
-                  <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">Sem dados</TableCell></TableRow>
-                )}
-                {byPayment.map((p) => (
-                  <TableRow key={p.method}>
-                    <TableCell className="font-medium">{paymentLabels[p.method] || p.method}</TableCell>
-                    <TableCell className="text-center">{p.count}</TableCell>
-                    <TableCell className="text-right">{fmt(p.total)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            {byPayment.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">Sem dados</p>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center gap-4">
+                  <ResponsiveContainer width="50%" height={180}>
+                    <PieChart>
+                      <Pie data={byPayment.map(p => ({ name: paymentLabels[p.method] || p.method, value: p.total }))} dataKey="value" cx="50%" cy="50%" innerRadius={35} outerRadius={65} paddingAngle={3}>
+                        {byPayment.map((_, i) => (
+                          <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(value: number) => fmt(value)}
+                        contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px", color: "hsl(var(--foreground))" }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="flex-1 space-y-2">
+                    {byPayment.map((p, i) => {
+                      const pct = totalSales > 0 ? ((p.total / totalSales) * 100).toFixed(0) : "0";
+                      return (
+                        <div key={p.method} className="flex items-center gap-2 text-xs">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                          <span className="flex-1 truncate">{paymentLabels[p.method] || p.method}</span>
+                          <span className="font-medium">{pct}%</span>
+                          <span className="text-muted-foreground">{fmt(p.total)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

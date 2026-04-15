@@ -257,6 +257,25 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {/* Gross Margin Card from CMV */}
+      {cmvQuery.data && (
+        <Card className="admin-card border-border/40 overflow-hidden relative cursor-pointer" onClick={() => navigate("/admin/cmv")}>
+          <div className="absolute inset-0 bg-gradient-to-br from-teal-500/10 to-teal-600/5 pointer-events-none" />
+          <CardHeader className="relative flex flex-row items-center justify-between pb-1 pt-4 px-4">
+            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Margem Bruta Média</CardTitle>
+            <div className="admin-stat-icon bg-teal-500/10">
+              <Package className="h-4 w-4 text-teal-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="relative pb-4 px-4">
+            <div className="text-xl font-bold tracking-tight">{cmvQuery.data.margin.toFixed(1)}%</div>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              {cmvQuery.data.productsWithRecipe}/{cmvQuery.data.totalProducts} produtos com ficha técnica • Clique para ver CMV →
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Sales Chart */}
       <Card className="border-border/40">
         <CardHeader className="pb-2">

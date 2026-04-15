@@ -11,6 +11,7 @@ import {
   ArrowUpRight, ArrowDownRight, Clock, CalendarDays, Lightbulb,
   BarChart3, Receipt, Target, Repeat, Download, CreditCard, Users,
   Package, Store, Truck, UtensilsCrossed, Plus, ArrowDownCircle, ArrowUpCircle, FileText, FileSpreadsheet,
+  Pencil, Trash2,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -32,6 +33,7 @@ import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { exportReportsPDF, exportReportsExcel } from "@/lib/export-reports";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ExpenseDialog, EXPENSE_CATEGORIES, type ExpenseFormData } from "@/components/admin/ExpenseDialog";
 
 const COLORS = [
   "hsl(var(--primary))",
@@ -83,6 +85,8 @@ export default function Reports() {
   const [compareMode, setCompareMode] = useState<"auto" | "prev_month" | "custom">("auto");
   const [compareStart, setCompareStart] = useState<Date>(subDays(new Date(), 14));
   const [compareEnd, setCompareEnd] = useState<Date>(subDays(new Date(), 8));
+  const [showExpense, setShowExpense] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<any>(null);
 
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();
@@ -312,6 +316,81 @@ export default function Reports() {
     return map;
   }, [registers, movements, cashOrders]);
 
+  // === EXPENSES ===
+  const { data: expenses = [], refetch: refetchExpenses } = useQuery({
+    queryKey: ["operational-expenses", restaurant?.id, rangeStart, rangeEnd],
+    queryFn: async () => {
+      const { data: d, error } = await supabase
+        .from("operational_expenses")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .gte("reference_month", format(startDate, "yyyy-MM-01"))
+        .lte("reference_month", format(endDate, "yyyy-MM-01"))
+        .order("reference_month", { ascending: false });
+      if (error) throw error;
+      return d || [];
+    },
+    enabled: !!restaurant?.id,
+  });
+
+  const addExpense = useMutation({
+    mutationFn: async (formData: ExpenseFormData) => {
+      const { error } = await supabase.from("operational_expenses").insert({
+        restaurant_id: restaurant!.id,
+        category: formData.category,
+        description: formData.description || null,
+        amount: formData.amount,
+        reference_month: formData.reference_month,
+        is_recurring: formData.is_recurring,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchExpenses();
+      setShowExpense(false);
+      toast({ title: "Despesa registrada" });
+    },
+  });
+
+  const updateExpense = useMutation({
+    mutationFn: async ({ id, ...formData }: ExpenseFormData & { id: string }) => {
+      const { error } = await supabase.from("operational_expenses").update({
+        category: formData.category,
+        description: formData.description || null,
+        amount: formData.amount,
+        reference_month: formData.reference_month,
+        is_recurring: formData.is_recurring,
+      }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchExpenses();
+      setEditingExpense(null);
+      toast({ title: "Despesa atualizada" });
+    },
+  });
+
+  const deleteExpense = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("operational_expenses").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchExpenses();
+      toast({ title: "Despesa removida" });
+    },
+  });
+
+  const expensesByCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    expenses.forEach(e => {
+      map.set(e.category, (map.get(e.category) || 0) + Number(e.amount));
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [expenses]);
+
+  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
+
   // === DRE DATA ===
   const dreData = useMemo(() => {
     const vendasPorCanal = data.orderTypeBreakdown;
@@ -325,8 +404,11 @@ export default function Reports() {
       avgTicket: data.avgTicket,
       vendasPorCanal,
       paymentBreakdown: data.paymentBreakdown,
+      totalExpenses,
+      expensesByCategory,
+      resultado: data.netRevenue - totalExpenses,
     };
-  }, [data]);
+  }, [data, totalExpenses, expensesByCategory]);
 
   // === CASH FLOW STATEMENT ===
   const cashFlowStatement = useMemo(() => {
@@ -935,9 +1017,21 @@ export default function Reports() {
                     <DRESeparator />
                     <DRERow label="= RECEITA LÍQUIDA" value={dreData.receitaLiquida} bold highlight />
                     <DRESeparator />
+                    <DRERow label="DESPESAS OPERACIONAIS" value={-dreData.totalExpenses} bold header />
+                    {dreData.expensesByCategory.map(([cat, total]) => {
+                      const catLabel = EXPENSE_CATEGORIES.find(c => c.value === cat)?.label || cat;
+                      return <DRERow key={cat} label={`  ${catLabel}`} value={-total} negative sub />;
+                    })}
+                    {dreData.expensesByCategory.length === 0 && (
+                      <DRERow label="  Nenhuma despesa registrada" value={null} sub note="Clique em + para adicionar" />
+                    )}
+                    <DRESeparator />
+                    <DRERow label="= RESULTADO OPERACIONAL" value={dreData.resultado} bold highlight />
+                    <DRESeparator />
                     <DRERow label="INDICADORES OPERACIONAIS" value={null} bold header />
                     <DRERow label="  Total de Pedidos" value={dreData.totalOrders} raw />
                     <DRERow label="  Ticket Médio" value={dreData.avgTicket} />
+                    <DRERow label="  Margem Operacional" value={null} note={dreData.receitaLiquida > 0 ? `${((dreData.resultado / dreData.receitaLiquida) * 100).toFixed(1)}%` : "—"} />
                     <DRERow label="  Taxa de Cancelamento" value={null} note={`${dreData.taxaCancelamento.toFixed(1)}%`} />
                     <DRERow label="  Taxa de Conversão" value={null} note={`${data.conversionRate.toFixed(1)}%`} />
                     <DRESeparator />
@@ -947,6 +1041,58 @@ export default function Reports() {
                     ))}
                   </TableBody>
                 </Table>
+              </CardContent>
+            </Card>
+
+            {/* Expense Management */}
+            <Card className="border-border/40">
+              <CardHeader className="flex flex-row items-center justify-between pb-3">
+                <CardTitle className="text-sm font-semibold">Despesas Operacionais</CardTitle>
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setEditingExpense(null); setShowExpense(true); }}>
+                  <Plus className="h-3.5 w-3.5" /> Nova Despesa
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {expenses.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">Nenhuma despesa registrada no período</p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead>Descrição</TableHead>
+                        <TableHead>Mês Ref.</TableHead>
+                        <TableHead className="text-right">Valor</TableHead>
+                        <TableHead className="text-center">Recorrente</TableHead>
+                        <TableHead className="text-right">Ações</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {expenses.map((e) => (
+                        <TableRow key={e.id}>
+                          <TableCell className="text-sm font-medium">{EXPENSE_CATEGORIES.find(c => c.value === e.category)?.label || e.category}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{e.description || "—"}</TableCell>
+                          <TableCell className="text-sm">{format(parseISO(e.reference_month), "MMM/yy", { locale: ptBR })}</TableCell>
+                          <TableCell className="text-right font-medium text-destructive">{fmt(Number(e.amount))}</TableCell>
+                          <TableCell className="text-center">{e.is_recurring ? <Badge variant="outline" className="text-[10px]">Sim</Badge> : "—"}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => {
+                                setEditingExpense(e);
+                                setShowExpense(true);
+                              }}>
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive" onClick={() => deleteExpense.mutate(e.id)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -1208,6 +1354,26 @@ export default function Reports() {
         onClose={() => setShowMovement(false)}
         onConfirm={(type, amount, reason, category) => addMovement.mutate({ type, amount, reason, category })}
         isProcessing={addMovement.isPending}
+      />
+
+      <ExpenseDialog
+        open={showExpense}
+        onClose={() => { setShowExpense(false); setEditingExpense(null); }}
+        onConfirm={(formData) => {
+          if (editingExpense) {
+            updateExpense.mutate({ ...formData, id: editingExpense.id });
+          } else {
+            addExpense.mutate(formData);
+          }
+        }}
+        isProcessing={addExpense.isPending || updateExpense.isPending}
+        initialData={editingExpense ? {
+          category: editingExpense.category,
+          description: editingExpense.description || "",
+          amount: Number(editingExpense.amount),
+          reference_month: editingExpense.reference_month,
+          is_recurring: editingExpense.is_recurring,
+        } : null}
       />
     </div>
   );

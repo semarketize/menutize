@@ -765,6 +765,130 @@ export default function Reports() {
             )}
           </TabsContent>
 
+          {/* === DRE === */}
+          <TabsContent value="dre" className="space-y-6">
+            <Card className="border-border/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Receipt className="h-4 w-4" /> Demonstração do Resultado do Exercício (DRE)
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">Período: {format(startDate, "dd/MM/yyyy")} a {format(endDate, "dd/MM/yyyy")}</p>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableBody>
+                    <DRERow label="RECEITA BRUTA DE VENDAS" value={dreData.receitaBruta} bold header />
+                    {dreData.vendasPorCanal.map(c => (
+                      <DRERow key={c.type} label={`  ${c.label}`} value={c.total} sub />
+                    ))}
+                    <DRERow label="(-) Cancelamentos" value={0} note={`${dreData.cancelamentos} pedidos cancelados`} negative />
+                    <DRERow label="(-) Taxas de Entrega" value={-dreData.taxasEntrega} negative />
+                    <DRESeparator />
+                    <DRERow label="= RECEITA LÍQUIDA" value={dreData.receitaLiquida} bold highlight />
+                    <DRESeparator />
+                    <DRERow label="INDICADORES OPERACIONAIS" value={null} bold header />
+                    <DRERow label="  Total de Pedidos" value={dreData.totalOrders} raw />
+                    <DRERow label="  Ticket Médio" value={dreData.avgTicket} />
+                    <DRERow label="  Taxa de Cancelamento" value={null} note={`${dreData.taxaCancelamento.toFixed(1)}%`} />
+                    <DRERow label="  Taxa de Conversão" value={null} note={`${data.conversionRate.toFixed(1)}%`} />
+                    <DRESeparator />
+                    <DRERow label="COMPOSIÇÃO POR FORMA DE PAGAMENTO" value={null} bold header />
+                    {dreData.paymentBreakdown.map(p => (
+                      <DRERow key={p.method} label={`  ${p.label}`} value={p.total} note={`${p.percentage.toFixed(1)}% — ${p.count} pedidos`} />
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* === FLUXO DE CAIXA === */}
+          <TabsContent value="cashflow" className="space-y-6">
+            <Card className="border-border/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <DollarSign className="h-4 w-4" /> Fluxo de Caixa
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">Período: {format(startDate, "dd/MM/yyyy")} a {format(endDate, "dd/MM/yyyy")}</p>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableBody>
+                    <DRERow label="SALDO INICIAL (Abertura de Caixas)" value={cashFlowStatement.totalOpening} bold header />
+                    <DRESeparator />
+                    <DRERow label="(+) ENTRADAS OPERACIONAIS" value={null} bold header />
+                    <DRERow label="  Vendas em Dinheiro" value={cashFlowStatement.vendasDinheiro} />
+                    <DRERow label="  Vendas em PIX" value={cashFlowStatement.vendasPix} />
+                    <DRERow label="  Vendas em Cartão de Crédito" value={cashFlowStatement.vendasCartaoCredito} />
+                    <DRERow label="  Vendas em Cartão de Débito" value={cashFlowStatement.vendasCartaoDebito} />
+                    {cashFlowStatement.vendasOutros > 0 && (
+                      <DRERow label="  Vendas em Outros" value={cashFlowStatement.vendasOutros} />
+                    )}
+                    <DRERow label="  Total de Vendas" value={cashFlowStatement.totalVendas} bold highlight />
+                    <DRESeparator />
+                    {(cashFlowStatement.depositsByCategory.length > 0 || cashFlowStatement.manualDeposits > 0) && (
+                      <>
+                        <DRERow label="(+) DEPÓSITOS MANUAIS" value={null} bold header />
+                        {cashFlowStatement.depositsByCategory.map(([cat, val]) => (
+                          <DRERow key={`dep-${cat}`} label={`  ${cat}`} value={val} />
+                        ))}
+                        <DRERow label="  Total Depósitos" value={cashFlowStatement.manualDeposits} bold />
+                        <DRESeparator />
+                      </>
+                    )}
+                    <DRERow label="TOTAL DE ENTRADAS" value={cashFlowStatement.totalVendas + cashFlowStatement.manualDeposits} bold highlight />
+                    <DRESeparator />
+                    {(cashFlowStatement.withdrawalsByCategory.length > 0 || cashFlowStatement.manualWithdrawals > 0) && (
+                      <>
+                        <DRERow label="(-) SAÍDAS / RETIRADAS" value={null} bold header />
+                        {cashFlowStatement.withdrawalsByCategory.map(([cat, val]) => (
+                          <DRERow key={`wd-${cat}`} label={`  ${cat}`} value={-val} negative />
+                        ))}
+                        <DRERow label="  Total Saídas" value={-cashFlowStatement.manualWithdrawals} bold negative />
+                        <DRESeparator />
+                      </>
+                    )}
+                    <DRERow label="= SALDO FINAL" value={cashFlowStatement.saldoFinal} bold highlight />
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+
+            {/* Visual chart */}
+            <Card className="border-border/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">Composição do Fluxo de Caixa</CardTitle>
+              </CardHeader>
+              <CardContent className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={[
+                    { name: "Saldo Inicial", valor: cashFlowStatement.totalOpening },
+                    { name: "Vendas", valor: cashFlowStatement.totalVendas },
+                    { name: "Depósitos", valor: cashFlowStatement.manualDeposits },
+                    { name: "Saídas", valor: -cashFlowStatement.manualWithdrawals },
+                    { name: "Saldo Final", valor: cashFlowStatement.saldoFinal },
+                  ]}>
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+                    <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                    <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} tickFormatter={(v) => `R$${v}`} />
+                    <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: "12px" }} formatter={(value: number) => [fmt(value), "Valor"]} />
+                    <Bar dataKey="valor" radius={[4, 4, 0, 0]}>
+                      {[
+                        "hsl(var(--muted-foreground))",
+                        "hsl(var(--chart-2, 160 60% 45%))",
+                        "hsl(var(--primary))",
+                        "hsl(var(--destructive))",
+                        cashFlowStatement.saldoFinal >= 0 ? "hsl(var(--chart-2, 160 60% 45%))" : "hsl(var(--destructive))",
+                      ].map((color, i) => (
+                        <Cell key={i} fill={color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
           {/* === CAIXA === */}
           <TabsContent value="cash" className="space-y-6">
             {/* Summary cards */}

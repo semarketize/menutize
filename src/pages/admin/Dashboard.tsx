@@ -13,6 +13,10 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { Package } from "lucide-react";
 
 const statusLabels: Record<string, string> = {
   pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
@@ -134,6 +138,45 @@ export default function Dashboard() {
   const stats = useDashboardStats();
   const navigate = useNavigate();
 
+  const { user } = useAuth();
+  const rid = restaurant?.id;
+
+  // Gross margin from CMV data
+  const cmvQuery = useQuery({
+    queryKey: ["dashboard-cmv", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const [productsRes, recipesRes, ingredientsRes] = await Promise.all([
+        supabase.from("products").select("id, price").eq("restaurant_id", rid!).eq("is_active", true),
+        supabase.from("product_recipes").select("product_id, ingredient_id, quantity"),
+        supabase.from("ingredients").select("id, cost_per_unit").eq("restaurant_id", rid!),
+      ]);
+      if (productsRes.error || recipesRes.error || ingredientsRes.error) return null;
+      const products = productsRes.data || [];
+      const recipes = recipesRes.data || [];
+      const ingredients = ingredientsRes.data || [];
+      // filter recipes to only this restaurant's products
+      const productIds = new Set(products.map(p => p.id));
+      const myRecipes = recipes.filter(r => productIds.has(r.product_id));
+      if (myRecipes.length === 0) return null;
+      // calc average margin
+      const ingMap = new Map(ingredients.map(i => [i.id, i.cost_per_unit]));
+      const costMap = new Map<string, number>();
+      for (const r of myRecipes) {
+        const c = ingMap.get(r.ingredient_id) || 0;
+        costMap.set(r.product_id, (costMap.get(r.product_id) || 0) + c * r.quantity);
+      }
+      let totalPrice = 0, totalCost = 0;
+      for (const p of products) {
+        const cost = costMap.get(p.id);
+        if (cost !== undefined) { totalPrice += p.price; totalCost += cost; }
+      }
+      if (totalPrice === 0) return null;
+      return { margin: ((totalPrice - totalCost) / totalPrice) * 100, productsWithRecipe: costMap.size, totalProducts: products.length };
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
   if (loadingRestaurant || stats.isLoading) return <DashboardSkeleton />;
 
   if (restaurantError || stats.isError) {
@@ -213,6 +256,25 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+
+      {/* Gross Margin Card from CMV */}
+      {cmvQuery.data && (
+        <Card className="admin-card border-border/40 overflow-hidden relative cursor-pointer" onClick={() => navigate("/admin/cmv")}>
+          <div className="absolute inset-0 bg-gradient-to-br from-teal-500/10 to-teal-600/5 pointer-events-none" />
+          <CardHeader className="relative flex flex-row items-center justify-between pb-1 pt-4 px-4">
+            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Margem Bruta Média</CardTitle>
+            <div className="admin-stat-icon bg-teal-500/10">
+              <Package className="h-4 w-4 text-teal-600" />
+            </div>
+          </CardHeader>
+          <CardContent className="relative pb-4 px-4">
+            <div className="text-xl font-bold tracking-tight">{cmvQuery.data.margin.toFixed(1)}%</div>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              {cmvQuery.data.productsWithRecipe}/{cmvQuery.data.totalProducts} produtos com ficha técnica • Clique para ver CMV →
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Sales Chart */}
       <Card className="border-border/40">

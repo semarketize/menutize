@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
@@ -71,6 +71,49 @@ export default function CashRegister() {
     },
     enabled: !!restaurant?.id,
   });
+
+  // Shift sales for open register
+  const { data: shiftOrders = [] } = useQuery({
+    queryKey: ["shift_orders_register", openRegister?.id, restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("total_amount, payment_method, order_type, order_number, customer_name, created_at")
+        .eq("restaurant_id", restaurant!.id)
+        .neq("status", "cancelled")
+        .gte("created_at", openRegister!.opened_at)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!openRegister?.id && !!restaurant?.id,
+    staleTime: 1000 * 30,
+    refetchInterval: 1000 * 60,
+  });
+
+  // Operator profiles for history
+  const { data: operatorProfiles = [] } = useQuery({
+    queryKey: ["register_operator_profiles", recentRegisters.map((r) => r.operator_id)],
+    queryFn: async () => {
+      const allIds = [...new Set([...recentRegisters.map((r) => r.operator_id), openRegister?.operator_id].filter(Boolean) as string[])];
+      if (allIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("user_id, full_name")
+        .in("user_id", allIds);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: recentRegisters.length > 0 || !!openRegister,
+  });
+
+  const operatorNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    operatorProfiles.forEach((p) => {
+      map[p.user_id] = p.full_name || "Sem nome";
+    });
+    return map;
+  }, [operatorProfiles]);
 
   // Movements for open register
   const { data: movements = [] } = useQuery({

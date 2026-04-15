@@ -31,6 +31,7 @@ import { SalesCharts } from "@/components/admin/SalesCharts";
 import { CashMovementDialog } from "@/components/pos/CashMovementDialog";
 import { exportReportsPDF, exportReportsExcel } from "@/lib/export-reports";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const COLORS = [
   "hsl(var(--primary))",
@@ -79,6 +80,9 @@ export default function Reports() {
   const [customEnd, setCustomEnd] = useState<Date>(new Date());
   const [showMovement, setShowMovement] = useState(false);
   const [cashChannelFilter, setCashChannelFilter] = useState<string>("all");
+  const [compareMode, setCompareMode] = useState<"auto" | "prev_month" | "custom">("auto");
+  const [compareStart, setCompareStart] = useState<Date>(subDays(new Date(), 14));
+  const [compareEnd, setCompareEnd] = useState<Date>(subDays(new Date(), 8));
 
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();
@@ -92,7 +96,17 @@ export default function Reports() {
     }
   }, [preset, customStart, customEnd]);
 
-  const data = useReports(startDate, endDate);
+  const { customPrevStart, customPrevEnd } = useMemo(() => {
+    if (compareMode === "auto") return { customPrevStart: undefined, customPrevEnd: undefined };
+    if (compareMode === "prev_month") {
+      const ps = subMonths(startDate, 1);
+      const pe = subMonths(endDate, 1);
+      return { customPrevStart: ps, customPrevEnd: pe };
+    }
+    return { customPrevStart: compareStart, customPrevEnd: compareEnd };
+  }, [compareMode, startDate, endDate, compareStart, compareEnd]);
+
+  const data = useReports(startDate, endDate, customPrevStart, customPrevEnd);
 
   const presets: { key: Preset; label: string }[] = [
     { key: "today", label: "Hoje" },
@@ -423,6 +437,33 @@ export default function Reports() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+      </div>
+
+      {/* Comparison period selector */}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground text-xs">Comparar com:</span>
+        <Select value={compareMode} onValueChange={(v) => setCompareMode(v as "auto" | "prev_month" | "custom")}>
+          <SelectTrigger className="w-[200px] h-8 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">Período anterior (auto)</SelectItem>
+            <SelectItem value="prev_month">Mesmo período mês passado</SelectItem>
+            <SelectItem value="custom">Período personalizado</SelectItem>
+          </SelectContent>
+        </Select>
+        {compareMode === "custom" && (
+          <div className="flex items-center gap-2">
+            <DatePicker date={compareStart} onSelect={(d) => d && setCompareStart(d)} />
+            <span className="text-muted-foreground text-xs">até</span>
+            <DatePicker date={compareEnd} onSelect={(d) => d && setCompareEnd(d)} />
+          </div>
+        )}
+        {compareMode !== "auto" && customPrevStart && customPrevEnd && (
+          <span className="text-[11px] text-muted-foreground">
+            ({format(customPrevStart, "dd/MM/yy")} a {format(customPrevEnd, "dd/MM/yy")})
+          </span>
+        )}
       </div>
 
       {data.isLoading ? (

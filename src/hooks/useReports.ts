@@ -78,12 +78,12 @@ const HOUR_RANGES = [
   { label: "21h-00h", min: 21, max: 24 },
 ];
 
-export function useReports(startDate: Date, endDate: Date) {
+export function useReports(startDate: Date, endDate: Date, customPrevStart?: Date, customPrevEnd?: Date) {
   const { restaurant } = useRestaurant();
 
   const periodDays = differenceInDays(endDate, startDate) + 1;
-  const prevStart = subDays(startDate, periodDays);
-  const prevEnd = subDays(startDate, 1);
+  const prevStart = customPrevStart ?? subDays(startDate, periodDays);
+  const prevEnd = customPrevEnd ?? subDays(startDate, 1);
 
   // Current period query
   const query = useQuery({

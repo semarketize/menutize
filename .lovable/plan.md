@@ -1,46 +1,39 @@
 
 
-## Plano: Corrigir geração de PIX
+## Plano: Corrigir erro de valor mínimo PIX e melhorar mensagens
 
 ### Causa raiz
-1. **Asaas exige CPF** para cobrança PIX (mensagem clara no log: *"Para criar esta cobrança é necessário preencher o CPF ou CNPJ do cliente"*).
-2. Carrinho é limpo cedo demais → ao falhar, o cliente vê "carrinho vazio".
+1. **Asaas exige valor mínimo de R$ 5,00 para PIX** — pedido de R$ 1,00 foi rejeitado
+2. **Mensagem de erro chegou genérica** no frontend ("non-2xx status code") em vez da mensagem amigável que a Edge Function já gera
+3. **Falta validação preventiva** no checkout — o cliente só descobre o problema depois de criar o pedido
 
 ### Mudanças
 
-**1. Adicionar campo CPF no Checkout (quando PIX selecionado)**
-- Novo campo no schema `deliverySchema` e `pickupSchema`: `customer_cpf` (opcional por padrão, **obrigatório só quando `payment_method === "pix"`**)
-- Validação de formato (11 dígitos) com máscara automática (`maskCPF` em `src/lib/masks.ts`)
-- Renderizar input "CPF (necessário para gerar PIX)" condicionalmente quando o método PIX for escolhido
-- Persistir CPF no `customer_data_${restaurantId}` do localStorage para auto-preencher próximas compras
-- Salvar CPF também no pedido (coluna nova `customer_cpf` em `orders` — migração SQL)
+**1. Validação preventiva no Checkout (`src/pages/Checkout.tsx`)**
+- Antes de chamar `asaas-create-pix-payment`, verificar se `total >= 5.00`
+- Se valor < R$ 5,00 e PIX selecionado: mostrar toast claro *"Pedido mínimo para PIX é R$ 5,00. Adicione mais itens ou escolha outro método."* e **não criar o pedido**
+- Considerar exibir aviso sutil ao lado da opção "PIX" no seletor de pagamento quando o total estiver abaixo de R$ 5
 
-**2. Enviar CPF para a Edge Function**
-- `Checkout.tsx`: ao chamar `asaas-create-pix-payment`, incluir `customer_cpf: values.customer_cpf`
-- A função já trata o campo (`onlyDigits(body.customer_cpf)` na linha 78), só precisa receber
+**2. Capturar mensagem real da Edge Function (`src/pages/Checkout.tsx`)**
+- Quando `supabase.functions.invoke()` falha, o `error` contém a resposta com `error.context` ou similar; precisamos extrair o body da resposta (que tem `{ success: false, error: "mensagem amigável" }`) em vez de cair no fallback "non-2xx status code"
+- Padrão correto: tentar `await error.context?.json?.()` ou usar `fetch` direto pra ter acesso ao body em caso de erro
+- Mostrar a mensagem real no toast (ex: "Valor mínimo para PIX é R$ 5,00", "CPF inválido", etc.)
 
-**3. Corrigir fluxo de "carrinho vazio"**
-- Mover `clearCart()` para **depois** da geração bem-sucedida do PIX (ou após o `navigate`)
-- No fluxo PIX: só limpar quando PIX for criado com sucesso e navegação iniciada
-- No fluxo não-PIX: limpar antes do `navigate(/pedido/...)` como hoje
+**3. Cancelar/limpar pedido quando PIX falha**
+- Se o pedido foi criado mas a cobrança PIX falhou, marcar `payment_status: 'failed'` e `status: 'cancelled'` para não poluir o painel admin
+- Ou então: criar o pedido **só depois** que a cobrança PIX for gerada com sucesso (mais limpo, evita pedidos órfãos)
 
-**4. Melhorar tratamento de erro da Edge Function**
-- Mostrar mensagem amigável no toast: traduzir erros conhecidos do Asaas (ex: "CPF inválido", "Valor mínimo R$ 5", etc.)
-- Manter o pedido criado em status `pending` + `payment_status: failed` quando PIX falhar, para o admin decidir
-- Retornar `success: false` com `error` estruturado (a função já faz isso na linha 158, só melhorar a mensagem)
-
-**5. Validação extra na Edge Function**
-- Validar que `customer_cpf` veio (11 ou 14 dígitos) antes de chamar Asaas; retornar 400 com mensagem clara se faltar
-- Garantir que mesmo em sandbox o CPF é enviado
+**4. Reforçar mensagem amigável na Edge Function (`asaas-create-pix-payment`)**
+- A função `friendlyAsaasError` já trata "valor mínimo", mas vou garantir o match (regex mais amplo: detectar "R$ 5,00", "menor que", etc.)
+- Validar no início: se `order.total_amount < 5`, retornar 400 com mensagem clara antes mesmo de chamar Asaas
 
 ### Arquivos afetados
-- `src/lib/masks.ts` — adicionar `maskCPF`
-- `src/pages/Checkout.tsx` — campo CPF condicional, ajustar `clearCart`, mandar CPF
-- `supabase/functions/asaas-create-pix-payment/index.ts` — validação obrigatória de CPF, mensagens melhores
-- Migração SQL — adicionar `customer_cpf text` em `orders` (opcional, para histórico)
+- `src/pages/Checkout.tsx` — validação preventiva + extração correta do erro da Edge Function
+- `supabase/functions/asaas-create-pix-payment/index.ts` — validação de valor mínimo + ajuste no `friendlyAsaasError` + marcar pedido como cancelled em caso de falha
+- (Opcional) `src/components/menu/CartSidebar.tsx` — exibir aviso "Mínimo R$ 5 para PIX" quando aplicável
 
 ### Resultado esperado
-- Cliente seleciona PIX → aparece campo CPF → preenche → clica finalizar → tela de QR Code abre normalmente
-- Se Asaas recusar (ex: CPF inválido), toast claro + carrinho preservado para corrigir e tentar de novo
-- Sem mais "carrinho vazio" piscando
+- Pedido R$ 1,00 + PIX → toast claro **antes** de criar o pedido: *"PIX exige pedido mínimo de R$ 5,00"*
+- Outros erros do Asaas (CPF inválido, etc.) → mensagem específica, nunca mais "non-2xx status code"
+- Sem pedidos órfãos com payment_status indefinido no admin
 

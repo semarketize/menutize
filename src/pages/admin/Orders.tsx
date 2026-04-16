@@ -96,7 +96,7 @@ const nextStatus: Record<string, string> = {
   pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "out_for_delivery", out_for_delivery: "delivered",
 };
 
-const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready"] as const;
+const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready", "out_for_delivery"] as const;
 
 function OrdersSkeleton() {
   return (
@@ -635,7 +635,7 @@ export default function Orders() {
           </div>
         </Card>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           {KANBAN_COLUMNS.map((status) => {
             const columnOrders = filteredOrders.filter((o) => o.status === status);
             return (

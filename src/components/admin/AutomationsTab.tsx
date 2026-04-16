@@ -37,9 +37,10 @@ interface Props {
   activeCoupons: any[];
   evaluateAutomation: (automation: any) => CRMCustomer[];
   replaceVariables: (template: string, customer: CRMCustomer) => string;
+  logMessage?: (params: { phone: string; name: string | null; text: string; type: string; sourceId?: string }) => Promise<void>;
 }
 
-export function AutomationsTab({ automations, restaurantId, activeCoupons, evaluateAutomation, replaceVariables }: Props) {
+export function AutomationsTab({ automations, restaurantId, activeCoupons, evaluateAutomation, replaceVariables, logMessage }: Props) {
   const [showDialog, setShowDialog] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [executing, setExecuting] = useState<string | null>(null);
@@ -127,6 +128,7 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
         const phone = c.phone.replace(/\D/g, "");
         const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
         window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+        logMessage?.({ phone: c.phone, name: c.name, text: msg, type: "automation", sourceId: automation.id });
         await new Promise(r => setTimeout(r, 500));
       }
 

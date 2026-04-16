@@ -34,6 +34,12 @@ export default function CardPayment() {
   const brickControllerRef = useRef<any>(null);
   const brickContainerId = "mp-card-brick-container";
 
+  const backToMenu = () => {
+    const target = restaurant?.slug || slugOrId;
+    if (target) navigate(`/menu/${target}`, { replace: true });
+    else navigate("/", { replace: true });
+  };
+
   const { data: order, refetch } = useQuery({
     queryKey: ["card_order", orderId],
     queryFn: async () => {
@@ -253,7 +259,7 @@ export default function CardPayment() {
           {/* Header */}
           <div className="flex items-center gap-3">
             <button
-              onClick={() => navigate(`/menu/${slugOrId}`)}
+              onClick={backToMenu}
               className="shrink-0 inline-flex items-center justify-center h-10 w-10 rounded-md text-gray-700 hover:bg-gray-100 transition-colors"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -340,7 +346,7 @@ export default function CardPayment() {
                 <Card className="p-6 text-center space-y-3 border-destructive/30">
                   <XCircle className="h-10 w-10 text-destructive mx-auto" />
                   <p className="text-sm text-destructive">{errorMsg}</p>
-                  <Button onClick={() => navigate(`/menu/${slugOrId}`)} variant="outline" className="w-full">
+                  <Button onClick={backToMenu} variant="outline" className="w-full">
                     Voltar ao cardápio
                   </Button>
                 </Card>

@@ -487,6 +487,39 @@ export type Database = {
         }
         Relationships: []
       }
+      delivery_drivers: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          phone: string | null
+          restaurant_id: string
+          updated_at: string
+          vehicle_type: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          phone?: string | null
+          restaurant_id: string
+          updated_at?: string
+          vehicle_type?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          phone?: string | null
+          restaurant_id?: string
+          updated_at?: string
+          vehicle_type?: string | null
+        }
+        Relationships: []
+      }
       ingredients: {
         Row: {
           cost_per_unit: number
@@ -607,6 +640,7 @@ export type Database = {
           delivery_neighborhood: string | null
           delivery_number: string | null
           delivery_street: string | null
+          driver_id: string | null
           id: string
           items: Json
           notes: string | null
@@ -634,6 +668,7 @@ export type Database = {
           delivery_neighborhood?: string | null
           delivery_number?: string | null
           delivery_street?: string | null
+          driver_id?: string | null
           id?: string
           items?: Json
           notes?: string | null
@@ -661,6 +696,7 @@ export type Database = {
           delivery_neighborhood?: string | null
           delivery_number?: string | null
           delivery_street?: string | null
+          driver_id?: string | null
           id?: string
           items?: Json
           notes?: string | null
@@ -678,6 +714,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "orders_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_drivers"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "orders_restaurant_id_fkey"
             columns: ["restaurant_id"]
@@ -1154,6 +1197,7 @@ export type Database = {
         | "confirmed"
         | "preparing"
         | "ready"
+        | "out_for_delivery"
         | "delivered"
         | "cancelled"
       order_type: "delivery" | "pickup" | "dine_in" | "counter"
@@ -1302,6 +1346,7 @@ export const Constants = {
         "confirmed",
         "preparing",
         "ready",
+        "out_for_delivery",
         "delivered",
         "cancelled",
       ],

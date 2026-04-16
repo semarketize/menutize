@@ -323,6 +323,76 @@ export function useCRM() {
     return { preferredDay, preferredHour, preferredChannel, avgIntervalDays, daysSinceLastOrder, lastProduct, preferredPayment };
   };
 
+  const evaluateAutomation = (automation: any): CRMCustomer[] => {
+    if (!automation.is_active) return [];
+    const config = automation.trigger_config || {};
+    const sentPhones = new Set(
+      (campaignLogsQuery.data || [])
+        .filter((l: any) => {
+          // Check if this log belongs to a campaign created by this automation
+          const campaign = (campaignsQuery.data || []).find((c: any) => c.id === l.campaign_id);
+          return campaign?.target_segment?.automation_id === automation.id;
+        })
+        .map((l: any) => l.customer_phone)
+    );
+
+    const now = new Date();
+
+    return customers.filter(c => {
+      if (sentPhones.has(c.phone)) return false;
+
+      switch (automation.trigger_type) {
+        case "post_first_order":
+          return c.totalOrders === 1;
+
+        case "inactive_days": {
+          const days = config.days || 30;
+          if (!c.lastOrder) return false;
+          const diff = (now.getTime() - new Date(c.lastOrder).getTime()) / (1000 * 60 * 60 * 24);
+          return diff >= days;
+        }
+
+        case "frequency_drop": {
+          const multiplier = config.multiplier || 2;
+          const behavior = getCustomerBehavior(c.phone);
+          if (behavior.avgIntervalDays <= 0 || c.totalOrders < 3) return false;
+          return behavior.daysSinceLastOrder > behavior.avgIntervalDays * multiplier;
+        }
+
+        case "anniversary": {
+          const months = config.months || 12;
+          if (!c.firstOrder) return false;
+          const firstDate = new Date(c.firstOrder);
+          const diffMonths = (now.getFullYear() - firstDate.getFullYear()) * 12 + (now.getMonth() - firstDate.getMonth());
+          return diffMonths >= months;
+        }
+
+        case "vip_inactive": {
+          const days = config.days || 15;
+          const n = Math.max(1, Math.floor(customers.length * 0.1));
+          const vipPhones = new Set([...customers].sort((a, b) => b.totalSpent - a.totalSpent).slice(0, n).map(v => v.phone));
+          if (!vipPhones.has(c.phone)) return false;
+          if (!c.lastOrder) return false;
+          const diff = (now.getTime() - new Date(c.lastOrder).getTime()) / (1000 * 60 * 60 * 24);
+          return diff >= days;
+        }
+
+        case "post_order":
+          // Always eligible for recent orders (last 24h)
+          if (!c.lastOrder) return false;
+          const hoursSince = (now.getTime() - new Date(c.lastOrder).getTime()) / (1000 * 60 * 60);
+          return hoursSince <= 24;
+
+        case "status_update":
+          // Informational — show all active customers
+          return c.status === "active";
+
+        default:
+          return false;
+      }
+    });
+  };
+
   const replaceVariables = (template: string, customer: CRMCustomer): string => {
     const behavior = getCustomerBehavior(customer.phone);
     const formatCurrency = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);

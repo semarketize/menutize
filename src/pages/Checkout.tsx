@@ -724,6 +724,25 @@ export default function Checkout() {
               )} />
             )}
 
+            {isPixSelected && (
+              <FormField control={form.control} name="customer_cpf" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">(necessário para gerar o PIX)</span></FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="000.000.000-00"
+                      className="menu-focus-ring"
+                      inputMode="numeric"
+                      {...field}
+                      value={field.value || ""}
+                      onChange={(e) => field.onChange(maskCPF(e.target.value))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            )}
+
             <FormField control={form.control} name="customer_name" render={({ field }) => (
               <FormItem>
                 <FormLabel>Seu nome *</FormLabel>

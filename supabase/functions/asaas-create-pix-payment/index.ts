@@ -46,6 +46,32 @@ function onlyDigits(s?: string) {
   return (s || "").replace(/\D/g, "");
 }
 
+// Validação de CPF (algoritmo dos dígitos verificadores)
+function isValidCPF(cpf: string): boolean {
+  if (cpf.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(cpf)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += parseInt(cpf[i]) * (10 - i);
+  let d1 = 11 - (sum % 11);
+  if (d1 >= 10) d1 = 0;
+  if (d1 !== parseInt(cpf[9])) return false;
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += parseInt(cpf[i]) * (11 - i);
+  let d2 = 11 - (sum % 11);
+  if (d2 >= 10) d2 = 0;
+  return d2 === parseInt(cpf[10]);
+}
+
+// Traduz erros conhecidos do Asaas para mensagens amigáveis
+function friendlyAsaasError(msg: string): string {
+  const m = msg.toLowerCase();
+  if (m.includes("cpf") || m.includes("cnpj")) return "CPF/CNPJ inválido. Verifique e tente novamente.";
+  if (m.includes("valor mínimo") || m.includes("minimum value")) return "Valor mínimo para PIX é R$ 5,00.";
+  if (m.includes("e-mail") || m.includes("email")) return "E-mail inválido.";
+  if (m.includes("telefone") || m.includes("phone")) return "Telefone inválido.";
+  return msg;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -55,6 +81,27 @@ Deno.serve(async (req) => {
     const body = await req.json() as CreatePayload;
     if (!body.order_id) throw new Error("order_id obrigatório");
     if (!body.customer_name) throw new Error("customer_name obrigatório");
+
+    // Validação obrigatória de CPF/CNPJ
+    const cpfCnpj = onlyDigits(body.customer_cpf);
+    if (!cpfCnpj) {
+      return new Response(JSON.stringify({
+        success: false,
+        error: "CPF é obrigatório para gerar cobrança PIX.",
+      }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    if (cpfCnpj.length !== 11 && cpfCnpj.length !== 14) {
+      return new Response(JSON.stringify({
+        success: false,
+        error: "CPF deve ter 11 dígitos ou CNPJ 14 dígitos.",
+      }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    if (cpfCnpj.length === 11 && !isValidCPF(cpfCnpj)) {
+      return new Response(JSON.stringify({
+        success: false,
+        error: "CPF inválido. Verifique os dígitos.",
+      }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
 
@@ -84,26 +131,21 @@ Deno.serve(async (req) => {
     let customerId = order.asaas_customer_id;
     if (!customerId) {
       const phone = onlyDigits(body.customer_phone);
-      const cpfCnpj = onlyDigits(body.customer_cpf);
 
-      // Tenta buscar por telefone primeiro
+      // Tenta buscar por CPF primeiro (mais confiável)
       let existing: any = null;
-      if (phone) {
-        try {
-          const search = await asaasFetch(`/customers?mobilePhone=${encodeURIComponent(phone)}`);
-          if (search?.data?.length) existing = search.data[0];
-        } catch { /* ignore */ }
-      }
+      try {
+        const search = await asaasFetch(`/customers?cpfCnpj=${encodeURIComponent(cpfCnpj)}`);
+        if (search?.data?.length) existing = search.data[0];
+      } catch { /* ignore */ }
 
       if (existing) {
         customerId = existing.id;
       } else {
         const customerPayload: any = {
           name: body.customer_name.trim().substring(0, 100),
+          cpfCnpj,
         };
-        if (cpfCnpj && (cpfCnpj.length === 11 || cpfCnpj.length === 14)) {
-          customerPayload.cpfCnpj = cpfCnpj;
-        }
         if (phone) customerPayload.mobilePhone = phone;
 
         const created = await asaasFetch("/customers", {
@@ -167,8 +209,9 @@ Deno.serve(async (req) => {
       amount: Number(order.total_amount),
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (err: any) {
+    const friendly = friendlyAsaasError(err.message || "Erro desconhecido");
     console.error("[asaas-create-pix-payment] error:", err.message);
-    return new Response(JSON.stringify({ success: false, error: err.message }), {
+    return new Response(JSON.stringify({ success: false, error: friendly }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

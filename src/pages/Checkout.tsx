@@ -442,6 +442,26 @@ export default function Checkout() {
       } catch { /* ignore storage errors */ }
 
       clearCart();
+
+      // Se PIX, dispara cobrança Asaas e vai para tela de pagamento
+      if ((isDelivery || isPickup) && values.payment_method === "pix") {
+        try {
+          const { error: payErr } = await supabase.functions.invoke("asaas-create-pix-payment", {
+            body: {
+              order_id: data.id,
+              customer_name: values.customer_name,
+              customer_phone: values.customer_phone,
+            },
+          });
+          if (payErr) throw payErr;
+          navigate(`/menu/${slugOrId}/pagamento/${data.id}`);
+          return;
+        } catch (e: any) {
+          toast.error("Não foi possível gerar o PIX", { description: e.message });
+          // Continua pro tracking mesmo assim (admin pode tratar manual)
+        }
+      }
+
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast.error("Erro ao enviar pedido", { description: err.message });

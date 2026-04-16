@@ -158,7 +158,7 @@ export function useCRM() {
     staleTime: 1000 * 60 * 2,
   });
 
-  // Auto-seed default automations (post_order, status_update) if they don't exist
+  // Auto-seed default automations (post_order + status_update) if missing
   const seededRef = useRef(false);
   useEffect(() => {
     if (!rid || !user || seededRef.current || !automationsQuery.data) return;

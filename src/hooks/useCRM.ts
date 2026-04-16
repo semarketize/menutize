@@ -446,11 +446,32 @@ export function useCRM() {
     };
   }, [customers, ordersQuery.data]);
 
+  const logMessage = async (params: {
+    phone: string;
+    name: string | null;
+    text: string;
+    type: string;
+    sourceId?: string;
+  }) => {
+    if (!rid) return;
+    await supabase.from("customer_messages").insert({
+      restaurant_id: rid,
+      customer_phone: params.phone,
+      customer_name: params.name,
+      direction: "outbound",
+      message_text: params.text,
+      message_type: params.type,
+      source_id: params.sourceId || null,
+      status: "sent",
+    });
+    queryClient.invalidateQueries({ queryKey: ["crm-messages"] });
+  };
+
   return {
     customers, segments, filterBySegment,
     getCustomerReviews, getCustomerLoyalty, getCustomerOrders,
     getCustomerCampaignLogs, getCustomerNotes, getCustomerBehavior,
-    replaceVariables, evaluateAutomation,
+    replaceVariables, evaluateAutomation, logMessage,
     upsertNotes: upsertNotesMutation.mutateAsync,
     campaigns: campaignsQuery.data || [],
     activeCoupons: couponsQuery.data || [],

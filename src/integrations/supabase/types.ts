@@ -308,6 +308,45 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_messages: {
+        Row: {
+          created_at: string
+          customer_name: string | null
+          customer_phone: string
+          direction: string
+          id: string
+          message_text: string
+          message_type: string
+          restaurant_id: string
+          source_id: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          customer_name?: string | null
+          customer_phone: string
+          direction?: string
+          id?: string
+          message_text: string
+          message_type?: string
+          restaurant_id: string
+          source_id?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string
+          direction?: string
+          id?: string
+          message_text?: string
+          message_type?: string
+          restaurant_id?: string
+          source_id?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       customer_notes: {
         Row: {
           created_at: string

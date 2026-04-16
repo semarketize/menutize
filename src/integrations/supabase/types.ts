@@ -592,6 +592,42 @@ export type Database = {
         }
         Relationships: []
       }
+      mp_webhooks_log: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          event: string
+          id: string
+          mp_payment_id: string | null
+          order_id: string | null
+          payload: Json
+          processed: boolean
+          restaurant_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          event: string
+          id?: string
+          mp_payment_id?: string | null
+          order_id?: string | null
+          payload: Json
+          processed?: boolean
+          restaurant_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          event?: string
+          id?: string
+          mp_payment_id?: string | null
+          order_id?: string | null
+          payload?: Json
+          processed?: boolean
+          restaurant_id?: string | null
+        }
+        Relationships: []
+      }
       operational_expenses: {
         Row: {
           amount: number
@@ -646,6 +682,8 @@ export type Database = {
           driver_id: string | null
           id: string
           items: Json
+          mp_payment_id: string | null
+          mp_preference_id: string | null
           notes: string | null
           order_number: number
           order_type: Database["public"]["Enums"]["order_type"]
@@ -682,6 +720,8 @@ export type Database = {
           driver_id?: string | null
           id?: string
           items?: Json
+          mp_payment_id?: string | null
+          mp_preference_id?: string | null
           notes?: string | null
           order_number?: number
           order_type: Database["public"]["Enums"]["order_type"]
@@ -718,6 +758,8 @@ export type Database = {
           driver_id?: string | null
           id?: string
           items?: Json
+          mp_payment_id?: string | null
+          mp_preference_id?: string | null
           notes?: string | null
           order_number?: number
           order_type?: Database["public"]["Enums"]["order_type"]

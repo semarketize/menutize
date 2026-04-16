@@ -1,39 +1,58 @@
 
 
-## Plano: Corrigir erro de valor mínimo PIX e melhorar mensagens
+## Diagnóstico
 
-### Causa raiz
-1. **Asaas exige valor mínimo de R$ 5,00 para PIX** — pedido de R$ 1,00 foi rejeitado
-2. **Mensagem de erro chegou genérica** no frontend ("non-2xx status code") em vez da mensagem amigável que a Edge Function já gera
-3. **Falta validação preventiva** no checkout — o cliente só descobre o problema depois de criar o pedido
+**Erro do Asaas:** *"Não há nenhum domínio configurado em sua conta. Cadastre um site em Minha Conta na aba Informações."*
 
-### Mudanças
+**Causa:** O Asaas, por segurança anti-phishing, exige que qualquer URL passada em `callback.successUrl` pertença a um domínio previamente cadastrado e validado na conta. Como o `successUrl` que estamos enviando aponta pra `id-preview--*.lovable.app` (e mais tarde apontará pro domínio publicado/custom), o sandbox bloqueia.
 
-**1. Validação preventiva no Checkout (`src/pages/Checkout.tsx`)**
-- Antes de chamar `asaas-create-pix-payment`, verificar se `total >= 5.00`
-- Se valor < R$ 5,00 e PIX selecionado: mostrar toast claro *"Pedido mínimo para PIX é R$ 5,00. Adicione mais itens ou escolha outro método."* e **não criar o pedido**
-- Considerar exibir aviso sutil ao lado da opção "PIX" no seletor de pagamento quando o total estiver abaixo de R$ 5
+**Onde acontece no código:** `supabase/functions/asaas-create-card-payment/index.ts`, linhas ~183-189, no bloco:
+```ts
+if (body.success_url) {
+  paymentPayload.callback = { successUrl: body.success_url, autoRedirect: true };
+}
+```
 
-**2. Capturar mensagem real da Edge Function (`src/pages/Checkout.tsx`)**
-- Quando `supabase.functions.invoke()` falha, o `error` contém a resposta com `error.context` ou similar; precisamos extrair o body da resposta (que tem `{ success: false, error: "mensagem amigável" }`) em vez de cair no fallback "non-2xx status code"
-- Padrão correto: tentar `await error.context?.json?.()` ou usar `fetch` direto pra ter acesso ao body em caso de erro
-- Mostrar a mensagem real no toast (ex: "Valor mínimo para PIX é R$ 5,00", "CPF inválido", etc.)
+## Solução em 2 partes
 
-**3. Cancelar/limpar pedido quando PIX falha**
-- Se o pedido foi criado mas a cobrança PIX falhou, marcar `payment_status: 'failed'` e `status: 'cancelled'` para não poluir o painel admin
-- Ou então: criar o pedido **só depois** que a cobrança PIX for gerada com sucesso (mais limpo, evita pedidos órfãos)
+### Parte 1 — Correção imediata no código (resolve agora)
 
-**4. Reforçar mensagem amigável na Edge Function (`asaas-create-pix-payment`)**
-- A função `friendlyAsaasError` já trata "valor mínimo", mas vou garantir o match (regex mais amplo: detectar "R$ 5,00", "menor que", etc.)
-- Validar no início: se `order.total_amount < 5`, retornar 400 com mensagem clara antes mesmo de chamar Asaas
+Tornar o `callback` **opcional e tolerante a falha**:
+1. Tentar criar a cobrança **com** `callback.successUrl` primeiro.
+2. Se o Asaas responder com erro de "domínio não configurado", **fazer retry automático sem o callback**. Assim a cobrança é criada normalmente; o usuário paga na página do Asaas e volta manualmente (ou via botão "Voltar à loja" do próprio Asaas).
+3. O fluxo de detecção de pagamento continua funcionando 100% via webhook + Realtime + polling — não depende do redirect automático.
 
-### Arquivos afetados
-- `src/pages/Checkout.tsx` — validação preventiva + extração correta do erro da Edge Function
-- `supabase/functions/asaas-create-pix-payment/index.ts` — validação de valor mínimo + ajuste no `friendlyAsaasError` + marcar pedido como cancelled em caso de falha
-- (Opcional) `src/components/menu/CartSidebar.tsx` — exibir aviso "Mínimo R$ 5 para PIX" quando aplicável
+Pequeno ajuste no `friendlyAsaasError` pra detectar "domínio" e mostrar mensagem clara caso o retry também falhe por outro motivo.
 
-### Resultado esperado
-- Pedido R$ 1,00 + PIX → toast claro **antes** de criar o pedido: *"PIX exige pedido mínimo de R$ 5,00"*
-- Outros erros do Asaas (CPF inválido, etc.) → mensagem específica, nunca mais "non-2xx status code"
-- Sem pedidos órfãos com payment_status indefinido no admin
+### Parte 2 — Cadastrar o domínio no Asaas (recupera o redirect automático)
+
+Passo a passo (você faz uma vez só, leva ~2 minutos):
+
+1. Acesse o painel do **Asaas Sandbox**: https://sandbox.asaas.com
+2. Vá em **Minha Conta** (canto superior direito) → aba **Informações da empresa**
+3. Procure o campo **"Site"** ou **"Domínio do site"**
+4. Cadastre os domínios que vai usar, um por linha se permitir múltiplos:
+   - `https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app` (preview)
+   - `https://tasty-tables-now.lovable.app` (publicado)
+   - Seu domínio custom quando tiver (ex: `https://meurestaurante.com.br`)
+5. Salve. Pode precisar aguardar alguns minutos.
+6. Repita o cadastro na conta de **produção** quando for ativar live.
+
+Depois disso, o `successUrl` voltará a funcionar e o cliente será redirecionado automaticamente após pagar.
+
+### Por que essa abordagem
+
+- **Não trava o usuário:** mesmo sem cadastrar o domínio agora, o pagamento funciona — só perde o redirect automático.
+- **Não precisa mexer em nada quando você cadastrar:** o código tenta com callback primeiro, então assim que o domínio for aceito pelo Asaas, o redirect volta sozinho.
+- **Robusto pra produção:** mesma lógica funciona em sandbox e produção, só muda quais domínios estão cadastrados.
+
+## Arquivos afetados
+
+- `supabase/functions/asaas-create-card-payment/index.ts` — adicionar try/catch com retry sem `callback` quando o erro for de domínio
+
+## Resultado esperado
+
+- Pedido com cartão funciona **agora** mesmo sem cadastrar domínio (sem redirect automático — usuário fecha a aba e volta).
+- Após cadastrar o domínio no painel Asaas, o redirect automático volta a funcionar sem nenhuma mudança de código.
+- Mensagem amigável caso outro erro aconteça.
 

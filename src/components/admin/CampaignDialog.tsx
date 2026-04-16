@@ -55,7 +55,7 @@ interface Props {
   logMessage?: (params: { phone: string; name: string | null; text: string; type: string; sourceId?: string }) => Promise<void>;
 }
 
-export function CampaignDialog({ open, onClose, restaurantId, segment, targetCustomers, replaceVariables }: Props) {
+export function CampaignDialog({ open, onClose, restaurantId, segment, targetCustomers, replaceVariables, logMessage }: Props) {
   const [name, setName] = useState("");
   const [type, setType] = useState("custom");
   const [template, setTemplate] = useState(templateSuggestions.custom);
@@ -136,6 +136,7 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
           const phone = c.phone.replace(/\D/g, "");
           const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
           window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+          logMessage?.({ phone: c.phone, name: c.name, text: msg, type: "campaign", sourceId: data.id });
           await new Promise(r => setTimeout(r, 500));
         }
 

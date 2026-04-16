@@ -316,16 +316,38 @@ export default function Orders() {
     return true;
   });
 
+  const handleStatusChange = (orderId: string, newStatus: string, order?: Order) => {
+    const targetOrder = order || orders.find((o) => o.id === orderId);
+    if (newStatus === "out_for_delivery" && targetOrder?.order_type === "delivery" && activeDrivers.length > 0) {
+      setDriverDialogOrder(targetOrder);
+      setSelectedDriverId("");
+      return;
+    }
+    updateStatus.mutate({ id: orderId, status: newStatus });
+  };
+
+  const confirmDriverAndAdvance = () => {
+    if (!driverDialogOrder) return;
+    updateStatus.mutate({ id: driverDialogOrder.id, status: "out_for_delivery", driverId: selectedDriverId || null });
+    setDriverDialogOrder(null);
+    setSelectedDriverId("");
+  };
+
   const updateStatus = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+    mutationFn: async ({ id, status, driverId }: { id: string; status: string; driverId?: string | null }) => {
       await ensureActiveSession();
       if (!restaurant) throw new Error("Restaurante não encontrado.");
+
+      const updatePayload: any = { status: status as any };
+      if (driverId !== undefined) {
+        updatePayload.driver_id = driverId;
+      }
 
       const result = await withTimeout(
         Promise.resolve(
           supabase
             .from("orders")
-            .update({ status: status as any })
+            .update(updatePayload)
             .eq("id", id)
             .eq("restaurant_id", restaurant.id)
             .select("*")

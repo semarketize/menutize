@@ -21,15 +21,18 @@ import {
   ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
 } from "lucide-react";
 import { toast } from "sonner";
-import { maskPhone, maskCEP } from "@/lib/masks";
+import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 /* ── Schemas ── */
 
+const cpfField = z.string().trim().optional();
+
 const deliverySchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
+  customer_cpf: cpfField,
   delivery_cep: z.string().trim().max(10).optional(),
   delivery_street: z.string().trim().min(2, "Rua obrigatória").max(200),
   delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
@@ -37,14 +40,21 @@ const deliverySchema = z.object({
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
-});
+}).refine(
+  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+);
 
 const pickupSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
+  customer_cpf: cpfField,
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
-});
+}).refine(
+  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+);
 
 const dineInSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),

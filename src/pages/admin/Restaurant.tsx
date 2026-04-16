@@ -477,6 +477,31 @@ export default function Restaurant() {
 
               <Card>
                 <CardHeader>
+                  <CardTitle>Agendamento de Pedidos</CardTitle>
+                  <CardDescription>Permite que o cliente agende data e horário para receber o pedido</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label>Ativar agendamento</Label>
+                    <Switch checked={schedulingEnabled} onCheckedChange={setSchedulingEnabled} />
+                  </div>
+                  {schedulingEnabled && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-sm">Antecedência mínima (horas)</Label>
+                        <Input type="number" min={1} value={schedulingMinHours} onChange={(e) => setSchedulingMinHours(Number(e.target.value) || 2)} />
+                      </div>
+                      <div>
+                        <Label className="text-sm">Máximo de dias à frente</Label>
+                        <Input type="number" min={1} max={30} value={schedulingMaxDays} onChange={(e) => setSchedulingMaxDays(Number(e.target.value) || 7)} />
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
                   <CardTitle>Mesas & Modo Garçom</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">

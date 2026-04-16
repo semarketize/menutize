@@ -346,6 +346,15 @@ export default function Checkout() {
   /* ── Submit ── */
   const onSubmit = async (values: any) => {
     if (belowMinimum) return;
+
+    // Validação preventiva: PIX exige R$ 5,00 mínimo (regra do Asaas)
+    if ((isDelivery || isPickup) && values.payment_method === "pix" && totalAmount < 5) {
+      toast.error("Valor mínimo para PIX é R$ 5,00", {
+        description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const orderItems = items.map((i) => ({

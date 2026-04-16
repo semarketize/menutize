@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
+import { CardPaymentModal } from "@/components/menu/CardPaymentModal";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -354,9 +355,15 @@ export default function Checkout() {
   const onSubmit = async (values: any) => {
     if (belowMinimum) return;
 
-    // Validação preventiva: PIX exige R$ 5,00 mínimo (regra do Asaas)
+    // Validações preventivas de valor mínimo por método
     if ((isDelivery || isPickup) && values.payment_method === "pix" && totalAmount < 5) {
       toast.error("Valor mínimo para PIX é R$ 5,00", {
+        description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
+      });
+      return;
+    }
+    if ((isDelivery || isPickup) && values.payment_method === "credit_card" && totalAmount < 3) {
+      toast.error("Valor mínimo para cartão é R$ 3,00", {
         description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
       });
       return;

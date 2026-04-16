@@ -29,7 +29,8 @@ const nextStatus: Record<string, string> = {
   pending: "confirmed",
   confirmed: "preparing",
   preparing: "ready",
-  ready: "delivered",
+  ready: "out_for_delivery",
+  out_for_delivery: "delivered",
 };
 
 const orderTypeLabels: Record<string, string> = {

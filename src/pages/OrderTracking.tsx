@@ -21,11 +21,12 @@ const statusConfig: Record<string, { label: string; icon: any; color: string; st
   confirmed: { label: "Confirmado", icon: CheckCircle2, color: "text-blue-500", step: 1 },
   preparing: { label: "Preparando", icon: ChefHat, color: "text-warning", step: 2 },
   ready: { label: "Pronto", icon: Package, color: "text-primary", step: 3 },
-  delivered: { label: "Entregue", icon: Truck, color: "text-success", step: 4 },
+  out_for_delivery: { label: "Saiu p/ Entrega", icon: Truck, color: "text-violet-500", step: 4 },
+  delivered: { label: "Entregue", icon: Truck, color: "text-success", step: 5 },
   cancelled: { label: "Cancelado", icon: XCircle, color: "text-destructive", step: -1 },
 };
 
-const steps = ["pending", "confirmed", "preparing", "ready", "delivered"];
+const steps = ["pending", "confirmed", "preparing", "ready", "out_for_delivery", "delivered"];
 
 const orderTypeLabels: Record<string, string> = {
   delivery: "Delivery",

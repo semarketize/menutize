@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Loader2, ArrowLeft, Ticket, Check, X, MapPin, AlertTriangle,
-  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag
+  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP } from "@/lib/masks";

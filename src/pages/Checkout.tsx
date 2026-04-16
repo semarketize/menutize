@@ -479,21 +479,42 @@ export default function Checkout() {
               customer_cpf: values.customer_cpf,
             },
           });
-          if (payErr) throw payErr;
-          if (payData && payData.success === false) {
-            throw new Error(payData.error || "Erro ao gerar PIX");
+
+          // 1) Sucesso explícito da função → segue fluxo
+          if (payData && payData.success === true) {
+            clearCart();
+            navigate(`/menu/${slugOrId}/pagamento/${data.id}`);
+            return;
           }
-          clearCart();
-          navigate(`/menu/${slugOrId}/pagamento/${data.id}`);
-          return;
-        } catch (e: any) {
-          // Marca pedido como falha de pagamento (mantém para o admin tratar)
+
+          // 2) Função respondeu com success:false → mensagem amigável já vem pronta
+          let friendlyMsg = payData?.error;
+
+          // 3) Se nem mesmo o body veio (erro de rede), tenta extrair do contexto do erro
+          if (!friendlyMsg && payErr) {
+            try {
+              const ctxBody = await (payErr as any)?.context?.json?.();
+              friendlyMsg = ctxBody?.error;
+            } catch { /* ignore */ }
+          }
+          if (!friendlyMsg) friendlyMsg = (payErr as any)?.message || "Tente novamente ou escolha outro método.";
+
+          // Marca pedido como falha
           await supabase
             .from("orders")
-            .update({ payment_status: "failed" } as any)
+            .update({ payment_status: "failed", status: "cancelled" } as any)
             .eq("id", data.id);
-          const friendlyMsg = e?.context?.error || e?.message || "Tente novamente ou escolha outro método.";
+
           toast.error("Não foi possível gerar o PIX", { description: friendlyMsg });
+          return;
+        } catch (e: any) {
+          await supabase
+            .from("orders")
+            .update({ payment_status: "failed", status: "cancelled" } as any)
+            .eq("id", data.id);
+          toast.error("Não foi possível gerar o PIX", {
+            description: e?.message || "Tente novamente ou escolha outro método.",
+          });
           return;
         }
       }

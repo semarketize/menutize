@@ -17,7 +17,7 @@ import { Plus, Pencil, Bike, Loader2, Phone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
-import { applyPhoneMask } from "@/lib/masks";
+import { maskPhone } from "@/lib/masks";
 
 type Driver = {
   id: string;

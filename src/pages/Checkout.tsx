@@ -313,9 +313,16 @@ export default function Checkout() {
         <div className="text-center space-y-4">
           <ShoppingBag className="h-16 w-16 mx-auto text-muted-foreground/40" />
           <p className="text-muted-foreground">Seu carrinho está vazio.</p>
-          <Button variant="outline" onClick={() => navigate(-1)}>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="inline-flex items-center justify-center h-10 px-4 rounded-md border bg-white text-sm font-medium transition-colors"
+            style={{ borderColor: primaryColor, color: primaryColor }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${primaryColor}0d`; }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "#ffffff"; }}
+          >
             <ArrowLeft className="h-4 w-4 mr-2" /> Voltar ao cardápio
-          </Button>
+          </button>
         </div>
       </div>
     );
@@ -449,9 +456,15 @@ export default function Checkout() {
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         {/* Header */}
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="shrink-0 inline-flex items-center justify-center h-10 w-10 rounded-md text-gray-700 transition-colors"
+            onMouseEnter={(e) => { e.currentTarget.style.color = primaryColor; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = ""; }}
+          >
             <ArrowLeft className="h-5 w-5" />
-          </Button>
+          </button>
           <h1 className="text-xl font-bold">Finalizar Pedido</h1>
         </div>
 
@@ -468,13 +481,13 @@ export default function Checkout() {
         {/* Order Summary - Collapsible */}
         <Collapsible open={summaryOpen} onOpenChange={setSummaryOpen}>
           <CollapsibleTrigger asChild>
-            <button className="w-full flex items-center justify-between p-3 rounded-lg bg-card border border-border hover:bg-accent/5 transition-colors">
+            <button className="w-full flex items-center justify-between p-3 rounded-lg bg-card border border-border hover:bg-gray-50 transition-colors">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="h-4 w-4 text-muted-foreground" />
                 <span className="font-medium text-sm">{items.length} {items.length === 1 ? "item" : "itens"}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-sm text-primary">{fmt(subtotal)}</span>
+                <span className="font-bold text-sm" style={{ color: primaryColor }}>{fmt(subtotal)}</span>
                 <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${summaryOpen ? "rotate-180" : ""}`} />
               </div>
             </button>
@@ -503,7 +516,7 @@ export default function Checkout() {
                       ));
                     })()}
                     {item.comboItems && item.comboItems.length > 0 && (
-                      <p className="text-xs text-primary/70 pl-4">Combo: {item.comboItems.map(c => c.name).join(", ")}</p>
+                      <p className="text-xs pl-4" style={{ color: primaryColor, opacity: 0.8 }}>Combo: {item.comboItems.map(c => c.name).join(", ")}</p>
                     )}
                     {item.notes && (
                       <p className="text-xs text-muted-foreground italic pl-4">Obs: {item.notes}</p>
@@ -543,9 +556,17 @@ export default function Checkout() {
                 className="font-mono menu-focus-ring"
                 maxLength={20}
               />
-              <Button variant="outline" onClick={handleApplyCoupon} disabled={couponLoading || !couponCode.trim()}>
+              <button
+                type="button"
+                onClick={handleApplyCoupon}
+                disabled={couponLoading || !couponCode.trim()}
+                className="inline-flex items-center justify-center h-10 px-4 rounded-md border bg-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{ borderColor: primaryColor, color: primaryColor }}
+                onMouseEnter={(e) => { if (!e.currentTarget.disabled) e.currentTarget.style.backgroundColor = `${primaryColor}0d`; }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "#ffffff"; }}
+              >
                 {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Aplicar"}
-              </Button>
+              </button>
             </div>
           )}
           {couponError && <p className="text-sm text-destructive">{couponError}</p>}
@@ -563,7 +584,7 @@ export default function Checkout() {
                 <label
                   key={zone.name}
                   className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
-                    selectedZone === zone.name ? "bg-opacity-5" : "hover:bg-accent/5"
+                    selectedZone === zone.name ? "bg-opacity-5" : "hover:bg-gray-50"
                   }`}
                   style={selectedZone === zone.name ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
                 >
@@ -750,7 +771,7 @@ export default function Checkout() {
                             key={value}
                             htmlFor={`pay-${value}`}
                             className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
-                              field.value === value ? "" : "hover:bg-accent/5"
+                              field.value === value ? "" : "hover:bg-gray-50"
                             }`}
                             style={field.value === value ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
                           >

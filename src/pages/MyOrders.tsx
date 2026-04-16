@@ -105,7 +105,11 @@ export default function MyOrders() {
     const st = statusLabels[order.status] || statusLabels.pending;
     return (
       <Link key={order.id} to={`/menu/${slugOrId}/pedido/${order.id}`}>
-        <Card className="hover:bg-accent/5 transition-colors cursor-pointer">
+        <Card
+          className="transition-colors cursor-pointer"
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${primaryColor}0d`; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = ""; }}
+        >
           <CardContent className="py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center shrink-0">
@@ -136,9 +140,15 @@ export default function MyOrders() {
       <div className="max-w-lg mx-auto space-y-5">
         {/* Header */}
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="shrink-0 inline-flex items-center justify-center h-10 w-10 rounded-md text-gray-700 transition-colors"
+            onMouseEnter={(e) => { e.currentTarget.style.color = primaryColor; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = ""; }}
+          >
             <ArrowLeft className="h-5 w-5" />
-          </Button>
+          </button>
           <h1 className="text-xl font-bold">Meus Pedidos</h1>
         </div>
 
@@ -202,9 +212,15 @@ export default function MyOrders() {
           </div>
         )}
 
-        <Button asChild variant="outline" className="w-full">
-          <Link to={`/menu/${slugOrId}/delivery`}>Voltar ao cardápio</Link>
-        </Button>
+        <Link
+          to={`/menu/${slugOrId}/delivery`}
+          className="block w-full text-center text-sm font-medium h-10 leading-10 rounded-md border bg-white transition-colors"
+          style={{ borderColor: primaryColor, color: primaryColor }}
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${primaryColor}0d`; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "#ffffff"; }}
+        >
+          Voltar ao cardápio
+        </Link>
       </div>
     </div>
   );

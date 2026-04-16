@@ -141,6 +141,15 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
             setPendingCount((prev) => prev + 1);
           }
 
+          // Detect payment confirmed via webhook (e.g. PIX paid)
+          if (old.payment_status !== "paid" && updated.payment_status === "paid") {
+            playNotificationSound();
+            toast({
+              title: "💰 Pagamento confirmado!",
+              description: `Pedido #${updated.order_number} foi pago`,
+            });
+          }
+
           queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
         }
       )

@@ -233,7 +233,7 @@ export default function Drivers() {
               <Label>Telefone</Label>
               <Input
                 value={phone}
-                onChange={(e) => setPhone(applyPhoneMask(e.target.value))}
+                onChange={(e) => setPhone(maskPhone(e.target.value))}
                 placeholder="(00) 00000-0000"
               />
             </div>

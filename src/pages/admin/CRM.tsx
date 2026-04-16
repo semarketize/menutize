@@ -376,6 +376,7 @@ export default function CRM() {
         behavior={selectedCustomer ? crm.getCustomerBehavior(selectedCustomer.phone) : undefined}
         activeCoupons={crm.activeCoupons}
         replaceVariables={crm.replaceVariables}
+        logMessage={crm.logMessage}
       />
 
       {/* Campaign Dialog */}

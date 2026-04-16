@@ -123,6 +123,20 @@ Deno.serve(async (req) => {
 
     if (orderErr || !order) throw new Error("Pedido não encontrado");
 
+    // Validação preventiva: PIX exige valor mínimo de R$ 5,00
+    const orderTotal = Number(order.total_amount);
+    if (!orderTotal || orderTotal < 5) {
+      // Marca pedido como falha para não poluir o painel
+      await supabase
+        .from("orders")
+        .update({ payment_status: "failed", status: "cancelled" })
+        .eq("id", order.id);
+      return new Response(JSON.stringify({
+        success: false,
+        error: "Pedido mínimo para PIX é R$ 5,00. Adicione mais itens ou escolha outro método de pagamento.",
+      }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     // Idempotência: se já existe cobrança válida, retornar a mesma
     if (order.asaas_payment_id && order.payment_qr_code && order.payment_status === "awaiting_payment") {
       return new Response(JSON.stringify({
@@ -132,7 +146,7 @@ Deno.serve(async (req) => {
         qr_code: order.payment_qr_code,
         qr_code_image: order.payment_qr_code_image,
         expires_at: order.payment_expires_at,
-        amount: Number(order.total_amount),
+        amount: orderTotal,
       }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 

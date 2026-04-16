@@ -1,3 +1,6 @@
+# Memory: index.md
+Updated: now
+
 # Project Memory
 
 ## Core
@@ -60,4 +63,7 @@
 - [Geração de Descrição IA](mem://funcionalidades/geracao-de-descricao-ia) — Copywriter via Edge Function, max 150 chars, sem emojis
 - [PDV (Ponto de Venda)](mem://funcionalidades/pdv-ponto-de-venda) — Venda balcão (counter), controle de caixa, operadores com PIN, split de pagamento
 - [CMV](mem://funcionalidades/cmv-custo-mercadoria) — Insumos, fichas técnicas, compras, análise CMV ideal/real, integrado ao DRE
-- [CRM de Clientes](mem://funcionalidades/crm-clientes) — Base de clientes por telefone, segmentação, campanhas WhatsApp, insights
+- [KDS (Cozinha)](mem://funcionalidades/kds-cozinha) — Tela dedicada para cozinha com colunas de status, Realtime, alertas e fullscreen
+- [Agendamento de Pedidos](mem://funcionalidades/agendamento-pedidos) — Cliente agenda data/hora no checkout, admin configura em Informações
+- [Fiado (Customer Tabs)](mem://funcionalidades/fiado-customer-tabs) — Controle de vendas fiadas com saldo, transações e pagamentos parciais
+- [Carrinho Abandonado](mem://funcionalidades/carrinho-abandonado) — Salva carrinho ao preencher telefone, automação CRM para recuperação

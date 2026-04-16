@@ -41,8 +41,8 @@ const deliverySchema = z.object({
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
 }).refine(
-  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
 );
 
 const pickupSchema = z.object({
@@ -52,8 +52,8 @@ const pickupSchema = z.object({
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
 }).refine(
-  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
 );
 
 const dineInSchema = z.object({
@@ -192,6 +192,13 @@ export default function Checkout() {
 
   const selectedPayment = form.watch("payment_method");
   const isPixSelected = (isDelivery || isPickup) && selectedPayment === "pix";
+  const isCardSelected = (isDelivery || isPickup) && selectedPayment === "credit_card";
+  const requiresCpf = isPixSelected || isCardSelected;
+
+  // Card payment modal state
+  const [cardModalOpen, setCardModalOpen] = useState(false);
+  const [cardInvoiceUrl, setCardInvoiceUrl] = useState<string | null>(null);
+  const [cardOrderId, setCardOrderId] = useState<string | null>(null);
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 

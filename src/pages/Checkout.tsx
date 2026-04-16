@@ -196,10 +196,8 @@ export default function Checkout() {
   const isCardSelected = (isDelivery || isPickup) && selectedPayment === "credit_card";
   const requiresCpf = isPixSelected || isCardSelected;
 
-  // Card payment modal state
-  const [cardModalOpen, setCardModalOpen] = useState(false);
-  const [cardInvoiceUrl, setCardInvoiceUrl] = useState<string | null>(null);
-  const [cardOrderId, setCardOrderId] = useState<string | null>(null);
+  // Card payment redirect state
+  const [cardRedirecting, setCardRedirecting] = useState(false);
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 

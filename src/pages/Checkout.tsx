@@ -400,6 +400,16 @@ export default function Checkout() {
         await supabase.rpc("use_coupon", { _coupon_id: appliedCoupon.coupon_id });
       }
 
+      // Mark abandoned cart as recovered
+      if (values.customer_phone && restaurantId) {
+        supabase.from("abandoned_carts")
+          .update({ recovered: true } as any)
+          .eq("restaurant_id", restaurantId)
+          .eq("customer_phone", values.customer_phone)
+          .eq("recovered", false)
+          .then(() => {});
+      }
+
       const customerPhone = (isDelivery || isPickup) ? values.customer_phone : null;
       if (customerPhone) {
         try {

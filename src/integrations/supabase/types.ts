@@ -630,6 +630,8 @@ export type Database = {
       }
       orders: {
         Row: {
+          asaas_customer_id: string | null
+          asaas_payment_id: string | null
           created_at: string
           customer_name: string | null
           customer_phone: string | null
@@ -646,8 +648,13 @@ export type Database = {
           notes: string | null
           order_number: number
           order_type: Database["public"]["Enums"]["order_type"]
+          paid_at: string | null
           payment_details: Json | null
+          payment_expires_at: string | null
           payment_method: Database["public"]["Enums"]["payment_method"] | null
+          payment_qr_code: string | null
+          payment_qr_code_image: string | null
+          payment_status: Database["public"]["Enums"]["payment_status"] | null
           restaurant_id: string
           scheduled_date: string | null
           scheduled_time: string | null
@@ -658,6 +665,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          asaas_customer_id?: string | null
+          asaas_payment_id?: string | null
           created_at?: string
           customer_name?: string | null
           customer_phone?: string | null
@@ -674,8 +683,13 @@ export type Database = {
           notes?: string | null
           order_number?: number
           order_type: Database["public"]["Enums"]["order_type"]
+          paid_at?: string | null
           payment_details?: Json | null
+          payment_expires_at?: string | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
+          payment_qr_code?: string | null
+          payment_qr_code_image?: string | null
+          payment_status?: Database["public"]["Enums"]["payment_status"] | null
           restaurant_id: string
           scheduled_date?: string | null
           scheduled_time?: string | null
@@ -686,6 +700,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          asaas_customer_id?: string | null
+          asaas_payment_id?: string | null
           created_at?: string
           customer_name?: string | null
           customer_phone?: string | null
@@ -702,8 +718,13 @@ export type Database = {
           notes?: string | null
           order_number?: number
           order_type?: Database["public"]["Enums"]["order_type"]
+          paid_at?: string | null
           payment_details?: Json | null
+          payment_expires_at?: string | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
+          payment_qr_code?: string | null
+          payment_qr_code_image?: string | null
+          payment_status?: Database["public"]["Enums"]["payment_status"] | null
           restaurant_id?: string
           scheduled_date?: string | null
           scheduled_time?: string | null
@@ -729,6 +750,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      payment_webhooks_log: {
+        Row: {
+          asaas_payment_id: string | null
+          created_at: string
+          error_message: string | null
+          event: string
+          id: string
+          order_id: string | null
+          payload: Json
+          processed: boolean
+          restaurant_id: string | null
+        }
+        Insert: {
+          asaas_payment_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          event: string
+          id?: string
+          order_id?: string | null
+          payload: Json
+          processed?: boolean
+          restaurant_id?: string | null
+        }
+        Update: {
+          asaas_payment_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          event?: string
+          id?: string
+          order_id?: string | null
+          payload?: Json
+          processed?: boolean
+          restaurant_id?: string | null
+        }
+        Relationships: []
       }
       product_recipes: {
         Row: {
@@ -1158,6 +1215,7 @@ export type Database = {
         Args: { _customer_phone: string; _restaurant_id: string }
         Returns: Json
       }
+      expire_pending_payments: { Args: never; Returns: number }
       get_user_restaurant_ids: { Args: { _user_id: string }; Returns: string[] }
       has_role: {
         Args: {
@@ -1213,6 +1271,12 @@ export type Database = {
         | "cancelled"
       order_type: "delivery" | "pickup" | "dine_in" | "counter"
       payment_method: "pix" | "credit_card" | "debit_card" | "cash" | "other"
+      payment_status:
+        | "awaiting_payment"
+        | "paid"
+        | "expired"
+        | "failed"
+        | "refunded"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1363,6 +1427,13 @@ export const Constants = {
       ],
       order_type: ["delivery", "pickup", "dine_in", "counter"],
       payment_method: ["pix", "credit_card", "debit_card", "cash", "other"],
+      payment_status: [
+        "awaiting_payment",
+        "paid",
+        "expired",
+        "failed",
+        "refunded",
+      ],
     },
   },
 } as const

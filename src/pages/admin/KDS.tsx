@@ -248,6 +248,7 @@ export default function KDS() {
                             {next === "confirmed" && "Confirmar"}
                             {next === "preparing" && "Preparar"}
                             {next === "ready" && "Pronto!"}
+                            {next === "out_for_delivery" && "Saiu p/ Entrega"}
                             {next === "delivered" && "Entregar"}
                             <ChevronRight className="h-4 w-4 ml-1" />
                           </Button>

@@ -71,7 +71,7 @@ export default function PixPayment() {
     if (order.payment_status !== "awaiting_payment") return;
     const poll = async () => {
       try {
-        await supabase.functions.invoke("asaas-check-payment", { body: { order_id: orderId } });
+        await supabase.functions.invoke("mercadopago-check-payment", { body: { order_id: orderId } });
         refetch();
       } catch { /* ignore */ }
     };

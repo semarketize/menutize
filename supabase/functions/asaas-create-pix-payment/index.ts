@@ -64,9 +64,18 @@ function isValidCPF(cpf: string): boolean {
 
 // Traduz erros conhecidos do Asaas para mensagens amigáveis
 function friendlyAsaasError(msg: string): string {
-  const m = msg.toLowerCase();
+  const m = (msg || "").toLowerCase();
+  // Valor mínimo (várias variações que o Asaas pode retornar)
+  if (
+    m.includes("valor mínimo") ||
+    m.includes("minimum value") ||
+    m.includes("não pode ser menor que r$ 5") ||
+    m.includes("menor que r$ 5") ||
+    (m.includes("r$ 5,00") && (m.includes("menor") || m.includes("minimo") || m.includes("mínimo")))
+  ) {
+    return "Pedido mínimo para PIX é R$ 5,00. Adicione mais itens ou escolha outro método de pagamento.";
+  }
   if (m.includes("cpf") || m.includes("cnpj")) return "CPF/CNPJ inválido. Verifique e tente novamente.";
-  if (m.includes("valor mínimo") || m.includes("minimum value")) return "Valor mínimo para PIX é R$ 5,00.";
   if (m.includes("e-mail") || m.includes("email")) return "E-mail inválido.";
   if (m.includes("telefone") || m.includes("phone")) return "Telefone inválido.";
   return msg;

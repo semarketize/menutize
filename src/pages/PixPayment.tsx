@@ -31,7 +31,7 @@ function useCountdown(expiresAt: string | null | undefined) {
 export default function PixPayment() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const navigate = useNavigate();
-  const { restaurant } = useResolvedRestaurant(slugOrId);
+  const { data: restaurant } = useResolvedRestaurant(slugOrId);
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const [copied, setCopied] = useState(false);

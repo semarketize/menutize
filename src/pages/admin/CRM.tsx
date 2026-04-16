@@ -50,6 +50,7 @@ export default function CRM() {
   const [selectedCustomer, setSelectedCustomer] = useState<CRMCustomer | null>(null);
   const [showCampaign, setShowCampaign] = useState(false);
   const [tab, setTab] = useState("customers");
+  const [unreadMessages, setUnreadMessages] = useState(0);
 
   // Auto-select customer from query param (e.g. from Orders page)
   useEffect(() => {
@@ -112,7 +113,14 @@ export default function CRM() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="grid w-full grid-cols-7">
           <TabsTrigger value="customers" className="gap-1.5"><Users className="h-4 w-4" /> Clientes</TabsTrigger>
-          <TabsTrigger value="conversations" className="gap-1.5"><MessagesSquare className="h-4 w-4" /> Conversas</TabsTrigger>
+          <TabsTrigger value="conversations" className="gap-1.5 relative">
+            <MessagesSquare className="h-4 w-4" /> Conversas
+            {unreadMessages > 0 && tab !== "conversations" && (
+              <span className="absolute -top-1 -right-1 h-5 min-w-[20px] px-1 flex items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold animate-pulse">
+                {unreadMessages}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="rfv" className="gap-1.5"><Grid3X3 className="h-4 w-4" /> RFV</TabsTrigger>
           <TabsTrigger value="segments" className="gap-1.5"><Filter className="h-4 w-4" /> Segmentos</TabsTrigger>
           <TabsTrigger value="campaigns" className="gap-1.5"><Megaphone className="h-4 w-4" /> Campanhas</TabsTrigger>
@@ -240,6 +248,7 @@ export default function CRM() {
               restaurantId={crm.restaurant.id}
               customers={crm.customers}
               replaceVariables={crm.replaceVariables}
+              onUnreadChange={setUnreadMessages}
             />
           )}
         </TabsContent>

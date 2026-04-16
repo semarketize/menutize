@@ -109,11 +109,12 @@ export default function CRM() {
       </Card>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-5">
+        <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="customers" className="gap-1.5"><Users className="h-4 w-4" /> Clientes</TabsTrigger>
           <TabsTrigger value="rfv" className="gap-1.5"><Grid3X3 className="h-4 w-4" /> RFV</TabsTrigger>
           <TabsTrigger value="segments" className="gap-1.5"><Filter className="h-4 w-4" /> Segmentos</TabsTrigger>
           <TabsTrigger value="campaigns" className="gap-1.5"><Megaphone className="h-4 w-4" /> Campanhas</TabsTrigger>
+          <TabsTrigger value="automations" className="gap-1.5"><Zap className="h-4 w-4" /> Automações</TabsTrigger>
           <TabsTrigger value="insights" className="gap-1.5"><BarChart3 className="h-4 w-4" /> Insights</TabsTrigger>
         </TabsList>
 

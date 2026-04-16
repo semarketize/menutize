@@ -389,6 +389,7 @@ export default function CRM() {
           segment={segment}
           targetCustomers={filtered}
           replaceVariables={crm.replaceVariables}
+          logMessage={crm.logMessage}
         />
       )}
     </div>

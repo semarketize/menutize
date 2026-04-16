@@ -136,6 +136,20 @@ export default function OrderTracking() {
     enabled: !!order?.restaurant_id,
   });
 
+  const { data: driverData } = useQuery({
+    queryKey: ["tracking-driver", order?.driver_id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("delivery_drivers")
+        .select("name, phone, vehicle_type")
+        .eq("id", order!.driver_id!)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!order?.driver_id,
+  });
+
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const prevStatusRef = useRef<string | null>(null);

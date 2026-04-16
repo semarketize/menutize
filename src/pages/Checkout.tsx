@@ -816,10 +816,10 @@ export default function Checkout() {
               )} />
             )}
 
-            {isPixSelected && (
+            {requiresCpf && (
               <FormField control={form.control} name="customer_cpf" render={({ field }) => (
                 <FormItem>
-                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">(necessário para gerar o PIX)</span></FormLabel>
+                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">({isCardSelected ? "necessário para o cartão" : "necessário para gerar o PIX"})</span></FormLabel>
                   <FormControl>
                     <Input
                       placeholder="000.000.000-00"

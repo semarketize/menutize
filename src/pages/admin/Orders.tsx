@@ -202,6 +202,22 @@ export default function Orders() {
   const [selectedDriverId, setSelectedDriverId] = useState<string>("");
   const isAuthReady = !!user && !!session && !authLoading;
 
+  // Fetch active drivers for assignment
+  const { data: activeDrivers = [] } = useQuery({
+    queryKey: ["delivery-drivers-active", restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("delivery_drivers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("is_active", true)
+        .order("name");
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!restaurant?.id && isAuthReady,
+  });
+
   const selectedPhone = selected?.customer_phone || null;
   const customerSummary = useQuery({
     queryKey: ["order-customer-summary", restaurant?.id, selectedPhone],

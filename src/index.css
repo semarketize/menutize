@@ -233,8 +233,21 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Dynamic focus ring for menu inputs using CSS variable */
+/* Dynamic focus ring for menu inputs using CSS variable.
+   IMPORTANT: --tw-ring-color/--tw-ring-shadow are zeroed to suppress the
+   default Tailwind focus ring (which is the orange `--ring` token), so the
+   restaurant theme color is the only visible ring. */
+.menu-focus-ring {
+  --tw-ring-color: transparent;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+.menu-focus-ring:focus,
 .menu-focus-ring:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px var(--menu-primary, #ea580c);
+  outline: none !important;
+  border-color: var(--menu-primary, #ea580c) !important;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--menu-primary, #ea580c) !important;
+  --tw-ring-color: transparent !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
 }

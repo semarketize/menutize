@@ -172,7 +172,7 @@ Deno.serve(async (req) => {
     const dueDate = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
     const dueDateStr = dueDate.toISOString().split("T")[0];
 
-    const paymentPayload = {
+    const paymentPayload: any = {
       customer: customerId,
       billingType: "CREDIT_CARD",
       value: orderTotal,
@@ -180,6 +180,14 @@ Deno.serve(async (req) => {
       description: `Pedido #${order.order_number}`,
       externalReference: order.id,
     };
+
+    // Callback URL para retorno após pagamento (Asaas redirect flow)
+    if (body.success_url) {
+      paymentPayload.callback = {
+        successUrl: body.success_url,
+        autoRedirect: true,
+      };
+    }
 
     const payment = await asaasFetch("/payments", {
       method: "POST",

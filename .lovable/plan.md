@@ -1,67 +1,64 @@
 
 
-# Central de Atendimento WhatsApp no CRM — Implementacao Progressiva
+# Automações Transacionais Ativadas por Padrão
 
-## Fase 1: Historico Interno de Conversas (agora)
+## Problema
 
-Criar uma interface estilo chat que registra todas as mensagens enviadas pelo sistema (campanhas, cupons, automacoes, mensagens individuais) e permite visualizar uma timeline por cliente.
+As automações atuais (post_order, status_update) existem apenas como regras manuais no CRM — o dono precisa criar, ativar e executar manualmente. O usuário quer que mensagens de confirmação de pedido e atualização de status sejam enviadas **automaticamente** via WhatsApp assim que o evento acontece, sem intervenção.
 
-### O que sera criado
+## Solução
 
-**1. Tabela `customer_messages`**
-- `id`, `restaurant_id`, `customer_phone`, `customer_name`
-- `direction` (outbound/inbound — comeca so com outbound)
-- `message_text` (conteudo enviado)
-- `message_type` (campaign, coupon, automation, manual, reply)
-- `source_id` (referencia a campaign_id ou automation_id, opcional)
-- `status` (sent, delivered, read, failed — comeca sempre como "sent")
-- `created_at`
-- RLS por `restaurant_id`
+Duas frentes: (1) criar automações padrão ao cadastrar restaurante, e (2) disparar mensagens automaticamente quando pedidos são criados ou têm status alterado.
 
-**2. Nova aba "Conversas" no CRM**
-- Lista de clientes com ultima mensagem, ordenado por mais recente
-- Badge com contagem de mensagens por cliente
-- Busca por nome/telefone
-- Ao clicar, abre painel lateral estilo chat com bolhas de mensagem
+## O Que Será Feito
 
-**3. Interface de Chat por Cliente**
-- Timeline com bolhas de mensagem (outbound a direita, futuro inbound a esquerda)
-- Campo para digitar nova mensagem com variaveis disponíveis
-- Botao que envia via `wa.me` e registra no banco simultaneamente
-- Preview da mensagem com variaveis substituidas
-- Indicador de tipo (campanha, cupom, automacao, manual)
+### 1. Seed de automações padrão por restaurante
 
-**4. Registro automatico de mensagens**
-- Ao enviar mensagem individual no perfil do cliente → registra em `customer_messages`
-- Ao executar campanha → registra cada envio
-- Ao executar automacao → registra cada envio
-- Substitui logs avulsos por esse historico unificado
+Ao criar um restaurante (ou na primeira vez que o admin acessar o CRM), inserir automaticamente 2 automações pré-configuradas e ativas:
 
-### Fase 2: WhatsApp Business API (futuro)
+- **Confirmação de Pedido** (`post_order`): "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido! Acompanhe pelo link: {link_rastreamento}"
+- **Atualização de Status** (`status_update`): "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}"
 
-A arquitetura da Fase 1 ja prepara para integrar a Meta Cloud API:
-- Coluna `direction` suporta "inbound" para mensagens recebidas
-- Coluna `status` suporta webhooks de delivery/read receipts
-- Webhook endpoint (Edge Function) para receber mensagens do cliente
-- Notificacoes em tempo real via Supabase Realtime na tabela `customer_messages`
-- Envio direto pela API em vez de `wa.me` links
+Lógica: No `useCRM.ts`, ao carregar automações, se não existir nenhuma automação do tipo `post_order` ou `status_update`, criar automaticamente.
 
-Essa fase requer configuracao de conta WhatsApp Business, template approval pela Meta, e custos por mensagem. Sera implementada quando voce decidir.
+### 2. Disparo automático na mudança de status (Orders.tsx)
 
-## Arquivos a criar/modificar
+No `updateStatus` mutation do `Orders.tsx`, após atualizar o status com sucesso:
+- Buscar automações ativas do tipo `status_update` para o restaurante
+- Se existir, montar a mensagem com o template, substituir variáveis (`{nome}`, `{numero_pedido}`, `{status_pedido}`)
+- Abrir `wa.me` com a mensagem pronta (mesmo padrão atual)
+- Registrar em `customer_messages`
 
-1. **Migration SQL** — Tabela `customer_messages` com RLS
-2. **`src/components/admin/ConversationsTab.tsx`** (novo) — Lista de conversas + painel de chat
-3. **`src/hooks/useCRM.ts`** — Query de messages, mutacao para registrar mensagem
-4. **`src/pages/admin/CRM.tsx`** — Nova aba "Conversas"
-5. **`src/components/admin/CustomerProfile.tsx`** — Registrar envios no banco ao enviar mensagem/cupom
-6. **`src/components/admin/AutomationsTab.tsx`** — Registrar envios ao executar automacao
-7. **`src/components/admin/CampaignDialog.tsx`** — Registrar envios ao executar campanha
+### 3. Disparo automático na criação do pedido
 
-## Detalhes tecnicos
+No fluxo de checkout (`Checkout.tsx`), após criar o pedido com sucesso:
+- O sistema não tem acesso às automações no contexto público
+- Alternativa: No `Orders.tsx`, ao detectar pedido novo com status `pending` → verificar automação `post_order` e disparar
 
-- Interface de chat usa ScrollArea com scroll invertido (mais recente embaixo)
-- Bolhas de mensagem com timestamp e tipo (icone de campanha, cupom, etc.)
-- Realtime habilitado na tabela `customer_messages` para futuras notificacoes
-- Mensagens agrupadas por dia com separador de data
+**Abordagem mais prática**: Usar o Realtime que já existe no painel admin. Quando um novo pedido chega (já tem listener), verificar automações `post_order` ativas e sugerir envio automático.
+
+### 4. Novas variáveis de template
+
+Adicionar ao `replaceVariables` e ao composer:
+- `{numero_pedido}` — número do pedido
+- `{status_pedido}` — status traduzido (Confirmado, Preparando, etc.)
+- `{link_rastreamento}` — URL de rastreamento do pedido
+
+### 5. Configuração no painel
+
+Na aba Automações, as regras `post_order` e `status_update` terão um badge "Padrão" e não poderão ser excluídas (apenas desativadas). O admin pode editar o template da mensagem.
+
+## Arquivos a Criar/Modificar
+
+1. **`src/hooks/useCRM.ts`** — Auto-seed de automações padrão, novas variáveis de template
+2. **`src/pages/admin/Orders.tsx`** — Disparar mensagem WhatsApp ao mudar status (se automação ativa)
+3. **`src/components/admin/AutomationsTab.tsx`** — Badge "Padrão", impedir exclusão das automações default
+4. **`src/components/admin/AutomationDialog.tsx`** — Novas variáveis `{numero_pedido}`, `{status_pedido}`, `{link_rastreamento}`
+
+## Detalhes Técnicos
+
+- O disparo no `Orders.tsx` abre `wa.me` automaticamente e registra em `customer_messages` (igual ao fluxo manual)
+- Se o pedido não tiver telefone do cliente, pula o envio silenciosamente
+- As automações padrão são criadas com flag `is_default: true` no `trigger_config` para identificá-las como padrão do sistema
+- Sem alteração de schema — usa `trigger_config.is_default = true` como marcador
 

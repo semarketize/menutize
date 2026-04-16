@@ -143,6 +143,21 @@ export function useCRM() {
     staleTime: 1000 * 60 * 2,
   });
 
+  const automationsQuery = useQuery({
+    queryKey: ["crm-automations", rid],
+    enabled: !!rid && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("campaign_automations")
+        .select("*")
+        .eq("restaurant_id", rid!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+
   const upsertNotesMutation = useMutation({
     mutationFn: async (payload: { phone: string; tags: string[]; notes: string }) => {
       const { error } = await supabase

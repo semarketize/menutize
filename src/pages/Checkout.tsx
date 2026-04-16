@@ -532,66 +532,11 @@ export default function Checkout() {
         }
       }
 
-      // Se CARTÃO DE CRÉDITO, cria cobrança Mercado Pago e redireciona para a página hospedada
+      // Se CARTÃO DE CRÉDITO, redireciona para a página com Card Brick (Checkout Transparente)
       if ((isDelivery || isPickup) && values.payment_method === "credit_card") {
-        try {
-          const trackingUrl = `${window.location.origin}/menu/${slugOrId}/pedido/${data.id}`;
-          const { data: payData, error: payErr } = await supabase.functions.invoke("mercadopago-create-card-payment", {
-            body: {
-              order_id: data.id,
-              customer_name: values.customer_name,
-              customer_phone: values.customer_phone,
-              customer_cpf: values.customer_cpf,
-              customer_email: (values as any).customer_email,
-              success_url: trackingUrl,
-              failure_url: trackingUrl,
-              pending_url: trackingUrl,
-            },
-          });
-
-          const checkoutUrl = payData?.init_point;
-          if (payData && payData.success === true && checkoutUrl) {
-            setCardRedirecting(true);
-            const win = window.open(checkoutUrl, "_blank", "noopener,noreferrer");
-            if (!win) {
-              toast.info("Abrindo página de pagamento...");
-              window.location.href = checkoutUrl;
-              return;
-            }
-            clearCart();
-            toast.success("Pedido criado!", {
-              description: "Conclua o pagamento na nova aba. Você será redirecionado ao acompanhamento.",
-            });
-            navigate(`/menu/${slugOrId}/pedido/${data.id}`);
-            return;
-          }
-
-          let friendlyMsg = payData?.error;
-          if (!friendlyMsg && payErr) {
-            try {
-              const ctxBody = await (payErr as any)?.context?.json?.();
-              friendlyMsg = ctxBody?.error;
-            } catch { /* ignore */ }
-          }
-          if (!friendlyMsg) friendlyMsg = (payErr as any)?.message || "Tente novamente ou escolha outro método.";
-
-          await supabase
-            .from("orders")
-            .update({ payment_status: "failed", status: "cancelled" } as any)
-            .eq("id", data.id);
-
-          toast.error("Não foi possível processar o cartão", { description: friendlyMsg });
-          return;
-        } catch (e: any) {
-          await supabase
-            .from("orders")
-            .update({ payment_status: "failed", status: "cancelled" } as any)
-            .eq("id", data.id);
-          toast.error("Não foi possível processar o cartão", {
-            description: e?.message || "Tente novamente ou escolha outro método.",
-          });
-          return;
-        }
+        clearCart();
+        navigate(`/menu/${slugOrId}/pagamento-cartao/${data.id}`);
+        return;
       }
 
       clearCart();

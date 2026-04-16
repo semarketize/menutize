@@ -19,6 +19,7 @@ import {
   Package,
   ChefHat,
   Receipt,
+  Bike,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -63,6 +64,7 @@ const menuGroups = [
     items: [
       { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
       { title: "Cozinha (KDS)", url: "/admin/kds", icon: ChefHat },
+      { title: "Entregadores", url: "/admin/drivers", icon: Bike },
       { title: "PDV / Caixa", url: "/admin/pos", icon: MonitorSmartphone },
       { title: "Operadores", url: "/admin/cash-register", icon: Wallet },
       { title: "Modo Garçom", url: "/admin/waiter", icon: Users },

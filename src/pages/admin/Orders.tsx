@@ -65,17 +65,18 @@ const withTimeout = <T,>(promise: Promise<T>, ms = 10000): Promise<T> =>
 
 const statusLabels: Record<string, string> = {
   pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
-  ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+  ready: "Pronto", out_for_delivery: "Saiu p/ Entrega", delivered: "Entregue", cancelled: "Cancelado",
 };
 const statusVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pending: "outline", confirmed: "secondary", preparing: "default",
-  ready: "default", delivered: "secondary", cancelled: "destructive",
+  ready: "default", out_for_delivery: "default", delivered: "secondary", cancelled: "destructive",
 };
 const statusColors: Record<string, string> = {
   pending: "border-yellow-400 bg-yellow-50 dark:bg-yellow-950/20",
   confirmed: "border-blue-400 bg-blue-50 dark:bg-blue-950/20",
   preparing: "border-orange-400 bg-orange-50 dark:bg-orange-950/20",
   ready: "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20",
+  out_for_delivery: "border-violet-400 bg-violet-50 dark:bg-violet-950/20",
   delivered: "border-muted bg-muted/30",
   cancelled: "border-destructive/40 bg-destructive/5",
 };
@@ -84,17 +85,18 @@ const statusHeaderColors: Record<string, string> = {
   confirmed: "bg-blue-500",
   preparing: "bg-orange-500",
   ready: "bg-emerald-500",
+  out_for_delivery: "bg-violet-500",
   delivered: "bg-muted-foreground/50",
   cancelled: "bg-destructive/70",
 };
 const orderTypeLabels: Record<string, string> = {
-  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa",
+  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa", counter: "Balcão",
 };
 const nextStatus: Record<string, string> = {
-  pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "delivered",
+  pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "out_for_delivery", out_for_delivery: "delivered",
 };
 
-const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready"] as const;
+const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready", "out_for_delivery"] as const;
 
 function OrdersSkeleton() {
   return (
@@ -196,8 +198,25 @@ export default function Orders() {
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
   const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
   const [deletingOrderIds, setDeletingOrderIds] = useState<string[]>([]);
-
+  const [driverDialogOrder, setDriverDialogOrder] = useState<Order | null>(null);
+  const [selectedDriverId, setSelectedDriverId] = useState<string>("");
   const isAuthReady = !!user && !!session && !authLoading;
+
+  // Fetch active drivers for assignment
+  const { data: activeDrivers = [] } = useQuery({
+    queryKey: ["delivery-drivers-active", restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("delivery_drivers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .eq("is_active", true)
+        .order("name");
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!restaurant?.id && isAuthReady,
+  });
 
   const selectedPhone = selected?.customer_phone || null;
   const customerSummary = useQuery({
@@ -297,16 +316,38 @@ export default function Orders() {
     return true;
   });
 
+  const handleStatusChange = (orderId: string, newStatus: string, order?: Order) => {
+    const targetOrder = order || orders.find((o) => o.id === orderId);
+    if (newStatus === "out_for_delivery" && targetOrder?.order_type === "delivery" && activeDrivers.length > 0) {
+      setDriverDialogOrder(targetOrder);
+      setSelectedDriverId("");
+      return;
+    }
+    updateStatus.mutate({ id: orderId, status: newStatus });
+  };
+
+  const confirmDriverAndAdvance = () => {
+    if (!driverDialogOrder) return;
+    updateStatus.mutate({ id: driverDialogOrder.id, status: "out_for_delivery", driverId: selectedDriverId || null });
+    setDriverDialogOrder(null);
+    setSelectedDriverId("");
+  };
+
   const updateStatus = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+    mutationFn: async ({ id, status, driverId }: { id: string; status: string; driverId?: string | null }) => {
       await ensureActiveSession();
       if (!restaurant) throw new Error("Restaurante não encontrado.");
+
+      const updatePayload: any = { status: status as any };
+      if (driverId !== undefined) {
+        updatePayload.driver_id = driverId;
+      }
 
       const result = await withTimeout(
         Promise.resolve(
           supabase
             .from("orders")
-            .update({ status: status as any })
+            .update(updatePayload)
             .eq("id", id)
             .eq("restaurant_id", restaurant.id)
             .select("*")
@@ -347,7 +388,7 @@ export default function Orders() {
           if (automation?.message_template) {
             const statusLabelsMap: Record<string, string> = {
               pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
-              ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+              ready: "Pronto", out_for_delivery: "Saiu p/ Entrega", delivered: "Entregue", cancelled: "Cancelado",
             };
             const { itemsText, totalText, addressText, locationLink } = buildOrderDetailsForMessage(updatedOrder);
             let msg = (automation.message_template as string)
@@ -543,7 +584,7 @@ export default function Orders() {
                       <TableCell>
                         <Select
                           value={o.status}
-                          onValueChange={(newStatus) => updateStatus.mutate({ id: o.id, status: newStatus })}
+                          onValueChange={(newStatus) => handleStatusChange(o.id, newStatus, o)}
                           disabled={isOrderBusy(o.id)}
                         >
                           <SelectTrigger className="h-7 w-[130px] text-xs border-none bg-transparent px-1 gap-1 shadow-none">
@@ -594,7 +635,7 @@ export default function Orders() {
           </div>
         </Card>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           {KANBAN_COLUMNS.map((status) => {
             const columnOrders = filteredOrders.filter((o) => o.status === status);
             return (
@@ -613,7 +654,7 @@ export default function Orders() {
                         key={order.id}
                         order={order}
                         onView={() => setSelected(order)}
-                        onAdvance={nextStatus[order.status] ? () => updateStatus.mutate({ id: order.id, status: nextStatus[order.status] }) : undefined}
+                        onAdvance={nextStatus[order.status] ? () => handleStatusChange(order.id, nextStatus[order.status], order) : undefined}
                         isPending={isOrderBusy(order.id)}
                       />
                     ))}
@@ -656,6 +697,16 @@ export default function Orders() {
                 {selected.customer_phone && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Telefone</span><span>{selected.customer_phone}</span></div>}
                 {selected.table_number && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mesa</span><span>{selected.table_number}</span></div>}
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
+
+                {(selected as any).driver_id && (() => {
+                  const driver = activeDrivers.find((d) => d.id === (selected as any).driver_id);
+                  return driver ? (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Entregador</span>
+                      <Badge variant="secondary" className="text-xs">{driver.name}</Badge>
+                    </div>
+                  ) : null;
+                })()}
 
                 {/* Mini CRM Summary */}
                 {selected.customer_phone && customerSummary.data && (
@@ -709,7 +760,7 @@ export default function Orders() {
                 {nextStatus[selected.status] && (
                   <Button
                     className="w-full"
-                    onClick={() => updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] })}
+                    onClick={() => handleStatusChange(selected.id, nextStatus[selected.status], selected)}
                     disabled={isOrderBusy(selected.id)}
                   >
                     {updatingOrderIds.includes(selected.id) && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
@@ -775,6 +826,33 @@ export default function Orders() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Driver Selection Dialog */}
+      <Dialog open={!!driverDialogOrder} onOpenChange={(open) => !open && setDriverDialogOrder(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Selecionar Entregador</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Pedido #{driverDialogOrder?.order_number} — escolha o entregador para esta entrega.
+          </p>
+          <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
+            <SelectTrigger><SelectValue placeholder="Selecione um entregador" /></SelectTrigger>
+            <SelectContent>
+              {activeDrivers.map((d) => (
+                <SelectItem key={d.id} value={d.id}>{d.name}{d.phone ? ` · ${d.phone}` : ""}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDriverDialogOrder(null)}>Cancelar</Button>
+            <Button onClick={confirmDriverAndAdvance} disabled={updateStatus.isPending}>
+              {updateStatus.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Confirmar Saída
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -64,10 +64,19 @@ function isValidCPF(cpf: string): boolean {
   return d2 === parseInt(cpf[10]);
 }
 
+function isDomainError(msg: string): boolean {
+  const m = (msg || "").toLowerCase();
+  return m.includes("domínio") || m.includes("dominio") || m.includes("domain") ||
+    (m.includes("site") && m.includes("cadastr"));
+}
+
 function friendlyAsaasError(msg: string): string {
   const m = (msg || "").toLowerCase();
   if (m.includes("valor mínimo") || m.includes("minimum value") || m.includes("menor que")) {
     return `Valor mínimo para cartão é R$ ${MIN_CARD_VALUE.toFixed(2).replace(".", ",")}.`;
+  }
+  if (isDomainError(msg)) {
+    return "Não foi possível criar o pagamento. Verifique o cadastro de domínio no painel Asaas.";
   }
   if (m.includes("cpf") || m.includes("cnpj")) return "CPF/CNPJ inválido. Verifique e tente novamente.";
   if (m.includes("e-mail") || m.includes("email")) return "E-mail inválido.";
@@ -189,10 +198,25 @@ Deno.serve(async (req) => {
       };
     }
 
-    const payment = await asaasFetch("/payments", {
-      method: "POST",
-      body: JSON.stringify(paymentPayload),
-    });
+    let payment: any;
+    try {
+      payment = await asaasFetch("/payments", {
+        method: "POST",
+        body: JSON.stringify(paymentPayload),
+      });
+    } catch (firstErr: any) {
+      // Se for erro de domínio não cadastrado, refaz sem o callback
+      if (paymentPayload.callback && isDomainError(firstErr.message)) {
+        console.warn("[asaas-create-card-payment] Domínio não cadastrado no Asaas. Retentando sem callback.successUrl.");
+        delete paymentPayload.callback;
+        payment = await asaasFetch("/payments", {
+          method: "POST",
+          body: JSON.stringify(paymentPayload),
+        });
+      } else {
+        throw firstErr;
+      }
+    }
 
     const invoiceUrl: string = payment.invoiceUrl || payment.bankSlipUrl || "";
     if (!invoiceUrl) throw new Error("Asaas não retornou URL de pagamento");

@@ -37,19 +37,13 @@ export default function PixPayment() {
   const [copied, setCopied] = useState(false);
   const pollRef = useRef<number | null>(null);
 
-  const backToMenu = () => {
-    const target = restaurant?.slug || slugOrId;
-    if (target) navigate(`/menu/${target}`, { replace: true });
-    else navigate("/", { replace: true });
-  };
-
   // Realtime + initial fetch
   const { data: order, refetch } = useQuery({
     queryKey: ["pix_order", orderId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, total_amount, payment_status, status, payment_qr_code, payment_qr_code_image, payment_expires_at, asaas_payment_id, restaurant_id")
+        .select("id, order_number, total_amount, payment_status, status, payment_qr_code, payment_qr_code_image, payment_expires_at, asaas_payment_id, restaurant_id, order_type")
         .eq("id", orderId!)
         .maybeSingle();
       if (error) throw error;
@@ -58,6 +52,13 @@ export default function PixPayment() {
     enabled: !!orderId,
     refetchInterval: 5000,
   });
+
+  const backToMenu = () => {
+    const target = restaurant?.slug || slugOrId;
+    if (!target) return navigate("/", { replace: true });
+    const mode = order?.order_type === "dine_in" ? "mesa" : "delivery";
+    navigate(`/menu/${target}/${mode}`);
+  };
 
   // Realtime subscription
   useEffect(() => {

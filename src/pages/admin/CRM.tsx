@@ -320,6 +320,19 @@ export default function CRM() {
           )}
         </TabsContent>
 
+        {/* TAB: Automations */}
+        <TabsContent value="automations">
+          {crm.restaurant && (
+            <AutomationsTab
+              automations={crm.automations}
+              restaurantId={crm.restaurant.id}
+              activeCoupons={crm.activeCoupons}
+              evaluateAutomation={crm.evaluateAutomation}
+              replaceVariables={crm.replaceVariables}
+            />
+          )}
+        </TabsContent>
+
         {/* TAB: Insights */}
         <TabsContent value="insights">
           {crm.customers.length === 0 ? (

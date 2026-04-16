@@ -37,6 +37,12 @@ export default function PixPayment() {
   const [copied, setCopied] = useState(false);
   const pollRef = useRef<number | null>(null);
 
+  const backToMenu = () => {
+    const target = restaurant?.slug || slugOrId;
+    if (target) navigate(`/menu/${target}`, { replace: true });
+    else navigate("/", { replace: true });
+  };
+
   // Realtime + initial fetch
   const { data: order, refetch } = useQuery({
     queryKey: ["pix_order", orderId],
@@ -122,7 +128,7 @@ export default function PixPayment() {
           {/* Header */}
           <div className="flex items-center gap-3">
             <button
-              onClick={() => navigate(`/menu/${slugOrId}`)}
+              onClick={backToMenu}
               className="shrink-0 inline-flex items-center justify-center h-10 w-10 rounded-md text-gray-700 hover:bg-gray-100 transition-colors"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -157,7 +163,7 @@ export default function PixPayment() {
                 <h2 className="text-xl font-bold text-destructive">Tempo expirado</h2>
                 <p className="text-sm text-muted-foreground mt-1">O QR Code não está mais válido. Refaça o pedido.</p>
               </div>
-              <Button onClick={() => navigate(`/menu/${slugOrId}`)} variant="outline" className="w-full">
+              <Button onClick={backToMenu} variant="outline" className="w-full">
                 Voltar ao cardápio
               </Button>
             </Card>
@@ -171,7 +177,7 @@ export default function PixPayment() {
                 <h2 className="text-xl font-bold">Pagamento não autorizado</h2>
                 <p className="text-sm text-muted-foreground mt-1">Tente novamente ou volte ao cardápio.</p>
               </div>
-              <Button onClick={() => navigate(`/menu/${slugOrId}`)} variant="outline" className="w-full">
+              <Button onClick={backToMenu} variant="outline" className="w-full">
                 Voltar ao cardápio
               </Button>
             </Card>

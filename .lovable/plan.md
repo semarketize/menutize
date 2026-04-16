@@ -1,64 +1,49 @@
 
 
-# Automações Transacionais Ativadas por Padrão
+# Funcionalidades Faltantes — Prioridade de Implementacao
 
-## Problema
+Baseado na analise do Cardapio Web, estas sao as funcionalidades que faltam no seu sistema, ordenadas por impacto e viabilidade:
 
-As automações atuais (post_order, status_update) existem apenas como regras manuais no CRM — o dono precisa criar, ativar e executar manualmente. O usuário quer que mensagens de confirmação de pedido e atualização de status sejam enviadas **automaticamente** via WhatsApp assim que o evento acontece, sem intervenção.
+## Prioridade 1 — Alto impacto, viavel agora
 
-## Solução
+### 1. Agendamento de Pedidos
+O cliente escolhe data e horario para receber o pedido no checkout. O admin configura dias/horarios disponiveis e intervalo entre agendamentos.
+- **Onde:** Checkout.tsx (campo de data/hora), Orders.tsx (coluna de agendamento), Restaurant.tsx (config de slots)
+- **Banco:** Colunas `scheduled_date` e `scheduled_time` na tabela `orders`; config `scheduling_config` na tabela `restaurants`
 
-Duas frentes: (1) criar automações padrão ao cadastrar restaurante, e (2) disparar mensagens automaticamente quando pedidos são criados ou têm status alterado.
+### 2. Recuperador de Carrinho Abandonado
+Detectar quando o cliente adiciona itens e sai sem finalizar. Enviar WhatsApp automatico apos X minutos.
+- **Onde:** Nova tabela `abandoned_carts` (phone, items, created_at), nova automacao tipo `abandoned_cart` no CRM
+- **Logica:** No Checkout, ao preencher telefone, salvar carrinho no banco. Se pedido nao for criado em X min, marcar como abandonado. No admin, automacao dispara WhatsApp
 
-## O Que Será Feito
+### 3. KDS (Kitchen Display System)
+Tela dedicada para a cozinha mostrando pedidos em fila, organizados por tempo de espera, com botoes para marcar como "preparando" e "pronto".
+- **Onde:** Nova pagina `/admin/kds`, usa Realtime para atualizar em tempo real
+- **UI:** Cards de pedidos em colunas (Pendente → Preparando → Pronto), cronometro, alertas visuais
 
-### 1. Seed de automações padrão por restaurante
+### 4. Controle de Fiado
+Registrar vendas fiadas por cliente, com saldo devedor, historico de pagamentos parciais e alerta de divida.
+- **Onde:** Nova tabela `customer_tabs` (phone, balance, restaurant_id), nova aba no CRM ou pagina dedicada
+- **Logica:** Ao fechar pedido no PDV, opcao "Fiado" como metodo de pagamento. Registra divida, permite pagamento parcial
 
-Ao criar um restaurante (ou na primeira vez que o admin acessar o CRM), inserir automaticamente 2 automações pré-configuradas e ativas:
+## Prioridade 2 — Importante, mas mais complexo
 
-- **Confirmação de Pedido** (`post_order`): "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido! Acompanhe pelo link: {link_rastreamento}"
-- **Atualização de Status** (`status_update`): "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}"
+### 5. Gestao de Entregadores
+Cadastro de entregadores, atribuicao de pedidos, status de entrega em tempo real.
+- **Onde:** Nova tabela `delivery_drivers`, nova pagina `/admin/drivers`
+- **Logica:** Ao marcar pedido como "saiu para entrega", selecionar entregador. Rastreamento basico via status
 
-Lógica: No `useCRM.ts`, ao carregar automações, se não existir nenhuma automação do tipo `post_order` ou `status_update`, criar automaticamente.
+### 6. Pagamento Online (Pix/Cartao)
+Integrar gateway de pagamento para o cliente pagar direto no checkout.
+- **Implementacao:** Usar Lovable Payments (Stripe) para processar pagamentos no checkout
+- **Complexidade:** Media-alta, requer configuracao de webhooks e fluxo de confirmacao
 
-### 2. Disparo automático na mudança de status (Orders.tsx)
+### 7. Emissao de Nota Fiscal
+Integracao com API de NF-e/NFC-e para emitir notas automaticamente.
+- **Complexidade:** Alta — requer integracao com certificado digital e API de emissao (ex: Nuvem Fiscal, Focus NF-e)
+- **Recomendacao:** Implementar como integracao futura via Edge Function
 
-No `updateStatus` mutation do `Orders.tsx`, após atualizar o status com sucesso:
-- Buscar automações ativas do tipo `status_update` para o restaurante
-- Se existir, montar a mensagem com o template, substituir variáveis (`{nome}`, `{numero_pedido}`, `{status_pedido}`)
-- Abrir `wa.me` com a mensagem pronta (mesmo padrão atual)
-- Registrar em `customer_messages`
+## Recomendacao
 
-### 3. Disparo automático na criação do pedido
-
-No fluxo de checkout (`Checkout.tsx`), após criar o pedido com sucesso:
-- O sistema não tem acesso às automações no contexto público
-- Alternativa: No `Orders.tsx`, ao detectar pedido novo com status `pending` → verificar automação `post_order` e disparar
-
-**Abordagem mais prática**: Usar o Realtime que já existe no painel admin. Quando um novo pedido chega (já tem listener), verificar automações `post_order` ativas e sugerir envio automático.
-
-### 4. Novas variáveis de template
-
-Adicionar ao `replaceVariables` e ao composer:
-- `{numero_pedido}` — número do pedido
-- `{status_pedido}` — status traduzido (Confirmado, Preparando, etc.)
-- `{link_rastreamento}` — URL de rastreamento do pedido
-
-### 5. Configuração no painel
-
-Na aba Automações, as regras `post_order` e `status_update` terão um badge "Padrão" e não poderão ser excluídas (apenas desativadas). O admin pode editar o template da mensagem.
-
-## Arquivos a Criar/Modificar
-
-1. **`src/hooks/useCRM.ts`** — Auto-seed de automações padrão, novas variáveis de template
-2. **`src/pages/admin/Orders.tsx`** — Disparar mensagem WhatsApp ao mudar status (se automação ativa)
-3. **`src/components/admin/AutomationsTab.tsx`** — Badge "Padrão", impedir exclusão das automações default
-4. **`src/components/admin/AutomationDialog.tsx`** — Novas variáveis `{numero_pedido}`, `{status_pedido}`, `{link_rastreamento}`
-
-## Detalhes Técnicos
-
-- O disparo no `Orders.tsx` abre `wa.me` automaticamente e registra em `customer_messages` (igual ao fluxo manual)
-- Se o pedido não tiver telefone do cliente, pula o envio silenciosamente
-- As automações padrão são criadas com flag `is_default: true` no `trigger_config` para identificá-las como padrão do sistema
-- Sem alteração de schema — usa `trigger_config.is_default = true` como marcador
+Sugiro comecarmos pela **Prioridade 1** (Agendamento, Recuperador de Carrinho, KDS e Fiado), que sao as funcionalidades mais impactantes e totalmente viaveis de implementar agora. Qual dessas voce quer que eu implemente primeiro?
 

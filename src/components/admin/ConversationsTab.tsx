@@ -46,6 +46,7 @@ interface Props {
   restaurantId: string;
   customers: CRMCustomer[];
   replaceVariables: (template: string, customer: CRMCustomer) => string;
+  onUnreadChange?: (count: number) => void;
 }
 
 interface Message {
@@ -73,8 +74,17 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables }: 
   const [search, setSearch] = useState("");
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
+  const [unreadCount, setUnreadCount] = useState(0);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const qc = useQueryClient();
+
+  // Initialize notification sound
+  useEffect(() => {
+    const audio = new Audio("data:audio/wav;base64,UklGRlgBAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YTQBAABkAKgA3AAOATgBWAFwAX4BhAGAAXQBYAFEASAB9gDGAJIAWgAgAOb/rP9y/zr/Bv/W/qz+iv5u/lr+Tv5K/k7+Wv5u/or+rP7W/gb/Ov9y/6z/5v8gAFoAkgDGAPYBIAFEAWABdAGAAYQBfgFwAVgBOAEOAdwAqABk");
+    audio.volume = 0.5;
+    audioRef.current = audio;
+  }, []);
 
   const messagesQuery = useQuery({
     queryKey: ["crm-messages", restaurantId],
@@ -91,6 +101,51 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables }: 
     },
     staleTime: 1000 * 60,
   });
+
+  // Realtime subscription for new messages
+  useEffect(() => {
+    if (!restaurantId) return;
+
+    const channel = supabase
+      .channel(`messages-${restaurantId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "customer_messages",
+          filter: `restaurant_id=eq.${restaurantId}`,
+        },
+        (payload) => {
+          // Refresh messages
+          qc.invalidateQueries({ queryKey: ["crm-messages"] });
+
+          // Play notification sound
+          audioRef.current?.play().catch(() => {});
+
+          // Increment unread if message is not from the currently selected conversation
+          const newMsg = payload.new as Message;
+          if (newMsg.customer_phone !== selectedPhone) {
+            setUnreadCount(prev => prev + 1);
+          }
+
+          toast.info(`Nova mensagem de ${newMsg.customer_name || newMsg.customer_phone}`, {
+            duration: 4000,
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [restaurantId, selectedPhone, qc]);
+
+  // Clear unread when selecting a conversation
+  const handleSelectConversation = (phone: string) => {
+    setSelectedPhone(phone);
+    setUnreadCount(0);
+  };
 
   const messages = messagesQuery.data || [];
 

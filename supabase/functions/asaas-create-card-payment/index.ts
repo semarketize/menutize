@@ -22,6 +22,7 @@ interface CreatePayload {
   customer_name: string;
   customer_phone?: string;
   customer_cpf?: string;
+  success_url?: string;
 }
 
 async function asaasFetch(path: string, init: RequestInit = {}) {

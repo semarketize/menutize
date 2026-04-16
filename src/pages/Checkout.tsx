@@ -533,6 +533,54 @@ export default function Checkout() {
         }
       }
 
+      // Se CARTÃO DE CRÉDITO, cria cobrança Asaas e abre iframe
+      if ((isDelivery || isPickup) && values.payment_method === "credit_card") {
+        try {
+          const { data: payData, error: payErr } = await supabase.functions.invoke("asaas-create-card-payment", {
+            body: {
+              order_id: data.id,
+              customer_name: values.customer_name,
+              customer_phone: values.customer_phone,
+              customer_cpf: values.customer_cpf,
+            },
+          });
+
+          if (payData && payData.success === true && payData.invoice_url) {
+            setCardOrderId(data.id);
+            setCardInvoiceUrl(payData.invoice_url);
+            setCardModalOpen(true);
+            // Mantém o carrinho até confirmar pagamento (limpa em onPaid)
+            return;
+          }
+
+          let friendlyMsg = payData?.error;
+          if (!friendlyMsg && payErr) {
+            try {
+              const ctxBody = await (payErr as any)?.context?.json?.();
+              friendlyMsg = ctxBody?.error;
+            } catch { /* ignore */ }
+          }
+          if (!friendlyMsg) friendlyMsg = (payErr as any)?.message || "Tente novamente ou escolha outro método.";
+
+          await supabase
+            .from("orders")
+            .update({ payment_status: "failed", status: "cancelled" } as any)
+            .eq("id", data.id);
+
+          toast.error("Não foi possível processar o cartão", { description: friendlyMsg });
+          return;
+        } catch (e: any) {
+          await supabase
+            .from("orders")
+            .update({ payment_status: "failed", status: "cancelled" } as any)
+            .eq("id", data.id);
+          toast.error("Não foi possível processar o cartão", {
+            description: e?.message || "Tente novamente ou escolha outro método.",
+          });
+          return;
+        }
+      }
+
       clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {

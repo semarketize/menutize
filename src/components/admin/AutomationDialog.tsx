@@ -49,6 +49,8 @@ const messageVariables = [
   { var: "{valor_total}", desc: "Valor total" },
   { var: "{endereco_entrega}", desc: "Endereço" },
   { var: "{link_localizacao}", desc: "Link localização" },
+  { var: "{forma_pagamento}", desc: "Forma de pagamento" },
+  { var: "{taxa_entrega}", desc: "Taxa de entrega" },
 ];
 
 interface AutomationData {

@@ -34,18 +34,12 @@ export default function CardPayment() {
   const brickControllerRef = useRef<any>(null);
   const brickContainerId = "mp-card-brick-container";
 
-  const backToMenu = () => {
-    const target = restaurant?.slug || slugOrId;
-    if (target) navigate(`/menu/${target}`, { replace: true });
-    else navigate("/", { replace: true });
-  };
-
   const { data: order, refetch } = useQuery({
     queryKey: ["card_order", orderId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf")
+        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, order_type")
         .eq("id", orderId!)
         .maybeSingle();
       if (error) throw error;

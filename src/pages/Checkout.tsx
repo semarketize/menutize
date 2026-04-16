@@ -334,6 +334,10 @@ export default function Checkout() {
         status: "pending",
       };
 
+      // Scheduling
+      if (scheduledDate) orderData.scheduled_date = scheduledDate;
+      if (scheduledTime) orderData.scheduled_time = scheduledTime;
+
       if (isDelivery) {
         orderData.customer_phone = values.customer_phone;
         orderData.delivery_address = deliveryAddress;

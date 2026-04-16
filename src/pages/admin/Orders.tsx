@@ -65,17 +65,18 @@ const withTimeout = <T,>(promise: Promise<T>, ms = 10000): Promise<T> =>
 
 const statusLabels: Record<string, string> = {
   pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
-  ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+  ready: "Pronto", out_for_delivery: "Saiu p/ Entrega", delivered: "Entregue", cancelled: "Cancelado",
 };
 const statusVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pending: "outline", confirmed: "secondary", preparing: "default",
-  ready: "default", delivered: "secondary", cancelled: "destructive",
+  ready: "default", out_for_delivery: "default", delivered: "secondary", cancelled: "destructive",
 };
 const statusColors: Record<string, string> = {
   pending: "border-yellow-400 bg-yellow-50 dark:bg-yellow-950/20",
   confirmed: "border-blue-400 bg-blue-50 dark:bg-blue-950/20",
   preparing: "border-orange-400 bg-orange-50 dark:bg-orange-950/20",
   ready: "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20",
+  out_for_delivery: "border-violet-400 bg-violet-50 dark:bg-violet-950/20",
   delivered: "border-muted bg-muted/30",
   cancelled: "border-destructive/40 bg-destructive/5",
 };
@@ -84,14 +85,15 @@ const statusHeaderColors: Record<string, string> = {
   confirmed: "bg-blue-500",
   preparing: "bg-orange-500",
   ready: "bg-emerald-500",
+  out_for_delivery: "bg-violet-500",
   delivered: "bg-muted-foreground/50",
   cancelled: "bg-destructive/70",
 };
 const orderTypeLabels: Record<string, string> = {
-  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa",
+  delivery: "Delivery", pickup: "Retirada", dine_in: "Mesa", counter: "Balcão",
 };
 const nextStatus: Record<string, string> = {
-  pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "delivered",
+  pending: "confirmed", confirmed: "preparing", preparing: "ready", ready: "out_for_delivery", out_for_delivery: "delivered",
 };
 
 const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready"] as const;

@@ -158,7 +158,7 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
   return (
     <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]} ${isUrgent ? "!border-destructive ring-2 ring-destructive/20 animate-pulse" : ""}`}>
       <div className="flex items-center justify-between">
-        <span className="font-bold text-sm">#{order.order_number}</span>
+        <span className="font-bold text-sm flex items-center gap-1.5"><PaymentMethodIcon method={order.payment_method} />#{order.order_number}</span>
         <span className={`text-xs flex items-center gap-1 ${isUrgent ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
           <Clock className="h-3 w-3" />
           {formatElapsed(elapsed)}
@@ -619,7 +619,7 @@ export default function Orders() {
 
                   return (
                     <TableRow key={o.id} className="admin-table-row">
-                      <TableCell className="font-medium text-sm">#{o.order_number}</TableCell>
+                      <TableCell className="font-medium text-sm"><span className="inline-flex items-center gap-2"><PaymentMethodIcon method={o.payment_method} />#{o.order_number}</span></TableCell>
                       <TableCell className="text-sm">{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
                       <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
                       <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
@@ -714,7 +714,7 @@ export default function Orders() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center justify-between">
-                  <span>Pedido #{selected.order_number}</span>
+                  <span className="flex items-center gap-2"><PaymentMethodIcon method={selected.payment_method} size="md" />Pedido #{selected.order_number}</span>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(selected)}>
                       <Printer className="h-4 w-4" />

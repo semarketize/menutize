@@ -388,7 +388,7 @@ export default function Orders() {
           if (automation?.message_template) {
             const statusLabelsMap: Record<string, string> = {
               pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
-              ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+              ready: "Pronto", out_for_delivery: "Saiu p/ Entrega", delivered: "Entregue", cancelled: "Cancelado",
             };
             const { itemsText, totalText, addressText, locationLink } = buildOrderDetailsForMessage(updatedOrder);
             let msg = (automation.message_template as string)

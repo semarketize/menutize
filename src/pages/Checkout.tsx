@@ -110,12 +110,16 @@ export default function Checkout() {
     } catch { return null; }
   })();
 
+  // Scheduling
+  const [scheduledDate, setScheduledDate] = useState("");
+  const [scheduledTime, setScheduledTime] = useState("");
+
   const { data: restaurant } = useQuery({
     queryKey: ["checkout-restaurant", restaurantId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color")
+        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config")
         .eq("id", restaurantId!)
         .single();
       if (error) throw error;

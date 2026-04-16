@@ -48,7 +48,7 @@ export function useCRM() {
         .select("customer_phone, customer_name, total_amount, created_at, order_type, status, items, payment_method")
         .eq("restaurant_id", rid!)
         .not("customer_phone", "is", null)
-        .in("status", ["confirmed", "preparing", "ready", "delivered"])
+        .in("status", ["confirmed", "preparing", "ready", "out_for_delivery", "delivered"])
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data || [];

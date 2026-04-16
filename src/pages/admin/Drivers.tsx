@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Pencil, Bike, Loader2, Phone } from "lucide-react";
+import { Plus, Pencil, Loader2, Phone } from "lucide-react";
+import { HelmetIcon } from "@/components/icons/HelmetIcon";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
@@ -155,7 +156,7 @@ export default function Drivers() {
     return (
       <div className="space-y-6">
         <PageHeader title="Entregadores" />
-        <EmptyState icon={<Bike className="h-8 w-8" />} title="Restaurante não configurado" description='Configure seu restaurante primeiro em "Configurações".' />
+        <EmptyState icon={<HelmetIcon className="h-8 w-8" />} title="Restaurante não configurado" description='Configure seu restaurante primeiro em "Configurações".' />
       </div>
     );
   }
@@ -172,7 +173,7 @@ export default function Drivers() {
 
       {drivers.length === 0 ? (
         <EmptyState
-          icon={<Bike className="h-8 w-8" />}
+          icon={<HelmetIcon className="h-8 w-8" />}
           title="Nenhum entregador cadastrado"
           description="Adicione entregadores para atribuí-los aos pedidos delivery."
         />

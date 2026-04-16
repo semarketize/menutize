@@ -387,9 +387,11 @@ export default function Checkout() {
         orderData.delivery_neighborhood = values.delivery_neighborhood;
         orderData.delivery_cep = values.delivery_cep || null;
         orderData.payment_method = values.payment_method;
+        if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
       } else if (isPickup) {
         orderData.customer_phone = values.customer_phone;
         orderData.payment_method = values.payment_method;
+        if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
       } else {
         orderData.table_number = values.table_number;
       }

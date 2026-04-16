@@ -386,7 +386,14 @@ export default function OrderTracking() {
             </Button>
           )}
 
-          <Button variant="outline" className="w-full" onClick={copyTrackingLink}>
+          <Button
+            variant="outline"
+            className="w-full bg-white"
+            style={{ borderColor: `${primaryColor}40`, color: primaryColor }}
+            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = `${primaryColor}0d`)}
+            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#ffffff")}
+            onClick={copyTrackingLink}
+          >
             <Copy className="h-4 w-4 mr-2" /> Copiar link do pedido
           </Button>
 
@@ -404,15 +411,30 @@ export default function OrderTracking() {
             </Button>
           )}
 
-          <Button asChild variant="outline" className="w-full">
+          <Button
+            asChild
+            variant="outline"
+            className="w-full bg-white"
+            style={{ borderColor: `${primaryColor}40`, color: primaryColor }}
+            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = `${primaryColor}0d`)}
+            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#ffffff")}
+          >
             <Link to={`/menu/${slugOrId}/meus-pedidos`}>
               <Package className="h-4 w-4 mr-2" /> Meus pedidos
             </Link>
           </Button>
 
-          <Button asChild variant="ghost" className="w-full">
+          <Button
+            asChild
+            variant="ghost"
+            className="w-full hover:bg-transparent"
+            style={{ color: primaryColor }}
+            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = `${primaryColor}0d`)}
+            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+          >
             <Link to={`/menu/${slugOrId}/delivery`}>Fazer novo pedido</Link>
           </Button>
+
         </div>
       </div>
     </div>

@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
-import { CardPaymentModal } from "@/components/menu/CardPaymentModal";
+
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 

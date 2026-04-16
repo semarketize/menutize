@@ -24,6 +24,8 @@ const POS = lazy(() => import("./pages/admin/POS"));
 const CashRegisterPage = lazy(() => import("./pages/admin/CashRegister"));
 const CMVPage = lazy(() => import("./pages/admin/CMV"));
 const CRM = lazy(() => import("./pages/admin/CRM"));
+const KDS = lazy(() => import("./pages/admin/KDS"));
+const CustomerTabs = lazy(() => import("./pages/admin/CustomerTabs"));
 
 const TableQRCodes = lazy(() => import("./pages/admin/TableQRCodes"));
 const MenuPreview = lazy(() => import("./pages/admin/MenuPreview"));
@@ -109,6 +111,8 @@ const App = () => (
                 
                 <Route path="cmv" element={<CMVPage />} />
                 <Route path="crm" element={<CRM />} />
+                <Route path="kds" element={<KDS />} />
+                <Route path="fiado" element={<CustomerTabs />} />
                 <Route path="waiter" element={<WaiterMode />} />
                 <Route path="qrcodes" element={<TableQRCodes />} />
                 <Route path="preview" element={<MenuPreview />} />

@@ -17,6 +17,8 @@ import {
   MonitorSmartphone,
   Wallet,
   Package,
+  ChefHat,
+  Receipt,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -60,6 +62,7 @@ const menuGroups = [
     label: "Operação",
     items: [
       { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
+      { title: "Cozinha (KDS)", url: "/admin/kds", icon: ChefHat },
       { title: "PDV / Caixa", url: "/admin/pos", icon: MonitorSmartphone },
       { title: "Operadores", url: "/admin/cash-register", icon: Wallet },
       { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
@@ -70,6 +73,7 @@ const menuGroups = [
     label: "Negócio",
     items: [
       { title: "Clientes (CRM)", url: "/admin/crm", icon: Users },
+      { title: "Fiado", url: "/admin/fiado", icon: Receipt },
       { title: "Cupons", url: "/admin/coupons", icon: Ticket },
       { title: "CMV", url: "/admin/cmv", icon: Package },
       { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },

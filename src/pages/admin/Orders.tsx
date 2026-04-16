@@ -141,6 +141,12 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
           {order.table_number ? ` · Mesa ${order.table_number}` : ""}
         </p>
       )}
+      {/* Scheduled badge */}
+      {(order as any).scheduled_date && (
+        <Badge variant="outline" className="text-[10px] h-5 border-primary/30 text-primary">
+          📅 {(order as any).scheduled_date} {(order as any).scheduled_time || ""}
+        </Badge>
+      )}
       <div className="space-y-0.5">
         {items.slice(0, 3).map((item: any, idx: number) => (
           <p key={idx} className="text-xs text-muted-foreground truncate">{item.quantity}x {item.name}</p>

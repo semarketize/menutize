@@ -120,6 +120,33 @@ function formatElapsed(mins: number): string {
   return m > 0 ? `${h}h${m}min` : `${h}h`;
 }
 
+const paymentMethodConfig: Record<string, { icon: any; bg: string; color: string; label: string }> = {
+  pix: { icon: QrCode, bg: "bg-emerald-100", color: "text-emerald-700", label: "PIX" },
+  credit_card: { icon: CreditCard, bg: "bg-blue-100", color: "text-blue-700", label: "Cartão de Crédito" },
+  debit_card: { icon: CreditCard, bg: "bg-sky-100", color: "text-sky-700", label: "Cartão de Débito" },
+  cash: { icon: Banknote, bg: "bg-gray-100", color: "text-gray-700", label: "Dinheiro" },
+  other: { icon: Wallet, bg: "bg-violet-100", color: "text-violet-700", label: "Outro" },
+};
+
+function PaymentMethodIcon({ method, size = "sm" }: { method: string | null | undefined; size?: "sm" | "md" }) {
+  const cfg = method ? paymentMethodConfig[method] : null;
+  const Icon = cfg?.icon || HelpCircle;
+  const bg = cfg?.bg || "bg-muted";
+  const color = cfg?.color || "text-muted-foreground";
+  const label = cfg?.label || "Não definido";
+  const dim = size === "md" ? "h-6 w-6" : "h-5 w-5";
+  const iconDim = size === "md" ? "h-3.5 w-3.5" : "h-3 w-3";
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-full ${dim} ${bg} ${color} shrink-0`}
+      title={label}
+      aria-label={label}
+    >
+      <Icon className={iconDim} />
+    </span>
+  );
+}
+
 function KanbanCard({ order, onView, onAdvance, isPending }: {
   order: Order; onView: () => void; onAdvance?: () => void; isPending: boolean;
 }) {

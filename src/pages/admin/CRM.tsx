@@ -342,6 +342,7 @@ export default function CRM() {
               activeCoupons={crm.activeCoupons}
               evaluateAutomation={crm.evaluateAutomation}
               replaceVariables={crm.replaceVariables}
+              logMessage={crm.logMessage}
             />
           )}
         </TabsContent>

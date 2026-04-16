@@ -52,6 +52,7 @@ interface Props {
   segment: CustomerSegment;
   targetCustomers: CRMCustomer[];
   replaceVariables?: (template: string, customer: CRMCustomer) => string;
+  logMessage?: (params: { phone: string; name: string | null; text: string; type: string; sourceId?: string }) => Promise<void>;
 }
 
 export function CampaignDialog({ open, onClose, restaurantId, segment, targetCustomers, replaceVariables }: Props) {

@@ -1,0 +1,252 @@
+import { useState } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { EmptyState } from "@/components/admin/EmptyState";
+import { AutomationDialog } from "@/components/admin/AutomationDialog";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { CRMCustomer } from "@/hooks/useCRM";
+import { Zap, Plus, Play, Pencil, Trash2, MessageCircle, Loader2 } from "lucide-react";
+
+const triggerLabels: Record<string, string> = {
+  post_first_order: "Pós-primeiro pedido",
+  inactive_days: "Cliente inativo",
+  frequency_drop: "Queda de frequência",
+  anniversary: "Aniversário de cliente",
+  vip_inactive: "VIP sem compra recente",
+  post_order: "Após pedidos",
+  status_update: "Atualização de status",
+};
+
+const triggerColors: Record<string, string> = {
+  post_first_order: "bg-blue-500/10 text-blue-700 border-blue-200",
+  inactive_days: "bg-red-500/10 text-red-700 border-red-200",
+  frequency_drop: "bg-amber-500/10 text-amber-700 border-amber-200",
+  anniversary: "bg-purple-500/10 text-purple-700 border-purple-200",
+  vip_inactive: "bg-orange-500/10 text-orange-700 border-orange-200",
+  post_order: "bg-emerald-500/10 text-emerald-700 border-emerald-200",
+  status_update: "bg-cyan-500/10 text-cyan-700 border-cyan-200",
+};
+
+interface Props {
+  automations: any[];
+  restaurantId: string;
+  activeCoupons: any[];
+  evaluateAutomation: (automation: any) => CRMCustomer[];
+  replaceVariables: (template: string, customer: CRMCustomer) => string;
+}
+
+export function AutomationsTab({ automations, restaurantId, activeCoupons, evaluateAutomation, replaceVariables }: Props) {
+  const [showDialog, setShowDialog] = useState(false);
+  const [editing, setEditing] = useState<any>(null);
+  const [executing, setExecuting] = useState<string | null>(null);
+  const qc = useQueryClient();
+
+  const handleToggle = async (id: string, active: boolean) => {
+    const { error } = await supabase.from("campaign_automations").update({ is_active: active }).eq("id", id);
+    if (error) {
+      toast.error("Erro ao atualizar automação");
+      return;
+    }
+    qc.invalidateQueries({ queryKey: ["crm-automations"] });
+    toast.success(active ? "Automação ativada" : "Automação desativada");
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("Excluir esta automação?")) return;
+    const { error } = await supabase.from("campaign_automations").delete().eq("id", id);
+    if (error) {
+      toast.error("Erro ao excluir");
+      return;
+    }
+    qc.invalidateQueries({ queryKey: ["crm-automations"] });
+    toast.success("Automação excluída");
+  };
+
+  const handleExecute = async (automation: any) => {
+    const eligible = evaluateAutomation(automation);
+    if (eligible.length === 0) {
+      toast.info("Nenhum cliente elegível para esta automação no momento.");
+      return;
+    }
+
+    setExecuting(automation.id);
+    try {
+      // Log the execution
+      const logs = eligible.map(c => ({
+        campaign_id: automation.id,
+        customer_phone: c.phone,
+        customer_name: c.name,
+        coupon_code: null,
+      }));
+
+      // We reuse campaign_logs — campaign_id here refers to the automation id
+      // Since the schema uses uuid and it's the same format, this works
+      // But we need a campaign entry first
+      const { data: campaign, error: campErr } = await supabase.from("customer_campaigns").insert({
+        restaurant_id: restaurantId,
+        name: `Auto: ${automation.name}`,
+        type: "automation",
+        message_template: automation.message_template,
+        target_segment: { automation_id: automation.id, trigger_type: automation.trigger_type },
+        status: "sent",
+        sent_count: eligible.length,
+        coupon_id: automation.coupon_id,
+      }).select().single();
+
+      if (campErr) throw campErr;
+
+      if (campaign) {
+        const logEntries = eligible.map(c => ({
+          campaign_id: campaign.id,
+          customer_phone: c.phone,
+          customer_name: c.name,
+          coupon_code: null,
+        }));
+        await supabase.from("customer_campaign_logs").insert(logEntries);
+      }
+
+      // Update last_run_at
+      await supabase.from("campaign_automations").update({ last_run_at: new Date().toISOString() }).eq("id", automation.id);
+
+      // Open WhatsApp for first 10
+      const batch = eligible.slice(0, 10);
+      const coupon = automation.coupon_id
+        ? activeCoupons.find((c: any) => c.id === automation.coupon_id)
+        : null;
+
+      for (const c of batch) {
+        let msg = replaceVariables(automation.message_template || "", c);
+        if (coupon) {
+          const discountLabel = coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : `R$ ${coupon.discount_value}`;
+          msg += `\n\n🎁 Use o cupom ${coupon.code} e ganhe ${discountLabel} de desconto!`;
+        }
+        const phone = c.phone.replace(/\D/g, "");
+        const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
+        window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+        await new Promise(r => setTimeout(r, 500));
+      }
+
+      qc.invalidateQueries({ queryKey: ["crm-automations"] });
+      qc.invalidateQueries({ queryKey: ["crm-campaigns"] });
+      qc.invalidateQueries({ queryKey: ["crm-campaign-logs"] });
+
+      toast.success(
+        eligible.length > 10
+          ? `WhatsApp aberto para 10 de ${eligible.length} clientes elegíveis`
+          : `Automação executada para ${eligible.length} cliente(s)`
+      );
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao executar automação");
+    } finally {
+      setExecuting(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <p className="text-sm text-muted-foreground">
+          Regras de automação que identificam clientes elegíveis e disparam mensagens via WhatsApp.
+        </p>
+        <Button onClick={() => { setEditing(null); setShowDialog(true); }}>
+          <Plus className="h-4 w-4 mr-1" /> Nova Automação
+        </Button>
+      </div>
+
+      {automations.length === 0 ? (
+        <EmptyState
+          icon={<Zap className="h-10 w-10" />}
+          title="Nenhuma automação criada"
+          description="Crie regras de automação para enviar mensagens automáticas quando clientes atendem a determinados critérios."
+          actionLabel="Criar Automação"
+          onAction={() => { setEditing(null); setShowDialog(true); }}
+        />
+      ) : (
+        <div className="space-y-3">
+          {automations.map((a: any) => {
+            const eligible = evaluateAutomation(a);
+            const colorClass = triggerColors[a.trigger_type] || "bg-muted text-foreground";
+            const isExec = executing === a.id;
+
+            return (
+              <Card key={a.id} className="border-border/40">
+                <CardContent className="py-4 px-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Zap className="h-4 w-4 text-primary shrink-0" />
+                        <p className="font-semibold text-sm truncate">{a.name}</p>
+                        <Badge variant="outline" className={`text-[10px] shrink-0 ${colorClass}`}>
+                          {triggerLabels[a.trigger_type] || a.trigger_type}
+                        </Badge>
+                        {!a.is_active && (
+                          <Badge variant="secondary" className="text-[10px]">Inativa</Badge>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-muted-foreground line-clamp-1 mb-2">
+                        {a.message_template || "Sem mensagem configurada"}
+                      </p>
+
+                      <div className="flex items-center gap-3 text-xs">
+                        {a.is_active && (
+                          <Badge variant={eligible.length > 0 ? "default" : "secondary"} className="text-[10px]">
+                            {eligible.length} elegível(eis)
+                          </Badge>
+                        )}
+                        {a.trigger_config?.days && (
+                          <span className="text-muted-foreground">{a.trigger_config.days} dias</span>
+                        )}
+                        {a.trigger_config?.months && (
+                          <span className="text-muted-foreground">{a.trigger_config.months} meses</span>
+                        )}
+                        {a.last_run_at && (
+                          <span className="text-muted-foreground">
+                            Última execução: {new Date(a.last_run_at).toLocaleDateString("pt-BR")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={a.is_active}
+                        onCheckedChange={v => handleToggle(a.id, v)}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!a.is_active || eligible.length === 0 || isExec}
+                        onClick={() => handleExecute(a)}
+                      >
+                        {isExec ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(a); setShowDialog(true); }}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" onClick={() => handleDelete(a.id)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <AutomationDialog
+        open={showDialog}
+        onClose={() => { setShowDialog(false); setEditing(null); }}
+        restaurantId={restaurantId}
+        activeCoupons={activeCoupons}
+        editing={editing}
+      />
+    </div>
+  );
+}

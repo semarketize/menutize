@@ -14,6 +14,45 @@ export type Database = {
   }
   public: {
     Tables: {
+      abandoned_carts: {
+        Row: {
+          created_at: string
+          customer_name: string | null
+          customer_phone: string
+          id: string
+          items: Json
+          order_type: string | null
+          recovered: boolean
+          restaurant_id: string
+          subtotal: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          customer_name?: string | null
+          customer_phone: string
+          id?: string
+          items?: Json
+          order_type?: string | null
+          recovered?: boolean
+          restaurant_id: string
+          subtotal?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string
+          id?: string
+          items?: Json
+          order_type?: string | null
+          recovered?: boolean
+          restaurant_id?: string
+          subtotal?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       campaign_automations: {
         Row: {
           coupon_id: string | null
@@ -377,6 +416,77 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_tab_transactions: {
+        Row: {
+          amount: number
+          created_at: string
+          description: string | null
+          id: string
+          order_id: string | null
+          restaurant_id: string
+          tab_id: string
+          type: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          order_id?: string | null
+          restaurant_id: string
+          tab_id: string
+          type: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          order_id?: string | null
+          restaurant_id?: string
+          tab_id?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_tab_transactions_tab_id_fkey"
+            columns: ["tab_id"]
+            isOneToOne: false
+            referencedRelation: "customer_tabs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_tabs: {
+        Row: {
+          balance: number
+          created_at: string
+          customer_name: string | null
+          customer_phone: string
+          id: string
+          restaurant_id: string
+          updated_at: string
+        }
+        Insert: {
+          balance?: number
+          created_at?: string
+          customer_name?: string | null
+          customer_phone: string
+          id?: string
+          restaurant_id: string
+          updated_at?: string
+        }
+        Update: {
+          balance?: number
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string
+          id?: string
+          restaurant_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ingredients: {
         Row: {
           cost_per_unit: number
@@ -505,6 +615,8 @@ export type Database = {
           payment_details: Json | null
           payment_method: Database["public"]["Enums"]["payment_method"] | null
           restaurant_id: string
+          scheduled_date: string | null
+          scheduled_time: string | null
           status: Database["public"]["Enums"]["order_status"]
           subtotal: number
           table_number: string | null
@@ -530,6 +642,8 @@ export type Database = {
           payment_details?: Json | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           restaurant_id: string
+          scheduled_date?: string | null
+          scheduled_time?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           subtotal?: number
           table_number?: string | null
@@ -555,6 +669,8 @@ export type Database = {
           payment_details?: Json | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           restaurant_id?: string
+          scheduled_date?: string | null
+          scheduled_time?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           subtotal?: number
           table_number?: string | null
@@ -785,6 +901,7 @@ export type Database = {
           phone: string
           pickup_time_max: number | null
           pickup_time_min: number | null
+          scheduling_config: Json | null
           slug: string
           theme_bg_color: string | null
           theme_primary_color: string | null
@@ -826,6 +943,7 @@ export type Database = {
           phone: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          scheduling_config?: Json | null
           slug: string
           theme_bg_color?: string | null
           theme_primary_color?: string | null
@@ -867,6 +985,7 @@ export type Database = {
           phone?: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          scheduling_config?: Json | null
           slug?: string
           theme_bg_color?: string | null
           theme_primary_color?: string | null

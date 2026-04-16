@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Loader2, ArrowLeft, Ticket, Check, X, MapPin, AlertTriangle,
-  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag
+  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP } from "@/lib/masks";
@@ -110,12 +110,16 @@ export default function Checkout() {
     } catch { return null; }
   })();
 
+  // Scheduling
+  const [scheduledDate, setScheduledDate] = useState("");
+  const [scheduledTime, setScheduledTime] = useState("");
+
   const { data: restaurant } = useQuery({
     queryKey: ["checkout-restaurant", restaurantId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color")
+        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config")
         .eq("id", restaurantId!)
         .single();
       if (error) throw error;
@@ -126,6 +130,9 @@ export default function Checkout() {
 
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
   const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
+
+  const schedulingConfig = (restaurant as any)?.scheduling_config as { enabled?: boolean; min_advance_hours?: number; max_advance_days?: number; slot_interval_minutes?: number } | null;
+  const schedulingEnabled = schedulingConfig?.enabled ?? false;
 
   const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
   const hasZones = isDelivery && deliveryZones.length > 0;
@@ -212,6 +219,24 @@ export default function Checkout() {
       return () => clearTimeout(timeout);
     }
   }, [phoneValue, lookupByPhone]);
+
+  /* ── Abandoned cart tracking ── */
+  const abandonedCartSaved = useRef(false);
+  useEffect(() => {
+    if (!phoneValue || abandonedCartSaved.current || !restaurantId) return;
+    const digits = phoneValue.replace(/\D/g, "");
+    if (digits.length < 10) return;
+    abandonedCartSaved.current = true;
+    // Save cart to abandoned_carts (fire-and-forget)
+    supabase.from("abandoned_carts").insert({
+      restaurant_id: restaurantId,
+      customer_phone: phoneValue,
+      customer_name: form.getValues("customer_name") || null,
+      items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
+      subtotal,
+      order_type: isDelivery ? "delivery" : isPickup ? "pickup" : "dine_in",
+    } as any).then(() => {});
+  }, [phoneValue, restaurantId, items, subtotal, isDelivery, isPickup, form]);
 
   /* ── ViaCEP ── */
   const cepValue = form.watch("delivery_cep");
@@ -327,6 +352,10 @@ export default function Checkout() {
         status: "pending",
       };
 
+      // Scheduling
+      if (scheduledDate) orderData.scheduled_date = scheduledDate;
+      if (scheduledTime) orderData.scheduled_time = scheduledTime;
+
       if (isDelivery) {
         orderData.customer_phone = values.customer_phone;
         orderData.delivery_address = deliveryAddress;
@@ -369,6 +398,16 @@ export default function Checkout() {
 
       if (appliedCoupon?.coupon_id) {
         await supabase.rpc("use_coupon", { _coupon_id: appliedCoupon.coupon_id });
+      }
+
+      // Mark abandoned cart as recovered
+      if (values.customer_phone && restaurantId) {
+        supabase.from("abandoned_carts")
+          .update({ recovered: true } as any)
+          .eq("restaurant_id", restaurantId)
+          .eq("customer_phone", values.customer_phone)
+          .eq("recovered", false)
+          .then(() => {});
       }
 
       const customerPhone = (isDelivery || isPickup) ? values.customer_phone : null;
@@ -549,6 +588,44 @@ export default function Checkout() {
                 </label>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* Scheduling */}
+        {schedulingEnabled && (isDelivery || isPickup) && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <CalendarClock className="h-4 w-4" />
+              Agendar Pedido (opcional)
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs text-muted-foreground">Data</Label>
+                <Input
+                  type="date"
+                  value={scheduledDate}
+                  onChange={(e) => setScheduledDate(e.target.value)}
+                  min={new Date().toISOString().split("T")[0]}
+                  max={(() => { const d = new Date(); d.setDate(d.getDate() + (schedulingConfig?.max_advance_days || 7)); return d.toISOString().split("T")[0]; })()}
+                  className="menu-focus-ring"
+                />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Horário</Label>
+                <Input
+                  type="time"
+                  value={scheduledTime}
+                  onChange={(e) => setScheduledTime(e.target.value)}
+                  className="menu-focus-ring"
+                  disabled={!scheduledDate}
+                />
+              </div>
+            </div>
+            {scheduledDate && (
+              <button type="button" onClick={() => { setScheduledDate(""); setScheduledTime(""); }} className="text-xs text-primary hover:underline">
+                Remover agendamento (receber agora)
+              </button>
+            )}
           </div>
         )}
 

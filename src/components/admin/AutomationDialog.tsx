@@ -21,6 +21,7 @@ const triggerTypes = [
   { value: "vip_inactive", label: "VIP sem compra recente", desc: "Top clientes que não compram há X dias", configLabel: "Dias sem comprar" },
   { value: "post_order", label: "Após pedidos", desc: "Mensagem após a confirmação do pedido", configLabel: "" },
   { value: "status_update", label: "Atualização de status", desc: "Quando o status do pedido muda", configLabel: "" },
+  { value: "abandoned_cart", label: "Carrinho abandonado", desc: "Cliente adicionou itens mas não finalizou o pedido", configLabel: "Minutos após abandono" },
 ];
 
 const defaultTemplates: Record<string, string> = {
@@ -31,6 +32,7 @@ const defaultTemplates: Record<string, string> = {
   vip_inactive: "Olá {nome}! 👑 Como cliente VIP, sentimos muito sua falta! Faz {dias_ausente} dias desde o último pedido. Volte e aproveite um benefício exclusivo!",
   post_order: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido!\n\n📋 *Itens:*\n{itens_pedido}\n\n💰 *Total:* {valor_total}\n{endereco_entrega}\n\n📍 {link_localizacao}\n\n🔗 Acompanhe: {link_rastreamento}",
   status_update: "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}",
+  abandoned_cart: "Olá {nome}! 🛒 Você deixou itens no carrinho! Finalize seu pedido antes que esgote. Estamos te esperando! 😊",
 };
 
 const messageVariables = [

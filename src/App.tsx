@@ -46,6 +46,7 @@ const MyOrders = lazy(() => import("./pages/MyOrders"));
 const WaiterPublic = lazy(() => import("./pages/WaiterPublic"));
 const ReviewPage = lazy(() => import("./pages/ReviewPage"));
 const PixPayment = lazy(() => import("./pages/PixPayment"));
+const CardPayment = lazy(() => import("./pages/CardPayment"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
@@ -96,6 +97,7 @@ const App = () => (
               {/* Order tracking (no cart needed) */}
               <Route path="/menu/:slugOrId/pedido/:orderId" element={<OrderTracking />} />
               <Route path="/menu/:slugOrId/pagamento/:orderId" element={<PixPayment />} />
+              <Route path="/menu/:slugOrId/pagamento-cartao/:orderId" element={<CardPayment />} />
               <Route path="/menu/:slugOrId/meus-pedidos" element={<MyOrders />} />
               <Route path="/menu/:slugOrId/pedido/:orderId/avaliar" element={<ReviewPage />} />
 

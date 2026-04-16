@@ -77,6 +77,9 @@ export default function Restaurant() {
   const { restaurant, isLoading, isSaving, saveRestaurant } = useRestaurant();
   const [workingHours, setWorkingHours] = useState<WorkingHourSlot[]>([]);
   const [deliveryZones, setDeliveryZones] = useState<DeliveryZone[]>([]);
+  const [schedulingEnabled, setSchedulingEnabled] = useState(false);
+  const [schedulingMaxDays, setSchedulingMaxDays] = useState(7);
+  const [schedulingMinHours, setSchedulingMinHours] = useState(2);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -146,6 +149,12 @@ export default function Restaurant() {
       });
       setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
       setDeliveryZones((restaurant.delivery_zones as unknown as DeliveryZone[]) || []);
+      const sc = (restaurant as any).scheduling_config as any;
+      if (sc) {
+        setSchedulingEnabled(sc.enabled ?? false);
+        setSchedulingMaxDays(sc.max_advance_days ?? 7);
+        setSchedulingMinHours(sc.min_advance_hours ?? 2);
+      }
     }
   }, [restaurant]);
 
@@ -181,6 +190,12 @@ export default function Restaurant() {
       loyalty_orders_required: values.loyalty_orders_required || 10,
       loyalty_discount_type: values.loyalty_discount_type || "percentage",
       loyalty_discount_value: values.loyalty_discount_value || 10,
+      scheduling_config: {
+        enabled: schedulingEnabled,
+        min_advance_hours: schedulingMinHours,
+        max_advance_days: schedulingMaxDays,
+        slot_interval_minutes: 30,
+      },
     } as any);
   };
 

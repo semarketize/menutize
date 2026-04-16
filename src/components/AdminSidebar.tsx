@@ -235,7 +235,7 @@ export function AdminSidebar() {
                 <Avatar className="h-5 w-5 mr-3">
                   <AvatarFallback className="text-[10px] bg-primary/10 text-primary">{userInitial}</AvatarFallback>
                 </Avatar>
-                {!collapsed && <span className="truncate">{user?.email || "Meu Perfil"}</span>}
+                <span className="truncate">{user?.email || "Meu Perfil"}</span>
               </NavLink>
             </SidebarMenuButton>
           </SidebarMenuItem>

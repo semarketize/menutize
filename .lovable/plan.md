@@ -1,76 +1,78 @@
+# Automacao de Campanhas por Gatilho no CRM
 
+## Visao Geral
 
-# Melhorias Avancadas no CRM — Personalizacao e Inteligencia
+Criar um sistema de regras de automacao que dispara campanhas WhatsApp automaticamente com base em eventos/condicoes dos clientes. As regras ficam salvas no banco e sao avaliadas client-side ao carregar o CRM, gerando alertas de clientes que se enquadram em cada gatilho.
 
-## Problemas Atuais Identificados
+## Gatilhos Disponiveis
 
-1. **Cupom generico no perfil do cliente**: O botao "Enviar Cupom" cria cupom fixo de 10% sem opcao de configurar tipo, valor, validade ou uso maximo
-2. **Mensagens sem personalizacao rica**: Templates usam apenas `{nome}`, mas nao incluem ultimo produto pedido, ticket medio, dias sem comprar, etc.
-3. **Tags sem sugestoes**: Campo de tags e completamente livre, sem tags pre-definidas para facilitar o uso
-4. **Falta de dados comportamentais no perfil**: Nao mostra dia/horario preferido, canal preferido (delivery/retirada/mesa), intervalo medio entre pedidos
-5. **Campanhas nao integradas com cupons existentes**: Nao permite selecionar cupom ja criado na pagina de Cupons
-6. **Sem variavel de personalizacao alem do nome**: Mensagens nao podem incluir ultimo produto, valor gasto, dias de ausencia
+1. **Pos-primeiro pedido** — cliente fez 1 pedido, enviar boas-vindas
+2. **Cliente inativo** — sem pedido ha X dias (configuravel)
+3. **Queda de frequencia** — cliente frequente que reduziu ritmo de compra
+4. **Aniversario de cliente** — X meses/1 ano desde o primeiro pedido
+5. **VIP sem compra recente** — top clientes que nao compram ha X dias
+6. **Após pedidos** — mensagem após a confirmação do pedido com um resumo do pedido
+7. **Atualização de status do pedido** — atualização do status do pedido
 
-## O Que Sera Implementado
+## O Que Sera Criado
 
-### 1. Dados Comportamentais Enriquecidos no Perfil
-Calcular e exibir no perfil do cliente:
-- **Dia da semana preferido** (ex: "Sexta-feira")
-- **Horario preferido** (ex: "19h-21h")
-- **Canal preferido** (Delivery, Retirada, Mesa)
-- **Intervalo medio entre pedidos** (em dias)
-- **Dias desde o ultimo pedido**
-- **Ultimo produto pedido** (nome e data)
-- **Forma de pagamento preferida**
+### 1. Tabela `campaign_automations`
 
-### 2. Dialog de Cupom Personalizado no Perfil
-Substituir o botao fixo "Enviar Cupom" por um dialog completo que permite:
-- Escolher tipo: percentual ou valor fixo
-- Definir valor do desconto
-- Definir validade (dias)
-- Definir uso maximo
-- Pedido minimo
-- Ou selecionar um cupom ja existente da pagina de Cupons
-- Preview da mensagem WhatsApp com o cupom antes de enviar
+Nova tabela para persistir as regras de automacao:
 
-### 3. Variaveis de Personalizacao nas Mensagens
-Adicionar variaveis alem de `{nome}`:
-- `{ultimo_produto}` — nome do ultimo item pedido
-- `{dias_ausente}` — dias desde o ultimo pedido
-- `{ticket_medio}` — ticket medio formatado
-- `{total_pedidos}` — numero de pedidos
-- `{dia_preferido}` — dia da semana que mais pede
+- `id`, `restaurant_id`, `name`, `trigger_type` (enum dos gatilhos acima)
+- `trigger_config` (jsonb: dias de inatividade, etc.)
+- `message_template` (texto com variaveis `{nome}`, `{dias_ausente}`, etc.)
+- `coupon_id` (opcional, cupom a anexar)
+- `is_active` (boolean)
+- `last_run_at` (timestamp, para evitar reenvios)
+- RLS por `restaurant_id`
 
-Exibir lista de variaveis disponiveis no CampaignDialog e no dialog de mensagem individual.
+### 2. Nova aba "Automacoes" no CRM
 
-### 4. Tags Pre-definidas com Sugestoes
-Oferecer tags sugeridas clicaveis:
-- "VIP", "Corporativo", "Alergia", "Vegano", "Reclamou", "Influenciador", "Aniversariante"
-- Manter campo livre para tags customizadas
+Interface para gerenciar regras:
 
-### 5. Mensagem Individual Personalizada no Perfil
-Alem do botao "Mensagem" que envia texto generico, abrir dialog com:
-- Template editavel pre-preenchido com variaveis do cliente
-- Preview com valores reais substituidos
-- Historico de mensagens/campanhas enviadas
+- Lista de automacoes ativas/inativas com toggle
+- Dialog para criar/editar automacao (nome, gatilho, config, mensagem, cupom)
+- Para cada automacao ativa, mostrar quantos clientes se enquadram agora
+- Botao "Executar Agora" que abre WhatsApp para os clientes elegíveis (mesmo fluxo das campanhas manuais)
 
-### 6. Integracao Campanhas com Cupons Existentes
-No CampaignDialog, adicionar opcao de:
-- Selecionar cupom existente ativo
-- Ou criar cupom novo inline (com mesmas opcoes do dialog de cupons)
-- Codigo do cupom inserido automaticamente na mensagem
+### 3. Logica de Avaliacao de Gatilhos
 
-## Arquivos a Modificar
+No `useCRM.ts`, funcao que avalia cada automacao contra a base de clientes:
 
-1. **`src/hooks/useCRM.ts`** — Adicionar calculo de dados comportamentais (dia preferido, horario, canal, intervalo, ultimo produto, forma de pagamento)
-2. **`src/components/admin/CustomerProfile.tsx`** — Novo card de comportamento, dialog de cupom personalizado, dialog de mensagem com variaveis, tags sugeridas
-3. **`src/components/admin/CampaignDialog.tsx`** — Variaveis de personalizacao, selecao de cupom existente, preview de mensagem
-4. **`src/hooks/useCRM.ts`** — Nova interface `CustomerBehavior` com campos enriquecidos
+- Filtra clientes que atendem ao gatilho
+- Exclui clientes que ja receberam essa automacao (via `customer_campaign_logs`)
+- Retorna lista de clientes elegíveis por automacao
+
+### 4. Componentes
+
+`**AutomationDialog.tsx**` — Dialog para criar/editar regra:
+
+- Selecao de gatilho com descricao
+- Config especifica do gatilho (ex: "dias sem comprar" para inatividade)
+- Template de mensagem com variaveis (reutiliza o pattern do CampaignDialog)
+- Selecao de cupom opcional
+- Preview da mensagem
+
+`**AutomationsTab.tsx**` — Aba no CRM:
+
+- Cards por automacao com status, gatilho, clientes elegíveis
+- Toggle ativar/desativar
+- Botao executar (abre WhatsApp em lote)
+
+## Arquivos a Criar/Modificar
+
+1. **Migration SQL** — Tabela `campaign_automations` com RLS
+2. `**src/components/admin/AutomationDialog.tsx**` (novo) — Dialog de criacao/edicao
+3. `**src/components/admin/AutomationsTab.tsx**` (novo) — Aba de automacoes
+4. `**src/hooks/useCRM.ts**` — Query de automacoes, funcao de avaliacao de gatilhos
+5. `**src/pages/admin/CRM.tsx**` — Adicionar aba "Automacoes" nas tabs
 
 ## Detalhes Tecnicos
 
-- Dados comportamentais calculados client-side a partir dos pedidos ja carregados (sem query adicional)
-- Query de cupons existentes via `supabase.from("coupons").select("*").eq("restaurant_id", rid).eq("is_active", true)` adicionada ao `useCRM` ou feita inline no dialog
-- Substituicao de variaveis feita com regex simples antes de montar o link `wa.me`
-- Nenhuma alteracao de schema necessaria — tudo reutiliza dados existentes
-
+- Avaliacao dos gatilhos e 100% client-side usando dados de pedidos ja carregados
+- Execucao via `wa.me` links (mesmo mecanismo das campanhas manuais)
+- Logs de envio registrados em `customer_campaign_logs` para evitar duplicatas
+- Sem cron jobs ou Edge Functions — o dono avalia e dispara manualmente ao acessar o CRM
+- Templates de mensagem reutilizam `replaceVariables` existente

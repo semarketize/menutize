@@ -141,6 +141,11 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
     };
   }, [restaurantId, selectedPhone, qc]);
 
+  // Propagate unread count to parent
+  useEffect(() => {
+    onUnreadChange?.(unreadCount);
+  }, [unreadCount, onUnreadChange]);
+
   // Clear unread when selecting a conversation
   const handleSelectConversation = (phone: string) => {
     setSelectedPhone(phone);

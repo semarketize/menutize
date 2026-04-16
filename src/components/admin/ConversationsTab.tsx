@@ -70,7 +70,7 @@ interface Conversation {
   lastType: string;
 }
 
-export function ConversationsTab({ restaurantId, customers, replaceVariables }: Props) {
+export function ConversationsTab({ restaurantId, customers, replaceVariables, onUnreadChange }: Props) {
   const [search, setSearch] = useState("");
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");

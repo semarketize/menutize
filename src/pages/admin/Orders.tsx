@@ -714,11 +714,11 @@ export default function Orders() {
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
 
                 {(selected as any).driver_id && (() => {
-                  const driver = activeDrivers.find((d) => d.id === (selected as any).driver_id);
+                  const driver = allDrivers.find((d) => d.id === (selected as any).driver_id);
                   return driver ? (
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Entregador</span>
-                      <Badge variant="secondary" className="text-xs">{driver.name}</Badge>
+                      <Badge variant="secondary" className="text-xs">{driver.name}{!driver.is_active ? " (inativo)" : ""}</Badge>
                     </div>
                   ) : null;
                 })()}

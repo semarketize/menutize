@@ -294,10 +294,54 @@ export default function Orders() {
     onMutate: ({ id }) => {
       setUpdatingOrderIds((current) => current.includes(id) ? current : [...current, id]);
     },
-    onSuccess: (updatedOrder) => {
+    onSuccess: async (updatedOrder) => {
       toast({ title: "Status atualizado!" });
       if (selected?.id === updatedOrder.id) {
         setSelected(updatedOrder);
+      }
+
+      // Auto-dispatch WhatsApp message if status_update automation is active
+      if (updatedOrder.customer_phone && restaurant) {
+        try {
+          const { data: automations } = await supabase
+            .from("campaign_automations")
+            .select("*")
+            .eq("restaurant_id", restaurant.id)
+            .eq("trigger_type", "status_update")
+            .eq("is_active", true)
+            .limit(1);
+
+          const automation = automations?.[0];
+          if (automation?.message_template) {
+            const statusLabelsMap: Record<string, string> = {
+              pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
+              ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+            };
+            let msg = (automation.message_template as string)
+              .replace(/\{nome\}/g, updatedOrder.customer_name || "Cliente")
+              .replace(/\{numero_pedido\}/g, String(updatedOrder.order_number))
+              .replace(/\{status_pedido\}/g, statusLabelsMap[updatedOrder.status] || updatedOrder.status)
+              .replace(/\{link_rastreamento\}/g, restaurant.slug ? `${window.location.origin}/menu/${restaurant.slug}/pedidos` : "");
+
+            const phone = updatedOrder.customer_phone.replace(/\D/g, "");
+            const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
+            window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+
+            // Log the message
+            await supabase.from("customer_messages").insert({
+              restaurant_id: restaurant.id,
+              customer_phone: updatedOrder.customer_phone,
+              customer_name: updatedOrder.customer_name,
+              direction: "outbound",
+              message_text: msg,
+              message_type: "automation",
+              source_id: automation.id,
+              status: "sent",
+            });
+          }
+        } catch (e) {
+          console.error("Auto-dispatch error:", e);
+        }
       }
     },
     onError: (error) => {

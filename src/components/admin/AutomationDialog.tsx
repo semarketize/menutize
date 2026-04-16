@@ -40,6 +40,9 @@ const messageVariables = [
   { var: "{ticket_medio}", desc: "Ticket médio" },
   { var: "{total_pedidos}", desc: "Nº pedidos" },
   { var: "{dia_preferido}", desc: "Dia preferido" },
+  { var: "{numero_pedido}", desc: "Nº pedido" },
+  { var: "{status_pedido}", desc: "Status" },
+  { var: "{link_rastreamento}", desc: "Link rastreamento" },
 ];
 
 interface AutomationData {

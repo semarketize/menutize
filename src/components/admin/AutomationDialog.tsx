@@ -21,6 +21,7 @@ const triggerTypes = [
   { value: "vip_inactive", label: "VIP sem compra recente", desc: "Top clientes que não compram há X dias", configLabel: "Dias sem comprar" },
   { value: "post_order", label: "Após pedidos", desc: "Mensagem após a confirmação do pedido", configLabel: "" },
   { value: "status_update", label: "Atualização de status", desc: "Quando o status do pedido muda", configLabel: "" },
+  { value: "abandoned_cart", label: "Carrinho abandonado", desc: "Cliente adicionou itens mas não finalizou o pedido", configLabel: "Minutos após abandono" },
 ];
 
 const defaultTemplates: Record<string, string> = {

@@ -6,6 +6,9 @@ verify_jwt = false
 [functions.mercadopago-create-card-payment]
 verify_jwt = false
 
+[functions.mercadopago-create-card-token-payment]
+verify_jwt = false
+
 [functions.mercadopago-check-payment]
 verify_jwt = false
 

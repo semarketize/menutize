@@ -7,19 +7,19 @@ export function HelmetIcon(props: SVGProps<SVGSVGElement>) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
       {...props}
     >
       {/* Helmet dome */}
-      <path d="M4 14c0-5.523 3.582-10 8-10s8 4.477 8 10" />
-      {/* Visor */}
-      <path d="M4 14h16" />
-      {/* Bottom of helmet / jaw */}
-      <path d="M4 14c0 2 1 4 3 5h10c2-1 3-3 3-5" />
-      {/* Visor shield */}
-      <path d="M6 14v-1c0-1.5 1-3 3-3.5" />
+      <path d="M3 15c0-6 4-11 9-11s9 5 9 11" />
+      {/* Chin guard */}
+      <path d="M3 15c0 1.5.5 3 2 4h2l1-1.5h8L17 19h2c1.5-1 2-2.5 2-4" />
+      {/* Visor line */}
+      <path d="M3 15h18" />
+      {/* Visor opening */}
+      <path d="M5 15v-2c0-1 .8-2.5 3-3.5c1.5-.7 3-1 4-1" />
     </svg>
   );
 }

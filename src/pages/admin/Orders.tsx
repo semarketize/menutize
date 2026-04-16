@@ -218,6 +218,21 @@ export default function Orders() {
     enabled: !!restaurant?.id && isAuthReady,
   });
 
+  // Fetch ALL drivers (including inactive) for order detail display
+  const { data: allDrivers = [] } = useQuery({
+    queryKey: ["delivery-drivers-all", restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("delivery_drivers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .order("name");
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!restaurant?.id && isAuthReady,
+  });
+
   const selectedPhone = selected?.customer_phone || null;
   const customerSummary = useQuery({
     queryKey: ["order-customer-summary", restaurant?.id, selectedPhone],
@@ -228,7 +243,7 @@ export default function Orders() {
         .select("total_amount, created_at, status")
         .eq("restaurant_id", restaurant!.id)
         .eq("customer_phone", selectedPhone!)
-        .in("status", ["confirmed", "preparing", "ready", "delivered"])
+        .in("status", ["confirmed", "preparing", "ready", "out_for_delivery", "delivered"])
         .order("created_at", { ascending: false });
       if (error) throw error;
       if (!data || data.length === 0) return null;
@@ -699,11 +714,11 @@ export default function Orders() {
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
 
                 {(selected as any).driver_id && (() => {
-                  const driver = activeDrivers.find((d) => d.id === (selected as any).driver_id);
+                  const driver = allDrivers.find((d) => d.id === (selected as any).driver_id);
                   return driver ? (
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Entregador</span>
-                      <Badge variant="secondary" className="text-xs">{driver.name}</Badge>
+                      <Badge variant="secondary" className="text-xs">{driver.name}{!driver.is_active ? " (inativo)" : ""}</Badge>
                     </div>
                   ) : null;
                 })()}

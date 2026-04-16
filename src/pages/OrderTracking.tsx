@@ -136,6 +136,20 @@ export default function OrderTracking() {
     enabled: !!order?.restaurant_id,
   });
 
+  const { data: driverData } = useQuery({
+    queryKey: ["tracking-driver", order?.driver_id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("delivery_drivers")
+        .select("name, phone, vehicle_type")
+        .eq("id", order!.driver_id!)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!order?.driver_id,
+  });
+
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const prevStatusRef = useRef<string | null>(null);
@@ -294,7 +308,7 @@ export default function OrderTracking() {
         <Card>
           <CardHeader><CardTitle className="text-base">Detalhes do Pedido</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            {order.customer_name && (
+             {order.customer_name && (
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Cliente</span>
                 <span>{order.customer_name}</span>
@@ -310,6 +324,13 @@ export default function OrderTracking() {
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Endereço</span>
                 <span className="text-right max-w-[200px]">{order.delivery_address}</span>
+              </div>
+            )}
+            {/* Driver info for out_for_delivery */}
+            {order.driver_id && driverData && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Entregador</span>
+                <span className="font-medium">{driverData.name}</span>
               </div>
             )}
             <Separator />

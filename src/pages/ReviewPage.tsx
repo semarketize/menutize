@@ -76,8 +76,10 @@ export default function ReviewPage() {
             <Button
               asChild
               variant="outline"
-              className="border-2"
+              className="border-2 bg-white hover:bg-white"
               style={{ borderColor: primaryColor, color: primaryColor }}
+              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = `${primaryColor}0d`)}
+              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#ffffff")}
             >
               <Link to={`/menu/${slugOrId}/delivery`}>Voltar ao cardápio</Link>
             </Button>
@@ -90,7 +92,14 @@ export default function ReviewPage() {
   return (
     <div className="min-h-screen bg-[#fafafa] p-4" style={{ "--menu-primary": primaryColor } as React.CSSProperties}>
       <div className="max-w-md mx-auto space-y-4">
-        <Button variant="ghost" asChild>
+        <Button
+          variant="ghost"
+          asChild
+          className="hover:bg-transparent"
+          style={{ color: primaryColor }}
+          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = `${primaryColor}0d`)}
+          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+        >
           <Link to={`/menu/${slugOrId}/pedido/${orderId}`}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Voltar
           </Link>

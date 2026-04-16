@@ -198,7 +198,8 @@ export default function Orders() {
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
   const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
   const [deletingOrderIds, setDeletingOrderIds] = useState<string[]>([]);
-
+  const [driverDialogOrder, setDriverDialogOrder] = useState<Order | null>(null);
+  const [selectedDriverId, setSelectedDriverId] = useState<string>("");
   const isAuthReady = !!user && !!session && !authLoading;
 
   const selectedPhone = selected?.customer_phone || null;

@@ -36,9 +36,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarFooter,
-  useSidebar,
 } from "@/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
@@ -85,8 +83,6 @@ const menuGroups = [
 ];
 
 export function AdminSidebar() {
-  const { state } = useSidebar();
-  const collapsed = state === "collapsed";
   const { signOut, isSuperAdmin, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
   const { restaurant, toggleManualClose, isTogglingClose } = useRestaurant();
@@ -114,49 +110,35 @@ export function AdminSidebar() {
     }
   };
 
-  const renderNavLink = (item: { title: string; url: string; icon: any }) => {
-    const link = (
-      <NavLink
-        to={item.url}
-        end={item.url === "/admin"}
-        className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
-        activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
-      >
-        <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
-        {!collapsed && <span>{item.title}</span>}
-        {item.url === "/admin/orders" && pendingCount > 0 && (
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
-            {pendingCount > 99 ? "99+" : pendingCount}
-          </span>
-        )}
-      </NavLink>
-    );
-
-    return (
-      <SidebarMenuItem key={item.title}>
-        <SidebarMenuButton asChild>
-          {collapsed ? (
-            <Tooltip>
-              <TooltipTrigger asChild>{link}</TooltipTrigger>
-              <TooltipContent side="right">{item.title}</TooltipContent>
-            </Tooltip>
-          ) : (
-            link
+  const renderNavLink = (item: { title: string; url: string; icon: any }) => (
+    <SidebarMenuItem key={item.title}>
+      <SidebarMenuButton asChild>
+        <NavLink
+          to={item.url}
+          end={item.url === "/admin"}
+          className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
+          activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
+        >
+          <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
+          <span>{item.title}</span>
+          {item.url === "/admin/orders" && pendingCount > 0 && (
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
+              {pendingCount > 99 ? "99+" : pendingCount}
+            </span>
           )}
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    );
-  };
+        </NavLink>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar>
       <SidebarContent>
         {/* Logo */}
         <SidebarGroup>
           <SidebarGroupLabel className="px-4 pt-5 pb-2 mb-0">
             <div className="transition-all duration-300">
-              {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
-              {collapsed && <span className="text-lg font-bold text-primary">M</span>}
+              <img src={logo} alt="Menutize" className="h-9" />
             </div>
           </SidebarGroupLabel>
         </SidebarGroup>
@@ -166,7 +148,7 @@ export function AdminSidebar() {
         </div>
 
         {/* Restaurant name + status */}
-        {restaurant && !collapsed && (
+        {restaurant && (
           <div className="px-3 pt-1 pb-2">
             <div className="flex items-center gap-2.5 bg-sidebar-accent/40 rounded-lg p-2.5">
               {restaurant.logo_url ? (
@@ -188,21 +170,13 @@ export function AdminSidebar() {
                 )}
               </div>
               {isOpen !== null && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div>
-                      <Switch
-                        checked={isOpen}
-                        onCheckedChange={handleToggleOpen}
-                        disabled={isTogglingClose}
-                        className="scale-75 data-[state=checked]:bg-success"
-                      />
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" className="text-xs">
-                    {isOpen ? "Fechar restaurante agora" : "Abrir restaurante agora"}
-                  </TooltipContent>
-                </Tooltip>
+                <Switch
+                  checked={isOpen}
+                  onCheckedChange={handleToggleOpen}
+                  disabled={isTogglingClose}
+                  className="scale-75 data-[state=checked]:bg-success"
+                  title={isOpen ? "Fechar restaurante agora" : "Abrir restaurante agora"}
+                />
               )}
             </div>
           </div>
@@ -215,11 +189,9 @@ export function AdminSidebar() {
         {/* Grouped menu items */}
         {menuGroups.map((group) => (
           <SidebarGroup key={group.label} className="py-0">
-            {!collapsed && (
-              <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
-                {group.label}
-              </SidebarGroupLabel>
-            )}
+            <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
+              {group.label}
+            </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="space-y-0.5 px-2">
                 {group.items.map(renderNavLink)}
@@ -230,11 +202,9 @@ export function AdminSidebar() {
 
         {/* Settings + Preview */}
         <SidebarGroup className="py-0">
-          {!collapsed && (
-            <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
-              Conta
-            </SidebarGroupLabel>
-          )}
+          <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
+            Conta
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="space-y-0.5 px-2">
               {renderNavLink({ title: "Configurações", url: "/admin/restaurant", icon: Settings })}
@@ -254,7 +224,7 @@ export function AdminSidebar() {
               <SidebarMenuButton asChild>
                 <NavLink to="/superadmin" className="sidebar-item-glow hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
                   <Shield className="mr-3 h-[18px] w-[18px]" />
-                  {!collapsed && <span>Super Admin</span>}
+                  <span>Super Admin</span>
                 </NavLink>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -265,14 +235,14 @@ export function AdminSidebar() {
                 <Avatar className="h-5 w-5 mr-3">
                   <AvatarFallback className="text-[10px] bg-primary/10 text-primary">{userInitial}</AvatarFallback>
                 </Avatar>
-                {!collapsed && <span className="truncate">{user?.email || "Meu Perfil"}</span>}
+                <span className="truncate">{user?.email || "Meu Perfil"}</span>
               </NavLink>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton onClick={signOut} className="text-sidebar-foreground/70 hover:text-sidebar-foreground py-2 px-3 text-[13px] transition-colors duration-200">
               <LogOut className="mr-3 h-[18px] w-[18px]" />
-              {!collapsed && <span>Sair</span>}
+              <span>Sair</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

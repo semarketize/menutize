@@ -60,7 +60,7 @@ function AdminHeaderContent() {
   return (
     <>
       <header className="admin-header-gradient h-14 flex items-center px-4 md:px-6 gap-3 sticky top-0 z-10">
-        <SidebarTrigger />
+        {isMobile && <SidebarTrigger />}
 
         {/* Greeting + page title */}
         <div className="flex flex-col min-w-0">

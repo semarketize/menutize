@@ -243,7 +243,7 @@ export default function Orders() {
         .select("total_amount, created_at, status")
         .eq("restaurant_id", restaurant!.id)
         .eq("customer_phone", selectedPhone!)
-        .in("status", ["confirmed", "preparing", "ready", "delivered"])
+        .in("status", ["confirmed", "preparing", "ready", "out_for_delivery", "delivered"])
         .order("created_at", { ascending: false });
       if (error) throw error;
       if (!data || data.length === 0) return null;

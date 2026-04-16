@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      campaign_automations: {
+        Row: {
+          coupon_id: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          last_run_at: string | null
+          message_template: string | null
+          name: string
+          restaurant_id: string
+          trigger_config: Json
+          trigger_type: string
+          updated_at: string
+        }
+        Insert: {
+          coupon_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_run_at?: string | null
+          message_template?: string | null
+          name: string
+          restaurant_id: string
+          trigger_config?: Json
+          trigger_type?: string
+          updated_at?: string
+        }
+        Update: {
+          coupon_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_run_at?: string | null
+          message_template?: string | null
+          name?: string
+          restaurant_id?: string
+          trigger_config?: Json
+          trigger_type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       cash_movements: {
         Row: {
           amount: number

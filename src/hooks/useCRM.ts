@@ -331,7 +331,7 @@ export function useCRM() {
         .filter((l: any) => {
           // Check if this log belongs to a campaign created by this automation
           const campaign = (campaignsQuery.data || []).find((c: any) => c.id === l.campaign_id);
-          return campaign?.target_segment?.automation_id === automation.id;
+          return campaign?.target_segment && typeof campaign.target_segment === 'object' && !Array.isArray(campaign.target_segment) && (campaign.target_segment as any).automation_id === automation.id;
         })
         .map((l: any) => l.customer_phone)
     );

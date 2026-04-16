@@ -16,7 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -120,6 +120,33 @@ function formatElapsed(mins: number): string {
   return m > 0 ? `${h}h${m}min` : `${h}h`;
 }
 
+const paymentMethodConfig: Record<string, { icon: any; bg: string; color: string; label: string }> = {
+  pix: { icon: QrCode, bg: "bg-emerald-100", color: "text-emerald-700", label: "PIX" },
+  credit_card: { icon: CreditCard, bg: "bg-blue-100", color: "text-blue-700", label: "Cartão de Crédito" },
+  debit_card: { icon: CreditCard, bg: "bg-sky-100", color: "text-sky-700", label: "Cartão de Débito" },
+  cash: { icon: Banknote, bg: "bg-gray-100", color: "text-gray-700", label: "Dinheiro" },
+  other: { icon: Wallet, bg: "bg-violet-100", color: "text-violet-700", label: "Outro" },
+};
+
+function PaymentMethodIcon({ method, size = "sm" }: { method: string | null | undefined; size?: "sm" | "md" }) {
+  const cfg = method ? paymentMethodConfig[method] : null;
+  const Icon = cfg?.icon || HelpCircle;
+  const bg = cfg?.bg || "bg-muted";
+  const color = cfg?.color || "text-muted-foreground";
+  const label = cfg?.label || "Não definido";
+  const dim = size === "md" ? "h-6 w-6" : "h-5 w-5";
+  const iconDim = size === "md" ? "h-3.5 w-3.5" : "h-3 w-3";
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-full ${dim} ${bg} ${color} shrink-0`}
+      title={label}
+      aria-label={label}
+    >
+      <Icon className={iconDim} />
+    </span>
+  );
+}
+
 function KanbanCard({ order, onView, onAdvance, isPending }: {
   order: Order; onView: () => void; onAdvance?: () => void; isPending: boolean;
 }) {
@@ -131,7 +158,7 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
   return (
     <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]} ${isUrgent ? "!border-destructive ring-2 ring-destructive/20 animate-pulse" : ""}`}>
       <div className="flex items-center justify-between">
-        <span className="font-bold text-sm">#{order.order_number}</span>
+        <span className="font-bold text-sm flex items-center gap-1.5"><PaymentMethodIcon method={order.payment_method} />#{order.order_number}</span>
         <span className={`text-xs flex items-center gap-1 ${isUrgent ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
           <Clock className="h-3 w-3" />
           {formatElapsed(elapsed)}
@@ -592,7 +619,7 @@ export default function Orders() {
 
                   return (
                     <TableRow key={o.id} className="admin-table-row">
-                      <TableCell className="font-medium text-sm">#{o.order_number}</TableCell>
+                      <TableCell className="font-medium text-sm"><span className="inline-flex items-center gap-2"><PaymentMethodIcon method={o.payment_method} />#{o.order_number}</span></TableCell>
                       <TableCell className="text-sm">{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
                       <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
                       <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
@@ -687,7 +714,7 @@ export default function Orders() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center justify-between">
-                  <span>Pedido #{selected.order_number}</span>
+                  <span className="flex items-center gap-2"><PaymentMethodIcon method={selected.payment_method} size="md" />Pedido #{selected.order_number}</span>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(selected)}>
                       <Printer className="h-4 w-4" />

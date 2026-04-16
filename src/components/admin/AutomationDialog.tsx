@@ -32,6 +32,7 @@ const defaultTemplates: Record<string, string> = {
   vip_inactive: "Olá {nome}! 👑 Como cliente VIP, sentimos muito sua falta! Faz {dias_ausente} dias desde o último pedido. Volte e aproveite um benefício exclusivo!",
   post_order: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido!\n\n📋 *Itens:*\n{itens_pedido}\n\n💰 *Total:* {valor_total}\n{endereco_entrega}\n\n📍 {link_localizacao}\n\n🔗 Acompanhe: {link_rastreamento}",
   status_update: "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}",
+  abandoned_cart: "Olá {nome}! 🛒 Você deixou itens no carrinho! Finalize seu pedido antes que esgote. Estamos te esperando! 😊",
 };
 
 const messageVariables = [

@@ -131,6 +131,9 @@ export default function Checkout() {
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
   const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
 
+  const schedulingConfig = (restaurant as any)?.scheduling_config as { enabled?: boolean; min_advance_hours?: number; max_advance_days?: number; slot_interval_minutes?: number } | null;
+  const schedulingEnabled = schedulingConfig?.enabled ?? false;
+
   const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
   const hasZones = isDelivery && deliveryZones.length > 0;
 

@@ -176,7 +176,7 @@ export function useCRM() {
         name: "Confirmação de Pedido",
         trigger_type: "post_order",
         trigger_config: { is_default: true },
-        message_template: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido! Acompanhe pelo link: {link_rastreamento}",
+        message_template: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido!\n\n📋 *Itens:*\n{itens_pedido}\n\n💰 *Total:* {valor_total}\n{endereco_entrega}\n\n📍 {link_localizacao}\n\n🔗 Acompanhe: {link_rastreamento}",
         is_active: true,
       });
     }
@@ -433,7 +433,7 @@ export function useCRM() {
     });
   };
 
-  const replaceVariables = (template: string, customer: CRMCustomer, orderContext?: { orderNumber?: number; status?: string; slug?: string }): string => {
+  const replaceVariables = (template: string, customer: CRMCustomer, orderContext?: { orderNumber?: number; status?: string; slug?: string; items?: any[]; totalAmount?: number; address?: string; locationLink?: string }): string => {
     const behavior = getCustomerBehavior(customer.phone);
     const formatCurrency = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -442,6 +442,7 @@ export function useCRM() {
       ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
     };
     const trackingLink = orderContext?.slug ? `${window.location.origin}/menu/${orderContext.slug}/pedidos` : "";
+    const itemsText = orderContext?.items?.map((item: any) => `• ${item.quantity}x ${item.name} — ${formatCurrency(item.price * item.quantity)}`).join("\n") || "";
 
     return template
       .replace(/\{nome\}/g, customer.name)
@@ -452,7 +453,11 @@ export function useCRM() {
       .replace(/\{dia_preferido\}/g, behavior.preferredDay)
       .replace(/\{numero_pedido\}/g, orderContext?.orderNumber ? String(orderContext.orderNumber) : "")
       .replace(/\{status_pedido\}/g, orderContext?.status ? (statusLabels[orderContext.status] || orderContext.status) : "")
-      .replace(/\{link_rastreamento\}/g, trackingLink);
+      .replace(/\{link_rastreamento\}/g, trackingLink)
+      .replace(/\{itens_pedido\}/g, itemsText)
+      .replace(/\{valor_total\}/g, orderContext?.totalAmount ? formatCurrency(orderContext.totalAmount) : "")
+      .replace(/\{endereco_entrega\}/g, orderContext?.address || "")
+      .replace(/\{link_localizacao\}/g, orderContext?.locationLink || "");
   };
 
   // Recurrence diagnostics

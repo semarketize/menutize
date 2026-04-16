@@ -826,6 +826,33 @@ export default function Orders() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Driver Selection Dialog */}
+      <Dialog open={!!driverDialogOrder} onOpenChange={(open) => !open && setDriverDialogOrder(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Selecionar Entregador</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Pedido #{driverDialogOrder?.order_number} — escolha o entregador para esta entrega.
+          </p>
+          <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
+            <SelectTrigger><SelectValue placeholder="Selecione um entregador" /></SelectTrigger>
+            <SelectContent>
+              {activeDrivers.map((d) => (
+                <SelectItem key={d.id} value={d.id}>{d.name}{d.phone ? ` · ${d.phone}` : ""}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDriverDialogOrder(null)}>Cancelar</Button>
+            <Button onClick={confirmDriverAndAdvance} disabled={updateStatus.isPending}>
+              {updateStatus.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Confirmar Saída
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

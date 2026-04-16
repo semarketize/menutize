@@ -248,6 +248,7 @@ export default function CRM() {
               restaurantId={crm.restaurant.id}
               customers={crm.customers}
               replaceVariables={crm.replaceVariables}
+              onUnreadChange={setUnreadMessages}
             />
           )}
         </TabsContent>

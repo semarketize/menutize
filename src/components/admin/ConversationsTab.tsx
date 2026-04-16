@@ -5,6 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { CRMCustomer } from "@/hooks/useCRM";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,9 +15,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { cn } from "@/lib/utils";
 import {
   MessageCircle, Search, Send, Megaphone, Zap, Ticket, User,
-  ArrowLeft, Eye,
+  ArrowLeft, Eye, CalendarIcon, Filter, X,
 } from "lucide-react";
 
 const typeIcons: Record<string, any> = {
@@ -75,6 +79,9 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
+  const [filterType, setFilterType] = useState<string>("all");
+  const [dateFrom, setDateFrom] = useState<Date | undefined>();
+  const [dateTo, setDateTo] = useState<Date | undefined>();
   const chatEndRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const qc = useQueryClient();
@@ -176,11 +183,52 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
       .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
   }, [messages, customers]);
 
+  // Filter messages by type and period before grouping into conversations
+  const filteredMessages = useMemo(() => {
+    let filtered = messages;
+    if (filterType !== "all") {
+      filtered = filtered.filter(m => m.message_type === filterType);
+    }
+    if (dateFrom) {
+      const from = new Date(dateFrom);
+      from.setHours(0, 0, 0, 0);
+      filtered = filtered.filter(m => new Date(m.created_at) >= from);
+    }
+    if (dateTo) {
+      const to = new Date(dateTo);
+      to.setHours(23, 59, 59, 999);
+      filtered = filtered.filter(m => new Date(m.created_at) <= to);
+    }
+    return filtered;
+  }, [messages, filterType, dateFrom, dateTo]);
+
+  // Re-derive conversations from filtered messages
+  const filteredConvos = useMemo<Conversation[]>(() => {
+    const map = new Map<string, Message[]>();
+    for (const m of filteredMessages) {
+      if (!map.has(m.customer_phone)) map.set(m.customer_phone, []);
+      map.get(m.customer_phone)!.push(m);
+    }
+    return Array.from(map.entries())
+      .map(([phone, msgs]) => {
+        const latest = msgs[0];
+        return {
+          phone,
+          name: latest.customer_name || customers.find(c => c.phone === phone)?.name || phone,
+          lastMessage: latest.message_text,
+          lastMessageAt: latest.created_at,
+          messageCount: msgs.length,
+          lastType: latest.message_type,
+        };
+      })
+      .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+  }, [filteredMessages, customers]);
+
   const filteredConversations = useMemo(() => {
-    if (!search.trim()) return conversations;
+    if (!search.trim()) return filteredConvos;
     const q = search.toLowerCase();
-    return conversations.filter(c => c.name.toLowerCase().includes(q) || c.phone.includes(q));
-  }, [conversations, search]);
+    return filteredConvos.filter(c => c.name.toLowerCase().includes(q) || c.phone.includes(q));
+  }, [filteredConvos, search]);
 
   const selectedMessages = useMemo(() => {
     if (!selectedPhone) return [];
@@ -257,7 +305,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
     <div className="flex h-[calc(100vh-280px)] min-h-[500px] border rounded-lg overflow-hidden bg-background">
       {/* Conversation List */}
       <div className={`w-full md:w-80 lg:w-96 border-r flex flex-col shrink-0 ${selectedPhone ? "hidden md:flex" : "flex"}`}>
-        <div className="p-3 border-b">
+        <div className="p-3 border-b space-y-2">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
@@ -266,6 +314,67 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
               onChange={e => setSearch(e.target.value)}
               className="pl-9 h-9"
             />
+          </div>
+          {/* Filters */}
+          <div className="flex gap-2">
+            <Select value={filterType} onValueChange={setFilterType}>
+              <SelectTrigger className="h-8 text-xs flex-1">
+                <Filter className="h-3 w-3 mr-1" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os tipos</SelectItem>
+                <SelectItem value="campaign">Campanha</SelectItem>
+                <SelectItem value="automation">Automação</SelectItem>
+                <SelectItem value="manual">Manual</SelectItem>
+                <SelectItem value="coupon">Cupom</SelectItem>
+                <SelectItem value="reply">Resposta</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className={cn("h-8 text-xs gap-1", dateFrom && "border-primary text-primary")}>
+                  <CalendarIcon className="h-3 w-3" />
+                  {dateFrom ? format(dateFrom, "dd/MM") : "De"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={dateFrom}
+                  onSelect={setDateFrom}
+                  initialFocus
+                  className={cn("p-3 pointer-events-auto")}
+                  locale={ptBR}
+                />
+              </PopoverContent>
+            </Popover>
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className={cn("h-8 text-xs gap-1", dateTo && "border-primary text-primary")}>
+                  <CalendarIcon className="h-3 w-3" />
+                  {dateTo ? format(dateTo, "dd/MM") : "Até"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={dateTo}
+                  onSelect={setDateTo}
+                  initialFocus
+                  className={cn("p-3 pointer-events-auto")}
+                  locale={ptBR}
+                />
+              </PopoverContent>
+            </Popover>
+
+            {(filterType !== "all" || dateFrom || dateTo) && (
+              <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => { setFilterType("all"); setDateFrom(undefined); setDateTo(undefined); }}>
+                <X className="h-3 w-3" />
+              </Button>
+            )}
           </div>
         </div>
         <ScrollArea className="flex-1">

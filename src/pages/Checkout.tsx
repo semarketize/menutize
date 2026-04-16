@@ -1002,6 +1002,42 @@ export default function Checkout() {
         </div>
       </div>
     </div>
+
+    <CardPaymentModal
+      open={cardModalOpen}
+      onOpenChange={(v) => {
+        if (!v && cardOrderId) {
+          // Cancelado pelo usuário: marca pedido como falha
+          supabase.from("orders")
+            .update({ payment_status: "failed", status: "cancelled" } as any)
+            .eq("id", cardOrderId)
+            .then(() => {});
+          toast.info("Pagamento cancelado", { description: "Seu pedido foi cancelado." });
+        }
+        setCardModalOpen(v);
+        if (!v) {
+          setCardInvoiceUrl(null);
+          setCardOrderId(null);
+        }
+      }}
+      invoiceUrl={cardInvoiceUrl}
+      orderId={cardOrderId}
+      onPaid={() => {
+        const oid = cardOrderId;
+        setCardModalOpen(false);
+        setCardInvoiceUrl(null);
+        setCardOrderId(null);
+        clearCart();
+        toast.success("Pagamento aprovado!");
+        if (oid) navigate(`/menu/${slugOrId}/pedido/${oid}`);
+      }}
+      onFailed={(reason) => {
+        setCardModalOpen(false);
+        setCardInvoiceUrl(null);
+        setCardOrderId(null);
+        toast.error("Pagamento não concluído", { description: reason });
+      }}
+    />
     </MenuThemeProvider>
   );
 }

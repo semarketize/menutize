@@ -459,27 +459,37 @@ export default function Checkout() {
         localStorage.setItem(storageKey, JSON.stringify([newEntry, ...existing].slice(0, 10)));
       } catch { /* ignore storage errors */ }
 
-      clearCart();
-
-      // Se PIX, dispara cobrança Asaas e vai para tela de pagamento
+      // Se PIX, dispara cobrança Asaas ANTES de limpar o carrinho
       if ((isDelivery || isPickup) && values.payment_method === "pix") {
         try {
-          const { error: payErr } = await supabase.functions.invoke("asaas-create-pix-payment", {
+          const { data: payData, error: payErr } = await supabase.functions.invoke("asaas-create-pix-payment", {
             body: {
               order_id: data.id,
               customer_name: values.customer_name,
               customer_phone: values.customer_phone,
+              customer_cpf: values.customer_cpf,
             },
           });
           if (payErr) throw payErr;
+          if (payData && payData.success === false) {
+            throw new Error(payData.error || "Erro ao gerar PIX");
+          }
+          clearCart();
           navigate(`/menu/${slugOrId}/pagamento/${data.id}`);
           return;
         } catch (e: any) {
-          toast.error("Não foi possível gerar o PIX", { description: e.message });
-          // Continua pro tracking mesmo assim (admin pode tratar manual)
+          // Marca pedido como falha de pagamento (mantém para o admin tratar)
+          await supabase
+            .from("orders")
+            .update({ payment_status: "failed" } as any)
+            .eq("id", data.id);
+          const friendlyMsg = e?.context?.error || e?.message || "Tente novamente ou escolha outro método.";
+          toast.error("Não foi possível gerar o PIX", { description: friendlyMsg });
+          return;
         }
       }
 
+      clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast.error("Erro ao enviar pedido", { description: err.message });

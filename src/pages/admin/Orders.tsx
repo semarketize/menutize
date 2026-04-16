@@ -218,6 +218,21 @@ export default function Orders() {
     enabled: !!restaurant?.id && isAuthReady,
   });
 
+  // Fetch ALL drivers (including inactive) for order detail display
+  const { data: allDrivers = [] } = useQuery({
+    queryKey: ["delivery-drivers-all", restaurant?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("delivery_drivers")
+        .select("*")
+        .eq("restaurant_id", restaurant!.id)
+        .order("name");
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!restaurant?.id && isAuthReady,
+  });
+
   const selectedPhone = selected?.customer_phone || null;
   const customerSummary = useQuery({
     queryKey: ["order-customer-summary", restaurant?.id, selectedPhone],

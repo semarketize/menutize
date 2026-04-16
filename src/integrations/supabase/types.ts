@@ -1170,6 +1170,17 @@ export type Database = {
         Args: { _customer_phone: string; _restaurant_id: string }
         Returns: Json
       }
+      search_orders_by_phone_digits: {
+        Args: { _digits: string; _restaurant_id: string }
+        Returns: {
+          created_at: string
+          id: string
+          order_number: number
+          order_type: Database["public"]["Enums"]["order_type"]
+          status: Database["public"]["Enums"]["order_status"]
+          total_amount: number
+        }[]
+      }
       use_coupon: { Args: { _coupon_id: string }; Returns: undefined }
       validate_coupon: {
         Args: { _code: string; _order_subtotal: number; _restaurant_id: string }

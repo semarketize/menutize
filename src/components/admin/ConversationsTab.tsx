@@ -1,0 +1,382 @@
+import { useState, useMemo, useRef, useEffect } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
+import { EmptyState } from "@/components/admin/EmptyState";
+import { CRMCustomer } from "@/hooks/useCRM";
+import { supabase } from "@/integrations/supabase/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import {
+  MessageCircle, Search, Send, Megaphone, Zap, Ticket, User,
+  ArrowLeft, Eye,
+} from "lucide-react";
+
+const typeIcons: Record<string, any> = {
+  campaign: Megaphone,
+  automation: Zap,
+  coupon: Ticket,
+  manual: MessageCircle,
+  reply: MessageCircle,
+};
+
+const typeLabels: Record<string, string> = {
+  campaign: "Campanha",
+  automation: "Automação",
+  coupon: "Cupom",
+  manual: "Manual",
+  reply: "Resposta",
+};
+
+const messageVariables = [
+  { var: "{nome}", desc: "Nome" },
+  { var: "{ultimo_produto}", desc: "Último produto" },
+  { var: "{dias_ausente}", desc: "Dias ausente" },
+  { var: "{ticket_medio}", desc: "Ticket médio" },
+  { var: "{total_pedidos}", desc: "Nº pedidos" },
+  { var: "{dia_preferido}", desc: "Dia preferido" },
+];
+
+interface Props {
+  restaurantId: string;
+  customers: CRMCustomer[];
+  replaceVariables: (template: string, customer: CRMCustomer) => string;
+}
+
+interface Message {
+  id: string;
+  customer_phone: string;
+  customer_name: string | null;
+  direction: string;
+  message_text: string;
+  message_type: string;
+  source_id: string | null;
+  status: string;
+  created_at: string;
+}
+
+interface Conversation {
+  phone: string;
+  name: string;
+  lastMessage: string;
+  lastMessageAt: string;
+  messageCount: number;
+  lastType: string;
+}
+
+export function ConversationsTab({ restaurantId, customers, replaceVariables }: Props) {
+  const [search, setSearch] = useState("");
+  const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
+  const [newMessage, setNewMessage] = useState("");
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const qc = useQueryClient();
+
+  const messagesQuery = useQuery({
+    queryKey: ["crm-messages", restaurantId],
+    enabled: !!restaurantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_messages")
+        .select("*")
+        .eq("restaurant_id", restaurantId)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      return (data || []) as Message[];
+    },
+    staleTime: 1000 * 60,
+  });
+
+  const messages = messagesQuery.data || [];
+
+  // Group messages into conversations
+  const conversations = useMemo<Conversation[]>(() => {
+    const map = new Map<string, Message[]>();
+    for (const m of messages) {
+      if (!map.has(m.customer_phone)) map.set(m.customer_phone, []);
+      map.get(m.customer_phone)!.push(m);
+    }
+    return Array.from(map.entries())
+      .map(([phone, msgs]) => {
+        const latest = msgs[0]; // already sorted desc
+        return {
+          phone,
+          name: latest.customer_name || customers.find(c => c.phone === phone)?.name || phone,
+          lastMessage: latest.message_text,
+          lastMessageAt: latest.created_at,
+          messageCount: msgs.length,
+          lastType: latest.message_type,
+        };
+      })
+      .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+  }, [messages, customers]);
+
+  const filteredConversations = useMemo(() => {
+    if (!search.trim()) return conversations;
+    const q = search.toLowerCase();
+    return conversations.filter(c => c.name.toLowerCase().includes(q) || c.phone.includes(q));
+  }, [conversations, search]);
+
+  const selectedMessages = useMemo(() => {
+    if (!selectedPhone) return [];
+    return messages.filter(m => m.customer_phone === selectedPhone).reverse(); // chronological
+  }, [messages, selectedPhone]);
+
+  const selectedCustomer = customers.find(c => c.phone === selectedPhone);
+
+  // Scroll to bottom when messages change
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [selectedMessages.length]);
+
+  const handleSendMessage = async () => {
+    if (!newMessage.trim() || !selectedPhone) return;
+    const customer = customers.find(c => c.phone === selectedPhone);
+    const resolvedMsg = customer ? replaceVariables(newMessage, customer) : newMessage;
+
+    // Save to DB
+    const { error } = await supabase.from("customer_messages").insert({
+      restaurant_id: restaurantId,
+      customer_phone: selectedPhone,
+      customer_name: customer?.name || null,
+      direction: "outbound",
+      message_text: resolvedMsg,
+      message_type: "manual",
+      status: "sent",
+    });
+    if (error) {
+      toast.error("Erro ao registrar mensagem");
+      return;
+    }
+
+    // Open WhatsApp
+    const phone = selectedPhone.replace(/\D/g, "");
+    const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
+    window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(resolvedMsg)}`, "_blank");
+
+    qc.invalidateQueries({ queryKey: ["crm-messages"] });
+    setNewMessage("");
+    toast.success("Mensagem enviada e registrada");
+  };
+
+  // Group messages by date
+  const groupedMessages = useMemo(() => {
+    const groups: { date: string; messages: Message[] }[] = [];
+    let currentDate = "";
+    for (const m of selectedMessages) {
+      const date = format(new Date(m.created_at), "dd/MM/yyyy");
+      if (date !== currentDate) {
+        currentDate = date;
+        groups.push({ date, messages: [] });
+      }
+      groups[groups.length - 1].messages.push(m);
+    }
+    return groups;
+  }, [selectedMessages]);
+
+  const previewMessage = selectedCustomer
+    ? replaceVariables(newMessage, selectedCustomer)
+    : newMessage;
+
+  if (conversations.length === 0 && !messagesQuery.isLoading) {
+    return (
+      <EmptyState
+        icon={<MessageCircle className="h-10 w-10" />}
+        title="Nenhuma conversa ainda"
+        description="As conversas aparecerão aqui quando você enviar mensagens via campanhas, automações ou perfil do cliente."
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-[calc(100vh-280px)] min-h-[500px] border rounded-lg overflow-hidden bg-background">
+      {/* Conversation List */}
+      <div className={`w-full md:w-80 lg:w-96 border-r flex flex-col shrink-0 ${selectedPhone ? "hidden md:flex" : "flex"}`}>
+        <div className="p-3 border-b">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Buscar conversa..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="pl-9 h-9"
+            />
+          </div>
+        </div>
+        <ScrollArea className="flex-1">
+          {filteredConversations.map(c => {
+            const TypeIcon = typeIcons[c.lastType] || MessageCircle;
+            const isSelected = c.phone === selectedPhone;
+            return (
+              <div
+                key={c.phone}
+                className={`flex items-start gap-3 p-3 cursor-pointer border-b transition-colors ${isSelected ? "bg-primary/5" : "hover:bg-muted/50"}`}
+                onClick={() => setSelectedPhone(c.phone)}
+              >
+                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                  <User className="h-5 w-5 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <p className="font-medium text-sm truncate">{c.name}</p>
+                    <span className="text-[10px] text-muted-foreground whitespace-nowrap ml-2">
+                      {format(new Date(c.lastMessageAt), "dd/MM HH:mm")}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <TypeIcon className="h-3 w-3 text-muted-foreground shrink-0" />
+                    <p className="text-xs text-muted-foreground truncate">{c.lastMessage}</p>
+                  </div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <Badge variant="secondary" className="text-[9px]">{c.messageCount} msg</Badge>
+                    <Badge variant="outline" className="text-[9px]">{typeLabels[c.lastType] || c.lastType}</Badge>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </ScrollArea>
+      </div>
+
+      {/* Chat Panel */}
+      <div className={`flex-1 flex flex-col ${!selectedPhone ? "hidden md:flex" : "flex"}`}>
+        {selectedPhone ? (
+          <>
+            {/* Chat Header */}
+            <div className="flex items-center gap-3 px-4 py-3 border-b bg-muted/20">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 md:hidden"
+                onClick={() => setSelectedPhone(null)}
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+              <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center">
+                <User className="h-4 w-4 text-primary" />
+              </div>
+              <div className="flex-1">
+                <p className="font-medium text-sm">
+                  {selectedCustomer?.name || selectedPhone}
+                </p>
+                <p className="text-[11px] text-muted-foreground">{selectedPhone}</p>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const phone = selectedPhone.replace(/\D/g, "");
+                  const full = phone.startsWith("55") ? phone : `55${phone}`;
+                  window.open(`https://wa.me/${full}`, "_blank");
+                }}
+              >
+                <MessageCircle className="h-4 w-4 mr-1" /> WhatsApp
+              </Button>
+            </div>
+
+            {/* Messages */}
+            <ScrollArea className="flex-1 p-4">
+              <div className="space-y-4">
+                {groupedMessages.map(group => (
+                  <div key={group.date}>
+                    <div className="flex items-center justify-center my-3">
+                      <span className="text-[10px] text-muted-foreground bg-muted px-3 py-1 rounded-full">
+                        {group.date}
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {group.messages.map(m => {
+                        const TypeIcon = typeIcons[m.message_type] || MessageCircle;
+                        const isOutbound = m.direction === "outbound";
+                        return (
+                          <div
+                            key={m.id}
+                            className={`flex ${isOutbound ? "justify-end" : "justify-start"}`}
+                          >
+                            <div
+                              className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
+                                isOutbound
+                                  ? "bg-primary text-primary-foreground rounded-br-md"
+                                  : "bg-muted rounded-bl-md"
+                              }`}
+                            >
+                              <p className="text-sm whitespace-pre-wrap">{m.message_text}</p>
+                              <div className={`flex items-center gap-1.5 mt-1 ${isOutbound ? "justify-end" : ""}`}>
+                                <TypeIcon className={`h-3 w-3 ${isOutbound ? "text-primary-foreground/60" : "text-muted-foreground"}`} />
+                                <span className={`text-[10px] ${isOutbound ? "text-primary-foreground/60" : "text-muted-foreground"}`}>
+                                  {typeLabels[m.message_type] || m.message_type} • {format(new Date(m.created_at), "HH:mm")}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+            </ScrollArea>
+
+            {/* Composer */}
+            <div className="border-t p-3 space-y-2">
+              {newMessage && previewMessage !== newMessage && (
+                <div className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-2 flex items-start gap-1">
+                  <Eye className="h-3 w-3 mt-0.5 shrink-0" />
+                  <span className="line-clamp-2">{previewMessage}</span>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1 mb-1">
+                {messageVariables.map(v => (
+                  <Badge
+                    key={v.var}
+                    variant="outline"
+                    className="text-[9px] cursor-pointer hover:bg-primary/10"
+                    onClick={() => setNewMessage(prev => prev + v.var)}
+                  >
+                    {v.var}
+                  </Badge>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Textarea
+                  value={newMessage}
+                  onChange={e => setNewMessage(e.target.value)}
+                  placeholder="Digite uma mensagem..."
+                  className="min-h-[40px] max-h-[120px] text-sm resize-none"
+                  rows={1}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
+                />
+                <Button
+                  size="icon"
+                  className="h-10 w-10 shrink-0"
+                  disabled={!newMessage.trim()}
+                  onClick={handleSendMessage}
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 flex items-center justify-center text-muted-foreground">
+            <div className="text-center space-y-2">
+              <MessageCircle className="h-12 w-12 mx-auto text-muted-foreground/30" />
+              <p className="text-sm">Selecione uma conversa</p>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

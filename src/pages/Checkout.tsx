@@ -563,6 +563,44 @@ export default function Checkout() {
           </div>
         )}
 
+        {/* Scheduling */}
+        {schedulingEnabled && (isDelivery || isPickup) && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <CalendarClock className="h-4 w-4" />
+              Agendar Pedido (opcional)
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs text-muted-foreground">Data</Label>
+                <Input
+                  type="date"
+                  value={scheduledDate}
+                  onChange={(e) => setScheduledDate(e.target.value)}
+                  min={new Date().toISOString().split("T")[0]}
+                  max={(() => { const d = new Date(); d.setDate(d.getDate() + (schedulingConfig?.max_advance_days || 7)); return d.toISOString().split("T")[0]; })()}
+                  className="menu-focus-ring"
+                />
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Horário</Label>
+                <Input
+                  type="time"
+                  value={scheduledTime}
+                  onChange={(e) => setScheduledTime(e.target.value)}
+                  className="menu-focus-ring"
+                  disabled={!scheduledDate}
+                />
+              </div>
+            </div>
+            {scheduledDate && (
+              <button type="button" onClick={() => { setScheduledDate(""); setScheduledTime(""); }} className="text-xs text-primary hover:underline">
+                Remover agendamento (receber agora)
+              </button>
+            )}
+          </div>
+        )}
+
         <Separator />
 
         {/* Form */}

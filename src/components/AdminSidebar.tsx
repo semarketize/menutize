@@ -110,49 +110,35 @@ export function AdminSidebar() {
     }
   };
 
-  const renderNavLink = (item: { title: string; url: string; icon: any }) => {
-    const link = (
-      <NavLink
-        to={item.url}
-        end={item.url === "/admin"}
-        className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
-        activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
-      >
-        <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
-        {!collapsed && <span>{item.title}</span>}
-        {item.url === "/admin/orders" && pendingCount > 0 && (
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
-            {pendingCount > 99 ? "99+" : pendingCount}
-          </span>
-        )}
-      </NavLink>
-    );
-
-    return (
-      <SidebarMenuItem key={item.title}>
-        <SidebarMenuButton asChild>
-          {collapsed ? (
-            <Tooltip>
-              <TooltipTrigger asChild>{link}</TooltipTrigger>
-              <TooltipContent side="right">{item.title}</TooltipContent>
-            </Tooltip>
-          ) : (
-            link
+  const renderNavLink = (item: { title: string; url: string; icon: any }) => (
+    <SidebarMenuItem key={item.title}>
+      <SidebarMenuButton asChild>
+        <NavLink
+          to={item.url}
+          end={item.url === "/admin"}
+          className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
+          activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
+        >
+          <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
+          <span>{item.title}</span>
+          {item.url === "/admin/orders" && pendingCount > 0 && (
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
+              {pendingCount > 99 ? "99+" : pendingCount}
+            </span>
           )}
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    );
-  };
+        </NavLink>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar>
       <SidebarContent>
         {/* Logo */}
         <SidebarGroup>
           <SidebarGroupLabel className="px-4 pt-5 pb-2 mb-0">
             <div className="transition-all duration-300">
-              {!collapsed && <img src={logo} alt="Menutize" className="h-9" />}
-              {collapsed && <span className="text-lg font-bold text-primary">M</span>}
+              <img src={logo} alt="Menutize" className="h-9" />
             </div>
           </SidebarGroupLabel>
         </SidebarGroup>

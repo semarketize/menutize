@@ -480,15 +480,16 @@ export default function Checkout() {
         localStorage.setItem(storageKey, JSON.stringify([newEntry, ...existing].slice(0, 10)));
       } catch { /* ignore storage errors */ }
 
-      // Se PIX, dispara cobrança Asaas ANTES de limpar o carrinho
+      // Se PIX, dispara cobrança Mercado Pago ANTES de limpar o carrinho
       if ((isDelivery || isPickup) && values.payment_method === "pix") {
         try {
-          const { data: payData, error: payErr } = await supabase.functions.invoke("asaas-create-pix-payment", {
+          const { data: payData, error: payErr } = await supabase.functions.invoke("mercadopago-create-pix-payment", {
             body: {
               order_id: data.id,
               customer_name: values.customer_name,
               customer_phone: values.customer_phone,
               customer_cpf: values.customer_cpf,
+              customer_email: (values as any).customer_email,
             },
           });
 

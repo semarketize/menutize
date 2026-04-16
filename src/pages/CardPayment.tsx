@@ -49,6 +49,13 @@ export default function CardPayment() {
     refetchInterval: 5000,
   });
 
+  const backToMenu = () => {
+    const target = restaurant?.slug || slugOrId;
+    if (!target) return navigate("/", { replace: true });
+    const mode = order?.order_type === "dine_in" ? "mesa" : "delivery";
+    navigate(`/menu/${target}/${mode}`);
+  };
+
   // Realtime
   useEffect(() => {
     if (!orderId) return;

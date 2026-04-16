@@ -531,23 +531,36 @@ export default function Checkout() {
         }
       }
 
-      // Se CARTÃO DE CRÉDITO, cria cobrança Asaas e abre iframe
+      // Se CARTÃO DE CRÉDITO, cria cobrança Asaas e redireciona para a página hospedada
       if ((isDelivery || isPickup) && values.payment_method === "credit_card") {
         try {
+          const trackingUrl = `${window.location.origin}/menu/${slugOrId}/pedido/${data.id}`;
           const { data: payData, error: payErr } = await supabase.functions.invoke("asaas-create-card-payment", {
             body: {
               order_id: data.id,
               customer_name: values.customer_name,
               customer_phone: values.customer_phone,
               customer_cpf: values.customer_cpf,
+              success_url: trackingUrl,
             },
           });
 
           if (payData && payData.success === true && payData.invoice_url) {
-            setCardOrderId(data.id);
-            setCardInvoiceUrl(payData.invoice_url);
-            setCardModalOpen(true);
-            // Mantém o carrinho até confirmar pagamento (limpa em onPaid)
+            setCardRedirecting(true);
+            // Abre a página de pagamento do Asaas em nova aba
+            const win = window.open(payData.invoice_url, "_blank", "noopener,noreferrer");
+            if (!win) {
+              // Pop-up bloqueado: navega na mesma aba como fallback
+              toast.info("Abrindo página de pagamento...");
+              window.location.href = payData.invoice_url;
+              return;
+            }
+            clearCart();
+            toast.success("Pedido criado!", {
+              description: "Conclua o pagamento na nova aba. Você será redirecionado ao acompanhamento.",
+            });
+            // Vai pro acompanhamento — Realtime detecta quando pagar
+            navigate(`/menu/${slugOrId}/pedido/${data.id}`);
             return;
           }
 

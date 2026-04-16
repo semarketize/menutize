@@ -220,6 +220,24 @@ export default function Checkout() {
     }
   }, [phoneValue, lookupByPhone]);
 
+  /* ── Abandoned cart tracking ── */
+  const abandonedCartSaved = useRef(false);
+  useEffect(() => {
+    if (!phoneValue || abandonedCartSaved.current || !restaurantId) return;
+    const digits = phoneValue.replace(/\D/g, "");
+    if (digits.length < 10) return;
+    abandonedCartSaved.current = true;
+    // Save cart to abandoned_carts (fire-and-forget)
+    supabase.from("abandoned_carts").insert({
+      restaurant_id: restaurantId,
+      customer_phone: phoneValue,
+      customer_name: form.getValues("customer_name") || null,
+      items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
+      subtotal,
+      order_type: isDelivery ? "delivery" : isPickup ? "pickup" : "dine_in",
+    } as any).then(() => {});
+  }, [phoneValue, restaurantId, items, subtotal, isDelivery, isPickup, form]);
+
   /* ── ViaCEP ── */
   const cepValue = form.watch("delivery_cep");
 

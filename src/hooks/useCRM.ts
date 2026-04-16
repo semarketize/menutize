@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { useMemo } from "react";
+import { useMemo, useEffect, useRef } from "react";
 
 export interface CRMCustomer {
   phone: string;
@@ -157,6 +157,46 @@ export function useCRM() {
     },
     staleTime: 1000 * 60 * 2,
   });
+
+  // Auto-seed default automations (post_order, status_update) if they don't exist
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (!rid || !user || seededRef.current || !automationsQuery.data) return;
+    const existing = automationsQuery.data;
+    const hasPostOrder = existing.some((a: any) => a.trigger_type === "post_order" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+    const hasStatusUpdate = existing.some((a: any) => a.trigger_type === "status_update" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+    
+    if (hasPostOrder && hasStatusUpdate) return;
+    seededRef.current = true;
+
+    const toInsert: any[] = [];
+    if (!hasPostOrder) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Confirmação de Pedido",
+        trigger_type: "post_order",
+        trigger_config: { is_default: true },
+        message_template: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido! Acompanhe pelo link: {link_rastreamento}",
+        is_active: true,
+      });
+    }
+    if (!hasStatusUpdate) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Atualização de Status",
+        trigger_type: "status_update",
+        trigger_config: { is_default: true },
+        message_template: "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}",
+        is_active: true,
+      });
+    }
+
+    if (toInsert.length > 0) {
+      supabase.from("campaign_automations").insert(toInsert).then(() => {
+        queryClient.invalidateQueries({ queryKey: ["crm-automations"] });
+      });
+    }
+  }, [rid, user, automationsQuery.data, queryClient]);
 
   const upsertNotesMutation = useMutation({
     mutationFn: async (payload: { phone: string; tags: string[]; notes: string }) => {
@@ -393,16 +433,26 @@ export function useCRM() {
     });
   };
 
-  const replaceVariables = (template: string, customer: CRMCustomer): string => {
+  const replaceVariables = (template: string, customer: CRMCustomer, orderContext?: { orderNumber?: number; status?: string; slug?: string }): string => {
     const behavior = getCustomerBehavior(customer.phone);
     const formatCurrency = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+    const statusLabels: Record<string, string> = {
+      pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
+      ready: "Pronto", delivered: "Entregue", cancelled: "Cancelado",
+    };
+    const trackingLink = orderContext?.slug ? `${window.location.origin}/menu/${orderContext.slug}/pedidos` : "";
+
     return template
       .replace(/\{nome\}/g, customer.name)
       .replace(/\{ultimo_produto\}/g, behavior.lastProduct)
       .replace(/\{dias_ausente\}/g, String(behavior.daysSinceLastOrder))
       .replace(/\{ticket_medio\}/g, formatCurrency(customer.avgTicket))
       .replace(/\{total_pedidos\}/g, String(customer.totalOrders))
-      .replace(/\{dia_preferido\}/g, behavior.preferredDay);
+      .replace(/\{dia_preferido\}/g, behavior.preferredDay)
+      .replace(/\{numero_pedido\}/g, orderContext?.orderNumber ? String(orderContext.orderNumber) : "")
+      .replace(/\{status_pedido\}/g, orderContext?.status ? (statusLabels[orderContext.status] || orderContext.status) : "")
+      .replace(/\{link_rastreamento\}/g, trackingLink);
   };
 
   // Recurrence diagnostics

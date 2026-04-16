@@ -185,6 +185,9 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
                         <Badge variant="outline" className={`text-[10px] shrink-0 ${colorClass}`}>
                           {triggerLabels[a.trigger_type] || a.trigger_type}
                         </Badge>
+                        {a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default && (
+                          <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary border-primary/20">Padrão</Badge>
+                        )}
                         {!a.is_active && (
                           <Badge variant="secondary" className="text-[10px]">Inativa</Badge>
                         )}
@@ -230,9 +233,11 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
                       <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(a); setShowDialog(true); }}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" onClick={() => handleDelete(a.id)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      {!(a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default) && (
+                        <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" onClick={() => handleDelete(a.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </CardContent>

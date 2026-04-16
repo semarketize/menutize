@@ -224,7 +224,7 @@ export function AdminSidebar() {
               <SidebarMenuButton asChild>
                 <NavLink to="/superadmin" className="sidebar-item-glow hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
                   <Shield className="mr-3 h-[18px] w-[18px]" />
-                  {!collapsed && <span>Super Admin</span>}
+                  <span>Super Admin</span>
                 </NavLink>
               </SidebarMenuButton>
             </SidebarMenuItem>

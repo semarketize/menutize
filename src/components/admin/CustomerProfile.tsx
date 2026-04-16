@@ -55,9 +55,10 @@ interface Props {
   behavior?: CustomerBehavior;
   activeCoupons?: any[];
   replaceVariables?: (template: string, customer: CRMCustomer) => string;
+  logMessage?: (params: { phone: string; name: string | null; text: string; type: string; sourceId?: string }) => Promise<void>;
 }
 
-export function CustomerProfile({ customer, open, onClose, reviews, loyalty, orders, restaurantPhone, campaignLogs = [], customerNotes, onSaveNotes, restaurantId, behavior, activeCoupons = [], replaceVariables }: Props) {
+export function CustomerProfile({ customer, open, onClose, reviews, loyalty, orders, restaurantPhone, campaignLogs = [], customerNotes, onSaveNotes, restaurantId, behavior, activeCoupons = [], replaceVariables, logMessage }: Props) {
   const [newTag, setNewTag] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
@@ -528,7 +529,7 @@ export function CustomerProfile({ customer, open, onClose, reviews, loyalty, ord
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowMessageDialog(false)}>Cancelar</Button>
-            <Button onClick={() => { sendWhatsApp(resolvedMessage); setShowMessageDialog(false); }}>
+            <Button onClick={() => { sendWhatsApp(resolvedMessage); logMessage?.({ phone: customer.phone, name: customer.name, text: resolvedMessage, type: "manual" }); setShowMessageDialog(false); }}>
               <Send className="h-4 w-4 mr-1" /> Enviar via WhatsApp
             </Button>
           </DialogFooter>

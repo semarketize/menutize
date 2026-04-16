@@ -276,7 +276,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
               <div
                 key={c.phone}
                 className={`flex items-start gap-3 p-3 cursor-pointer border-b transition-colors ${isSelected ? "bg-primary/5" : "hover:bg-muted/50"}`}
-                onClick={() => setSelectedPhone(c.phone)}
+                onClick={() => handleSelectConversation(c.phone)}
               >
                 <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                   <User className="h-5 w-5 text-primary" />

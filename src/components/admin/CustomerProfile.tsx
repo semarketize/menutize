@@ -135,7 +135,9 @@ export function CustomerProfile({ customer, open, onClose, reviews, loyalty, ord
         const coupon = activeCoupons.find((c: any) => c.id === selectedCouponId);
         if (!coupon) { toast.error("Selecione um cupom"); setCreatingCoupon(false); return; }
         const discountLabel = coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : formatCurrency(coupon.discount_value);
-        sendWhatsApp(`Olá ${customer.name}! 🎉 Use o cupom ${coupon.code} (${discountLabel} de desconto) no seu próximo pedido!`);
+        const msg = `Olá ${customer.name}! 🎉 Use o cupom ${coupon.code} (${discountLabel} de desconto) no seu próximo pedido!`;
+        sendWhatsApp(msg);
+        logMessage?.({ phone: customer.phone, name: customer.name, text: msg, type: "coupon" });
         toast.success(`Cupom ${coupon.code} enviado via WhatsApp`);
       } else {
         const code = `CRM${customer.phone.replace(/\D/g, "").slice(-4)}${Date.now().toString(36).slice(-4).toUpperCase()}`;
@@ -152,7 +154,9 @@ export function CustomerProfile({ customer, open, onClose, reviews, loyalty, ord
         });
         if (error) throw error;
         const discountLabel = couponType === "percentage" ? `${couponValue}%` : formatCurrency(parseFloat(couponValue));
-        sendWhatsApp(`Olá ${customer.name}! 🎉 Preparamos um cupom exclusivo pra você: ${code} (${discountLabel} de desconto). Use no seu próximo pedido!`);
+        const msg = `Olá ${customer.name}! 🎉 Preparamos um cupom exclusivo pra você: ${code} (${discountLabel} de desconto). Use no seu próximo pedido!`;
+        sendWhatsApp(msg);
+        logMessage?.({ phone: customer.phone, name: customer.name, text: msg, type: "coupon" });
         toast.success(`Cupom ${code} criado e enviado`);
       }
       setShowCouponDialog(false);

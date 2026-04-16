@@ -189,11 +189,9 @@ export function AdminSidebar() {
         {/* Grouped menu items */}
         {menuGroups.map((group) => (
           <SidebarGroup key={group.label} className="py-0">
-            {!collapsed && (
-              <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
-                {group.label}
-              </SidebarGroupLabel>
-            )}
+            <SidebarGroupLabel className="px-5 text-[10px] uppercase tracking-widest text-sidebar-foreground/40 font-semibold mb-0.5 mt-1">
+              {group.label}
+            </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="space-y-0.5 px-2">
                 {group.items.map(renderNavLink)}

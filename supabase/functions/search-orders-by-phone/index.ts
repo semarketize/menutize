@@ -64,32 +64,15 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    const formattedPhone = digits.length === 11
-      ? `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`
-      : `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-
-    let { data, error } = await serviceClient
-      .from("orders")
-      .select("id, order_number, status, total_amount, created_at, order_type")
-      .eq("customer_phone", formattedPhone)
-      .eq("restaurant_id", restaurant_id)
-      .order("created_at", { ascending: false })
-      .limit(20);
+    // Use RPC that compares only digits (ignores formatting masks like
+    // parentheses, spaces and hyphens). This finds orders regardless of how
+    // the phone was originally stored.
+    const { data, error } = await serviceClient.rpc("search_orders_by_phone_digits", {
+      _restaurant_id: restaurant_id,
+      _digits: digits,
+    });
 
     if (error) throw error;
-
-    if (!data || data.length === 0) {
-      const result = await serviceClient
-        .from("orders")
-        .select("id, order_number, status, total_amount, created_at, order_type")
-        .eq("customer_phone", digits)
-        .eq("restaurant_id", restaurant_id)
-        .order("created_at", { ascending: false })
-        .limit(20);
-
-      if (result.error) throw result.error;
-      data = result.data;
-    }
 
     return new Response(
       JSON.stringify({ orders: data || [] }),

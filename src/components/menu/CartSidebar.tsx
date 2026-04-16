@@ -95,17 +95,22 @@ export function CartSidebar() {
             size="icon"
           >
             <ShoppingBag className="h-6 w-6 text-white" />
-            <Badge
-              className="absolute -top-1 -right-1 h-6 w-6 rounded-full p-0 flex items-center justify-center text-xs bg-white border-2 border-white font-bold transition-transform duration-300"
-              style={{ color: primaryColor, transform: badgePop ? "scale(1.25)" : "scale(1)" }}
+            <span
+              className="absolute -top-1 -right-1 h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold transition-transform duration-300 pointer-events-none"
+              style={{
+                color: primaryColor,
+                backgroundColor: "#ffffff",
+                border: `2px solid ${primaryColor}`,
+                transform: badgePop ? "scale(1.25)" : "scale(1)",
+              }}
             >
               {totalItems}
-            </Badge>
+            </span>
           </Button>
         </SheetTrigger>
       )}
 
-      <SheetContent className="flex flex-col w-full sm:max-w-md p-0">
+      <SheetContent className="flex flex-col w-full sm:max-w-md p-0" style={{ backgroundColor: "#fafafa" }}>
         <SheetHeader className="px-6 py-4 border-b">
           <SheetTitle className="flex items-center gap-2">
             <ShoppingBag className="h-5 w-5" />
@@ -124,14 +129,16 @@ export function CartSidebar() {
           <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground">
             <ShoppingBag className="h-10 w-10 opacity-30" />
             Seu carrinho está vazio
-            <Button
-              variant="ghost"
-              className="text-sm text-muted-foreground hover:text-foreground"
+            <button
+              type="button"
+              className="inline-flex items-center justify-center gap-1.5 text-sm h-9 px-3 rounded-md text-gray-600 transition-colors"
               onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/meus-pedidos`); }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = primaryColor; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = ""; }}
             >
-              <ClipboardList className="h-4 w-4 mr-1.5" />
+              <ClipboardList className="h-4 w-4" />
               Meus Pedidos
-            </Button>
+            </button>
           </div>
         ) : (
           <>
@@ -209,16 +216,16 @@ export function CartSidebar() {
               >
                 {navigating ? <><Loader2 className="h-5 w-5 animate-spin" /> Aguarde...</> : "Finalizar Pedido"}
               </Button>
-              <Button
-                variant="ghost"
-                className="w-full text-sm text-muted-foreground"
+              <button
+                type="button"
+                className="w-full inline-flex items-center justify-center gap-1.5 text-sm h-10 rounded-md text-gray-600 transition-colors"
                 onClick={() => { setOpen(false); navigate(`/menu/${slugOrId}/meus-pedidos`); }}
                 onMouseEnter={(e) => { e.currentTarget.style.color = primaryColor; }}
                 onMouseLeave={(e) => { e.currentTarget.style.color = ""; }}
               >
-                <ClipboardList className="h-4 w-4 mr-1.5" />
+                <ClipboardList className="h-4 w-4" />
                 Meus Pedidos
-              </Button>
+              </button>
             </SheetFooter>
           </>
         )}

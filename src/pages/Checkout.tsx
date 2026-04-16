@@ -21,15 +21,18 @@ import {
   ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
 } from "lucide-react";
 import { toast } from "sonner";
-import { maskPhone, maskCEP } from "@/lib/masks";
+import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 /* ── Schemas ── */
 
+const cpfField = z.string().trim().optional();
+
 const deliverySchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
+  customer_cpf: cpfField,
   delivery_cep: z.string().trim().max(10).optional(),
   delivery_street: z.string().trim().min(2, "Rua obrigatória").max(200),
   delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
@@ -37,14 +40,21 @@ const deliverySchema = z.object({
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
-});
+}).refine(
+  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+);
 
 const pickupSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
+  customer_cpf: cpfField,
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
-});
+}).refine(
+  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+);
 
 const dineInSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
@@ -156,6 +166,7 @@ export default function Checkout() {
       ? {
           customer_name: savedCustomer?.customer_name || "",
           customer_phone: savedCustomer?.customer_phone || "",
+          customer_cpf: savedCustomer?.customer_cpf || "",
           delivery_cep: savedCustomer?.delivery_cep || "",
           delivery_street: savedCustomer?.delivery_street || "",
           delivery_number: savedCustomer?.delivery_number || "",
@@ -168,6 +179,7 @@ export default function Checkout() {
         ? {
             customer_name: savedCustomer?.customer_name || "",
             customer_phone: savedCustomer?.customer_phone || "",
+            customer_cpf: savedCustomer?.customer_cpf || "",
             payment_method: availablePayments[0]?.value || "pix",
             notes: "",
           }
@@ -177,6 +189,9 @@ export default function Checkout() {
             notes: "",
           },
   });
+
+  const selectedPayment = form.watch("payment_method");
+  const isPixSelected = (isDelivery || isPickup) && selectedPayment === "pix";
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 
@@ -372,9 +387,11 @@ export default function Checkout() {
         orderData.delivery_neighborhood = values.delivery_neighborhood;
         orderData.delivery_cep = values.delivery_cep || null;
         orderData.payment_method = values.payment_method;
+        if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
       } else if (isPickup) {
         orderData.customer_phone = values.customer_phone;
         orderData.payment_method = values.payment_method;
+        if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
       } else {
         orderData.table_number = values.table_number;
       }
@@ -393,6 +410,7 @@ export default function Checkout() {
           customer_name: values.customer_name,
         };
         if (values.customer_phone) customerData.customer_phone = values.customer_phone;
+        if (values.customer_cpf) customerData.customer_cpf = values.customer_cpf;
         if (isDelivery) {
           if (values.delivery_cep) customerData.delivery_cep = values.delivery_cep;
           if (values.delivery_street) customerData.delivery_street = values.delivery_street;
@@ -441,27 +459,37 @@ export default function Checkout() {
         localStorage.setItem(storageKey, JSON.stringify([newEntry, ...existing].slice(0, 10)));
       } catch { /* ignore storage errors */ }
 
-      clearCart();
-
-      // Se PIX, dispara cobrança Asaas e vai para tela de pagamento
+      // Se PIX, dispara cobrança Asaas ANTES de limpar o carrinho
       if ((isDelivery || isPickup) && values.payment_method === "pix") {
         try {
-          const { error: payErr } = await supabase.functions.invoke("asaas-create-pix-payment", {
+          const { data: payData, error: payErr } = await supabase.functions.invoke("asaas-create-pix-payment", {
             body: {
               order_id: data.id,
               customer_name: values.customer_name,
               customer_phone: values.customer_phone,
+              customer_cpf: values.customer_cpf,
             },
           });
           if (payErr) throw payErr;
+          if (payData && payData.success === false) {
+            throw new Error(payData.error || "Erro ao gerar PIX");
+          }
+          clearCart();
           navigate(`/menu/${slugOrId}/pagamento/${data.id}`);
           return;
         } catch (e: any) {
-          toast.error("Não foi possível gerar o PIX", { description: e.message });
-          // Continua pro tracking mesmo assim (admin pode tratar manual)
+          // Marca pedido como falha de pagamento (mantém para o admin tratar)
+          await supabase
+            .from("orders")
+            .update({ payment_status: "failed" } as any)
+            .eq("id", data.id);
+          const friendlyMsg = e?.context?.error || e?.message || "Tente novamente ou escolha outro método.";
+          toast.error("Não foi possível gerar o PIX", { description: friendlyMsg });
+          return;
         }
       }
 
+      clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast.error("Erro ao enviar pedido", { description: err.message });
@@ -689,6 +717,25 @@ export default function Checkout() {
                       className="menu-focus-ring"
                       {...field}
                       onChange={(e) => field.onChange(maskPhone(e.target.value))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            )}
+
+            {isPixSelected && (
+              <FormField control={form.control} name="customer_cpf" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">(necessário para gerar o PIX)</span></FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="000.000.000-00"
+                      className="menu-focus-ring"
+                      inputMode="numeric"
+                      {...field}
+                      value={field.value || ""}
+                      onChange={(e) => field.onChange(maskCPF(e.target.value))}
                     />
                   </FormControl>
                   <FormMessage />

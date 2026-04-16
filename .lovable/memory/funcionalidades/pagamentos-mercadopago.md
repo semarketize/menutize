@@ -1,15 +1,17 @@
 ---
 name: Pagamentos Mercado Pago
-description: Migração Asaas → Mercado Pago. Edge Functions MP para PIX (direto) e cartão (Checkout Pro/preferência). Webhook com validação HMAC opcional.
+description: Checkout Transparente. PIX direto via /v1/payments + Card Brick (tokenização client-side) também via /v1/payments. Webhook com HMAC opcional.
 type: feature
 ---
-# Pagamentos via Mercado Pago
+# Pagamentos via Mercado Pago (Checkout Transparente)
 
 ## Arquitetura
-- **Gateway atual:** Mercado Pago (substituiu Asaas).
-- Colunas Asaas (`asaas_payment_id`, `asaas_customer_id`) **mantidas no schema** para não quebrar pedidos antigos. Não usar em código novo.
-- Colunas MP: `orders.mp_payment_id`, `orders.mp_preference_id`.
-- Tabela de auditoria: `mp_webhooks_log` (espelho da `payment_webhooks_log`).
+- **Gateway:** Mercado Pago, modelo **Checkout Transparente** (cliente nunca sai do site).
+- **PIX:** edge function cria pagamento direto via `/v1/payments`, retorna QR Code/copia-e-cola.
+- **Cartão:** SDK do MP (`https://sdk.mercadopago.com/js/v2`) renderiza **Card Brick** no frontend, que tokeniza o cartão (PCI-compliant — número nunca passa pelo nosso backend). O `card_token` é enviado pra edge function que chama `/v1/payments`.
+- Colunas Asaas (`asaas_payment_id`, `asaas_customer_id`) mantidas no schema pra não quebrar pedidos antigos. Não usar em código novo.
+- Colunas MP: `orders.mp_payment_id`, `orders.mp_preference_id` (preference_id legacy do Checkout Pro).
+- Tabela de auditoria: `mp_webhooks_log`.
 
 ## Edge Functions
 Todas com `verify_jwt = false` em `supabase/config.toml`:
@@ -17,15 +19,17 @@ Todas com `verify_jwt = false` em `supabase/config.toml`:
 | Function | Uso |
 |---|---|
 | `mercadopago-create-pix-payment` | Cria pagamento PIX direto via `/v1/payments`, retorna `qr_code` + `qr_code_base64`. Exige CPF válido. |
-| `mercadopago-create-card-payment` | Cria preferência via `/checkout/preferences` (Checkout Pro), retorna `init_point` (URL hospedada). |
+| `mercadopago-create-card-token-payment` | Recebe `card_token` + `payment_method_id` + `installments` do Card Brick e chama `/v1/payments`. Retorna `mp_status` (approved/in_process/rejected). |
+| `mercadopago-create-card-payment` | **LEGADO** — cria preferência Checkout Pro. Mantida por idempotência de pedidos antigos, não é mais chamada pelo checkout. |
+| `mercadopago-public-key` | Retorna a `MERCADOPAGO_PUBLIC_KEY` para o frontend inicializar o SDK do Brick. |
 | `mercadopago-check-payment` | Polling de status. PIX consulta `/v1/payments/{id}`, cartão usa `/v1/payments/search?external_reference=`. |
-| `mercadopago-webhook` | Recebe notificações MP, valida HMAC se `MERCADOPAGO_WEBHOOK_SECRET` setado, atualiza `orders` e loga em `mp_webhooks_log`. |
+| `mercadopago-webhook` | Recebe notificações MP, valida HMAC se `MERCADOPAGO_WEBHOOK_SECRET` setado, atualiza `orders` e loga em `mp_webhooks_log`. HMAC pode estar desativado se a chave secreta do MP não estiver disponível. |
 
 ## Secrets necessários
-- `MERCADOPAGO_PUBLIC_KEY` — TEST-... ou APP_USR-... (frontend Bricks futuro)
-- `MERCADOPAGO_ACCESS_TOKEN` — TEST-APP_USR-... ou APP_USR-... (backend)
-- `MERCADOPAGO_ENVIRONMENT` — `sandbox` ou `production`
-- `MERCADOPAGO_WEBHOOK_SECRET` — opcional, HMAC SHA-256 signing key (cadastra após deploy do webhook)
+- `MERCADOPAGO_PUBLIC_KEY` — `APP_USR-...` (produção) ou `TEST-...` (sandbox). Exposta pro frontend via edge function `mercadopago-public-key`.
+- `MERCADOPAGO_ACCESS_TOKEN` — backend.
+- `MERCADOPAGO_ENVIRONMENT` — `sandbox` ou `production`.
+- `MERCADOPAGO_WEBHOOK_SECRET` — opcional, HMAC SHA-256.
 
 ## Mapeamento status MP → payment_status
 - `approved` → `paid` + order `confirmed` + `paid_at`
@@ -34,10 +38,32 @@ Todas com `verify_jwt = false` em `supabase/config.toml`:
 - `pending` / `in_process` / `authorized` → `awaiting_payment`
 
 ## Fluxo cliente
-1. Checkout chama `mercadopago-create-pix-payment` ou `mercadopago-create-card-payment`.
-2. PIX → redireciona pra `/menu/:slug/pagamento/:orderId` (mostra QR Code, polling via check-payment a cada 4s).
-3. Cartão → abre `init_point` em nova aba, navega pro tracking `/menu/:slug/pedido/:orderId` (Realtime detecta pagamento).
+1. **PIX**: Checkout → `mercadopago-create-pix-payment` → redireciona pra `/menu/:slug/pagamento/:orderId` (QR + polling 4s).
+2. **Cartão**: Checkout → redireciona direto pra `/menu/:slug/pagamento-cartao/:orderId` (sem chamar edge function ainda). Página carrega Card Brick com a public key. Cliente preenche → Brick tokeniza → frontend chama `mercadopago-create-card-token-payment` → resposta inline:
+   - `approved` → redireciona pro tracking em 1.5s.
+   - `in_process` → mostra "em análise" e redireciona em 2.5s.
+   - `rejected` → mostra erro com botão "tentar outro cartão".
+
+## SDK Mercado Pago no frontend
+Carregado em `index.html`:
+```html
+<link rel="preconnect" href="https://sdk.mercadopago.com" crossorigin>
+<script src="https://sdk.mercadopago.com/js/v2"></script>
+```
+
+Inicialização do Brick (em `src/pages/CardPayment.tsx`):
+```ts
+const mp = new window.MercadoPago(publicKey, { locale: "pt-BR" });
+const builder = mp.bricks();
+await builder.create("cardPayment", "container-id", {
+  initialization: { amount },
+  customization: { paymentMethods: { maxInstallments: 12 } },
+  callbacks: { onReady, onSubmit, onError },
+});
+```
+
+No `onSubmit`, `cardFormData` traz: `token`, `payment_method_id`, `installments`, `issuer_id`, `payer.email`, `payer.identification.number`.
 
 ## Webhook
-URL pública: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/mercadopago-webhook`
-Cadastrar no painel MP em: Suas integrações → App → Webhooks → eventos `payment`.
+URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/mercadopago-webhook`
+Cadastrar no painel MP → Webhooks → eventos `payment`.

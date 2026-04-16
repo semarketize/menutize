@@ -15,10 +15,11 @@ import { CustomerProfile } from "@/components/admin/CustomerProfile";
 import { CampaignDialog } from "@/components/admin/CampaignDialog";
 import { CRMInsights } from "@/components/admin/CRMInsights";
 import { AutomationsTab } from "@/components/admin/AutomationsTab";
+import { ConversationsTab } from "@/components/admin/ConversationsTab";
 import { RFVMatrix } from "@/components/admin/RFVMatrix";
 import { useCRM, CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { exportCustomersCSV } from "@/lib/export-customers";
-import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3, Zap } from "lucide-react";
+import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3, Zap, MessagesSquare } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
@@ -109,8 +110,9 @@ export default function CRM() {
       </Card>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-6">
+        <TabsList className="grid w-full grid-cols-7">
           <TabsTrigger value="customers" className="gap-1.5"><Users className="h-4 w-4" /> Clientes</TabsTrigger>
+          <TabsTrigger value="conversations" className="gap-1.5"><MessagesSquare className="h-4 w-4" /> Conversas</TabsTrigger>
           <TabsTrigger value="rfv" className="gap-1.5"><Grid3X3 className="h-4 w-4" /> RFV</TabsTrigger>
           <TabsTrigger value="segments" className="gap-1.5"><Filter className="h-4 w-4" /> Segmentos</TabsTrigger>
           <TabsTrigger value="campaigns" className="gap-1.5"><Megaphone className="h-4 w-4" /> Campanhas</TabsTrigger>

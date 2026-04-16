@@ -584,7 +584,7 @@ export default function Orders() {
                       <TableCell>
                         <Select
                           value={o.status}
-                          onValueChange={(newStatus) => updateStatus.mutate({ id: o.id, status: newStatus })}
+                          onValueChange={(newStatus) => handleStatusChange(o.id, newStatus, o)}
                           disabled={isOrderBusy(o.id)}
                         >
                           <SelectTrigger className="h-7 w-[130px] text-xs border-none bg-transparent px-1 gap-1 shadow-none">
@@ -654,7 +654,7 @@ export default function Orders() {
                         key={order.id}
                         order={order}
                         onView={() => setSelected(order)}
-                        onAdvance={nextStatus[order.status] ? () => updateStatus.mutate({ id: order.id, status: nextStatus[order.status] }) : undefined}
+                        onAdvance={nextStatus[order.status] ? () => handleStatusChange(order.id, nextStatus[order.status], order) : undefined}
                         isPending={isOrderBusy(order.id)}
                       />
                     ))}
@@ -750,7 +750,7 @@ export default function Orders() {
                 {nextStatus[selected.status] && (
                   <Button
                     className="w-full"
-                    onClick={() => updateStatus.mutate({ id: selected.id, status: nextStatus[selected.status] })}
+                    onClick={() => handleStatusChange(selected.id, nextStatus[selected.status], selected)}
                     disabled={isOrderBusy(selected.id)}
                   >
                     {updatingOrderIds.includes(selected.id) && <Loader2 className="h-4 w-4 animate-spin mr-2" />}

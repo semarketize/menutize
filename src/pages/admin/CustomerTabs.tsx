@@ -145,12 +145,11 @@ export default function CustomerTabs() {
       <PageHeader
         title="Fiado"
         description="Controle de vendas fiadas por cliente"
-        action={
-          <Button onClick={() => setShowNewTab(true)} className="gap-2">
-            <Plus className="h-4 w-4" /> Novo Fiado
-          </Button>
-        }
-      />
+      >
+        <Button onClick={() => setShowNewTab(true)} className="gap-2">
+          <Plus className="h-4 w-4" /> Novo Fiado
+        </Button>
+      </PageHeader>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -209,7 +208,7 @@ export default function CustomerTabs() {
       {/* Table */}
       {filteredTabs.length === 0 ? (
         <EmptyState
-          icon={Receipt}
+          icon={<Receipt className="h-10 w-10" />}
           title="Nenhum fiado cadastrado"
           description="Clique em 'Novo Fiado' para registrar a primeira venda fiada."
         />

@@ -83,8 +83,6 @@ const menuGroups = [
 ];
 
 export function AdminSidebar() {
-  const { state } = useSidebar();
-  const collapsed = state === "collapsed";
   const { signOut, isSuperAdmin, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
   const { restaurant, toggleManualClose, isTogglingClose } = useRestaurant();

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
+import { CardPaymentModal } from "@/components/menu/CardPaymentModal";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -41,8 +42,8 @@ const deliverySchema = z.object({
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
 }).refine(
-  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
 );
 
 const pickupSchema = z.object({
@@ -52,8 +53,8 @@ const pickupSchema = z.object({
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   notes: z.string().max(500).optional(),
 }).refine(
-  (data) => data.payment_method !== "pix" || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para pagamento via PIX", path: ["customer_cpf"] }
+  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
+  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
 );
 
 const dineInSchema = z.object({
@@ -192,6 +193,13 @@ export default function Checkout() {
 
   const selectedPayment = form.watch("payment_method");
   const isPixSelected = (isDelivery || isPickup) && selectedPayment === "pix";
+  const isCardSelected = (isDelivery || isPickup) && selectedPayment === "credit_card";
+  const requiresCpf = isPixSelected || isCardSelected;
+
+  // Card payment modal state
+  const [cardModalOpen, setCardModalOpen] = useState(false);
+  const [cardInvoiceUrl, setCardInvoiceUrl] = useState<string | null>(null);
+  const [cardOrderId, setCardOrderId] = useState<string | null>(null);
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 
@@ -347,9 +355,15 @@ export default function Checkout() {
   const onSubmit = async (values: any) => {
     if (belowMinimum) return;
 
-    // Validação preventiva: PIX exige R$ 5,00 mínimo (regra do Asaas)
+    // Validações preventivas de valor mínimo por método
     if ((isDelivery || isPickup) && values.payment_method === "pix" && totalAmount < 5) {
       toast.error("Valor mínimo para PIX é R$ 5,00", {
+        description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
+      });
+      return;
+    }
+    if ((isDelivery || isPickup) && values.payment_method === "credit_card" && totalAmount < 3) {
+      toast.error("Valor mínimo para cartão é R$ 3,00", {
         description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
       });
       return;
@@ -513,6 +527,54 @@ export default function Checkout() {
             .update({ payment_status: "failed", status: "cancelled" } as any)
             .eq("id", data.id);
           toast.error("Não foi possível gerar o PIX", {
+            description: e?.message || "Tente novamente ou escolha outro método.",
+          });
+          return;
+        }
+      }
+
+      // Se CARTÃO DE CRÉDITO, cria cobrança Asaas e abre iframe
+      if ((isDelivery || isPickup) && values.payment_method === "credit_card") {
+        try {
+          const { data: payData, error: payErr } = await supabase.functions.invoke("asaas-create-card-payment", {
+            body: {
+              order_id: data.id,
+              customer_name: values.customer_name,
+              customer_phone: values.customer_phone,
+              customer_cpf: values.customer_cpf,
+            },
+          });
+
+          if (payData && payData.success === true && payData.invoice_url) {
+            setCardOrderId(data.id);
+            setCardInvoiceUrl(payData.invoice_url);
+            setCardModalOpen(true);
+            // Mantém o carrinho até confirmar pagamento (limpa em onPaid)
+            return;
+          }
+
+          let friendlyMsg = payData?.error;
+          if (!friendlyMsg && payErr) {
+            try {
+              const ctxBody = await (payErr as any)?.context?.json?.();
+              friendlyMsg = ctxBody?.error;
+            } catch { /* ignore */ }
+          }
+          if (!friendlyMsg) friendlyMsg = (payErr as any)?.message || "Tente novamente ou escolha outro método.";
+
+          await supabase
+            .from("orders")
+            .update({ payment_status: "failed", status: "cancelled" } as any)
+            .eq("id", data.id);
+
+          toast.error("Não foi possível processar o cartão", { description: friendlyMsg });
+          return;
+        } catch (e: any) {
+          await supabase
+            .from("orders")
+            .update({ payment_status: "failed", status: "cancelled" } as any)
+            .eq("id", data.id);
+          toast.error("Não foi possível processar o cartão", {
             description: e?.message || "Tente novamente ou escolha outro método.",
           });
           return;
@@ -754,10 +816,10 @@ export default function Checkout() {
               )} />
             )}
 
-            {isPixSelected && (
+            {requiresCpf && (
               <FormField control={form.control} name="customer_cpf" render={({ field }) => (
                 <FormItem>
-                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">(necessário para gerar o PIX)</span></FormLabel>
+                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">({isCardSelected ? "necessário para o cartão" : "necessário para gerar o PIX"})</span></FormLabel>
                   <FormControl>
                     <Input
                       placeholder="000.000.000-00"
@@ -940,6 +1002,42 @@ export default function Checkout() {
         </div>
       </div>
     </div>
+
+    <CardPaymentModal
+      open={cardModalOpen}
+      onOpenChange={(v) => {
+        if (!v && cardOrderId) {
+          // Cancelado pelo usuário: marca pedido como falha
+          supabase.from("orders")
+            .update({ payment_status: "failed", status: "cancelled" } as any)
+            .eq("id", cardOrderId)
+            .then(() => {});
+          toast.info("Pagamento cancelado", { description: "Seu pedido foi cancelado." });
+        }
+        setCardModalOpen(v);
+        if (!v) {
+          setCardInvoiceUrl(null);
+          setCardOrderId(null);
+        }
+      }}
+      invoiceUrl={cardInvoiceUrl}
+      orderId={cardOrderId}
+      onPaid={() => {
+        const oid = cardOrderId;
+        setCardModalOpen(false);
+        setCardInvoiceUrl(null);
+        setCardOrderId(null);
+        clearCart();
+        toast.success("Pagamento aprovado!");
+        if (oid) navigate(`/menu/${slugOrId}/pedido/${oid}`);
+      }}
+      onFailed={(reason) => {
+        setCardModalOpen(false);
+        setCardInvoiceUrl(null);
+        setCardOrderId(null);
+        toast.error("Pagamento não concluído", { description: reason });
+      }}
+    />
     </MenuThemeProvider>
   );
 }

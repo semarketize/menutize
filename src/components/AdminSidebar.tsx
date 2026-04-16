@@ -148,7 +148,7 @@ export function AdminSidebar() {
         </div>
 
         {/* Restaurant name + status */}
-        {restaurant && !collapsed && (
+        {restaurant && (
           <div className="px-3 pt-1 pb-2">
             <div className="flex items-center gap-2.5 bg-sidebar-accent/40 rounded-lg p-2.5">
               {restaurant.logo_url ? (
@@ -170,21 +170,13 @@ export function AdminSidebar() {
                 )}
               </div>
               {isOpen !== null && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div>
-                      <Switch
-                        checked={isOpen}
-                        onCheckedChange={handleToggleOpen}
-                        disabled={isTogglingClose}
-                        className="scale-75 data-[state=checked]:bg-success"
-                      />
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" className="text-xs">
-                    {isOpen ? "Fechar restaurante agora" : "Abrir restaurante agora"}
-                  </TooltipContent>
-                </Tooltip>
+                <Switch
+                  checked={isOpen}
+                  onCheckedChange={handleToggleOpen}
+                  disabled={isTogglingClose}
+                  className="scale-75 data-[state=checked]:bg-success"
+                  title={isOpen ? "Fechar restaurante agora" : "Abrir restaurante agora"}
+                />
               )}
             </div>
           </div>

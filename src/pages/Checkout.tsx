@@ -166,6 +166,7 @@ export default function Checkout() {
       ? {
           customer_name: savedCustomer?.customer_name || "",
           customer_phone: savedCustomer?.customer_phone || "",
+          customer_cpf: savedCustomer?.customer_cpf || "",
           delivery_cep: savedCustomer?.delivery_cep || "",
           delivery_street: savedCustomer?.delivery_street || "",
           delivery_number: savedCustomer?.delivery_number || "",
@@ -178,6 +179,7 @@ export default function Checkout() {
         ? {
             customer_name: savedCustomer?.customer_name || "",
             customer_phone: savedCustomer?.customer_phone || "",
+            customer_cpf: savedCustomer?.customer_cpf || "",
             payment_method: availablePayments[0]?.value || "pix",
             notes: "",
           }
@@ -187,6 +189,9 @@ export default function Checkout() {
             notes: "",
           },
   });
+
+  const selectedPayment = form.watch("payment_method");
+  const isPixSelected = (isDelivery || isPickup) && selectedPayment === "pix";
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy } from "lucide-react";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, AlertTriangle, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { hexToRgb } from "@/contexts/MenuThemeContext";
@@ -266,6 +266,31 @@ export default function OrderTracking() {
             <Badge variant="secondary" className="text-xs">{orderTypeLabels[order.order_type] || order.order_type}</Badge>
           </div>
         </div>
+
+        {/* Banner: aguardando pagamento por cartão */}
+        {order.payment_status === "awaiting_payment" && order.payment_method === "credit_card" && (() => {
+          const invoiceUrl = (order.payment_details as any)?.invoice_url;
+          return (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex items-start gap-3 flex-1">
+                <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-amber-900">Aguardando confirmação do pagamento</p>
+                  <p className="text-xs text-amber-800">Conclua o pagamento para que o restaurante prepare seu pedido.</p>
+                </div>
+              </div>
+              {invoiceUrl && (
+                <Button
+                  size="sm"
+                  className="bg-amber-600 hover:bg-amber-700 text-white shrink-0"
+                  onClick={() => window.open(invoiceUrl, "_blank", "noopener,noreferrer")}
+                >
+                  <ExternalLink className="h-4 w-4 mr-2" /> Reabrir página de pagamento
+                </Button>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Estimated Time */}
         {restaurant && <EstimatedTimeCard order={order} restaurant={restaurant} primaryColor={primaryColor} />}

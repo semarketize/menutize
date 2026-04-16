@@ -176,7 +176,7 @@ export function useCRM() {
         name: "Confirmação de Pedido",
         trigger_type: "post_order",
         trigger_config: { is_default: true },
-        message_template: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido! Acompanhe pelo link: {link_rastreamento}",
+        message_template: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido!\n\n📋 *Itens:*\n{itens_pedido}\n\n💰 *Total:* {valor_total}\n{endereco_entrega}\n\n📍 {link_localizacao}\n\n🔗 Acompanhe: {link_rastreamento}",
         is_active: true,
       });
     }

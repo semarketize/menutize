@@ -29,8 +29,8 @@ const defaultTemplates: Record<string, string> = {
   frequency_drop: "Olá {nome}! Notamos que faz um tempo que você não nos visita. Seu pedido favorito está te esperando! 🍕",
   anniversary: "Olá {nome}! 🥳 Você completou mais um marco como nosso cliente! Com {total_pedidos} pedidos, preparamos algo especial pra você!",
   vip_inactive: "Olá {nome}! 👑 Como cliente VIP, sentimos muito sua falta! Faz {dias_ausente} dias desde o último pedido. Volte e aproveite um benefício exclusivo!",
-  post_order: "Olá {nome}! ✅ Seu pedido foi confirmado! Obrigado pela preferência. Qualquer dúvida, estamos aqui!",
-  status_update: "Olá {nome}! 📦 Seu pedido teve uma atualização de status. Acompanhe pelo nosso sistema!",
+  post_order: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido!\n\n📋 *Itens:*\n{itens_pedido}\n\n💰 *Total:* {valor_total}\n{endereco_entrega}\n\n📍 {link_localizacao}\n\n🔗 Acompanhe: {link_rastreamento}",
+  status_update: "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}",
 };
 
 const messageVariables = [
@@ -43,6 +43,10 @@ const messageVariables = [
   { var: "{numero_pedido}", desc: "Nº pedido" },
   { var: "{status_pedido}", desc: "Status" },
   { var: "{link_rastreamento}", desc: "Link rastreamento" },
+  { var: "{itens_pedido}", desc: "Itens do pedido" },
+  { var: "{valor_total}", desc: "Valor total" },
+  { var: "{endereco_entrega}", desc: "Endereço" },
+  { var: "{link_localizacao}", desc: "Link localização" },
 ];
 
 interface AutomationData {

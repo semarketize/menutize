@@ -187,7 +187,6 @@ Deno.serve(async (req) => {
       zip_code: onlyDigits(order.delivery_cep || ""),
       street_name: order.delivery_street || "",
       street_number: order.delivery_number ? Number(onlyDigits(order.delivery_number)) || order.delivery_number : "",
-      neighborhood: order.delivery_neighborhood || "",
     } : undefined;
 
     const payerObj: any = {

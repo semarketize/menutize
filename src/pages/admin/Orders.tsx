@@ -859,7 +859,7 @@ export default function Orders() {
                   </div>
                 )}
 
-
+                <Separator />
                 {((selected.items as any[]) || []).map((item: any, idx: number) => (
                   <div key={idx} className="flex justify-between text-sm"><span>{item.quantity}x {item.name}</span><span>{fmt(item.price * item.quantity)}</span></div>
                 ))}

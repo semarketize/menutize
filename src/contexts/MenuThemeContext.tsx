@@ -3,11 +3,13 @@ import { createContext, useContext } from "react";
 interface MenuTheme {
   primaryColor: string;
   secondaryColor: string;
+  saleBadgeUseSecondaryColor?: boolean;
 }
 
 const defaultTheme: MenuTheme = {
   primaryColor: "#ea580c",
   secondaryColor: "#fb923c",
+  saleBadgeUseSecondaryColor: false,
 };
 
 const MenuThemeContext = createContext<MenuTheme>(defaultTheme);

@@ -143,6 +143,18 @@ export function MenuBannerDialog({
       payloadLinkUrl = linkUrl.trim() || null;
     }
 
+    // Validate schedule window
+    const startsAtIso = fromLocalInput(startsAt);
+    const endsAtIso = fromLocalInput(endsAt);
+    if (startsAtIso && endsAtIso && new Date(endsAtIso).getTime() <= new Date(startsAtIso).getTime()) {
+      toast({
+        title: "Datas inválidas",
+        description: "A data de término deve ser posterior à data de início.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (wouldExceedLimit || wouldExceedOnActivate) {
       toast({
         title: "Limite atingido",
@@ -162,6 +174,8 @@ export function MenuBannerDialog({
             product_id: payloadProductId,
             title: title.trim() || null,
             is_active: isActive,
+            starts_at: startsAtIso,
+            ends_at: endsAtIso,
           } as any,
         });
       } else {
@@ -171,6 +185,8 @@ export function MenuBannerDialog({
           product_id: payloadProductId,
           title: title.trim() || null,
           is_active: isActive,
+          starts_at: startsAtIso,
+          ends_at: endsAtIso,
         });
       }
       onOpenChange(false);

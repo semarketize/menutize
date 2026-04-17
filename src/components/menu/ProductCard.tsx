@@ -75,12 +75,11 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
           )}
           {isOnSale && (
             <div
-              className="absolute top-1 left-1 text-white rounded-md px-1.5 py-0.5 flex items-center gap-0.5 shadow"
+              className={`absolute top-1 left-1 text-white rounded-md px-1.5 py-0.5 flex items-center gap-0.5 shadow ${saleBadgeColor ? "" : "bg-red-600"}`}
               style={saleBadgeColor ? { backgroundColor: saleBadgeColor } : undefined}
             >
-              {!saleBadgeColor && <div className="absolute inset-0 bg-red-600 rounded-md -z-0" />}
-              <Percent className="h-2.5 w-2.5 relative" />
-              <span className="text-[10px] font-bold uppercase relative">Oferta</span>
+              <Percent className="h-2.5 w-2.5" />
+              <span className="text-[10px] font-bold uppercase">Oferta</span>
             </div>
           )}
           {isCombo && !isOnSale && (

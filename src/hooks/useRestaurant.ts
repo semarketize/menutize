@@ -68,46 +68,6 @@ export function useRestaurant() {
     },
   });
 
-  const toggleManualCloseMutation = useMutation({
-    mutationFn: async (manuallyClosed: boolean) => {
-      const restaurant = query.data;
-      if (!restaurant) throw new Error("Restaurante não encontrado");
-      const { error } = await supabase
-        .from("restaurants")
-        .update({
-          manually_closed: manuallyClosed,
-          manually_opened: !manuallyClosed,
-        })
-        .eq("id", restaurant.id);
-      if (error) throw error;
-      return manuallyClosed;
-    },
-    onMutate: async (manuallyClosed: boolean) => {
-      await queryClient.cancelQueries({ queryKey: ["restaurant", user?.id] });
-      const previous = queryClient.getQueryData<Restaurant>(["restaurant", user?.id]);
-      if (previous) {
-        queryClient.setQueryData(["restaurant", user?.id], {
-          ...previous,
-          manually_closed: manuallyClosed,
-          manually_opened: !manuallyClosed,
-        });
-      }
-      return { previous };
-    },
-    onSuccess: (_data, manuallyClosed) => {
-      queryClient.invalidateQueries({ queryKey: ["restaurant"] });
-      toast({
-        title: manuallyClosed ? "Restaurante fechado manualmente" : "Restaurante aberto manualmente",
-      });
-    },
-    onError: (error, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(["restaurant", user?.id], context.previous);
-      }
-      toast({ title: "Erro ao alterar status", description: error.message, variant: "destructive" });
-    },
-  });
-
   return {
     restaurant: query.data,
     isLoading: query.isLoading,
@@ -116,7 +76,5 @@ export function useRestaurant() {
     refetch: query.refetch,
     isSaving: upsertMutation.isPending,
     saveRestaurant: upsertMutation.mutateAsync,
-    toggleManualClose: toggleManualCloseMutation.mutateAsync,
-    isTogglingClose: toggleManualCloseMutation.isPending,
   };
 }

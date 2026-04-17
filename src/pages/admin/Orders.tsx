@@ -26,6 +26,7 @@ import { printReceipt } from "@/lib/print-receipt";
 import { exportOrdersCSV } from "@/lib/export-orders";
 import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import type { Tables } from "@/integrations/supabase/types";
+import { pickStatusMessageTemplate } from "@/lib/whatsapp-templates";
 
 type Order = Tables<"orders">;
 

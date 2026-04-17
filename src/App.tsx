@@ -34,6 +34,7 @@ const MenuPreview = lazy(() => import("./pages/admin/MenuPreview"));
 const Profile = lazy(() => import("./pages/admin/Profile"));
 const Reports = lazy(() => import("./pages/admin/Reports"));
 const Reviews = lazy(() => import("./pages/admin/Reviews"));
+const WhatsAppApi = lazy(() => import("./pages/admin/WhatsAppApi"));
 const SuperAdminLayout = lazy(() => import("./components/SuperAdminLayout"));
 const SuperDashboard = lazy(() => import("./pages/superadmin/SuperDashboard"));
 const SuperRestaurants = lazy(() => import("./pages/superadmin/SuperRestaurants"));
@@ -129,6 +130,7 @@ const App = () => (
                 <Route path="preview" element={<MenuPreview />} />
                 <Route path="reports" element={<Reports />} />
                 <Route path="reviews" element={<Reviews />} />
+                <Route path="whatsapp-api" element={<WhatsAppApi />} />
                 <Route path="profile" element={<Profile />} />
               </Route>
               <Route path="/superadmin" element={<SuperAdminLayout />}>

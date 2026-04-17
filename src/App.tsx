@@ -8,10 +8,10 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import LoadingScreen from "@/components/LoadingScreen";
 
 // Eager-loaded (critical path)
-import Auth from "./pages/Auth";
 import AdminLayout from "./components/AdminLayout";
 
 // Lazy-loaded pages
+const Auth = lazy(() => import("./pages/Auth"));
 const Index = lazy(() => import("./pages/Index"));
 const Dashboard = lazy(() => import("./pages/admin/Dashboard"));
 const Restaurant = lazy(() => import("./pages/admin/Restaurant"));

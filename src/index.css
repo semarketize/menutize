@@ -241,13 +241,18 @@
   --tw-ring-color: transparent;
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
+  border-color: #e5e7eb !important;
+}
+
+.menu-focus-ring:hover {
+  border-color: #d1d5db !important;
 }
 
 .menu-focus-ring:focus,
 .menu-focus-ring:focus-visible {
   outline: none !important;
-  border-color: var(--menu-primary, #ea580c) !important;
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--menu-primary, #ea580c) !important;
+  border-color: var(--menu-primary, #6b7280) !important;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--menu-primary, #6b7280) !important;
   --tw-ring-color: transparent !important;
   --tw-ring-shadow: 0 0 #0000 !important;
 }

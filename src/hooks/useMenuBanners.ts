@@ -65,6 +65,7 @@ export function useMenuBanners(restaurantId: string | undefined) {
     mutationFn: async (input: {
       image_url: string;
       link_url?: string | null;
+      product_id?: string | null;
       title?: string | null;
       is_active?: boolean;
     }) => {
@@ -77,6 +78,7 @@ export function useMenuBanners(restaurantId: string | undefined) {
           restaurant_id: restaurantId,
           image_url: input.image_url,
           link_url: input.link_url || null,
+          product_id: input.product_id || null,
           title: input.title || null,
           order_index: nextIndex,
           is_active: input.is_active ?? true,

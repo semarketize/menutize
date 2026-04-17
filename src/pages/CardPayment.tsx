@@ -188,6 +188,7 @@ export default function CardPayment() {
                         cardFormData?.payer?.identification?.number ||
                         order.customer_cpf ||
                         undefined,
+                      device_id: window.MP_DEVICE_SESSION_ID || null,
                     },
                   }
                 );

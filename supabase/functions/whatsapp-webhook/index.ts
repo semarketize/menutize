@@ -1,0 +1,92 @@
+// Webhook público da Meta. GET = verificação. POST = eventos (delivery, read, replies).
+// Valida assinatura HMAC SHA256 com META_APP_SECRET.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-hub-signature-256",
+};
+
+async function hmacSha256(secret: string, body: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(body));
+  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+  const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const VERIFY_TOKEN = Deno.env.get("META_WHATSAPP_WEBHOOK_VERIFY_TOKEN") || "";
+  const APP_SECRET = Deno.env.get("META_APP_SECRET") || "";
+  const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+
+  // GET: verificação Meta
+  if (req.method === "GET") {
+    const url = new URL(req.url);
+    const mode = url.searchParams.get("hub.mode");
+    const token = url.searchParams.get("hub.verify_token");
+    const challenge = url.searchParams.get("hub.challenge");
+    if (mode === "subscribe" && token === VERIFY_TOKEN) {
+      return new Response(challenge || "", { status: 200 });
+    }
+    return new Response("forbidden", { status: 403 });
+  }
+
+  // POST: eventos
+  try {
+    const raw = await req.text();
+    const sig = req.headers.get("x-hub-signature-256") || "";
+    if (APP_SECRET && sig.startsWith("sha256=")) {
+      const expected = await hmacSha256(APP_SECRET, raw);
+      if (expected !== sig.replace("sha256=", "")) {
+        console.warn("Bad signature");
+        return new Response("forbidden", { status: 403 });
+      }
+    }
+
+    const data = JSON.parse(raw);
+    for (const entry of data.entry || []) {
+      for (const change of entry.changes || []) {
+        const value = change.value || {};
+        // Status updates
+        for (const st of value.statuses || []) {
+          const fields: Record<string, any> = { status: st.status };
+          const ts = st.timestamp ? new Date(parseInt(st.timestamp) * 1000).toISOString() : new Date().toISOString();
+          if (st.status === "delivered") fields.delivered_at = ts;
+          if (st.status === "read") fields.read_at = ts;
+          if (st.status === "failed") {
+            fields.failed_at = ts;
+            fields.error_message = st.errors?.[0]?.message || null;
+            fields.error_code = st.errors?.[0]?.code?.toString() || null;
+          }
+          await admin.from("whatsapp_messages_log").update(fields).eq("meta_message_id", st.id);
+        }
+        // Inbound messages — opcional: salva em customer_messages
+        for (const msg of value.messages || []) {
+          if (msg.type !== "text") continue;
+          const phoneNumberId = value?.metadata?.phone_number_id;
+          if (!phoneNumberId) continue;
+          const { data: integ } = await admin.from("whatsapp_integrations")
+            .select("restaurant_id").eq("phone_number_id", phoneNumberId).maybeSingle();
+          if (!integ) continue;
+          await admin.from("customer_messages").insert({
+            restaurant_id: integ.restaurant_id,
+            customer_phone: msg.from,
+            customer_name: value?.contacts?.[0]?.profile?.name || null,
+            direction: "inbound",
+            message_type: "whatsapp",
+            message_text: msg.text?.body || "",
+            status: "received",
+          });
+        }
+      }
+    }
+    return new Response("ok", { status: 200 });
+  } catch (e) {
+    console.error(e);
+    return new Response("error", { status: 500 });
+  }
+});

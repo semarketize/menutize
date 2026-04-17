@@ -55,7 +55,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 2,
-      staleTime: 1000 * 60,
+      staleTime: 5 * 60 * 1000, // 5 min
+      gcTime: 30 * 60 * 1000, // 30 min — keep cache for back-navigation
       refetchOnWindowFocus: false,
     },
   },
@@ -63,6 +64,12 @@ const queryClient = new QueryClient({
 
 function PageLoader() {
   return <LoadingScreen />;
+}
+
+// Lighter fallback for nested menu routes (Checkout etc.) to avoid a full-screen
+// LoadingScreen flash when navigating between already-loaded layouts.
+function MenuRouteFallback() {
+  return null;
 }
 
 const App = () => (
@@ -83,14 +90,14 @@ const App = () => (
 
               {/* Public menu routes - delivery */}
               <Route path="/menu/:slugOrId/delivery" element={<MenuLayout orderType="delivery" />}>
-                <Route index element={<PublicMenu />} />
-                <Route path="checkout" element={<Checkout />} />
+                <Route index element={<Suspense fallback={<MenuRouteFallback />}><PublicMenu /></Suspense>} />
+                <Route path="checkout" element={<Suspense fallback={<MenuRouteFallback />}><Checkout /></Suspense>} />
               </Route>
 
               {/* Public menu routes - mesa */}
               <Route path="/menu/:slugOrId/mesa" element={<MenuLayout orderType="dine_in" />}>
-                <Route index element={<PublicMenu />} />
-                <Route path="checkout" element={<Checkout />} />
+                <Route index element={<Suspense fallback={<MenuRouteFallback />}><PublicMenu /></Suspense>} />
+                <Route path="checkout" element={<Suspense fallback={<MenuRouteFallback />}><Checkout /></Suspense>} />
               </Route>
 
               {/* Order tracking (no online payment) */}

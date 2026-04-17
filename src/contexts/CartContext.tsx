@@ -81,6 +81,8 @@ export function CartProvider({ children, orderType: initialOrderType, restaurant
 
   const addItem = useCallback((item: Omit<CartItem, "id">) => {
     const id = `${item.productId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    // Prefetch checkout chunk in background so navigation is instant
+    import("@/pages/Checkout").catch(() => {});
     setItems((prev) => [...prev, { ...item, id }]);
   }, []);
 

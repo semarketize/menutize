@@ -40,7 +40,7 @@ export default function CardPayment() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, order_type")
+        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
         .eq("id", orderId!)
         .maybeSingle();
       if (error) throw error;
@@ -49,6 +49,13 @@ export default function CardPayment() {
     enabled: !!orderId,
     refetchInterval: 5000,
   });
+
+  const lastStatusDetail = (order?.payment_details as any)?.mp_status_detail as string | undefined;
+  const isHighRisk =
+    lastStatusDetail === "cc_rejected_high_risk" ||
+    lastStatusDetail === "rejected_high_risk" ||
+    (errorMsg || "").toLowerCase().includes("risco") ||
+    (errorMsg || "").toLowerCase().includes("high_risk");
 
   const backToMenu = () => {
     const target = restaurant?.slug || slugOrId;

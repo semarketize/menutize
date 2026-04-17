@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useOutletContext } from "react-router-dom";
 import { useCart } from "@/contexts/CartContext";
+import type { PublicMenuData } from "@/hooks/usePublicMenuData";
+import { MenuSkeleton } from "@/components/menu/MenuSkeleton";
 import { CartSidebar } from "@/components/menu/CartSidebar";
 import { CategoryNav } from "@/components/menu/CategoryNav";
 import { ProductCard } from "@/components/menu/ProductCard";
@@ -38,6 +39,12 @@ function supportsOnlyPickup(mode: string | null | undefined): boolean {
 
 function MenuContent() {
   const { orderType, setOrderType, restaurantId } = useCart();
+  const ctx = useOutletContext<{ menuData: PublicMenuData | null }>();
+  const restaurant = ctx?.menuData?.restaurant;
+  const categories = ctx?.menuData?.categories ?? [];
+  const products = ctx?.menuData?.products ?? [];
+  const loadingRestaurant = !restaurant;
+
   const [activeCategory, setActiveCategory] = useState<string | null>("__all__");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -48,51 +55,6 @@ function MenuContent() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const isDineIn = orderType === "dine_in";
-
-  const { data: restaurant, isLoading: loadingRestaurant } = useQuery({
-    queryKey: ["public-restaurant", restaurantId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("restaurants")
-        .select("*")
-        .eq("id", restaurantId)
-        .eq("is_active", true)
-        .single();
-      if (error) throw error;
-      return data as Restaurant;
-    },
-    enabled: !!restaurantId,
-  });
-
-  const { data: categories = [] } = useQuery({
-    queryKey: ["public-categories", restaurantId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("categories")
-        .select("*")
-        .eq("restaurant_id", restaurantId)
-        .eq("is_active", true)
-        .order("order_index");
-      if (error) throw error;
-      return data as Category[];
-    },
-    enabled: !!restaurantId,
-  });
-
-  const { data: products = [] } = useQuery({
-    queryKey: ["public-products", restaurantId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .eq("restaurant_id", restaurantId)
-        .eq("is_active", true)
-        .order("name");
-      if (error) throw error;
-      return data as Product[];
-    },
-    enabled: !!restaurantId,
-  });
 
   // Auto-set to pickup if restaurant only supports pickup
   useEffect(() => {
@@ -166,14 +128,7 @@ function MenuContent() {
   const themeValue = useMemo(() => ({ primaryColor, secondaryColor }), [primaryColor, secondaryColor]);
 
   if (loadingRestaurant) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-white">
-        <div className="w-16 h-16 rounded-full flex items-center justify-center mb-4" style={{ background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})` }}>
-          <Store className="h-8 w-8 text-white animate-pulse" />
-        </div>
-        <p className="text-gray-700 font-medium">Carregando cardápio...</p>
-      </div>
-    );
+    return <MenuSkeleton />;
   }
 
   if (!restaurant) {

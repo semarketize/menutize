@@ -179,6 +179,21 @@ export default function CardPayment() {
               setProcessing(true);
               setErrorMsg(null);
               try {
+                // Aguarda até 3s o MP_DEVICE_SESSION_ID popular (security.js).
+                // Esse fingerprint é o fator que MAIS reduz cc_rejected_high_risk
+                // e também conta pontos na medição de qualidade do MP.
+                let deviceId = window.MP_DEVICE_SESSION_ID || null;
+                if (!deviceId) {
+                  const waitStart = Date.now();
+                  while (!window.MP_DEVICE_SESSION_ID && Date.now() - waitStart < 3000) {
+                    await new Promise((r) => setTimeout(r, 100));
+                  }
+                  deviceId = window.MP_DEVICE_SESSION_ID || null;
+                  if (!deviceId) {
+                    console.warn("[CardPayment] MP_DEVICE_SESSION_ID não populado em 3s — pagamento sem device_id");
+                  }
+                }
+
                 const { data: payData, error: payErr } = await supabase.functions.invoke(
                   "mercadopago-create-card-token-payment",
                   {
@@ -198,7 +213,7 @@ export default function CardPayment() {
                         cardFormData?.payer?.identification?.number ||
                         order.customer_cpf ||
                         undefined,
-                      device_id: window.MP_DEVICE_SESSION_ID || null,
+                      device_id: deviceId,
                     },
                   }
                 );

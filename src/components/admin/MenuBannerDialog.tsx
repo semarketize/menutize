@@ -63,6 +63,8 @@ export function MenuBannerDialog({
   const [title, setTitle] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [mode, setMode] = useState<ActionMode>("none");
+  const [startsAt, setStartsAt] = useState<string>("");
+  const [endsAt, setEndsAt] = useState<string>("");
 
   const isEditing = !!banner;
 
@@ -73,6 +75,8 @@ export function MenuBannerDialog({
       setProductId(banner?.product_id ?? null);
       setTitle(banner?.title ?? "");
       setIsActive(banner?.is_active ?? true);
+      setStartsAt(toLocalInput(banner?.starts_at));
+      setEndsAt(toLocalInput(banner?.ends_at));
       // Determine initial mode based on saved data
       if (banner?.product_id) setMode("product");
       else if (banner?.link_url) setMode("link");

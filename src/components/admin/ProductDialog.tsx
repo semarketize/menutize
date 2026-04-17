@@ -220,12 +220,23 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
         <ScrollArea className="max-h-[calc(90vh-8rem)]">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 px-6 pb-6">
-              <Tabs defaultValue="basic" className="w-full">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className={`grid w-full ${isCombo ? "grid-cols-5" : "grid-cols-4"}`}>
                   <TabsTrigger value="basic">Básico</TabsTrigger>
                   <TabsTrigger value="promo">Promoção</TabsTrigger>
                   <TabsTrigger value="options">Opções</TabsTrigger>
-                  {isCombo && <TabsTrigger value="combo">Combo</TabsTrigger>}
+                  {isCombo && (
+                    <TabsTrigger
+                      value="combo"
+                      className={comboNeedsConfig ? "data-[state=inactive]:text-primary data-[state=inactive]:font-semibold" : ""}
+                    >
+                      <Package className="h-3.5 w-3.5 mr-1" />
+                      Combo
+                      {comboNeedsConfig && (
+                        <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-primary animate-pulse" />
+                      )}
+                    </TabsTrigger>
+                  )}
                   <TabsTrigger value="stock">Estoque</TabsTrigger>
                 </TabsList>
 

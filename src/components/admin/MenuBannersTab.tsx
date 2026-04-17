@@ -168,6 +168,10 @@ export function MenuBannersTab() {
                           </Badge>
                         ) : null;
                       })()}
+                      <Badge variant="outline" className="text-[10px] h-5 gap-1" title="Total de cliques no cardápio">
+                        <MousePointerClick className="h-3 w-3" />
+                        {clickCounts?.[banner.id] ?? 0} {(clickCounts?.[banner.id] ?? 0) === 1 ? "clique" : "cliques"}
+                      </Badge>
                     </div>
                     {(banner.starts_at || banner.ends_at) && (
                       <p className="text-xs text-muted-foreground">

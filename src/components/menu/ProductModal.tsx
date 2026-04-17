@@ -277,7 +277,7 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
                   placeholder="Ex: sem cebola, bem passado..."
                   value={observations}
                   onChange={(e) => setObservations(e.target.value)}
-                  className="mt-1.5 resize-none"
+                  className="mt-1.5 resize-none menu-focus-ring"
                   rows={3}
                 />
               </div>
@@ -291,13 +291,21 @@ export function ProductModal({ open, onOpenChange, product, disabled, viewOnly, 
               <div>
                 <Label className="text-sm text-gray-600">Quantidade</Label>
                 <div className="flex items-center gap-2 mt-1">
-                  <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="h-8 w-8 inline-flex items-center justify-center rounded-md bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
                     <Minus className="h-4 w-4" />
-                  </Button>
+                  </button>
                   <span className="font-medium w-8 text-center">{quantity}</span>
-                  <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setQuantity((q) => q + 1)}>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => q + 1)}
+                    className="h-8 w-8 inline-flex items-center justify-center rounded-md bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
                     <Plus className="h-4 w-4" />
-                  </Button>
+                  </button>
                 </div>
               </div>
               <div className="text-right">
@@ -370,7 +378,9 @@ function OptionGroupSection({
                 onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "#e5e7eb"; }}
               >
                 <div className="flex items-center gap-3">
-                  <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
+                  <span style={{ color: primaryColor }} className="inline-flex">
+                    <RadioGroupItem value={opt.name} id={`${group.name}-${opt.name}`} />
+                  </span>
                   {opt.image_url && <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />}
                   <div>
                     <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
@@ -396,11 +406,13 @@ function OptionGroupSection({
                 }}
               >
                 <div className="flex items-center gap-3">
-                  <Checkbox
-                    id={`${group.name}-${opt.name}`}
-                    checked={checked}
-                    onCheckedChange={() => onMultiToggle(group.name, opt.name, group.max)}
-                  />
+                  <span style={{ color: primaryColor }} className="inline-flex">
+                    <Checkbox
+                      id={`${group.name}-${opt.name}`}
+                      checked={checked}
+                      onCheckedChange={() => onMultiToggle(group.name, opt.name, group.max)}
+                    />
+                  </span>
                   {opt.image_url && <img src={opt.image_url} alt={opt.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />}
                   <div>
                     <Label htmlFor={`${group.name}-${opt.name}`} className="font-normal cursor-pointer">{opt.name}</Label>
@@ -468,7 +480,9 @@ function ComboGroupSection({
               onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.borderColor = hoverBorder; }}
               onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "#e5e7eb"; }}
             >
-              <Checkbox checked={isSelected} onCheckedChange={() => onToggle(p.id)} />
+              <span style={{ color: primaryColor }} className="inline-flex">
+                <Checkbox checked={isSelected} onCheckedChange={() => onToggle(p.id)} />
+              </span>
               {p.image_url && <img src={p.image_url} alt={p.name} className="w-12 h-12 rounded-lg object-cover shrink-0" />}
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-sm">{p.name}</p>

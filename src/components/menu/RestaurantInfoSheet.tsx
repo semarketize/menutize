@@ -22,8 +22,12 @@ interface Props {
 }
 
 export function RestaurantInfoSheet({ open, onOpenChange, restaurant }: Props) {
-  // Status driven 100% by working_hours — legacy manually_* fields ignored.
-  const openStatus = isRestaurantOpen(restaurant.working_hours as any, false, false);
+  // Manual override (fechado/aberto) tem prioridade sobre working_hours.
+  const openStatus = isRestaurantOpen(
+    restaurant.working_hours as any,
+    restaurant.manually_closed,
+    restaurant.manually_opened,
+  );
 
   const slots = (restaurant.working_hours as unknown as WorkingHourSlot[]) || [];
   const payments = (restaurant.payment_methods as string[]) || [];

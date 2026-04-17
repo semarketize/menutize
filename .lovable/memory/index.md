@@ -69,3 +69,4 @@ Updated: now
 - [Agendamento de Pedidos](mem://funcionalidades/agendamento-pedidos) — Cliente agenda data/hora no checkout, admin configura em Informações
 - [Fiado (Customer Tabs)](mem://funcionalidades/fiado-customer-tabs) — Controle de vendas fiadas com saldo, transações e pagamentos parciais
 - [Carrinho Abandonado](mem://funcionalidades/carrinho-abandonado) — Salva carrinho ao preencher telefone, automação CRM para recuperação
+- [Estratégia Pagamento Asaas vs Pagar.me](mem://funcionalidades/estrategia-pagamento-asaas-vs-pagarme) — PLANEJAMENTO futuro: Asaas com onboarding self-service via API, split por subconta, PIX→cartão em fases

@@ -1,67 +1,36 @@
 
 
-## Resposta: o que fazer no painel do Mercado Pago pra reduzir recusas
+## Diagnóstico
+Erro 400 do MP: `The name of the following parameters is wrong: [additional_info.payer.address.neighborhood, additional_info.shipments.receiver_address.neighborhood]`.
 
-Não é mudança de código — é configuração na sua conta MP. Aqui vai o checklist em ordem de impacto:
+Em `supabase/functions/mercadopago-create-card-token-payment/index.ts` (linhas 186-246), o objeto `address` é construído com a chave `neighborhood`, e depois reusado em **3 lugares**:
+1. `payerObj.address` (linha 205)
+2. `additionalInfo.payer.address` (linha 232)
+3. `additionalInfo.shipments.receiver_address` (linha 239, via spread)
 
-### 1. Conta verificada e dados completos (crítico)
-No painel MP → **Seu perfil** → **Dados da conta**:
-- CNPJ/CPF do titular validado
-- Razão social, MCC (categoria do negócio = "Restaurantes / Food delivery" — código 5812)
-- Endereço comercial completo
-- Telefone validado
-- Conta bancária verificada pra recebimento
+A API `/v1/payments` do Mercado Pago não aceita `neighborhood` em nenhum campo de endereço. Os campos válidos são: `zip_code`, `street_name`, `street_number` (e em `receiver_address`: `apartment`, `city_name`, `state_name`, `floor`).
 
-Conta "incompleta" tem score de risco mais alto por padrão.
+## Correção
 
-### 2. Configurar regras anti-fraude (Prevenção de Fraudes)
-Painel MP → **Sua empresa** → **Prevenção de fraudes** (ou "Gerenciar riscos"):
-- Ative **"Recomendações automáticas"** (deixa o MP ajustar regras pelo seu histórico)
-- Em **"Regras personalizadas"**, evite criar regras restritivas demais (ex: bloquear todo cartão acima de X). Comece sem regras e deixe o MP aprender.
-- Se você tem muitos pedidos do mesmo CEP/região, crie uma regra de **"Aceitar"** pra essa região — sinaliza pro MP que é zona segura.
+Remover a chave `neighborhood` do objeto `address`. Não há substituto direto — o MP simplesmente não armazena bairro no payment. Isso não reduz o anti-fraude porque CEP + rua + número já identificam a localização.
 
-### 3. Webhooks ativos (você já tem, mas confirma)
-Painel MP → **Suas integrações** → seu app → **Webhooks**:
-- URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/mercadopago-webhook`
-- Eventos marcados: **`payment`** (obrigatório). Pode marcar `merchant_order` também.
-- Modo: **Produção** (não Test)
+**Único arquivo alterado:** `supabase/functions/mercadopago-create-card-token-payment/index.ts`
 
-Webhook funcionando = MP entende que você acompanha as transações = score melhor.
+Mudança:
+```ts
+// linhas 186-191 — remover linha 190
+const address = (order.delivery_cep || order.delivery_street) ? {
+  zip_code: onlyDigits(order.delivery_cep || ""),
+  street_name: order.delivery_street || "",
+  street_number: order.delivery_number ? Number(...) || order.delivery_number : "",
+  // neighborhood removido
+} : undefined;
+```
 
-### 4. Domínio cadastrado / Branding
-Painel MP → **Suas integrações** → seu app → **Configurações**:
-- **URL do site**: cadastra `https://tasty-tables-now.lovable.app` (ou seu domínio próprio)
-- **URL de redirecionamento (back_urls)**: mesmo domínio
-- **Logo da loja**: faz upload — aparece no extrato do cliente e reduz chargeback
+O resto do payload (device_id, payer enriquecido, items, IP) continua igual — só o campo inválido sai.
 
-Domínio "fantasma" / sem branding = MP trata como app suspeito.
-
-### 5. Modo de produção, não Sandbox
-Confere que `MERCADOPAGO_ENVIRONMENT=production` e que as chaves são `APP_USR-...` (não `TEST-...`). Sandbox tem regras de risco totalmente diferentes e simula recusas.
-
-### 6. Histórico de volume (tempo)
-O score do MP **melhora com volume aprovado**. Conta nova ou com poucas transações → MP é mais conservador. Não tem atalho aqui — quanto mais você processar com sucesso, mais o score sobe. Por isso PIX é seu aliado: cada PIX aprovado conta pro histórico da loja.
-
-### 7. Ativar 3DS 2.0 (autenticação reforçada)
-Painel MP → **Suas integrações** → **Configurações de pagamento** → **Autenticação 3DS**:
-- Ative **"3DS quando recomendado"** (não "obrigatório")
-- Quando o MP detectar risco, em vez de **recusar**, ele pede pro cliente confirmar no app do banco (biometria/senha). Isso **converte recusas em aprovações**.
-
-Requer um pequeno ajuste no código (Card Brick suporta nativamente — é só passar `payment.processing_mode = "aggregator"` e habilitar 3DS na inicialização). Posso implementar se você quiser.
-
-### 8. Solicitar revisão manual de score
-Se você já tem volume e ainda está com taxa alta de `high_risk`, abre chamado em:
-**Painel MP → Ajuda → Falar com vendas/suporte técnico** → pede "revisão do perfil de risco da minha conta de cobrança". Eles ajustam manualmente o threshold da sua loja.
-
----
-
-## O que eu posso fazer no código (se quiser)
-
-| Ação | Impacto extra |
-|---|---|
-| Habilitar **3DS 2.0** no Card Brick | Alto — converte recusa em desafio biométrico |
-| Pedir **email opcional** no checkout antes do cartão | Médio — email real > fallback |
-| Salvar **CPF do pedido anterior** do mesmo telefone (recorrência) | Médio — MP valoriza cliente recorrente |
-
-Me diz se quer que eu implemente o 3DS 2.0 ou o campo de email — esses dois são os de maior retorno do lado do código. O resto é só configurar na sua conta MP.
+## Impacto
+- Pagamento volta a ser aceito pelo MP (sem o 400).
+- Anti-fraude continua robusto: device_id + items + payer + IP + CEP/rua/número permanecem.
+- Sem migrations, sem mudanças de schema, sem alteração de UI.
 

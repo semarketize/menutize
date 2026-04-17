@@ -69,6 +69,7 @@ const schema = z.object({
   theme_primary_color: z.string().optional(),
   theme_secondary_color: z.string().optional(),
   theme_bg_color: z.string().optional(),
+  sale_badge_use_secondary_color: z.boolean().optional(),
   loyalty_enabled: z.boolean().optional(),
   loyalty_orders_required: z.coerce.number().min(2).optional(),
   loyalty_discount_type: z.enum(["percentage", "fixed"]).optional(),

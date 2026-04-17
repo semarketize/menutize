@@ -163,6 +163,16 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   };
 
   const onSubmit = async (values: FormValues) => {
+    // Validação: combo sem grupos configurados
+    if (values.is_combo && (!values.combo_groups || values.combo_groups.length === 0)) {
+      toast({
+        title: "Combo sem grupos configurados",
+        description: "Adicione pelo menos um grupo na aba 'Combo' antes de salvar.",
+        variant: "destructive",
+      });
+      setActiveTab("combo");
+      return;
+    }
     try {
       await onSave({
         ...(product ? { id: product.id } : {}),
@@ -193,6 +203,13 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   const saleAlwaysActive = form.watch("sale_always_active");
   const stockEnabled = form.watch("stock_enabled");
   const isCombo = form.watch("is_combo");
+  const comboGroupsWatch = form.watch("combo_groups") || [];
+  const comboNeedsConfig = isCombo && comboGroupsWatch.length === 0;
+  const [activeTab, setActiveTab] = useState("basic");
+
+  useEffect(() => {
+    if (open) setActiveTab("basic");
+  }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

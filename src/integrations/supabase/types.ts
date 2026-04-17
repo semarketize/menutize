@@ -1358,6 +1358,244 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_integrations: {
+        Row: {
+          access_token: string
+          business_name: string | null
+          connected_at: string
+          created_at: string
+          display_phone_number: string | null
+          id: string
+          last_error: string | null
+          last_synced_at: string | null
+          phone_number_id: string
+          restaurant_id: string
+          status: string
+          updated_at: string
+          waba_id: string
+        }
+        Insert: {
+          access_token: string
+          business_name?: string | null
+          connected_at?: string
+          created_at?: string
+          display_phone_number?: string | null
+          id?: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          phone_number_id: string
+          restaurant_id: string
+          status?: string
+          updated_at?: string
+          waba_id: string
+        }
+        Update: {
+          access_token?: string
+          business_name?: string | null
+          connected_at?: string
+          created_at?: string
+          display_phone_number?: string | null
+          id?: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          phone_number_id?: string
+          restaurant_id?: string
+          status?: string
+          updated_at?: string
+          waba_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_integrations_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_messages_log: {
+        Row: {
+          created_at: string
+          delivered_at: string | null
+          error_code: string | null
+          error_message: string | null
+          failed_at: string | null
+          id: string
+          meta_message_id: string | null
+          order_id: string | null
+          payload: Json | null
+          read_at: string | null
+          restaurant_id: string
+          sent_at: string | null
+          status: string
+          template_name: string | null
+          to_phone: string
+        }
+        Insert: {
+          created_at?: string
+          delivered_at?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          failed_at?: string | null
+          id?: string
+          meta_message_id?: string | null
+          order_id?: string | null
+          payload?: Json | null
+          read_at?: string | null
+          restaurant_id: string
+          sent_at?: string | null
+          status?: string
+          template_name?: string | null
+          to_phone: string
+        }
+        Update: {
+          created_at?: string
+          delivered_at?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          failed_at?: string | null
+          id?: string
+          meta_message_id?: string | null
+          order_id?: string | null
+          payload?: Json | null
+          read_at?: string | null
+          restaurant_id?: string
+          sent_at?: string | null
+          status?: string
+          template_name?: string | null
+          to_phone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_messages_log_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_log_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_status_config: {
+        Row: {
+          created_at: string
+          id: string
+          is_enabled: boolean
+          order_status: Database["public"]["Enums"]["order_status"]
+          restaurant_id: string
+          template_id: string | null
+          updated_at: string
+          variable_mapping: Json | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_enabled?: boolean
+          order_status: Database["public"]["Enums"]["order_status"]
+          restaurant_id: string
+          template_id?: string | null
+          updated_at?: string
+          variable_mapping?: Json | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_enabled?: boolean
+          order_status?: Database["public"]["Enums"]["order_status"]
+          restaurant_id?: string
+          template_id?: string | null
+          updated_at?: string
+          variable_mapping?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_status_config_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_status_config_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_templates: {
+        Row: {
+          body_text: string
+          buttons: Json | null
+          category: string
+          created_at: string
+          footer_text: string | null
+          header_text: string | null
+          id: string
+          language: string
+          meta_template_id: string | null
+          name: string
+          rejection_reason: string | null
+          restaurant_id: string
+          status: string
+          synced_at: string | null
+          updated_at: string
+          variables: Json | null
+        }
+        Insert: {
+          body_text: string
+          buttons?: Json | null
+          category: string
+          created_at?: string
+          footer_text?: string | null
+          header_text?: string | null
+          id?: string
+          language?: string
+          meta_template_id?: string | null
+          name: string
+          rejection_reason?: string | null
+          restaurant_id: string
+          status?: string
+          synced_at?: string | null
+          updated_at?: string
+          variables?: Json | null
+        }
+        Update: {
+          body_text?: string
+          buttons?: Json | null
+          category?: string
+          created_at?: string
+          footer_text?: string | null
+          header_text?: string | null
+          id?: string
+          language?: string
+          meta_template_id?: string | null
+          name?: string
+          rejection_reason?: string | null
+          restaurant_id?: string
+          status?: string
+          synced_at?: string | null
+          updated_at?: string
+          variables?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_templates_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

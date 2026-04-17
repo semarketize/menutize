@@ -346,20 +346,6 @@ export default function Checkout() {
   const onSubmit = async (values: any) => {
     if (belowMinimum) return;
 
-    // Validações preventivas de valor mínimo por método
-    if ((isDelivery || isPickup) && values.payment_method === "pix" && totalAmount < 5) {
-      toast.error("Valor mínimo para PIX é R$ 5,00", {
-        description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
-      });
-      return;
-    }
-    if ((isDelivery || isPickup) && values.payment_method === "credit_card" && totalAmount < 3) {
-      toast.error("Valor mínimo para cartão é R$ 3,00", {
-        description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
-      });
-      return;
-    }
-
     setSubmitting(true);
     try {
       const orderItems = items.map((i) => ({
@@ -375,6 +361,23 @@ export default function Checkout() {
       const deliveryAddress = isDelivery
         ? [values.delivery_street, values.delivery_number, values.delivery_complement, values.delivery_neighborhood].filter(Boolean).join(", ")
         : null;
+
+      // Pagamento offline: monta payment_details com info de troco quando dinheiro
+      const buildPaymentDetails = () => {
+        if (values.payment_method !== "cash") return null;
+        const raw = (values.change_for || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
+        const changeFor = parseFloat(raw);
+        if (!raw || isNaN(changeFor) || changeFor <= 0) {
+          return { method_description: "Dinheiro - Sem troco", needs_change: false };
+        }
+        const changeAmount = Math.max(0, changeFor - totalAmount);
+        return {
+          method_description: "Dinheiro - Na entrega",
+          needs_change: true,
+          change_for: changeFor,
+          change_amount: changeAmount,
+        };
+      };
 
       const orderData: any = {
         restaurant_id: restaurantId!,
@@ -392,20 +395,20 @@ export default function Checkout() {
       if (scheduledDate) orderData.scheduled_date = scheduledDate;
       if (scheduledTime) orderData.scheduled_time = scheduledTime;
 
-      if (isDelivery) {
-        orderData.customer_phone = values.customer_phone;
-        orderData.delivery_address = deliveryAddress;
-        orderData.delivery_street = values.delivery_street;
-        orderData.delivery_number = values.delivery_number;
-        orderData.delivery_complement = values.delivery_complement || null;
-        orderData.delivery_neighborhood = values.delivery_neighborhood;
-        orderData.delivery_cep = values.delivery_cep || null;
-        orderData.payment_method = values.payment_method;
-        if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
-      } else if (isPickup) {
+      if (isDelivery || isPickup) {
         orderData.customer_phone = values.customer_phone;
         orderData.payment_method = values.payment_method;
         if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
+        const pd = buildPaymentDetails();
+        if (pd) orderData.payment_details = pd;
+        if (isDelivery) {
+          orderData.delivery_address = deliveryAddress;
+          orderData.delivery_street = values.delivery_street;
+          orderData.delivery_number = values.delivery_number;
+          orderData.delivery_complement = values.delivery_complement || null;
+          orderData.delivery_neighborhood = values.delivery_neighborhood;
+          orderData.delivery_cep = values.delivery_cep || null;
+        }
       } else {
         orderData.table_number = values.table_number;
       }
@@ -473,77 +476,7 @@ export default function Checkout() {
         localStorage.setItem(storageKey, JSON.stringify([newEntry, ...existing].slice(0, 10)));
       } catch { /* ignore storage errors */ }
 
-      // Se PIX, dispara cobrança Mercado Pago ANTES de limpar o carrinho
-      if ((isDelivery || isPickup) && values.payment_method === "pix") {
-        try {
-          // Aguarda até 3s o MP_DEVICE_SESSION_ID do security.js — fingerprint
-          // antifraude que também conta pontos na medição de qualidade do MP.
-          let deviceId = (window as any).MP_DEVICE_SESSION_ID || null;
-          if (!deviceId) {
-            const waitStart = Date.now();
-            while (!(window as any).MP_DEVICE_SESSION_ID && Date.now() - waitStart < 3000) {
-              await new Promise((r) => setTimeout(r, 100));
-            }
-            deviceId = (window as any).MP_DEVICE_SESSION_ID || null;
-          }
-
-          const { data: payData, error: payErr } = await supabase.functions.invoke("mercadopago-create-pix-payment", {
-            body: {
-              order_id: data.id,
-              customer_name: values.customer_name,
-              customer_phone: values.customer_phone,
-              customer_cpf: values.customer_cpf,
-              customer_email: (values as any).customer_email,
-              device_id: deviceId,
-            },
-          });
-
-          // 1) Sucesso explícito da função → segue fluxo
-          if (payData && payData.success === true) {
-            clearCart();
-            navigate(`/menu/${slugOrId}/pagamento/${data.id}`);
-            return;
-          }
-
-          // 2) Função respondeu com success:false → mensagem amigável já vem pronta
-          let friendlyMsg = payData?.error;
-
-          // 3) Se nem mesmo o body veio (erro de rede), tenta extrair do contexto do erro
-          if (!friendlyMsg && payErr) {
-            try {
-              const ctxBody = await (payErr as any)?.context?.json?.();
-              friendlyMsg = ctxBody?.error;
-            } catch { /* ignore */ }
-          }
-          if (!friendlyMsg) friendlyMsg = (payErr as any)?.message || "Tente novamente ou escolha outro método.";
-
-          // Marca pedido como falha
-          await supabase
-            .from("orders")
-            .update({ payment_status: "failed", status: "cancelled" } as any)
-            .eq("id", data.id);
-
-          toast.error("Não foi possível gerar o PIX", { description: friendlyMsg });
-          return;
-        } catch (e: any) {
-          await supabase
-            .from("orders")
-            .update({ payment_status: "failed", status: "cancelled" } as any)
-            .eq("id", data.id);
-          toast.error("Não foi possível gerar o PIX", {
-            description: e?.message || "Tente novamente ou escolha outro método.",
-          });
-          return;
-        }
-      }
-
-      // Se CARTÃO DE CRÉDITO, redireciona para a página com Card Brick (Checkout Transparente)
-      if ((isDelivery || isPickup) && values.payment_method === "credit_card") {
-        clearCart();
-        navigate(`/menu/${slugOrId}/pagamento-cartao/${data.id}`);
-        return;
-      }
-
+      // Pagamento 100% offline → vai direto pro acompanhamento
       clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {

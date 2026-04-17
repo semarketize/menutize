@@ -1,5 +1,7 @@
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import useEmblaCarousel from "embla-carousel-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useActiveMenuBanners, trackBannerClick } from "@/hooks/useMenuBanners";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -26,12 +28,33 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
 
   const hasMultiple = (banners?.length ?? 0) > 1;
 
-  const [emblaRef] = useEmblaCarousel({
+  const [emblaRef, emblaApi] = useEmblaCarousel({
     loop: hasMultiple,
     align: "start",
     containScroll: hasMultiple ? false : "trimSnaps",
     dragFree: false,
   });
+
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+
+  const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
+  const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSelect = () => {
+      setCanScrollPrev(emblaApi.canScrollPrev());
+      setCanScrollNext(emblaApi.canScrollNext());
+    };
+    onSelect();
+    emblaApi.on("select", onSelect);
+    emblaApi.on("reInit", onSelect);
+    return () => {
+      emblaApi.off("select", onSelect);
+      emblaApi.off("reInit", onSelect);
+    };
+  }, [emblaApi]);
 
   if (isLoading) {
     return (
@@ -54,7 +77,7 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
 
   return (
     <div className="max-w-4xl mx-auto px-4 mt-3">
-      <div className="relative">
+      <div className="relative group">
         <div className="overflow-hidden rounded-xl cursor-grab active:cursor-grabbing" ref={emblaRef}>
           {/* Track: negative margin compensates for slide left padding, creating consistent gap */}
           <div className="flex -ml-3">
@@ -111,6 +134,46 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
             })}
           </div>
         </div>
+
+        {/* Desktop-only chevron navigation: shown on hover */}
+        {hasMultiple && (
+          <>
+            <button
+              type="button"
+              onClick={scrollPrev}
+              disabled={!canScrollPrev}
+              aria-label="Banner anterior"
+              className={cn(
+                "hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 z-10",
+                "h-9 w-9 items-center justify-center rounded-full",
+                "bg-background/80 backdrop-blur-sm shadow-md border border-border/50",
+                "text-foreground hover:bg-background transition-all",
+                "opacity-0 group-hover:opacity-100",
+                "disabled:opacity-0 disabled:pointer-events-none",
+                "focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              )}
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={scrollNext}
+              disabled={!canScrollNext}
+              aria-label="Próximo banner"
+              className={cn(
+                "hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 z-10",
+                "h-9 w-9 items-center justify-center rounded-full",
+                "bg-background/80 backdrop-blur-sm shadow-md border border-border/50",
+                "text-foreground hover:bg-background transition-all",
+                "opacity-0 group-hover:opacity-100",
+                "disabled:opacity-0 disabled:pointer-events-none",
+                "focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              )}
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </>
+        )}
 
         {/* Subtle right-edge fade hinting at more content (only when multiple) */}
         {hasMultiple && (

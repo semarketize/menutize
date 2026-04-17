@@ -124,6 +124,12 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
             <span className="text-xs font-semibold uppercase">Oferta</span>
           </div>
         )}
+        {isCombo && !isOnSale && (
+          <div className="absolute top-1.5 left-1.5 bg-primary text-primary-foreground rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md">
+            <Package className="h-3 w-3" />
+            <span className="text-xs font-semibold uppercase">Combo</span>
+          </div>
+        )}
         {outOfStock && (
           <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
             <Badge variant="destructive">Esgotado</Badge>

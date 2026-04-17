@@ -176,6 +176,20 @@ Deno.serve(async (req) => {
 
     await supabase.from("orders").update(update).eq("id", order.id);
 
+    // Se já existe uma tentativa de cartão pra esse mp_payment_id, atualiza o status final
+    // (ex.: aprovação assíncrona após análise antifraude).
+    try {
+      await supabase
+        .from("card_payment_attempts")
+        .update({
+          status: mpPayment.status,
+          status_detail: mpPayment.status_detail || null,
+        })
+        .eq("mp_payment_id", String(mpPayment.id));
+    } catch (e) {
+      console.warn("[mp-webhook] failed to sync card_payment_attempts", e);
+    }
+
     if (logRow?.id) {
       await supabase.from("mp_webhooks_log").update({
         processed: true,

@@ -292,6 +292,22 @@ export default function Orders() {
     staleTime: 1000 * 60 * 2,
   });
 
+  // Histórico de tentativas de pagamento por cartão (Mercado Pago)
+  const cardAttempts = useQuery({
+    queryKey: ["card-payment-attempts", selected?.id],
+    enabled: !!selected?.id && isAuthReady && selected?.payment_method === "credit_card",
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("card_payment_attempts")
+        .select("*")
+        .eq("order_id", selected!.id)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 30,
+  });
+
   const handlePrint = useCallback((order: Order) => {
     if (thermalConnected) {
       thermalPrint(order as any, restaurant?.name).catch(() => {
@@ -787,6 +803,59 @@ export default function Orders() {
                     <p className="text-[10px] text-muted-foreground text-center">
                       Última compra: {format(new Date(customerSummary.data.lastOrder), "dd/MM/yyyy", { locale: ptBR })} · Clique para ver perfil completo
                     </p>
+                  </div>
+                )}
+
+                {/* Histórico de tentativas de pagamento por cartão */}
+                {selected.payment_method === "credit_card" && cardAttempts.data && cardAttempts.data.length > 0 && (
+                  <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <CreditCard className="h-3.5 w-3.5 text-primary" />
+                      <span className="text-xs font-semibold">
+                        Tentativas de pagamento ({cardAttempts.data.length})
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                      {cardAttempts.data.map((att: any) => {
+                        const isApproved = att.status === "approved";
+                        const isPending = att.status === "in_process" || att.status === "pending" || att.status === "authorized";
+                        const isError = att.status === "error";
+                        const badgeClass = isApproved
+                          ? "bg-emerald-500/10 text-emerald-700 border-emerald-200"
+                          : isPending
+                          ? "bg-amber-500/10 text-amber-700 border-amber-200"
+                          : "bg-red-500/10 text-red-700 border-red-200";
+                        const statusLabel = isApproved
+                          ? "Aprovado"
+                          : isPending
+                          ? "Em análise"
+                          : isError
+                          ? "Erro"
+                          : "Recusado";
+                        return (
+                          <div key={att.id} className="rounded border bg-background p-2 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] text-muted-foreground">
+                                {format(new Date(att.created_at), "dd/MM HH:mm:ss", { locale: ptBR })}
+                              </span>
+                              <Badge variant="outline" className={`text-[10px] h-5 ${badgeClass}`}>
+                                {statusLabel}
+                              </Badge>
+                            </div>
+                            <p className="text-xs leading-snug">
+                              {att.status_detail_pt || att.error_message || att.status_detail || "—"}
+                            </p>
+                            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+                              {att.payment_method_id && <span>{att.payment_method_id.toUpperCase()}</span>}
+                              {att.last_four && <span>•••• {att.last_four}</span>}
+                              {att.installments && <span>{att.installments}x</span>}
+                              {att.amount > 0 && <span>{fmt(Number(att.amount))}</span>}
+                              {att.mp_payment_id && <span>ID: {att.mp_payment_id}</span>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 

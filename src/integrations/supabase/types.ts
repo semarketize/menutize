@@ -95,6 +95,54 @@ export type Database = {
         }
         Relationships: []
       }
+      card_payment_attempts: {
+        Row: {
+          amount: number
+          created_at: string
+          error_message: string | null
+          id: string
+          installments: number | null
+          last_four: string | null
+          mp_payment_id: string | null
+          order_id: string
+          payment_method_id: string | null
+          restaurant_id: string
+          status: string
+          status_detail: string | null
+          status_detail_pt: string | null
+        }
+        Insert: {
+          amount?: number
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          installments?: number | null
+          last_four?: string | null
+          mp_payment_id?: string | null
+          order_id: string
+          payment_method_id?: string | null
+          restaurant_id: string
+          status: string
+          status_detail?: string | null
+          status_detail_pt?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          installments?: number | null
+          last_four?: string | null
+          mp_payment_id?: string | null
+          order_id?: string
+          payment_method_id?: string | null
+          restaurant_id?: string
+          status?: string
+          status_detail?: string | null
+          status_detail_pt?: string | null
+        }
+        Relationships: []
+      }
       cash_movements: {
         Row: {
           amount: number

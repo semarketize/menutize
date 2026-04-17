@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "System can update card attempts" ON public.card_payment_attempts;

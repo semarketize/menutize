@@ -483,6 +483,17 @@ export default function Checkout() {
       // Se PIX, dispara cobrança Mercado Pago ANTES de limpar o carrinho
       if ((isDelivery || isPickup) && values.payment_method === "pix") {
         try {
+          // Aguarda até 3s o MP_DEVICE_SESSION_ID do security.js — fingerprint
+          // antifraude que também conta pontos na medição de qualidade do MP.
+          let deviceId = (window as any).MP_DEVICE_SESSION_ID || null;
+          if (!deviceId) {
+            const waitStart = Date.now();
+            while (!(window as any).MP_DEVICE_SESSION_ID && Date.now() - waitStart < 3000) {
+              await new Promise((r) => setTimeout(r, 100));
+            }
+            deviceId = (window as any).MP_DEVICE_SESSION_ID || null;
+          }
+
           const { data: payData, error: payErr } = await supabase.functions.invoke("mercadopago-create-pix-payment", {
             body: {
               order_id: data.id,
@@ -490,6 +501,7 @@ export default function Checkout() {
               customer_phone: values.customer_phone,
               customer_cpf: values.customer_cpf,
               customer_email: (values as any).customer_email,
+              device_id: deviceId,
             },
           });
 

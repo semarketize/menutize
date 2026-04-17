@@ -219,7 +219,7 @@ export function CartSidebar() {
                 <UpsellSuggestions onAdded={() => { /* keep sheet open */ }} />
               </div>
             </ScrollArea>
-            <SheetFooter className="flex-col gap-3 px-6 py-4 border-t bg-gray-50">
+            <div className="flex flex-col gap-3 px-6 py-4 border-t bg-gray-50">
               <div className="flex justify-between items-center w-full">
                 <span className="text-lg font-semibold">Subtotal</span>
                 <span className="text-lg font-bold text-green-700">{fmt(subtotal)}</span>
@@ -245,7 +245,7 @@ export function CartSidebar() {
                 <ClipboardList className="h-4 w-4" />
                 Meus Pedidos
               </button>
-            </SheetFooter>
+            </div>
           </>
         )}
       </SheetContent>

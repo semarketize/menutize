@@ -89,6 +89,8 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
             const clickable = hasProduct || hasLink;
 
             const onClick = () => {
+              // Fire-and-forget tracking; never await so UX stays instant
+              if (clickable) trackBannerClick(banner.id, banner.restaurant_id);
               if (hasProduct && onProductClick && banner.product_id) {
                 onProductClick(banner.product_id);
               } else if (hasLink && banner.link_url) {

@@ -148,6 +148,11 @@ export function UpsellSuggestions({ onAdded }: Props) {
               </button>
             );
           })}
+          </div>
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute right-0 top-0 bottom-2 w-10 bg-gradient-to-l from-background to-transparent transition-opacity duration-200 ${atEnd ? "opacity-0" : "opacity-100"}`}
+          />
         </div>
       </div>
 

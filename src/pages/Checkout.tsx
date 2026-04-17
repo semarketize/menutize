@@ -21,7 +21,7 @@ import {
   ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
 } from "lucide-react";
 import { toast } from "sonner";
-import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
+import { maskPhone, maskCEP, maskCPF } from "@/lib/masks";
 
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -779,24 +779,22 @@ export default function Checkout() {
               )} />
             )}
 
-            {requiresCpf && (
-              <FormField control={form.control} name="customer_cpf" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">({isCardSelected ? "necessário para o cartão" : "necessário para gerar o PIX"})</span></FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="000.000.000-00"
-                      className="menu-focus-ring"
-                      inputMode="numeric"
-                      {...field}
-                      value={field.value || ""}
-                      onChange={(e) => field.onChange(maskCPF(e.target.value))}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )} />
-            )}
+            <FormField control={form.control} name="customer_cpf" render={({ field }) => (
+              <FormItem>
+                <FormLabel>CPF <span className="text-xs text-muted-foreground font-normal">(opcional, para nota fiscal)</span></FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="000.000.000-00"
+                    className="menu-focus-ring"
+                    inputMode="numeric"
+                    {...field}
+                    value={field.value || ""}
+                    onChange={(e) => field.onChange(maskCPF(e.target.value))}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
 
             <FormField control={form.control} name="customer_name" render={({ field }) => (
               <FormItem>

@@ -1,11 +1,19 @@
 import { memo } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Percent, Package } from "lucide-react";
+import { Percent, Package, Sparkles } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import { useMenuTheme } from "@/contexts/MenuThemeContext";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const isNewProduct = (createdAt?: string | null) => {
+  if (!createdAt) return false;
+  const created = new Date(createdAt).getTime();
+  if (isNaN(created)) return false;
+  return Date.now() - created <= SEVEN_DAYS_MS;
+};
 
 interface Props {
   product: Product;
@@ -20,6 +28,7 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
   const saleBadgeColor = saleBadgeUseSecondaryColor ? secondaryColor : null;
   const isOnSale = isSaleActiveToday(product);
   const isCombo = !!(product as any).is_combo;
+  const isNew = !isOnSale && !isCombo && isNewProduct((product as any).created_at);
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
   const imgLoading = priority ? "eager" : "lazy";
   const imgFetchPriority = (priority ? "high" : "low") as "high" | "low";
@@ -91,6 +100,15 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
               <span className="text-[10px] font-bold uppercase">Combo</span>
             </div>
           )}
+          {isNew && (
+            <div
+              className="absolute top-1 left-1 text-white rounded-md px-1.5 py-0.5 flex items-center gap-0.5 shadow"
+              style={{ backgroundColor: secondaryColor }}
+            >
+              <Sparkles className="h-2.5 w-2.5" />
+              <span className="text-[10px] font-bold uppercase">Novo</span>
+            </div>
+          )}
           {outOfStock && (
             <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
               <Badge variant="destructive" className="text-[10px]">Esgotado</Badge>
@@ -143,6 +161,15 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
             <span className="text-xs font-semibold uppercase">Combo</span>
           </div>
         )}
+        {isNew && (
+          <div
+            className="absolute top-1.5 left-1.5 text-white rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md"
+            style={{ backgroundColor: secondaryColor }}
+          >
+            <Sparkles className="h-3 w-3" />
+            <span className="text-xs font-semibold uppercase">Novo</span>
+          </div>
+        )}
         {outOfStock && (
           <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
             <Badge variant="destructive">Esgotado</Badge>
@@ -190,6 +217,7 @@ export const ProductCard = memo(ProductCardImpl, (prev, next) => {
     (a as any).is_combo === (b as any).is_combo &&
     a.stock_enabled === b.stock_enabled &&
     a.stock_quantity === b.stock_quantity &&
-    a.category_id === b.category_id
+    a.category_id === b.category_id &&
+    (a as any).created_at === (b as any).created_at
   );
 });

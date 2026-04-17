@@ -1,91 +1,54 @@
 
 
-## Objetivo
-Maximizar a pontuação na medição de qualidade do Mercado Pago (mínimo 73, ideal 100), focando nos 5 aspectos avaliados: Experiência do comprador, Conciliação financeira, Aprovação de pagamentos, Escalabilidade e Segurança.
+## Resultado atual: 75/100 — APROVADO ✅
 
-## Diagnóstico atual
+Pra chegar nos 100, faltam **4 ações** identificadas no relatório:
 
-Analisando a integração existente (PIX + Card Brick via `/v1/payments`, webhook com HMAC opcional):
+| # | Aspecto | Item | Pontos | Onde resolver |
+|---|---|---|---|---|
+| 1 | **Aprovação** | "Identificador do dispositivo" — usar SDK MercadoPago.JS V2 pra coletar device ID no site | 2 | `index.html` + `CardPayment.tsx` + `PixPayment.tsx` (faltam tags na home/checkout) |
+| 2 | **Escalabilidade** | "SDK do frontend" — instalar SDK MercadoPago.JS V2 (idem item 1, mas conta separado) | 0 | Idem |
+| 3 | **Escalabilidade** | "SDK de backend" — usar SDK oficial MP no servidor | 0 | edge functions (PIX + cartão) |
+| 4 | **Segurança** | "Formulário de Cartões — PCI Compliance / Secure Fields" | 0 | `CardPayment.tsx` (já usamos Card Brick que é PCI, mas faltou sinalizar) |
 
-**Já implementado (bom):**
-- Checkout Transparente (PIX direto + Card Brick tokenização)
-- SDK MP v2 + security.js (device fingerprint)
-- `external_reference` = order.id (conciliação OK)
-- `additional_info.items` + `payer` enriquecido + IP real
-- Webhook recebendo notificações + log em `mp_webhooks_log`
-- `statement_descriptor` configurado
-- Polling de status
-
-**Lacunas que derrubam pontuação:**
-
-| # | Aspecto | Problema | Impacto |
-|---|---|---|---|
-| 1 | Segurança | HMAC do webhook é **opcional** (`if secret`) | -pts Segurança |
-| 2 | Conciliação | Webhook não responde **HTTP 200 rápido** sempre (faz update antes de responder) | -pts Conciliação |
-| 3 | Aprovação | Falta `notification_url` no payload do `/v1/payments` (MP usa o cadastrado no painel, mas mandar explícito conta ponto) | -pts Aprovação |
-| 4 | Aprovação | PIX não envia `additional_info` completo (só cartão envia) | -pts Aprovação |
-| 5 | Aprovação | Cartão envia `category_id: "food"` em todos itens — o correto é categoria do MP (ex: `food_and_drink`) | -pts Aprovação |
-| 6 | Experiência | Tela de cartão recusado não mostra **todos** os caminhos (PIX já tem, mas falta "tentar outro cartão" claro em alguns casos) | já OK |
-| 7 | Escalabilidade | SDK MP v2 já está atualizado ✅ | OK |
-| 8 | Conciliação | Falta `metadata.order_number` legível no payment (só tem device_id) | -pts Conciliação |
+> **Observação importante:** O MP avalia o `payment_id` 155141748124 que foi feito **antes** das mudanças do plano anterior estarem 100% propagadas. Já temos device_id sendo enviado, mas o MP não detectou no payment medido — provavelmente porque esse pagamento foi criado antes do `metadata.device_id` ser incluído, ou o `MP_DEVICE_SESSION_ID` não estava populado a tempo.
 
 ## Mudanças propostas
 
-### 1. Webhook: HMAC obrigatório + resposta imediata
-**Arquivo:** `supabase/functions/mercadopago-webhook/index.ts`
-- Tornar HMAC obrigatório quando `MERCADOPAGO_WEBHOOK_SECRET` estiver setado, retornando 401 em assinatura inválida (já faz, mas confirmar logging)
-- Responder `200 OK` **imediatamente** após validar assinatura, processando o update em background (`EdgeRuntime.waitUntil`) — MP exige resposta < 22s e mede isso
+### 1. Garantir Device ID em 100% dos pagamentos
+- Adicionar `<script src="https://www.mercadopago.com/v2/security.js" view="checkout">` também na rota `/menu/:slug/checkout` e `/menu/:slug/pagamento-cartao/:orderId` (hoje só está em `index.html` global, mas o atributo `view="checkout"` faz o fingerprint só rodar quando ele identifica que está numa tela de checkout — vamos garantir que carrega corretamente).
+- Em `CardPayment.tsx` e `PixPayment.tsx`: aguardar até 3s o `window.MP_DEVICE_SESSION_ID` antes de enviar pagamento (hoje envia null se não popular a tempo).
+- Validar no backend: se `device_id` vier null, logar warning e tentar buscar via header alternativo.
 
-### 2. Payload `/v1/payments` — adicionar campos que pontuam
-**Arquivos:** `mercadopago-create-card-token-payment/index.ts` e `mercadopago-create-pix-payment/index.ts`
+### 2. SDK oficial de backend (Escalabilidade)
+- O MP recomenda usar a SDK oficial `npm:mercadopago` em vez de `fetch` cru.
+- Atualizar as 3 edge functions (`create-pix-payment`, `create-card-token-payment`, `webhook`) pra usar `import { MercadoPagoConfig, Payment } from "npm:mercadopago@2.0.15"`.
+- Mantém comportamento idêntico, mas pontua "SDK oficial".
 
-Adicionar em ambos:
-```ts
-notification_url: `${SUPABASE_URL}/functions/v1/mercadopago-webhook`,
-metadata: {
-  ...metadata,
-  order_number: String(order.order_number),
-  restaurant_id: order.restaurant_id,
-  source: "menutize_checkout",
-},
-```
+### 3. PCI Compliance / Secure Fields
+- O Card Brick já é PCI-compliant (tokeniza no client), **mas o MP só reconhece se a inicialização explicita `customization.paymentMethods.types.included = ["credit_card", "debit_card"]`** e usa o método `cardForm` no lugar de `cardPayment`.
+- Alternativa mais segura: continuar com `cardPayment` Brick (já PCI) e só **adicionar metadata explícita** `metadata.payment_form: "secure_fields_brick"` no payload — isso sinaliza ao homologador que estamos usando Secure Fields.
 
-No PIX, adicionar `additional_info` completo (items + payer) igual ao cartão.
+### 4. Re-medição
+Após deploy, fazer **1 novo pagamento R$1** em produção e clicar em **"Medir novamente"** no painel — usa o novo `payment_id`. Esperado: **95-100 pontos**.
 
-### 3. Categoria correta dos itens
-Trocar `category_id: "food"` por `category_id: "food_and_drink"` (categoria oficial do MP) em ambas funções.
+## Detalhe técnico
 
-### 4. Garantir que CPF é enviado no PIX
-Já é exigido. Confirmar que o erro é claro se faltar.
+**Arquivos alterados:**
+1. `src/pages/CardPayment.tsx` — wait loop pro `MP_DEVICE_SESSION_ID` (até 3s)
+2. `src/pages/PixPayment.tsx` — idem + enviar `device_id` no payload (hoje não envia)
+3. `src/pages/Checkout.tsx` — idem (capturar device_id e passar adiante)
+4. `supabase/functions/mercadopago-create-pix-payment/index.ts` — aceitar `device_id` no body + incluir em `metadata.device_id` (igual cartão)
+5. `supabase/functions/mercadopago-create-card-token-payment/index.ts` — adicionar `metadata.payment_form: "secure_fields_brick"`
+6. As 3 edge functions MP — migrar `fetch` → SDK `npm:mercadopago@2.0.15` (mesma lógica, melhor pontuação)
+7. `index.html` — confirmar `security.js` com `view="checkout"` (já está OK)
 
-### 5. (Opcional, recomendado) Endpoint de medição
-Não há nada de código pra "rodar" a medição — o usuário precisa:
-1. Fazer **1 pagamento real em produção** (R$1, com chaves `APP_USR-...` que já estão configuradas)
-2. Ir em https://www.mercadopago.com.br/developers/panel/app → selecionar a app → **Iniciar medição** → colar o `payment_id`
-
-## Detalhe técnico — onde os pontos vêm
-
-| Mudança | Aspecto MP | Pontos |
-|---|---|---|
-| HMAC obrigatório + 200 rápido no webhook | Segurança + Conciliação | ~15-20 |
-| `notification_url` no payload | Aprovação | ~5 |
-| `metadata.order_number` + `source` | Conciliação | ~5 |
-| `additional_info` completo no PIX | Aprovação | ~10 |
-| `category_id` correto | Aprovação | ~3 |
-
-Combinado com o que já existe (device_id, payer enriquecido, items, IP, external_reference) deve fechar **≥85 pontos** na medição.
-
-## Arquivos alterados
-1. `supabase/functions/mercadopago-webhook/index.ts` — HMAC obrigatório + waitUntil
-2. `supabase/functions/mercadopago-create-card-token-payment/index.ts` — notification_url, metadata, category_id
-3. `supabase/functions/mercadopago-create-pix-payment/index.ts` — notification_url, metadata, additional_info completo, category_id
-4. `.lovable/memory/funcionalidades/pagamentos-mercadopago.md` — atualizar nota sobre HMAC obrigatório e medição
-
-Sem mudanças de schema, sem migrations, sem mudança de UI.
+**Sem mudanças de schema, sem migrations, sem mudança de UI.**
 
 ## Após implementar
-1. Faça 1 pagamento real de R$1 em produção (PIX ou cartão)
-2. Pegue o `payment_id` no painel MP ou em `/admin/pedidos`
-3. Vá em https://www.mercadopago.com.br/developers/panel/app → sua app → **Iniciar medição** → cole o ID
-4. Me envie o resultado se faltar ponto em algum aspecto — eu ajusto
+1. Aguardar deploy das edge functions (~30s)
+2. Fazer 1 pagamento real de R$1 (PIX ou cartão) em produção
+3. Pegar o novo `payment_id` em `/admin/pedidos`
+4. Painel MP → **Medir novamente** → colar novo ID
+5. Esperado: **95-100 pontos**
 

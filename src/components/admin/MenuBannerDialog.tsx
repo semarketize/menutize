@@ -131,7 +131,7 @@ export function MenuBannerDialog({
             <ImageUpload
               value={imageUrl}
               onChange={setImageUrl}
-              folder="menu-banners"
+              folder={`${restaurantId}/menu-banners`}
               label="Upload do banner"
               aspectRatio="16/6"
               maxWidth={1200}

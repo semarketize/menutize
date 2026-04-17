@@ -314,14 +314,35 @@ export default function CardPayment() {
             <Card className="p-6 text-center space-y-3 border-destructive/30 bg-destructive/5">
               <XCircle className="h-12 w-12 text-destructive mx-auto" />
               <h2 className="text-lg font-bold">Pagamento recusado</h2>
-              {errorMsg && <p className="text-sm text-muted-foreground">{errorMsg}</p>}
-              <Button
-                onClick={() => { setResultStatus(null); setErrorMsg(null); setBrickReady(false); }}
-                variant="outline"
-                className="w-full"
-              >
-                Tentar outro cartão
-              </Button>
+              {isHighRisk ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    O Mercado Pago bloqueou esta transação por análise de risco (anti-fraude),
+                    mesmo que o cartão esteja válido.
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Você pode tentar outro cartão ou pagar com <strong>PIX</strong> (aprovação na hora).
+                  </p>
+                </div>
+              ) : (
+                errorMsg && <p className="text-sm text-muted-foreground">{errorMsg}</p>
+              )}
+              <div className="space-y-2 pt-1">
+                <Button
+                  onClick={() => navigate(`/menu/${slugOrId}/pagamento/${orderId}`)}
+                  className="w-full"
+                  style={{ backgroundColor: primaryColor, color: "#fff" }}
+                >
+                  Pagar com PIX
+                </Button>
+                <Button
+                  onClick={() => { setResultStatus(null); setErrorMsg(null); setBrickReady(false); }}
+                  variant="outline"
+                  className="w-full"
+                >
+                  Tentar outro cartão
+                </Button>
+              </div>
             </Card>
           )}
 

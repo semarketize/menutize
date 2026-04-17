@@ -34,19 +34,11 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const { restaurant_id, phone, mode } = body;
+    const { restaurant_id, phone, mode, ids } = body;
 
-    if (!restaurant_id || !phone) {
+    if (!restaurant_id) {
       return new Response(
-        JSON.stringify({ error: "restaurant_id and phone are required" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const digits = String(phone).replace(/\D/g, "");
-    if (digits.length < 10 || digits.length > 11) {
-      return new Response(
-        JSON.stringify({ error: "Invalid phone number" }),
+        JSON.stringify({ error: "restaurant_id is required" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -57,6 +49,25 @@ Deno.serve(async (req) => {
         JSON.stringify({ error: "Invalid restaurant_id" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
+    }
+
+    // mode === "by_ids" doesn't require phone
+    const isByIds = mode === "by_ids";
+    let digits = "";
+    if (!isByIds) {
+      if (!phone) {
+        return new Response(
+          JSON.stringify({ error: "phone is required" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      digits = String(phone).replace(/\D/g, "");
+      if (digits.length < 10 || digits.length > 11) {
+        return new Response(
+          JSON.stringify({ error: "Invalid phone number" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
     }
 
     const serviceClient = createClient(

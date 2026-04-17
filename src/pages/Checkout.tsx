@@ -234,22 +234,56 @@ export default function Checkout() {
     }
   }, [phoneValue, lookupByPhone]);
 
-  /* ── Abandoned cart tracking ── */
+  /* ── Abandoned cart tracking (deduped per phone+restaurant in last 24h) ── */
   const abandonedCartSaved = useRef(false);
   useEffect(() => {
     if (!phoneValue || abandonedCartSaved.current || !restaurantId) return;
     const digits = phoneValue.replace(/\D/g, "");
     if (digits.length < 10) return;
     abandonedCartSaved.current = true;
-    // Save cart to abandoned_carts (fire-and-forget)
-    supabase.from("abandoned_carts").insert({
+
+    const payload = {
       restaurant_id: restaurantId,
       customer_phone: phoneValue,
       customer_name: form.getValues("customer_name") || null,
       items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
       subtotal,
       order_type: isDelivery ? "delivery" : isPickup ? "pickup" : "dine_in",
-    } as any).then(() => {});
+    };
+
+    // Dedup: if a non-recovered cart already exists for this phone+restaurant
+    // in the last 24h, refresh it instead of inserting a new row.
+    (async () => {
+      try {
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const { data: existing } = await supabase
+          .from("abandoned_carts")
+          .select("id")
+          .eq("restaurant_id", restaurantId)
+          .eq("customer_phone", phoneValue)
+          .eq("recovered", false)
+          .gte("updated_at", since)
+          .limit(1)
+          .maybeSingle();
+
+        if (existing?.id) {
+          await supabase
+            .from("abandoned_carts")
+            .update({
+              customer_name: payload.customer_name,
+              items: payload.items as any,
+              subtotal: payload.subtotal,
+              order_type: payload.order_type,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", existing.id);
+        } else {
+          await supabase.from("abandoned_carts").insert(payload as any);
+        }
+      } catch {
+        // fire-and-forget
+      }
+    })();
   }, [phoneValue, restaurantId, items, subtotal, isDelivery, isPickup, form]);
 
   /* ── ViaCEP ── */

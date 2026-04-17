@@ -127,11 +127,17 @@ export default function CardPayment() {
 
         const totalAmount = Number(order.total_amount);
 
+        // Pré-preenche e-mail derivado do telefone para o cliente não digitar
+        const phoneDigits = (order.customer_phone || "").replace(/\D/g, "");
+        const prefilledEmail = phoneDigits
+          ? `cliente${phoneDigits}@checkout.pedido.app`
+          : `pedido${order.order_number}@checkout.pedido.app`;
+
         const controller = await bricksBuilder.create("cardPayment", brickContainerId, {
           initialization: {
             amount: totalAmount,
             payer: {
-              email: undefined, // será preenchido pelo cliente
+              email: prefilledEmail,
             },
           },
           customization: {

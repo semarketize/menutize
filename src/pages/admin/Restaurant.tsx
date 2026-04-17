@@ -602,11 +602,30 @@ export default function Restaurant() {
                   </div>
                   <div className="rounded-xl p-6 border" style={{ background: "#fafafa" }}>
                     <p className="text-sm font-medium mb-2" style={{ color: form.watch("theme_primary_color") || "#ea580c" }}>Preview do tema</p>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 flex-wrap">
                       <div className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: form.watch("theme_primary_color") || "#ea580c" }}>Botão primário</div>
                       <div className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: form.watch("theme_secondary_color") || "#fb923c" }}>Botão secundário</div>
+                      <div
+                        className="rounded-md px-2.5 py-1 text-xs font-bold uppercase text-white"
+                        style={{ background: form.watch("sale_badge_use_secondary_color") ? (form.watch("theme_secondary_color") || "#fb923c") : "#dc2626" }}
+                      >
+                        Oferta
+                      </div>
                     </div>
                   </div>
+                  <FormField control={form.control} name="sale_badge_use_secondary_color" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
+                      <div className="space-y-0.5 pr-4">
+                        <FormLabel className="text-base">Usar cor secundária no badge "Oferta"</FormLabel>
+                        <FormDescription>
+                          Por padrão o badge de promoção é vermelho. Ative para usar a cor secundária da sua marca.
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )} />
                 </CardContent>
               </Card>
             </TabsContent>

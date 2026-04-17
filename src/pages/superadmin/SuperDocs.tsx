@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileText, ChevronRight, CreditCard, Search, MessageCircle, Globe, Building2 } from "lucide-react";
+import { FileText, ChevronRight, CreditCard, Search, MessageCircle, Globe, Building2, ListOrdered } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { ASAAS_VS_PAGARME_DOC } from "@/docs/asaas-vs-pagarme";
 import { AUTOMACOES_WHATSAPP_API_DOC } from "@/docs/automacoes-whatsapp-api";
 import { DOMINIO_PERSONALIZADO_DOC } from "@/docs/dominio-personalizado";
 import { MULTI_ESTABELECIMENTO_DOC } from "@/docs/multi-estabelecimento";
+import { ROADMAP_PRIORIDADES_DOC } from "@/docs/roadmap-prioridades";
 
 type Doc = {
   id: string;
@@ -23,6 +24,17 @@ type Doc = {
 };
 
 const DOCS: Doc[] = [
+  {
+    id: "roadmap-prioridades",
+    title: "🎯 Roadmap Priorizado — Próximas Implementações",
+    description:
+      "Ordem de execução recomendada dos 4 projetos estratégicos por urgência × impacto × esforço. Comece pela Asaas.",
+    category: "Estratégia",
+    status: "em-andamento",
+    updatedAt: "2026-04-17",
+    icon: ListOrdered,
+    content: ROADMAP_PRIORIDADES_DOC,
+  },
   {
     id: "asaas-vs-pagarme",
     title: "Estratégia de Pagamento Online + Split (Asaas vs Pagar.me)",

@@ -306,6 +306,7 @@ export default function Orders() {
       return data || [];
     },
     staleTime: 1000 * 30,
+  });
 
   const handlePrint = useCallback((order: Order) => {
     if (thermalConnected) {

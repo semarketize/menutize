@@ -11,6 +11,8 @@ export interface MenuBanner {
   title: string | null;
   order_index: number;
   is_active: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -30,10 +32,18 @@ export function useActiveMenuBanners(restaurantId: string | undefined) {
         .eq("is_active", true)
         .order("order_index", { ascending: true });
       if (error) throw error;
-      return (data || []) as unknown as MenuBanner[];
+      // Client-side schedule filter: hide banners outside their starts_at/ends_at window
+      const now = Date.now();
+      const filtered = (data as unknown as MenuBanner[] | null)?.filter((b) => {
+        if (b.starts_at && new Date(b.starts_at).getTime() > now) return false;
+        if (b.ends_at && new Date(b.ends_at).getTime() < now) return false;
+        return true;
+      });
+      return filtered || [];
     },
     enabled: !!restaurantId,
-    staleTime: 5 * 60 * 1000,
+    // Lower staleTime so scheduled banners appear/disappear close to their window
+    staleTime: 60 * 1000,
   });
 }
 
@@ -68,6 +78,8 @@ export function useMenuBanners(restaurantId: string | undefined) {
       product_id?: string | null;
       title?: string | null;
       is_active?: boolean;
+      starts_at?: string | null;
+      ends_at?: string | null;
     }) => {
       if (!restaurantId) throw new Error("Restaurante não identificado");
       const nextIndex =
@@ -82,6 +94,8 @@ export function useMenuBanners(restaurantId: string | undefined) {
           title: input.title || null,
           order_index: nextIndex,
           is_active: input.is_active ?? true,
+          starts_at: input.starts_at ?? null,
+          ends_at: input.ends_at ?? null,
         } as any)
         .select()
         .single();

@@ -7,6 +7,7 @@ export interface MenuBanner {
   restaurant_id: string;
   image_url: string;
   link_url: string | null;
+  product_id: string | null;
   title: string | null;
   order_index: number;
   is_active: boolean;

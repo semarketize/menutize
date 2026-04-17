@@ -323,25 +323,6 @@ export default function Restaurant() {
                   </div>
                 </CardContent>
               </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Status</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <FormField control={form.control} name="manually_closed" render={({ field }) => (
-                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
-                      <div>
-                        <FormLabel>Restaurante fechado manualmente</FormLabel>
-                        <FormDescription>Quando ativado, o cardápio ficará indisponível para pedidos</FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
-                  )} />
-                </CardContent>
-              </Card>
             </TabsContent>
 
             {/* LOCATION TAB */}

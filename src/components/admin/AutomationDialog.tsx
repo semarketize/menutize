@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Zap, Eye, Ticket, Loader2 } from "lucide-react";
+import { STATUS_UPDATE_DEFAULT_TEMPLATE } from "@/lib/whatsapp-templates";
 
 const triggerTypes = [
   { value: "post_first_order", label: "Pós-primeiro pedido", desc: "Enviar boas-vindas após o 1º pedido do cliente", configLabel: "" },
@@ -25,18 +26,26 @@ const triggerTypes = [
 ];
 
 const defaultTemplates: Record<string, string> = {
-  post_first_order: "Olá {nome}! 🎉 Obrigado pelo seu primeiro pedido! Esperamos que tenha gostado. Volte sempre!",
-  inactive_days: "Olá {nome}! 😊 Sentimos sua falta! Faz {dias_ausente} dias que você não pede. Que tal {ultimo_produto} novamente?",
-  frequency_drop: "Olá {nome}! Notamos que faz um tempo que você não nos visita. Seu pedido favorito está te esperando! 🍕",
-  anniversary: "Olá {nome}! 🥳 Você completou mais um marco como nosso cliente! Com {total_pedidos} pedidos, preparamos algo especial pra você!",
-  vip_inactive: "Olá {nome}! 👑 Como cliente VIP, sentimos muito sua falta! Faz {dias_ausente} dias desde o último pedido. Volte e aproveite um benefício exclusivo!",
-  post_order: "Olá {nome}! ✅ Seu pedido #{numero_pedido} foi recebido!\n\n📋 *Itens:*\n{itens_pedido}\n\n💰 *Total:* {valor_total}\n{endereco_entrega}\n\n📍 {link_localizacao}\n\n🔗 Acompanhe: {link_rastreamento}",
-  status_update: "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}",
-  abandoned_cart: "Olá {nome}! 🛒 Você deixou itens no carrinho! Finalize seu pedido antes que esgote. Estamos te esperando! 😊",
+  post_first_order: "Olá {nome}! 🎉 Muito obrigado pelo seu *primeiro pedido* na {nome_restaurante}!\n\nEsperamos que você ame. Volte sempre — temos novidades te esperando. 💚",
+  inactive_days: "Olá {nome}! 😊 Sentimos sua falta na {nome_restaurante}! Faz {dias_ausente} dias que você não pede. Que tal repetir o seu {ultimo_produto}?",
+  frequency_drop: "Olá {nome}! Notamos que faz um tempo que você não pede na {nome_restaurante}. Seu pedido favorito está te esperando! 🍕",
+  anniversary: "Olá {nome}! 🥳 Você completou mais um marco com a {nome_restaurante}! Com {total_pedidos} pedidos, preparamos algo especial pra você.",
+  vip_inactive: "Olá {nome}! 👑 Como cliente VIP da {nome_restaurante}, sentimos muito sua falta! Faz {dias_ausente} dias desde o último pedido. Volte e aproveite um benefício exclusivo!",
+  post_order:
+    "Olá {nome}! ✅ Recebemos seu pedido *#{numero_pedido}* na {nome_restaurante}.\n\n" +
+    "📋 *Itens:*\n{itens_pedido}\n\n" +
+    "💰 *Total:* {valor_total}{endereco_entrega}\n" +
+    "⏱️ *Tempo estimado:* {tempo_estimado}\n\n" +
+    "🔗 Acompanhe em tempo real: {link_rastreamento}\n\n" +
+    "Qualquer dúvida é só chamar por aqui. 😊",
+  status_update: STATUS_UPDATE_DEFAULT_TEMPLATE,
+  abandoned_cart: "Olá {nome}! 🛒 Você deixou itens no carrinho da {nome_restaurante}. Finalize antes que esgote — estamos te esperando! 😊",
 };
 
 const messageVariables = [
   { var: "{nome}", desc: "Nome" },
+  { var: "{nome_restaurante}", desc: "Nome do restaurante" },
+  { var: "{telefone_restaurante}", desc: "Telefone do restaurante" },
   { var: "{ultimo_produto}", desc: "Último produto" },
   { var: "{dias_ausente}", desc: "Dias ausente" },
   { var: "{ticket_medio}", desc: "Ticket médio" },
@@ -44,6 +53,7 @@ const messageVariables = [
   { var: "{dia_preferido}", desc: "Dia preferido" },
   { var: "{numero_pedido}", desc: "Nº pedido" },
   { var: "{status_pedido}", desc: "Status" },
+  { var: "{tempo_estimado}", desc: "Tempo estimado" },
   { var: "{link_rastreamento}", desc: "Link rastreamento" },
   { var: "{itens_pedido}", desc: "Itens do pedido" },
   { var: "{valor_total}", desc: "Valor total" },
@@ -235,6 +245,13 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
           <div className="space-y-2">
             <Label>Mensagem</Label>
             <Textarea value={template} onChange={e => setTemplate(e.target.value)} rows={4} />
+            {triggerType === "status_update" && (
+              <p className="text-xs text-muted-foreground">
+                💡 Mantendo a mensagem padrão acima, o sistema envia uma mensagem específica
+                para cada status (confirmado, preparando, pronto, saiu para entrega, entregue, cancelado).
+                Se você editar este texto, ele será usado em <em>todos</em> os status.
+              </p>
+            )}
           </div>
 
           <Separator />

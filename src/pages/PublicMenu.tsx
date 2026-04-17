@@ -57,12 +57,13 @@ function MenuContent() {
   const isDineIn = orderType === "dine_in";
 
   // Auto-set to pickup if restaurant only supports pickup
+  const restaurantDeliveryMode = restaurant?.delivery_mode;
   useEffect(() => {
-    if (!restaurant || isDineIn) return;
-    if (supportsOnlyPickup(restaurant.delivery_mode)) {
+    if (!restaurantDeliveryMode || isDineIn) return;
+    if (supportsOnlyPickup(restaurantDeliveryMode)) {
       setOrderType("pickup");
     }
-  }, [restaurant, isDineIn, setOrderType]);
+  }, [restaurantDeliveryMode, isDineIn, setOrderType]);
 
   const handleCategoryClick = (id: string) => {
     setActiveCategory(id);

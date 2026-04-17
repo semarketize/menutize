@@ -130,7 +130,7 @@ export default function Checkout() {
         .from("restaurants")
         .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config")
         .eq("id", restaurantId!)
-        .single();
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -203,16 +203,14 @@ export default function Checkout() {
     if (digits.length < 10 || digits === lastLookedUpPhone) return;
     setLastLookedUpPhone(digits);
 
-    const { data } = await supabase
-      .from("orders")
-      .select("customer_name, customer_phone, delivery_address, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood")
-      .eq("restaurant_id", restaurantId!)
-      .eq("customer_phone", phone)
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    if (data && data.length > 0) {
-      const prev = data[0];
+    try {
+      // Use server-side edge function: it validates and only returns the
+      // matching customer's own profile fields (no cross-customer leak).
+      const { data, error } = await supabase.functions.invoke("search-orders-by-phone", {
+        body: { restaurant_id: restaurantId, phone, mode: "autofill" },
+      });
+      if (error || !data?.profile) return;
+      const prev = data.profile;
       if (prev.customer_name) form.setValue("customer_name", prev.customer_name);
       if (isDelivery) {
         if (prev.delivery_street) form.setValue("delivery_street", prev.delivery_street);
@@ -222,6 +220,8 @@ export default function Checkout() {
         if (prev.delivery_cep) form.setValue("delivery_cep", prev.delivery_cep);
       }
       toast.success("Dados preenchidos do seu último pedido");
+    } catch {
+      // Silent failure — autofill is best-effort
     }
   }, [restaurantId, isDelivery, form, lastLookedUpPhone]);
 

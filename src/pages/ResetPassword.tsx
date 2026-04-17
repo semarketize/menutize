@@ -20,7 +20,14 @@ export default function ResetPassword() {
   const { toast } = useToast();
 
   useEffect(() => {
-    // Listen for PASSWORD_RECOVERY event
+    // Check hash immediately for type=recovery (synchronous, no race)
+    const hash = window.location.hash;
+    if (hash.includes("type=recovery") || hash.includes("access_token")) {
+      setIsRecovery(true);
+      setChecking(false);
+    }
+
+    // Listen for PASSWORD_RECOVERY event as a secondary signal
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
         setIsRecovery(true);
@@ -28,14 +35,8 @@ export default function ResetPassword() {
       setChecking(false);
     });
 
-    // Also check hash for type=recovery (fallback)
-    const hash = window.location.hash;
-    if (hash.includes("type=recovery")) {
-      setIsRecovery(true);
-    }
-    
-    // Timeout fallback
-    const timer = setTimeout(() => setChecking(false), 3000);
+    // Short fallback if neither signal fires
+    const timer = setTimeout(() => setChecking(false), 800);
 
     return () => {
       subscription.unsubscribe();

@@ -179,7 +179,7 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
       )}
       <div className="space-y-0.5">
         {items.slice(0, 3).map((item: any, idx: number) => (
-          <p key={idx} className="text-xs text-muted-foreground truncate">{item.quantity}x {item.name}</p>
+          <p key={`${item.product_id || item.name || "i"}-${idx}`} className="text-xs text-muted-foreground truncate">{item.quantity}x {item.name}</p>
         ))}
         {items.length > 3 && <p className="text-xs text-muted-foreground">+{items.length - 3} mais...</p>}
       </div>
@@ -941,7 +941,7 @@ export default function Orders() {
 
                 <Separator />
                 {((selected.items as any[]) || []).map((item: any, idx: number) => (
-                  <div key={idx} className="flex justify-between text-sm"><span>{item.quantity}x {item.name}</span><span>{fmt(item.price * item.quantity)}</span></div>
+                  <div key={`${item.product_id || item.name || "i"}-${idx}`} className="flex justify-between text-sm"><span>{item.quantity}x {item.name}</span><span>{fmt(item.price * item.quantity)}</span></div>
                 ))}
                 <Separator />
                 <div className="flex justify-between font-bold"><span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span></div>

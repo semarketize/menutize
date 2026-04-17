@@ -40,7 +40,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
+
 import logo from "@/assets/logo-menutize.png";
 
 const menuGroups = [
@@ -85,7 +85,7 @@ const menuGroups = [
 export function AdminSidebar() {
   const { signOut, isSuperAdmin, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
-  const { restaurant, toggleManualClose, isTogglingClose } = useRestaurant();
+  const { restaurant } = useRestaurant();
 
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
 
@@ -98,17 +98,6 @@ export function AdminSidebar() {
     : null;
 
   const isOpen = status?.open ?? null;
-
-  const handleToggleOpen = async () => {
-    if (!restaurant || isTogglingClose) return;
-    if (isOpen) {
-      // Force close
-      await toggleManualClose(true);
-    } else {
-      // Force open — clear manually_closed and set manually_opened
-      await toggleManualClose(false);
-    }
-  };
 
   const renderNavLink = (item: { title: string; url: string; icon: any }) => (
     <SidebarMenuItem key={item.title}>
@@ -147,10 +136,13 @@ export function AdminSidebar() {
           <Separator className="bg-sidebar-border/60" />
         </div>
 
-        {/* Restaurant name + status */}
+        {/* Restaurant name + status (read-only — controle via Configurações → Horários) */}
         {restaurant && (
           <div className="px-3 pt-1 pb-2">
-            <div className="flex items-center gap-2.5 bg-sidebar-accent/40 rounded-lg p-2.5">
+            <div
+              className="flex items-center gap-2.5 bg-sidebar-accent/40 rounded-lg p-2.5"
+              title={isOpen !== null ? (isOpen ? "Aberto agora" : "Fechado agora") + " — controle pelos horários em Configurações" : ""}
+            >
               {restaurant.logo_url ? (
                 <img src={restaurant.logo_url} alt="" className="h-8 w-8 rounded-lg object-cover ring-1 ring-sidebar-border shrink-0" />
               ) : (
@@ -169,15 +161,6 @@ export function AdminSidebar() {
                   </div>
                 )}
               </div>
-              {isOpen !== null && (
-                <Switch
-                  checked={isOpen}
-                  onCheckedChange={handleToggleOpen}
-                  disabled={isTogglingClose}
-                  className="scale-75 data-[state=checked]:bg-success"
-                  title={isOpen ? "Fechar restaurante agora" : "Abrir restaurante agora"}
-                />
-              )}
             </div>
           </div>
         )}

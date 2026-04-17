@@ -28,7 +28,7 @@ export default function Profile() {
       .from("profiles")
       .select("full_name, avatar_url")
       .eq("user_id", user.id)
-      .single()
+      .maybeSingle()
       .then(({ data }) => {
         if (data) {
           setFullName(data.full_name || "");

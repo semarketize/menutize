@@ -2,8 +2,12 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Store, ShoppingBag, Users } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function Index() {
+  const { user, isAdmin, loading } = useAuth();
+  const target = !loading && user && isAdmin ? "/admin" : "/auth";
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4">
       <div className="text-center space-y-8 max-w-2xl">
@@ -16,7 +20,7 @@ export default function Index() {
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
           <Button asChild size="lg">
-            <Link to="/admin">
+            <Link to={target}>
               <Store className="mr-2 h-5 w-5" />
               Painel Admin
             </Link>

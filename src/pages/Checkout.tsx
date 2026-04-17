@@ -21,7 +21,7 @@ import {
   ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
 } from "lucide-react";
 import { toast } from "sonner";
-import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
+import { maskPhone, maskCEP, maskCPF } from "@/lib/masks";
 
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -30,6 +30,8 @@ const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", c
 
 const cpfField = z.string().trim().optional();
 
+// Pagamento 100% offline (na entrega/retirada). CPF opcional só para nota.
+// "change_for" só faz sentido quando payment_method === "cash"; salvo em payment_details.
 const deliverySchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
@@ -40,22 +42,18 @@ const deliverySchema = z.object({
   delivery_complement: z.string().trim().max(100).optional(),
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  change_for: z.string().trim().optional(),
   notes: z.string().max(500).optional(),
-}).refine(
-  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
-);
+});
 
 const pickupSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
   customer_cpf: cpfField,
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  change_for: z.string().trim().optional(),
   notes: z.string().max(500).optional(),
-}).refine(
-  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
-);
+});
 
 const dineInSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
@@ -72,9 +70,9 @@ const paymentIcons: Record<string, React.ReactNode> = {
 };
 
 const paymentLabels: Record<string, string> = {
-  pix: "PIX",
-  credit_card: "Cartão de Crédito",
-  debit_card: "Cartão de Débito",
+  pix: "PIX (na entrega)",
+  credit_card: "Cartão (na entrega)",
+  debit_card: "Cartão (na entrega)",
   cash: "Dinheiro",
   other: "Outro",
 };
@@ -192,12 +190,7 @@ export default function Checkout() {
   });
 
   const selectedPayment = form.watch("payment_method");
-  const isPixSelected = (isDelivery || isPickup) && selectedPayment === "pix";
-  const isCardSelected = (isDelivery || isPickup) && selectedPayment === "credit_card";
-  const requiresCpf = isPixSelected || isCardSelected;
-
-  // Card payment redirect state
-  const [cardRedirecting, setCardRedirecting] = useState(false);
+  const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 
@@ -353,20 +346,6 @@ export default function Checkout() {
   const onSubmit = async (values: any) => {
     if (belowMinimum) return;
 
-    // Validações preventivas de valor mínimo por método
-    if ((isDelivery || isPickup) && values.payment_method === "pix" && totalAmount < 5) {
-      toast.error("Valor mínimo para PIX é R$ 5,00", {
-        description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
-      });
-      return;
-    }
-    if ((isDelivery || isPickup) && values.payment_method === "credit_card" && totalAmount < 3) {
-      toast.error("Valor mínimo para cartão é R$ 3,00", {
-        description: "Adicione mais itens ao carrinho ou escolha outro método de pagamento.",
-      });
-      return;
-    }
-
     setSubmitting(true);
     try {
       const orderItems = items.map((i) => ({
@@ -382,6 +361,23 @@ export default function Checkout() {
       const deliveryAddress = isDelivery
         ? [values.delivery_street, values.delivery_number, values.delivery_complement, values.delivery_neighborhood].filter(Boolean).join(", ")
         : null;
+
+      // Pagamento offline: monta payment_details com info de troco quando dinheiro
+      const buildPaymentDetails = () => {
+        if (values.payment_method !== "cash") return null;
+        const raw = (values.change_for || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
+        const changeFor = parseFloat(raw);
+        if (!raw || isNaN(changeFor) || changeFor <= 0) {
+          return { method_description: "Dinheiro - Sem troco", needs_change: false };
+        }
+        const changeAmount = Math.max(0, changeFor - totalAmount);
+        return {
+          method_description: "Dinheiro - Na entrega",
+          needs_change: true,
+          change_for: changeFor,
+          change_amount: changeAmount,
+        };
+      };
 
       const orderData: any = {
         restaurant_id: restaurantId!,
@@ -399,20 +395,20 @@ export default function Checkout() {
       if (scheduledDate) orderData.scheduled_date = scheduledDate;
       if (scheduledTime) orderData.scheduled_time = scheduledTime;
 
-      if (isDelivery) {
-        orderData.customer_phone = values.customer_phone;
-        orderData.delivery_address = deliveryAddress;
-        orderData.delivery_street = values.delivery_street;
-        orderData.delivery_number = values.delivery_number;
-        orderData.delivery_complement = values.delivery_complement || null;
-        orderData.delivery_neighborhood = values.delivery_neighborhood;
-        orderData.delivery_cep = values.delivery_cep || null;
-        orderData.payment_method = values.payment_method;
-        if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
-      } else if (isPickup) {
+      if (isDelivery || isPickup) {
         orderData.customer_phone = values.customer_phone;
         orderData.payment_method = values.payment_method;
         if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
+        const pd = buildPaymentDetails();
+        if (pd) orderData.payment_details = pd;
+        if (isDelivery) {
+          orderData.delivery_address = deliveryAddress;
+          orderData.delivery_street = values.delivery_street;
+          orderData.delivery_number = values.delivery_number;
+          orderData.delivery_complement = values.delivery_complement || null;
+          orderData.delivery_neighborhood = values.delivery_neighborhood;
+          orderData.delivery_cep = values.delivery_cep || null;
+        }
       } else {
         orderData.table_number = values.table_number;
       }
@@ -480,77 +476,7 @@ export default function Checkout() {
         localStorage.setItem(storageKey, JSON.stringify([newEntry, ...existing].slice(0, 10)));
       } catch { /* ignore storage errors */ }
 
-      // Se PIX, dispara cobrança Mercado Pago ANTES de limpar o carrinho
-      if ((isDelivery || isPickup) && values.payment_method === "pix") {
-        try {
-          // Aguarda até 3s o MP_DEVICE_SESSION_ID do security.js — fingerprint
-          // antifraude que também conta pontos na medição de qualidade do MP.
-          let deviceId = (window as any).MP_DEVICE_SESSION_ID || null;
-          if (!deviceId) {
-            const waitStart = Date.now();
-            while (!(window as any).MP_DEVICE_SESSION_ID && Date.now() - waitStart < 3000) {
-              await new Promise((r) => setTimeout(r, 100));
-            }
-            deviceId = (window as any).MP_DEVICE_SESSION_ID || null;
-          }
-
-          const { data: payData, error: payErr } = await supabase.functions.invoke("mercadopago-create-pix-payment", {
-            body: {
-              order_id: data.id,
-              customer_name: values.customer_name,
-              customer_phone: values.customer_phone,
-              customer_cpf: values.customer_cpf,
-              customer_email: (values as any).customer_email,
-              device_id: deviceId,
-            },
-          });
-
-          // 1) Sucesso explícito da função → segue fluxo
-          if (payData && payData.success === true) {
-            clearCart();
-            navigate(`/menu/${slugOrId}/pagamento/${data.id}`);
-            return;
-          }
-
-          // 2) Função respondeu com success:false → mensagem amigável já vem pronta
-          let friendlyMsg = payData?.error;
-
-          // 3) Se nem mesmo o body veio (erro de rede), tenta extrair do contexto do erro
-          if (!friendlyMsg && payErr) {
-            try {
-              const ctxBody = await (payErr as any)?.context?.json?.();
-              friendlyMsg = ctxBody?.error;
-            } catch { /* ignore */ }
-          }
-          if (!friendlyMsg) friendlyMsg = (payErr as any)?.message || "Tente novamente ou escolha outro método.";
-
-          // Marca pedido como falha
-          await supabase
-            .from("orders")
-            .update({ payment_status: "failed", status: "cancelled" } as any)
-            .eq("id", data.id);
-
-          toast.error("Não foi possível gerar o PIX", { description: friendlyMsg });
-          return;
-        } catch (e: any) {
-          await supabase
-            .from("orders")
-            .update({ payment_status: "failed", status: "cancelled" } as any)
-            .eq("id", data.id);
-          toast.error("Não foi possível gerar o PIX", {
-            description: e?.message || "Tente novamente ou escolha outro método.",
-          });
-          return;
-        }
-      }
-
-      // Se CARTÃO DE CRÉDITO, redireciona para a página com Card Brick (Checkout Transparente)
-      if ((isDelivery || isPickup) && values.payment_method === "credit_card") {
-        clearCart();
-        navigate(`/menu/${slugOrId}/pagamento-cartao/${data.id}`);
-        return;
-      }
-
+      // Pagamento 100% offline → vai direto pro acompanhamento
       clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
@@ -786,24 +712,22 @@ export default function Checkout() {
               )} />
             )}
 
-            {requiresCpf && (
-              <FormField control={form.control} name="customer_cpf" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>CPF * <span className="text-xs text-muted-foreground font-normal">({isCardSelected ? "necessário para o cartão" : "necessário para gerar o PIX"})</span></FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="000.000.000-00"
-                      className="menu-focus-ring"
-                      inputMode="numeric"
-                      {...field}
-                      value={field.value || ""}
-                      onChange={(e) => field.onChange(maskCPF(e.target.value))}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )} />
-            )}
+            <FormField control={form.control} name="customer_cpf" render={({ field }) => (
+              <FormItem>
+                <FormLabel>CPF <span className="text-xs text-muted-foreground font-normal">(opcional, para nota fiscal)</span></FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="000.000.000-00"
+                    className="menu-focus-ring"
+                    inputMode="numeric"
+                    {...field}
+                    value={field.value || ""}
+                    onChange={(e) => field.onChange(maskCPF(e.target.value))}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
 
             <FormField control={form.control} name="customer_name" render={({ field }) => (
               <FormItem>
@@ -914,6 +838,37 @@ export default function Checkout() {
                     <FormMessage />
                   </FormItem>
                 )} />
+
+                {isCashSelected && (
+                  <FormField control={form.control} name="change_for" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Troco para quanto? <span className="text-xs text-muted-foreground font-normal">(opcional)</span></FormLabel>
+                      <FormControl>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder={`Ex: ${fmt(Math.ceil(totalAmount / 10) * 10)}`}
+                          className="menu-focus-ring"
+                          {...field}
+                          value={field.value || ""}
+                        />
+                      </FormControl>
+                      {(() => {
+                        const raw = (field.value || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
+                        const v = parseFloat(raw);
+                        if (!raw || isNaN(v) || v <= 0) {
+                          return <p className="text-xs text-muted-foreground">Deixe vazio se não precisar de troco.</p>;
+                        }
+                        if (v < totalAmount) {
+                          return <p className="text-xs text-destructive">Valor menor que o total ({fmt(totalAmount)}).</p>;
+                        }
+                        const change = v - totalAmount;
+                        return <p className="text-xs text-emerald-600">Troco a devolver: <strong>{fmt(change)}</strong></p>;
+                      })()}
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
               </>
             )}
 

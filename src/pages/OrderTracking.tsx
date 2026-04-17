@@ -267,27 +267,32 @@ export default function OrderTracking() {
           </div>
         </div>
 
-        {/* Banner: aguardando pagamento por cartão */}
-        {order.payment_status === "awaiting_payment" && order.payment_method === "credit_card" && (() => {
-          const invoiceUrl = (order.payment_details as any)?.invoice_url;
+        {/* Banner: pagamento na entrega/retirada */}
+        {order.payment_method && order.status !== "delivered" && order.status !== "cancelled" && (() => {
+          const pd = (order.payment_details as any) || {};
+          const methodLabel: Record<string, string> = {
+            pix: "PIX (na entrega)",
+            cash: "Dinheiro (na entrega)",
+            credit_card: "Cartão (na entrega)",
+            debit_card: "Cartão (na entrega)",
+            other: "Outro",
+          };
+          const label = methodLabel[order.payment_method] || "Pagamento na entrega";
           return (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className="flex items-start gap-3 flex-1">
-                <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-amber-900">Aguardando confirmação do pagamento</p>
-                  <p className="text-xs text-amber-800">Conclua o pagamento para que o restaurante prepare seu pedido.</p>
-                </div>
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="text-sm font-semibold text-amber-900">Pagamento {label}</p>
+                <p className="text-xs text-amber-800">
+                  {order.payment_method === "cash" && pd.needs_change && pd.change_for
+                    ? `Tenha em mãos ${fmt(Number(pd.change_for))} — troco a receber: ${fmt(Number(pd.change_amount || 0))}.`
+                    : order.payment_method === "cash"
+                    ? "Tenha o valor exato em mãos (sem troco)."
+                    : order.payment_method === "pix"
+                    ? "Pague PIX direto pro restaurante na hora da entrega/retirada."
+                    : "Pagamento será feito no ato da entrega/retirada."}
+                </p>
               </div>
-              {invoiceUrl && (
-                <Button
-                  size="sm"
-                  className="bg-amber-600 hover:bg-amber-700 text-white shrink-0"
-                  onClick={() => window.open(invoiceUrl, "_blank", "noopener,noreferrer")}
-                >
-                  <ExternalLink className="h-4 w-4 mr-2" /> Reabrir página de pagamento
-                </Button>
-              )}
             </div>
           );
         })()}

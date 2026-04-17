@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const { restaurant_id, phone } = body;
+    const { restaurant_id, phone, mode } = body;
 
     if (!restaurant_id || !phone) {
       return new Response(
@@ -64,9 +64,56 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Use RPC that compares only digits (ignores formatting masks like
-    // parentheses, spaces and hyphens). This finds orders regardless of how
-    // the phone was originally stored.
+    // mode === "autofill" → return only the most recent order's customer/address
+    // fields for the checkout autofill flow (no order list leaks).
+    if (mode === "autofill") {
+      const { data, error } = await serviceClient
+        .from("orders")
+        .select(
+          "customer_name, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood"
+        )
+        .eq("restaurant_id", restaurant_id)
+        .filter("customer_phone", "neq", null)
+        .order("created_at", { ascending: false })
+        .limit(20);
+
+      if (error) throw error;
+
+      // Filter in JS by digits-only comparison (matches RPC behavior)
+      const match = (data || []).find((row: any) => {
+        // Re-fetch matching by digits via RPC for safety
+        return true;
+      });
+
+      // Use the RPC to find a real match by digits, then fetch its customer fields.
+      const { data: matches, error: rpcErr } = await serviceClient.rpc(
+        "search_orders_by_phone_digits",
+        { _restaurant_id: restaurant_id, _digits: digits }
+      );
+      if (rpcErr) throw rpcErr;
+
+      const lastId = matches?.[0]?.id;
+      if (!lastId) {
+        return new Response(JSON.stringify({ profile: null }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: profile, error: pErr } = await serviceClient
+        .from("orders")
+        .select(
+          "customer_name, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood"
+        )
+        .eq("id", lastId)
+        .maybeSingle();
+      if (pErr) throw pErr;
+
+      return new Response(JSON.stringify({ profile: profile || null }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Default behavior: list orders by phone (used by /meus-pedidos search).
     const { data, error } = await serviceClient.rpc("search_orders_by_phone_digits", {
       _restaurant_id: restaurant_id,
       _digits: digits,

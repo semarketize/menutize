@@ -10,6 +10,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ProductModal } from "@/components/menu/ProductModal";
+import { UpsellSuggestions } from "@/components/menu/UpsellSuggestions";
 import type { Product } from "@/hooks/useProducts";
 import { useMenuTheme, hexToRgb } from "@/contexts/MenuThemeContext";
 
@@ -213,6 +214,9 @@ export function CartSidebar() {
                     </div>
                   );
                 })}
+              </div>
+              <div className="pb-4">
+                <UpsellSuggestions onAdded={() => { /* keep sheet open */ }} />
               </div>
             </ScrollArea>
             <SheetFooter className="flex-col gap-3 px-6 py-4 border-t bg-gray-50">

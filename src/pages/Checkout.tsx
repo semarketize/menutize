@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF } from "@/lib/masks";
+import { CheckoutScarcityTimer } from "@/components/menu/CheckoutScarcityTimer";
+import { UpsellSuggestions } from "@/components/menu/UpsellSuggestions";
 
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -524,6 +526,7 @@ export default function Checkout() {
     <MenuThemeProvider value={{ primaryColor, secondaryColor }}>
     <div className="animate-fade-up min-h-screen pb-28" style={{ backgroundColor: "#fafafa", "--menu-primary": primaryColor } as React.CSSProperties}>
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
+        <CheckoutScarcityTimer restaurantId={restaurantId} />
         {/* Header */}
         <div className="flex items-center gap-3">
           <button
@@ -597,6 +600,8 @@ export default function Checkout() {
             </div>
           </CollapsibleContent>
         </Collapsible>
+
+        <UpsellSuggestions />
 
         {/* Coupon */}
         <div className="space-y-2">

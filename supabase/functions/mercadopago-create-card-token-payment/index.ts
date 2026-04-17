@@ -210,14 +210,14 @@ Deno.serve(async (req) => {
       id: String(it.product_id || it.id || `item_${idx}`),
       title: String(it.name || it.product_name || "Item").slice(0, 250),
       description: String(it.name || it.product_name || "Item").slice(0, 250),
-      category_id: "food",
+      category_id: "food_and_drink",
       quantity: Number(it.quantity || 1),
       unit_price: Number(it.price ?? it.unit_price ?? 0),
     })) : [{
       id: order.id,
       title: `Pedido #${order.order_number}`,
       description: `Pedido #${order.order_number}`,
-      category_id: "food",
+      category_id: "food_and_drink",
       quantity: 1,
       unit_price: Number(orderTotal.toFixed(2)),
     }];

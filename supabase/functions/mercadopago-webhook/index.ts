@@ -92,9 +92,10 @@ Deno.serve(async (req) => {
   let dataId = "";
 
   try {
+    const url = new URL(req.url);
     payload = await req.json();
     event = payload.type || payload.action || "unknown";
-    dataId = String(payload?.data?.id || payload?.resource || "");
+    dataId = String(payload?.data?.id || payload?.resource || url.searchParams.get("data.id") || "");
 
     // Log inicial
     const { data: logRow } = await supabase
@@ -108,13 +109,16 @@ Deno.serve(async (req) => {
       .select("id")
       .maybeSingle();
 
-    // Validação HMAC desativada temporariamente (chave secreta não disponível no painel MP).
-    // Reativar quando MERCADOPAGO_WEBHOOK_SECRET for obtida em produção.
-    const valid = await verifySignature(req, dataId);
+    // Validação HMAC (se MERCADOPAGO_WEBHOOK_SECRET estiver setado).
+    // Não bloqueia o processamento — apenas registra o resultado.
+    const valid = await verifySignature(req, dataId, url);
     if (!valid) {
-      console.warn("[mp-webhook] assinatura inválida — prosseguindo mesmo assim (HMAC opcional)");
+      console.warn("[mp-webhook] assinatura inválida — prosseguindo (HMAC opcional)");
       if (logRow?.id) {
-        await supabase.from("mp_webhooks_log").update({ error_message: "invalid signature (ignored)" }).eq("id", logRow.id);
+        await supabase
+          .from("mp_webhooks_log")
+          .update({ error_message: "invalid signature (ignored)" })
+          .eq("id", logRow.id);
       }
     }
 

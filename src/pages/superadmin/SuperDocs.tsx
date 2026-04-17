@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileText, ChevronRight, CreditCard, Search, MessageCircle, Globe, Building2, ListOrdered } from "lucide-react";
+import { FileText, ChevronRight, CreditCard, Search, MessageCircle, Globe, Building2, ListOrdered, Utensils } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { AUTOMACOES_WHATSAPP_API_DOC } from "@/docs/automacoes-whatsapp-api";
 import { DOMINIO_PERSONALIZADO_DOC } from "@/docs/dominio-personalizado";
 import { MULTI_ESTABELECIMENTO_DOC } from "@/docs/multi-estabelecimento";
 import { ROADMAP_PRIORIDADES_DOC } from "@/docs/roadmap-prioridades";
+import { INTEGRACAO_IFOOD_DOC } from "@/docs/integracao-ifood";
 
 type Doc = {
   id: string;
@@ -78,6 +79,17 @@ const DOCS: Doc[] = [
     updatedAt: "2026-04-17",
     icon: Building2,
     content: MULTI_ESTABELECIMENTO_DOC,
+  },
+  {
+    id: "integracao-ifood",
+    title: "Integração com iFood (cardápio + pedidos)",
+    description:
+      "Sincronização bidirecional com iFood: receber pedidos via polling de eventos, publicar cardápio via Catalog API e unificar KDS/relatórios. Roadmap em 5 fases (após homologação).",
+    category: "Integrações",
+    status: "planejamento",
+    updatedAt: "2026-04-17",
+    icon: Utensils,
+    content: INTEGRACAO_IFOOD_DOC,
   },
 ];
 

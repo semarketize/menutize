@@ -138,7 +138,17 @@ export function MenuBannersTab() {
                         <Badge variant="outline" className="text-[10px] h-5">Inativo</Badge>
                       )}
                     </div>
-                    {banner.link_url && (
+                    {banner.product_id && productMap.get(banner.product_id) ? (
+                      <div className="inline-flex items-center gap-1 text-xs text-muted-foreground truncate max-w-full">
+                        <Package className="h-3 w-3 shrink-0" />
+                        <span className="truncate">
+                          Abre produto:{" "}
+                          <span className="font-medium text-foreground">
+                            {productMap.get(banner.product_id)?.name}
+                          </span>
+                        </span>
+                      </div>
+                    ) : banner.link_url ? (
                       <a
                         href={banner.link_url}
                         target="_blank"
@@ -148,6 +158,8 @@ export function MenuBannersTab() {
                         <ExternalLink className="h-3 w-3 shrink-0" />
                         <span className="truncate">{banner.link_url}</span>
                       </a>
+                    ) : (
+                      <p className="text-xs text-muted-foreground italic">Apenas visual (sem ação ao clicar)</p>
                     )}
 
                     <div className="flex items-center gap-2 pt-2 flex-wrap">

@@ -818,6 +818,24 @@ export default function Orders() {
                 {selected.table_number && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mesa</span><span>{selected.table_number}</span></div>}
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
 
+                {/* Pagamento na entrega — destaque do troco quando dinheiro */}
+                {selected.payment_method === "cash" && (() => {
+                  const pd = (selected.payment_details as any) || {};
+                  if (pd.needs_change && pd.change_for) {
+                    return (
+                      <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs space-y-0.5">
+                        <p className="font-semibold text-amber-900">💵 Troco para {fmt(Number(pd.change_for))}</p>
+                        <p className="text-amber-800">Devolver: <strong>{fmt(Number(pd.change_amount || 0))}</strong></p>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="rounded-lg border border-muted bg-muted/30 p-2.5 text-xs">
+                      💵 Dinheiro — sem troco
+                    </div>
+                  );
+                })()}
+
                 {(selected as any).driver_id && (() => {
                   const driver = allDrivers.find((d) => d.id === (selected as any).driver_id);
                   return driver ? (

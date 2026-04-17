@@ -310,38 +310,144 @@ export default function OrderTracking() {
         {restaurant && <EstimatedTimeCard order={order} restaurant={restaurant} primaryColor={primaryColor} />}
 
         {/* Progress Steps */}
-        {currentStep >= 0 && (
-          <Card>
-            <CardContent className="py-6">
-              <div className="relative flex items-start justify-between">
-                <div className="absolute top-4 left-4 right-4 h-0.5 bg-muted" />
-                <div
-                  className="absolute top-4 left-4 h-0.5 transition-all duration-500"
-                  style={{
-                    backgroundColor: primaryColor,
-                    width: `calc(${(currentStep / (steps.length - 1)) * 100}% - 32px + ${currentStep === steps.length - 1 ? '32px' : '0px'})`,
-                  }}
-                />
-                {steps.map((step, idx) => {
-                  const s = statusConfig[step];
-                  const Icon = s.icon;
-                  const active = idx <= currentStep;
-                  return (
-                    <div key={step} className="relative z-10 flex flex-col items-center gap-1.5 w-14">
-                      <div
-                        className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${!active ? "bg-muted text-muted-foreground" : ""}`}
-                        style={active ? { backgroundColor: primaryColor, color: "#fff" } : undefined}
-                      >
-                        <Icon className="h-4 w-4" />
+        {currentStep >= 0 && (() => {
+          const steps = allSteps.filter(s => {
+            if (s === "out_for_delivery" && order.order_type !== "delivery") return false;
+            return true;
+          });
+          const currentIdx = steps.indexOf(order.status);
+          return (
+            <Card>
+              <CardContent className="py-6 px-5">
+                {/* Mobile: vertical timeline */}
+                <div className="sm:hidden space-y-1">
+                  {steps.map((step, idx) => {
+                    const s = statusConfig[step];
+                    const Icon = s.icon;
+                    const isComplete = idx < currentIdx;
+                    const isCurrent = idx === currentIdx;
+                    const isFuture = idx > currentIdx;
+                    const isLast = idx === steps.length - 1;
+
+                    return (
+                      <div key={step} className="flex gap-3 relative">
+                        {/* Vertical line connector */}
+                        {!isLast && (
+                          <div
+                            className="absolute left-5 top-10 w-0.5 h-[calc(100%-8px)]"
+                            style={{
+                              backgroundColor: idx < currentIdx ? primaryColor : "hsl(var(--muted))",
+                            }}
+                          />
+                        )}
+
+                        {/* Icon circle */}
+                        <div className="relative shrink-0 flex items-start pt-0.5">
+                          {isCurrent && (
+                            <span
+                              className="absolute inset-0 rounded-full animate-ping opacity-30"
+                              style={{ backgroundColor: primaryColor, top: "2px", height: "40px", width: "40px" }}
+                            />
+                          )}
+                          <div
+                            className={`relative h-10 w-10 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                              isFuture ? "bg-muted text-muted-foreground" : "text-white"
+                            }`}
+                            style={!isFuture ? { backgroundColor: primaryColor } : undefined}
+                          >
+                            <Icon className="h-4 w-4" />
+                            {isComplete && (
+                              <span className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-emerald-600 flex items-center justify-center border-2 border-background">
+                                <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Label + description */}
+                        <div className={`flex-1 pb-5 ${isLast ? "pb-0" : ""}`}>
+                          <p
+                            className={`text-sm leading-tight ${
+                              isCurrent ? "font-bold" : isComplete ? "font-semibold text-foreground" : "text-muted-foreground"
+                            }`}
+                            style={isCurrent ? { color: primaryColor } : undefined}
+                          >
+                            {s.label}
+                          </p>
+                          {isCurrent && (
+                            <p className="text-xs text-muted-foreground mt-1 leading-snug">
+                              {stepDescriptions[step]?.(order.order_type) || ""}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <span className={`text-[10px] leading-tight text-center ${active ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{s.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
-        )}
+                    );
+                  })}
+                </div>
+
+                {/* Desktop: horizontal timeline */}
+                <div className="hidden sm:block">
+                  <div className="relative flex items-start justify-between gap-2">
+                    <div className="absolute top-5 left-5 right-5 h-0.5 bg-muted" />
+                    <div
+                      className="absolute top-5 left-5 h-0.5 transition-all duration-500"
+                      style={{
+                        backgroundColor: primaryColor,
+                        width: `calc(${(currentIdx / (steps.length - 1)) * 100}% - 40px + ${currentIdx === steps.length - 1 ? "40px" : "0px"})`,
+                      }}
+                    />
+                    {steps.map((step, idx) => {
+                      const s = statusConfig[step];
+                      const Icon = s.icon;
+                      const isComplete = idx < currentIdx;
+                      const isCurrent = idx === currentIdx;
+                      const isFuture = idx > currentIdx;
+
+                      return (
+                        <div key={step} className="relative z-10 flex flex-col items-center gap-2 flex-1 min-w-0">
+                          <div className="relative">
+                            {isCurrent && (
+                              <span
+                                className="absolute inset-0 rounded-full animate-ping opacity-30"
+                                style={{ backgroundColor: primaryColor }}
+                              />
+                            )}
+                            <div
+                              className={`relative h-10 w-10 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                                isFuture ? "bg-muted text-muted-foreground" : "text-white"
+                              } ${isCurrent ? "scale-110 shadow-lg" : ""}`}
+                              style={!isFuture ? { backgroundColor: primaryColor } : undefined}
+                            >
+                              <Icon className="h-5 w-5" />
+                              {isComplete && (
+                                <span className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-emerald-600 flex items-center justify-center border-2 border-background">
+                                  <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span
+                            className={`text-[11px] leading-tight text-center px-1 ${
+                              isCurrent ? "font-bold" : isComplete ? "font-semibold text-foreground" : "text-muted-foreground"
+                            }`}
+                            style={isCurrent ? { color: primaryColor } : undefined}
+                          >
+                            {s.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {currentIdx >= 0 && (
+                    <p className="text-xs text-muted-foreground text-center mt-4 leading-snug">
+                      {stepDescriptions[order.status]?.(order.order_type) || ""}
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })()}
 
         {/* Order Details */}
         <Card>

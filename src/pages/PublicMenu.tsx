@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useDeferredValue } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useCart } from "@/contexts/CartContext";
 import type { PublicMenuData } from "@/hooks/usePublicMenuData";
@@ -12,12 +12,12 @@ import { RestaurantInfoSheet } from "@/components/menu/RestaurantInfoSheet";
 import { SalesSheet } from "@/components/menu/SalesSheet";
 import { WhatsAppFAB } from "@/components/menu/WhatsAppFAB";
 import { PublicFooter } from "@/components/menu/PublicFooter";
-import { Loader2, MapPin, Clock, Search, AlertTriangle, Tag, ChevronRight, Truck, Store, UtensilsCrossed } from "lucide-react";
+import { RestaurantBanner } from "@/components/menu/RestaurantBanner";
+import { MapPin, Search, AlertTriangle, Tag, ChevronRight, Truck, Store, UtensilsCrossed } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
 import { isSaleActiveToday } from "@/lib/sale-utils";
-import { MenuThemeProvider, hexToRgb } from "@/contexts/MenuThemeContext";
+import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;
@@ -86,9 +86,41 @@ function MenuContent() {
     setSalesOpen(true);
   };
 
+  // Memoize filtered/derived lists so keystrokes in the search box don't
+  // recompute the whole catalog and don't break ProductCard memoization.
+  const availableProducts = useMemo(
+    () => products.filter((p) => !(p as any).is_paused),
+    [products]
+  );
+
+  const saleProducts = useMemo(
+    () => availableProducts.filter((p) => isSaleActiveToday(p)),
+    [availableProducts]
+  );
+  const promoCount = saleProducts.length;
+
+  // Defer the search query so typing stays responsive on large catalogs.
+  const deferredSearch = useDeferredValue(searchQuery);
+
+  const filteredProducts = useMemo(() => {
+    if (!deferredSearch) return availableProducts;
+    const q = deferredSearch.toLowerCase();
+    return availableProducts.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q)
+    );
+  }, [availableProducts, deferredSearch]);
+
+  const featured = useMemo(
+    () => filteredProducts.filter((p) => p.is_featured),
+    [filteredProducts]
+  );
+  const uncategorized = useMemo(
+    () => filteredProducts.filter((p) => !p.category_id),
+    [filteredProducts]
+  );
+
   // Auto-open promos on first visit of the day
   useEffect(() => {
-    const saleProducts = products.filter((p) => isSaleActiveToday(p) && !(p as any).is_paused);
     if (saleProducts.length === 0) return;
     const today = new Date().toDateString();
     const key = `promos_shown_${restaurantId}`;
@@ -98,19 +130,7 @@ function MenuContent() {
       setSalesOpen(true);
     }, 1500);
     return () => clearTimeout(timer);
-  }, [products, restaurantId]);
-
-  // Filter out paused products and apply search
-  const availableProducts = products.filter((p) => !(p as any).is_paused);
-  const filteredProducts = availableProducts.filter((p) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return p.name.toLowerCase().includes(q) || (p.description?.toLowerCase().includes(q));
-  });
-
-  const featured = filteredProducts.filter((p) => p.is_featured);
-  const uncategorized = filteredProducts.filter((p) => !p.category_id);
-  const promoCount = availableProducts.filter((p) => isSaleActiveToday(p)).length;
+  }, [saleProducts.length, restaurantId]);
 
   const showAll = activeCategory === "__all__";
   const showFeatured = activeCategory === "__featured__";
@@ -158,17 +178,7 @@ function MenuContent() {
     <div className="min-h-screen pb-32 md:pb-24" style={{ backgroundColor: "#fafafa" }}>
       {/* Banner */}
       <div className="relative max-w-4xl mx-auto">
-        <div className="h-40 md:h-56 overflow-hidden" style={{ background: `linear-gradient(to right, rgba(${hexToRgb(primaryColor)}, 0.15), rgba(${hexToRgb(primaryColor)}, 0.05))` }}>
-          {restaurant.banner_url && (
-            <img
-              src={restaurant.banner_url}
-              alt=""
-              className="w-full h-full object-cover"
-              {...({ fetchpriority: "high" } as any)}
-              decoding="async"
-            />
-          )}
-        </div>
+        <RestaurantBanner bannerUrl={restaurant.banner_url} primaryColor={primaryColor} />
 
         {/* Status badge */}
         <div className="absolute top-3 right-3">
@@ -195,6 +205,11 @@ function MenuContent() {
           <img
             src={restaurant.logo_url}
             alt={restaurant.name}
+            width={96}
+            height={96}
+            loading="eager"
+            decoding="async"
+            {...({ fetchpriority: "high" } as any)}
             className="w-20 h-20 md:w-24 md:h-24 -mt-10 md:-mt-12 flex-shrink-0 border-4 border-white rounded-xl shadow-lg object-cover bg-white"
           />
         ) : (

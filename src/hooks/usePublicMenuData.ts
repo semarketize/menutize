@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -63,5 +63,6 @@ export function usePublicMenuData(slugOrId: string | undefined) {
     enabled: !!slugOrId,
     staleTime: 5 * 60 * 1000, // 5 min — menu rarely changes
     gcTime: 30 * 60 * 1000, // 30 min — keep around for back-navigation
+    placeholderData: keepPreviousData, // avoid skeleton flash on revisits
   });
 }

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Percent } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
@@ -14,7 +15,7 @@ interface Props {
   priority?: boolean;
 }
 
-export function ProductCard({ product, onClick, variant = "card", disabled, priority }: Props) {
+function ProductCardImpl({ product, onClick, variant = "card", disabled, priority }: Props) {
   const { primaryColor } = useMenuTheme();
   const isOnSale = isSaleActiveToday(product);
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
@@ -54,7 +55,17 @@ export function ProductCard({ product, onClick, variant = "card", disabled, prio
         </div>
         <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-lg overflow-hidden">
           {product.image_url ? (
-            <img src={product.image_url} alt={product.name} loading={imgLoading} decoding="async" {...({ fetchpriority: imgFetchPriority } as any)} width={112} height={112} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <img
+              src={product.image_url}
+              alt={product.name}
+              loading={imgLoading}
+              decoding="async"
+              {...({ fetchpriority: imgFetchPriority } as any)}
+              width={112}
+              height={112}
+              sizes="112px"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
           ) : (
             <div className="w-full h-full bg-gray-100 flex items-center justify-center">
               <span className="text-2xl">🍽️</span>
@@ -84,7 +95,17 @@ export function ProductCard({ product, onClick, variant = "card", disabled, prio
     >
       <div className="relative aspect-[4/3] overflow-hidden">
         {product.image_url ? (
-          <img src={product.image_url} alt={product.name} loading={imgLoading} decoding="async" {...({ fetchpriority: imgFetchPriority } as any)} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+          <img
+            src={product.image_url}
+            alt={product.name}
+            loading={imgLoading}
+            decoding="async"
+            {...({ fetchpriority: imgFetchPriority } as any)}
+            width={400}
+            height={300}
+            sizes="(max-width: 768px) 288px, 400px"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          />
         ) : (
           <div className="w-full h-full bg-gray-100 flex items-center justify-center">
             <span className="text-3xl">🍽️</span>
@@ -121,3 +142,27 @@ export function ProductCard({ product, onClick, variant = "card", disabled, prio
     </div>
   );
 }
+
+export const ProductCard = memo(ProductCardImpl, (prev, next) => {
+  if (prev.onClick !== next.onClick && prev.product.id !== next.product.id) return false;
+  if (prev.disabled !== next.disabled) return false;
+  if (prev.priority !== next.priority) return false;
+  if (prev.variant !== next.variant) return false;
+  const a = prev.product;
+  const b = next.product;
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.description === b.description &&
+    a.image_url === b.image_url &&
+    a.price === b.price &&
+    a.sale_price === b.sale_price &&
+    a.is_on_sale === b.is_on_sale &&
+    a.sale_always_active === b.sale_always_active &&
+    a.is_featured === b.is_featured &&
+    a.is_paused === b.is_paused &&
+    a.stock_enabled === b.stock_enabled &&
+    a.stock_quantity === b.stock_quantity &&
+    a.category_id === b.category_id
+  );
+});

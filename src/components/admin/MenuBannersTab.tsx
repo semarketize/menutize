@@ -14,9 +14,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { useMenuBanners, type MenuBanner } from "@/hooks/useMenuBanners";
+import { useMenuBanners, useMenuBannerClickCounts, type MenuBanner } from "@/hooks/useMenuBanners";
 import { MenuBannerDialog } from "./MenuBannerDialog";
-import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package, CalendarClock } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package, CalendarClock, MousePointerClick } from "lucide-react";
 import { useProducts } from "@/hooks/useProducts";
 
 function formatDate(iso: string): string {

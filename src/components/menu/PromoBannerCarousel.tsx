@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 
 interface PromoBannerCarouselProps {
   restaurantId: string | undefined;
+  onProductClick?: (productId: string) => void;
 }
 
 function isInternalLink(href: string): boolean {

@@ -75,6 +75,37 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
+    // mode === "by_ids" → fetch a list of orders by ids, scoped to restaurant.
+    // Used by /meus-pedidos to hydrate orders saved in localStorage.
+    if (isByIds) {
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return new Response(JSON.stringify({ orders: [] }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const validIds = (ids as unknown[])
+        .filter((x): x is string => typeof x === "string" && UUID_RE.test(x))
+        .slice(0, 50);
+
+      if (validIds.length === 0) {
+        return new Response(JSON.stringify({ orders: [] }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data, error } = await serviceClient
+        .from("orders")
+        .select("id, order_number, status, total_amount, created_at, order_type")
+        .eq("restaurant_id", restaurant_id)
+        .in("id", validIds)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+
+      return new Response(JSON.stringify({ orders: data || [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // mode === "autofill" → return only the most recent order's customer/address
     // fields for the checkout autofill flow (no order list leaks).
     if (mode === "autofill") {

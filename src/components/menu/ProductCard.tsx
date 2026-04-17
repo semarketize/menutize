@@ -126,7 +126,10 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
           </div>
         )}
         {isOnSale && (
-          <div className="absolute top-1.5 left-1.5 bg-red-600 text-white rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md">
+          <div
+            className={`absolute top-1.5 left-1.5 text-white rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md ${saleBadgeColor ? "" : "bg-red-600"}`}
+            style={saleBadgeColor ? { backgroundColor: saleBadgeColor } : undefined}
+          >
             <Percent className="h-3 w-3" />
             <span className="text-xs font-semibold uppercase">Oferta</span>
           </div>

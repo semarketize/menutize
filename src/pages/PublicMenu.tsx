@@ -13,6 +13,7 @@ import { SalesSheet } from "@/components/menu/SalesSheet";
 import { WhatsAppFAB } from "@/components/menu/WhatsAppFAB";
 import { PublicFooter } from "@/components/menu/PublicFooter";
 import { RestaurantBanner } from "@/components/menu/RestaurantBanner";
+import { PromoBannerCarousel } from "@/components/menu/PromoBannerCarousel";
 import { MapPin, Search, AlertTriangle, Tag, ChevronRight, Truck, Store, UtensilsCrossed } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
@@ -333,6 +334,9 @@ function MenuContent() {
           </div>
         </div>
       )}
+
+      {/* Promotional banners carousel — hidden in dine-in mode */}
+      {!isDineIn && <PromoBannerCarousel restaurantId={restaurant.id} />}
 
       {/* Products */}
       <div className="px-4 py-6 space-y-8 max-w-4xl mx-auto">

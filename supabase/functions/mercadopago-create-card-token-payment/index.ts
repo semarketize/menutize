@@ -21,14 +21,31 @@ interface Payload {
   customer_name: string;
   customer_email?: string;
   customer_cpf?: string;
+  device_id?: string | null;
 }
 
 function onlyDigits(s?: string) {
   return (s || "").replace(/\D/g, "");
 }
 
+function splitName(fullName: string): { first: string; last: string } {
+  const parts = (fullName || "").trim().split(/\s+/);
+  if (parts.length === 0 || !parts[0]) return { first: "Cliente", last: "MP" };
+  if (parts.length === 1) return { first: parts[0], last: parts[0] };
+  return { first: parts[0], last: parts.slice(1).join(" ") };
+}
+
+function splitPhone(phone: string): { area_code: string; number: string } | null {
+  const d = onlyDigits(phone);
+  if (d.length < 10) return null;
+  // BR: ddd 2 dígitos + número 8/9 dígitos. Ignora código do país se houver.
+  const local = d.length > 11 ? d.slice(-11) : d;
+  const area = local.slice(0, 2);
+  const num = local.slice(2);
+  return { area_code: area, number: num };
+}
+
 // Tradução dos status_detail mais comuns do Mercado Pago para português.
-// Doc: https://www.mercadopago.com.br/developers/pt/docs/checkout-api/response-handling/collection-results
 function translateStatusDetail(detail: string | null | undefined, status?: string): string {
   if (!detail) {
     if (status === "approved") return "Pagamento aprovado";
@@ -67,13 +84,19 @@ function translateStatusDetail(detail: string | null | undefined, status?: strin
   return map[detail] || detail;
 }
 
-async function mpFetch(path: string, init: RequestInit = {}, idempotencyKey?: string) {
+async function mpFetch(
+  path: string,
+  init: RequestInit = {},
+  idempotencyKey?: string,
+  forwardedFor?: string,
+) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Authorization": `Bearer ${MP_ACCESS_TOKEN}`,
     ...((init.headers as Record<string, string>) || {}),
   };
   if (idempotencyKey) headers["X-Idempotency-Key"] = idempotencyKey;
+  if (forwardedFor) headers["X-Forwarded-For"] = forwardedFor;
 
   const res = await fetch(`${MP_BASE_URL}${path}`, { ...init, headers });
   const text = await res.text();
@@ -123,6 +146,10 @@ Deno.serve(async (req) => {
     if (!body.installments || body.installments < 1) throw new Error("installments inválido");
     if (!body.customer_name) throw new Error("customer_name obrigatório");
 
+    // IP real do cliente (anti-fraude do MP usa pra geolocalização)
+    const xff = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "";
+    const clientIp = xff.split(",")[0]?.trim() || undefined;
+
     const { data: order, error: orderErr } = await supabase
       .from("orders")
       .select("*")
@@ -140,10 +167,83 @@ Deno.serve(async (req) => {
       }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    const cpf = onlyDigits(body.customer_cpf);
-    const email = body.customer_email && body.customer_email.includes("@")
+    const cpf = onlyDigits(body.customer_cpf || order.customer_cpf);
+    const phoneDigits = onlyDigits(body.customer_email ? "" : order.customer_phone);
+    const phoneSplit = splitPhone(order.customer_phone || "");
+    const fullName = body.customer_name || order.customer_name || "Cliente";
+    const { first: firstName, last: lastName } = splitName(fullName);
+
+    // Email mais "limpo" se cliente não informou
+    let email = body.customer_email && body.customer_email.includes("@")
       ? body.customer_email
-      : `cliente_${cpf || order.id.slice(0, 8)}@marketize.app`;
+      : "";
+    if (!email) {
+      const slugBase = (order.customer_phone ? onlyDigits(order.customer_phone) : (cpf || order.id.slice(0, 8)));
+      email = `cliente.${slugBase}@checkout.menutize.app`;
+    }
+
+    // Endereço (se delivery)
+    const address = (order.delivery_cep || order.delivery_street) ? {
+      zip_code: onlyDigits(order.delivery_cep || ""),
+      street_name: order.delivery_street || "",
+      street_number: order.delivery_number ? Number(onlyDigits(order.delivery_number)) || order.delivery_number : "",
+      neighborhood: order.delivery_neighborhood || "",
+    } : undefined;
+
+    const payerObj: any = {
+      email,
+      first_name: firstName,
+      last_name: lastName,
+    };
+    if (cpf && cpf.length === 11) {
+      payerObj.identification = { type: "CPF", number: cpf };
+    }
+    if (phoneSplit) {
+      payerObj.phone = phoneSplit;
+    }
+    if (address) {
+      payerObj.address = address;
+    }
+
+    // additional_info: itens + dados do payer + endereço de entrega
+    // MP usa MUITO esses dados pra reduzir score de risco.
+    const items = Array.isArray(order.items) ? order.items.map((it: any, idx: number) => ({
+      id: String(it.product_id || it.id || `item_${idx}`),
+      title: String(it.name || it.product_name || "Item").slice(0, 250),
+      description: String(it.name || it.product_name || "Item").slice(0, 250),
+      category_id: "food",
+      quantity: Number(it.quantity || 1),
+      unit_price: Number(it.price ?? it.unit_price ?? 0),
+    })) : [{
+      id: order.id,
+      title: `Pedido #${order.order_number}`,
+      description: `Pedido #${order.order_number}`,
+      category_id: "food",
+      quantity: 1,
+      unit_price: Number(orderTotal.toFixed(2)),
+    }];
+
+    const additionalInfo: any = {
+      items,
+      payer: {
+        first_name: firstName,
+        last_name: lastName,
+        ...(phoneSplit ? { phone: phoneSplit } : {}),
+        ...(address ? { address } : {}),
+        registration_date: order.created_at || new Date().toISOString(),
+      },
+    };
+    if (address) {
+      additionalInfo.shipments = {
+        receiver_address: {
+          ...address,
+          apartment: order.delivery_complement || "",
+          city_name: "",
+          state_name: "",
+          floor: "",
+        },
+      };
+    }
 
     const paymentPayload: any = {
       transaction_amount: Number(orderTotal.toFixed(2)),
@@ -152,21 +252,21 @@ Deno.serve(async (req) => {
       installments: body.installments,
       payment_method_id: body.payment_method_id,
       external_reference: order.id,
-      statement_descriptor: "MARKETIZE",
-      payer: {
-        email,
-        ...(cpf && cpf.length === 11 ? {
-          identification: { type: "CPF", number: cpf },
-        } : {}),
-      },
+      statement_descriptor: "MENUTIZE",
+      payer: payerObj,
+      additional_info: additionalInfo,
     };
     if (body.issuer_id) paymentPayload.issuer_id = body.issuer_id;
+    // Device fingerprint do MP — fator que mais reduz cc_rejected_high_risk
+    if (body.device_id) {
+      paymentPayload.metadata = { device_id: body.device_id };
+    }
 
     const idempotencyKey = `card-${order.id}-${Date.now()}`;
     const payment = await mpFetch("/v1/payments", {
       method: "POST",
       body: JSON.stringify(paymentPayload),
-    }, idempotencyKey);
+    }, idempotencyKey, clientIp);
 
     const mpStatus = payment.status as string;
     const mapped = mapStatus(mpStatus);
@@ -199,6 +299,7 @@ Deno.serve(async (req) => {
         payment_method_id: body.payment_method_id,
         installments: body.installments,
         last_four: payment?.card?.last_four_digits,
+        device_id_sent: !!body.device_id,
       },
     };
     if (mapped.order_status) update.status = mapped.order_status;
@@ -223,7 +324,6 @@ Deno.serve(async (req) => {
   } catch (err: any) {
     console.error("[mercadopago-create-card-token-payment] error:", err.message);
 
-    // Loga falha (ex.: validação MP, token expirado, erro de rede, etc.)
     if (orderRef && bodyRef) {
       try {
         await supabase.from("card_payment_attempts").insert({

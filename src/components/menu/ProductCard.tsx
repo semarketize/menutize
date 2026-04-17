@@ -1,11 +1,19 @@
 import { memo } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Percent, Package } from "lucide-react";
+import { Percent, Package, Sparkles } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import { useMenuTheme } from "@/contexts/MenuThemeContext";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const isNewProduct = (createdAt?: string | null) => {
+  if (!createdAt) return false;
+  const created = new Date(createdAt).getTime();
+  if (isNaN(created)) return false;
+  return Date.now() - created <= SEVEN_DAYS_MS;
+};
 
 interface Props {
   product: Product;

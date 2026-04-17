@@ -1,108 +1,125 @@
 
 
-## Diagnóstico — o que ainda trava o cardápio
+## Diagnóstico — varredura completa de bugs e inconsistências
 
-Depois das mudanças anteriores (Promise.all, MenuSkeleton, manualChunks, lazy nas imagens), ainda restam 7 gargalos reais:
+Mapeei o sistema todo. Achados que **realmente afetam** o uso (não cosmético):
 
-### 🔴 Críticos (atrasam o "primeiro contato")
+### 🔴 Críticos (quebram silenciosamente / instabilidade)
 
-**1. Sem prefetch DNS/preconnect ao Supabase no `index.html`**
-O HTML inicial só pré-conecta a `cdn.gpteng.co`. O primeiro request ao Supabase (restaurant + categories + products) abre conexão TLS do zero — em 4G isso custa 300-700ms antes do primeiro byte.
+**1. KDS — canal Realtime re-subscreve a cada toque no botão de som**
+`src/pages/admin/KDS.tsx` linha 107: deps incluem `soundEnabled`. Toda vez que o usuário clica "🔊 / 🔇", o canal fecha e reabre → quota Realtime gasta + risco de perder evento de pedido novo no instante da troca. Mesmo bug do `OrderNotificationContext` que já corrigi.
 
-**2. Bundle do cardápio carrega libs do admin**
-`PublicMenu` importa `Tables` types do Supabase (ok), mas `usePublicMenuData` e `useCart` puxam o client Supabase. OK. Porém o `MenuRouteFallback = null` no Suspense significa **tela branca** entre clicar "Adicionar ao carrinho" e o modal aparecer (CartSidebar lazy demora). Falso prefetch só dispara no `addItem`, tarde demais.
+**2. ConversationsTab — re-subscribe a cada conversa selecionada**
+`src/components/admin/ConversationsTab.tsx` linha 149: deps incluem `selectedPhone`. Cada vez que admin clica numa conversa, o canal de mensagens cai e sobe de novo. Mesma classe de bug.
 
-**3. `MenuSkeleton` pisca mesmo com cache quente**
-`MenuLayout` mostra `<MenuSkeleton />` enquanto `isLoading === true`. React Query com `staleTime: 5min` deveria retornar cache instantaneamente em navegação de volta, mas o skeleton ainda renderiza por 1 frame porque `useQuery` retorna `isLoading: true` em mounts novos sem cache. Em mudança de rota interna (checkout → menu), o cache existe e não pisca — mas em refresh sim.
+**3. `MyOrders` — query direta na tabela `orders` (inconsistente com correção feita no Checkout)**
+`src/pages/MyOrders.tsx` linha 71-80: busca por `id IN (...)` direto na tabela. Funciona pela RLS pública, mas:
+- Sem tratamento de `error` (silent fail).
+- Inconsistente com o padrão estabelecido (Checkout já usa edge function).
+- Se o pedido foi excluído pelo admin, a query retorna vazio sem aviso → usuário vê "Nenhum pedido recente" mesmo tendo pedidos no localStorage. Melhor logar e remover IDs inválidos do localStorage.
 
-**4. Banner sem dimensões intrínsecas + sem placeholder srcset**
-A `<img>` do banner é a LCP. Hoje:
-- Sem `srcset` / `sizes` → mobile baixa imagem desktop (200KB+ desnecessários).
-- Sem `width`/`height` HTML → causa CLS pequeno antes de carregar.
-- Logo do restaurante (80x80) também sem dimensões e sem `loading="eager"` (é above-fold mas tratada como lazy).
+**4. `ResetPassword` — `setTimeout(3000)` duplicado**
+Linha 66: depois do sucesso, espera 3 segundos pra navegar pro login. Plano anterior só removeu o timeout do "checking", esse persistiu. UX ruim — usuário fica olhando "Você será redirecionado..." por 3s sem feedback.
 
-### 🟡 Importantes (lentidão percebida)
+**5. `RestaurantInfoSheet` lê `manually_closed`/`manually_opened` mas a UI de toggle foi removida**
+Linha 25-29: ainda passa esses campos pro `isRestaurantOpen`. Se houver dado legado `manually_opened=true` em algum restaurante (de antes da remoção do switch), o cardápio público mostra "Aberto" mesmo fora do horário, **e o admin não tem mais como desligar**. Mesmo problema no `PublicMenu` linha 138-142 e `AdminSidebar` linha 92-98.
 
-**5. ProductCard re-renderiza tudo quando `searchQuery` muda**
-`filteredProducts` é recalculado a cada keystroke e o array novo invalida memoização de **todos** os `<ProductCard>`. Em cardápio com 80+ produtos, digitar na busca trava 200-400ms no mobile médio. Fix: `React.memo` no ProductCard + `useMemo` em filtros + debounce no input de busca.
+**Decisão**: o jeito correto é **ignorar esses dois campos no front** (passar `false` sempre) e deixar o controle 100% pelos `working_hours`. Se admin quer fechar fora do horário, edita os horários. Os campos no DB ficam stale mas inertes.
 
-**6. `useEffect` de promos faz filter pesado em todo render do products array**
-Linha 90-101 do PublicMenu: roda `products.filter(isSaleActiveToday)` toda vez que `products` muda (que é estável depois do load, mas mesmo assim corre na montagem). Movê-lo para fora ou memoizar.
+### 🟡 Importantes
 
-**7. `MenuThemeContext` força re-render em cascata por uso de `style={{}}` inline em hover**
-Cada ProductCard tem `onMouseEnter`/`onMouseLeave` que mutam `currentTarget.style.color` — isso é OK (não causa re-render React), mas o `themeValue` é objeto novo em cada render do PublicMenu se algo mudar acima. Já tem `useMemo` (linha 129) ✅. **Sem ação aqui.**
+**6. `useRestaurant` ainda usa `.single()` em insert/update**
+Linhas 40, 49, 57: 3 chamadas. Em insert recém-criado é seguro (a row existe), mas se a sessão expirou no meio da mutation, `.single()` joga PGRST116 antes de a RLS dar uma mensagem útil. Trocar pra `.maybeSingle()` + checar `null`.
+
+**7. AdminSidebar — imports não usados**
+`Power`, `Loader2` (linhas 15-16) — restos do switch removido. Tree-shake cuida, mas polui o arquivo.
+
+**8. `ProductDialog` warning eslint** (já existente): `key={idx}` em dayLabels.map — labels são estáveis ("Dom", "Seg", etc.), pode usar `key={label}`.
+
+**9. `Checkout` — abandoned cart spamando**
+Linha 239-253: insere registro toda vez que phone digit count >= 10 e `abandonedCartSaved.current` resetar (que é por mount). Se usuário voltar/avançar 5 vezes, gera 5 entradas. Plano anterior listou mas não resolveu. Fix simples: deduplicate por `(restaurant_id, customer_phone)` no client antes de inserir.
+
+**10. `Auth.tsx` — flash de "Carregando..."**
+Linha 71-77: enquanto `loading=true`, mostra "Carregando..." centralizado. Em logout, é instantâneo então OK; em primeiro acesso pode aparecer 200ms. Trocar pra `null` (deixa o background do form aparecer).
 
 ### 🟢 Polimento
 
-**8. `RestaurantInfoSheet` e `SalesSheet` montam pesado mesmo fechados**
-Já estão dentro do JSX com `open={false}` — Radix Dialog não monta children mas o componente roda. OK.
+**11. `useDashboardStats` — analytics query refetch com period change** — deps `topPeriod` no `queryKey` é correto, OK.
 
-**9. `WhatsAppFAB` carrega sempre — minúsculo, ok.**
+**12. `WaiterPublic` `setTimeout(...)` em refetch (linha 221)** — gambiarra pra esperar invalidate. Pequeno mas funciona.
 
 ## Plano de correção
 
-### Mudança 1 — Preconnect ao Supabase no HTML (ganho: ~300-700ms TTFB)
-Em `index.html`, adicionar:
-```html
-<link rel="preconnect" href="https://srywjcuhdbgcsgzdwpzt.supabase.co" crossorigin>
-<link rel="dns-prefetch" href="https://srywjcuhdbgcsgzdwpzt.supabase.co">
-```
-A conexão TLS abre **em paralelo** ao parse do JS, então o primeiro fetch da query do menu chega 300-700ms mais cedo no mobile.
+### 1. Estabilizar canais Realtime (KDS + ConversationsTab)
+Aplicar o mesmo padrão do `OrderNotificationContext`: usar refs pra valores mutáveis (`soundEnabled`, `selectedPhone`), deps mínimas (`restaurant?.id`, `restaurantId`).
 
-### Mudança 2 — Prefetch do CartSidebar/Checkout no idle
-- No `MenuLayout` (após carregar dados), disparar `requestIdleCallback(() => import('./Checkout'))` para o checkout estar pronto antes do usuário sequer adicionar item.
-- Mesma coisa para `ProductModal` se ainda estiver em chunk separado.
+### 2. Padronizar `MyOrders` na edge function
+- Trocar query direta por `supabase.functions.invoke("search-orders-by-phone", { mode: "by_ids" })` — adicionar esse modo na function (ou estender o existente pra aceitar `ids` opcional).
+- Tratar erro: se algum ID retornar vazio, remover do localStorage.
 
-### Mudança 3 — Banner responsivo + LCP otimizado
-Criar componente `<RestaurantBanner>` que:
-- Adiciona `width`/`height` HTML (ratio 16:9) → zero CLS.
-- `loading="eager"` + `fetchpriority="high"` (já tem).
-- `sizes="100vw"` para o browser baixar tamanho certo.
-- **Importante**: adicionar `<link rel="preload" as="image" href={banner_url} fetchpriority="high">` injetado via `useEffect` no MenuLayout assim que o restaurant resolver — pula o tempo entre HTML parse e descoberta da imagem no DOM.
+### 3. Remover `setTimeout(3000)` do `ResetPassword`
+Trocar por `navigate` imediato após `await updateUser`. O toast de sucesso já dá feedback.
 
-Logo: `loading="eager"` + `width={96} height={96}` HTML.
+### 4. Ignorar `manually_closed`/`manually_opened` no front
+Em 3 arquivos:
+- `PublicMenu.tsx` linha 138-142 → passar `false, false`.
+- `RestaurantInfoSheet.tsx` linha 25-29 → idem.
+- `AdminSidebar.tsx` linha 92-98 → idem.
+Status passa a refletir **só** os `working_hours`. Quem quer fechar fora do horário edita horário em Configurações.
 
-### Mudança 4 — Memoizar ProductCard + debounce na busca (ganho: 200-400ms por keystroke)
-- Envolver `ProductCard` em `React.memo` com comparação custom (id + is_paused + image_url + price + sale_price).
-- No `PublicMenu`, criar `useDeferredValue(searchQuery)` para input não bloquear paint.
-- Memoizar `filteredProducts`, `featured`, `uncategorized`, `availableProducts` com `useMemo`.
+### 5. Trocar `.single()` por `.maybeSingle()` no `useRestaurant`
+3 trocas, com null-check: se update retornar null, jogar erro amigável "Sessão expirou. Faça login novamente."
 
-### Mudança 5 — Skeleton com cache hit silencioso
-No `MenuLayout`, usar `placeholderData: keepPreviousData` no `usePublicMenuData` e renderizar skeleton **só** se `isPending && !data`. Isso elimina o flash quando o usuário volta ao menu.
+### 6. Limpar `AdminSidebar`
+Remover imports `Power` e `Loader2`.
 
-### Mudança 6 — Memoizar effect das promos
-Mover o cálculo de `saleProducts.length === 0` para fora do effect ou usar `useMemo`. Pequeno ganho mas elimina trabalho redundante.
+### 7. Dedup de `abandoned_carts`
+Antes do `insert`, fazer um `select id` por `(restaurant_id, customer_phone, recovered=false)` — se já existe registro nas últimas 24h, fazer `update` (refresh `updated_at`+items) em vez de `insert`. Sem migration nova.
 
-### Mudança 7 — Atualizar `<title>` do HTML para SEO
-Trocar `<title>Menutize</title>` por algo descritivo (afeta share preview). Pequeno mas grátis.
+### 8. `Auth.tsx` — fallback null
+Trocar div "Carregando..." por `return null` quando `loading=true`. AuthContext já trata redirect.
+
+### 9. `ProductDialog` — key estável
+`key={label}` em vez de `key={idx}`.
 
 ## Arquivos afetados
 
 | Arquivo | Mudança |
 |---|---|
-| `index.html` | preconnect/dns-prefetch ao Supabase + título melhor |
-| `src/pages/MenuLayout.tsx` | preload banner, prefetch idle do Checkout, `placeholderData` no hook |
-| `src/hooks/usePublicMenuData.ts` | adicionar `placeholderData: keepPreviousData` |
-| `src/pages/PublicMenu.tsx` | `useDeferredValue` na busca, memoizar filtros, dimensões no logo, eager no logo |
-| `src/components/menu/ProductCard.tsx` | `React.memo` + dimensões + `sizes` |
-| `src/components/menu/RestaurantBanner.tsx` | **NOVO** — componente isolado do banner com preload e srcset |
+| `src/pages/admin/KDS.tsx` | Ref pra `soundEnabled`, deps mínimas |
+| `src/components/admin/ConversationsTab.tsx` | Ref pra `selectedPhone`, deps mínimas |
+| `src/pages/MyOrders.tsx` | Edge function + tratamento de erro + cleanup de localStorage |
+| `supabase/functions/search-orders-by-phone/index.ts` | Adicionar modo `by_ids` |
+| `src/pages/ResetPassword.tsx` | Remover setTimeout(3000) |
+| `src/pages/PublicMenu.tsx` | Ignorar manually_* |
+| `src/components/menu/RestaurantInfoSheet.tsx` | Ignorar manually_* |
+| `src/components/AdminSidebar.tsx` | Ignorar manually_* + remover imports |
+| `src/hooks/useRestaurant.ts` | `.maybeSingle()` + null-check |
+| `src/pages/Checkout.tsx` | Dedup do abandoned_cart insert |
+| `src/pages/Auth.tsx` | Fallback null |
+| `src/components/admin/ProductDialog.tsx` | key={label} |
 
 ## O que NÃO muda
-- Schema, RLS, edge functions.
-- Layout, cores, animações, comportamento do menu.
-- Cart, checkout, modal de produto (já otimizados).
+- Schema do banco. RLS. Auth. Pagamentos. Layout do cardápio. Fluxo de pedido. Drivers, CMV, KDS visual, super admin.
+
+## Fora deste loop (reservar pra depois)
+- Migration removendo `manually_closed`/`manually_opened` do DB (após validar 2 semanas).
+- RLS mais estrita em `orders` (hoje `Public can view orders` USING `true`).
+- Refator dos `as any` (579 ocorrências).
+- Reduzir o sino do Reports.tsx (1811 linhas) em sub-componentes.
 
 ## Métricas esperadas
-- TTFB primeira query: **-300 a -700ms** (preconnect)
-- LCP mobile 4G: **~1.2s → ~0.8s** (preload do banner + dimensões)
-- Tempo de digitação na busca em cardápio com 80 produtos: **~300ms → <50ms** (memo + deferred)
-- Flash de skeleton ao voltar do checkout: **eliminado** (placeholderData)
-- Adicionar item → modal carrinho abrir: **instantâneo** (prefetch idle)
+- KDS aberto 1h: **1 canal Realtime estável** (era 1 canal por toque no botão de som).
+- ConversationsTab: **1 canal estável** (era 1 por seleção de conversa).
+- ResetPassword: **redirect imediato** (era 3s de espera).
+- Cardápio público: **status sempre confiável** (só horário, sem campo morto).
+- abandoned_carts: **1 row por cliente/restaurante** em vez de spam.
 
 ## Testes pós-implementação
-1. DevTools → Network throttle 4G → recarregar `/menu/:slug/delivery` → confirmar que conexão ao Supabase aparece "preconnect" (não TLS handshake no waterfall).
-2. Lighthouse mobile → LCP < 1s, CLS < 0.02.
-3. Cardápio com 80+ produtos → digitar rápido na busca → não trava.
-4. Adicionar item → abrir carrinho → instantâneo, sem fallback.
-5. Ir para checkout → voltar → cardápio aparece sem skeleton (cache quente).
+1. Admin → KDS → clicar 5 vezes no botão de som → DevTools/WS: 1 canal único mantido.
+2. Admin → CRM/Conversas → trocar entre 5 conversas → 1 canal único.
+3. Reset password → completar → redireciona direto pra login.
+4. Cardápio público de um restaurante: status "Aberto/Fechado" só baseado em horário.
+5. Cliente fazer 3 abandonos seguidos → 1 row no `abandoned_carts` (não 3).
+6. `/auth` em primeiro acesso: sem flash de "Carregando...".
 

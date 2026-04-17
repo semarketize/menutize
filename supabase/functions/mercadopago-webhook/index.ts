@@ -38,12 +38,18 @@ function mapStatus(mpStatus: string): { payment_status: string; order_status?: s
 }
 
 // Validação HMAC do webhook conforme docs do Mercado Pago.
-// Manifest oficial: id:<DATA_ID_LOWER>;request-id:<X_REQUEST_ID>;ts:<TS>;
-async function verifySignature(req: Request, dataId: string, url: URL): Promise<boolean> {
-  if (!MP_WEBHOOK_SECRET) return true; // segredo não configurado — aceita
+// Doc: https://www.mercadopago.com.br/developers/pt/docs/your-integrations/notifications/webhooks
+// Manifest oficial (campos opcionais — só inclui se existir):
+//   id:<DATA_ID_FROM_QUERY>;request-id:<X_REQUEST_ID>;ts:<TS>;
+// Importante:
+//  - O <DATA_ID> usado é o da QUERY STRING (?data.id=...), NÃO do body.
+//  - Mantém o case original do data.id (não força lowercase — quebra a assinatura).
+//  - Se algum campo não vier, omite a linha inteira do manifest.
+async function verifySignature(req: Request, url: URL): Promise<{ valid: boolean; reason?: string }> {
+  if (!MP_WEBHOOK_SECRET) return { valid: true, reason: "no secret configured" };
   const xSignature = req.headers.get("x-signature") || "";
   const xRequestId = req.headers.get("x-request-id") || "";
-  if (!xSignature || !xRequestId) return false;
+  if (!xSignature) return { valid: false, reason: "missing x-signature header" };
 
   const parts = xSignature.split(",").reduce((acc: Record<string, string>, p) => {
     const idx = p.indexOf("=");
@@ -56,14 +62,17 @@ async function verifySignature(req: Request, dataId: string, url: URL): Promise<
   }, {});
   const ts = parts.ts;
   const v1 = parts.v1;
-  if (!ts || !v1) return false;
+  if (!ts || !v1) return { valid: false, reason: "missing ts/v1 in x-signature" };
 
-  // MP exige data.id em minúsculas. Aceita também ?data.id= da query como fallback.
+  // MP usa o data.id que veio na query string da URL do webhook.
   const queryId = url.searchParams.get("data.id") || url.searchParams.get("id") || "";
-  const idForManifest = (dataId || queryId).toLowerCase();
-  if (!idForManifest) return false;
 
-  const manifest = `id:${idForManifest};request-id:${xRequestId};ts:${ts};`;
+  // Monta manifest pulando linhas vazias (formato oficial MP).
+  let manifest = "";
+  if (queryId) manifest += `id:${queryId};`;
+  if (xRequestId) manifest += `request-id:${xRequestId};`;
+  manifest += `ts:${ts};`;
+
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
@@ -77,10 +86,15 @@ async function verifySignature(req: Request, dataId: string, url: URL): Promise<
     .map(b => b.toString(16).padStart(2, "0"))
     .join("");
 
-  if (hex.length !== v1.length) return false;
+  if (hex.length !== v1.length) {
+    return { valid: false, reason: `length mismatch (manifest='${manifest}')` };
+  }
   let diff = 0;
   for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ v1.charCodeAt(i);
-  return diff === 0;
+  if (diff !== 0) {
+    return { valid: false, reason: `hmac mismatch (manifest='${manifest}')` };
+  }
+  return { valid: true };
 }
 
 Deno.serve(async (req) => {

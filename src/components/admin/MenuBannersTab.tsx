@@ -14,9 +14,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { useMenuBanners, type MenuBanner } from "@/hooks/useMenuBanners";
+import { useMenuBanners, useMenuBannerClickCounts, type MenuBanner } from "@/hooks/useMenuBanners";
 import { MenuBannerDialog } from "./MenuBannerDialog";
-import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package, CalendarClock } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package, CalendarClock, MousePointerClick } from "lucide-react";
 import { useProducts } from "@/hooks/useProducts";
 
 function formatDate(iso: string): string {
@@ -44,6 +44,7 @@ export function MenuBannersTab() {
   const { restaurant } = useRestaurant();
   const restaurantId = restaurant?.id;
   const { list, update, remove, reorder, activeCount } = useMenuBanners(restaurantId);
+  const { data: clickCounts } = useMenuBannerClickCounts(restaurantId);
   const { products } = useProducts();
   const productMap = new Map((products as any[]).map((p) => [p.id, p]));
 
@@ -167,6 +168,10 @@ export function MenuBannersTab() {
                           </Badge>
                         ) : null;
                       })()}
+                      <Badge variant="outline" className="text-[10px] h-5 gap-1" title="Total de cliques no cardápio">
+                        <MousePointerClick className="h-3 w-3" />
+                        {clickCounts?.[banner.id] ?? 0} {(clickCounts?.[banner.id] ?? 0) === 1 ? "clique" : "cliques"}
+                      </Badge>
                     </div>
                     {(banner.starts_at || banner.ends_at) && (
                       <p className="text-xs text-muted-foreground">

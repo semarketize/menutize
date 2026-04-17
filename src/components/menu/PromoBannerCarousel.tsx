@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
 import { useNavigate } from "react-router-dom";
-import { useActiveMenuBanners } from "@/hooks/useMenuBanners";
+import { useActiveMenuBanners, trackBannerClick } from "@/hooks/useMenuBanners";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -89,6 +89,8 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
             const clickable = hasProduct || hasLink;
 
             const onClick = () => {
+              // Fire-and-forget tracking; never await so UX stays instant
+              if (clickable) trackBannerClick(banner.id, banner.restaurant_id);
               if (hasProduct && onProductClick && banner.product_id) {
                 onProductClick(banner.product_id);
               } else if (hasLink && banner.link_url) {

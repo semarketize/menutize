@@ -16,12 +16,15 @@ import {
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useMenuBanners, type MenuBanner } from "@/hooks/useMenuBanners";
 import { MenuBannerDialog } from "./MenuBannerDialog";
-import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package } from "lucide-react";
+import { useProducts } from "@/hooks/useProducts";
 
 export function MenuBannersTab() {
   const { restaurant } = useRestaurant();
   const restaurantId = restaurant?.id;
   const { list, update, remove, reorder, activeCount } = useMenuBanners(restaurantId);
+  const { products } = useProducts();
+  const productMap = new Map((products as any[]).map((p) => [p.id, p]));
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<MenuBanner | null>(null);
@@ -135,7 +138,17 @@ export function MenuBannersTab() {
                         <Badge variant="outline" className="text-[10px] h-5">Inativo</Badge>
                       )}
                     </div>
-                    {banner.link_url && (
+                    {banner.product_id && productMap.get(banner.product_id) ? (
+                      <div className="inline-flex items-center gap-1 text-xs text-muted-foreground truncate max-w-full">
+                        <Package className="h-3 w-3 shrink-0" />
+                        <span className="truncate">
+                          Abre produto:{" "}
+                          <span className="font-medium text-foreground">
+                            {productMap.get(banner.product_id)?.name}
+                          </span>
+                        </span>
+                      </div>
+                    ) : banner.link_url ? (
                       <a
                         href={banner.link_url}
                         target="_blank"
@@ -145,6 +158,8 @@ export function MenuBannersTab() {
                         <ExternalLink className="h-3 w-3 shrink-0" />
                         <span className="truncate">{banner.link_url}</span>
                       </a>
+                    ) : (
+                      <p className="text-xs text-muted-foreground italic">Apenas visual (sem ação ao clicar)</p>
                     )}
 
                     <div className="flex items-center gap-2 pt-2 flex-wrap">

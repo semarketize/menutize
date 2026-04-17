@@ -15,6 +15,15 @@ import { ImageUpload } from "@/components/ImageUpload";
 import { useMenuBanners, type MenuBanner } from "@/hooks/useMenuBanners";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useProducts } from "@/hooks/useProducts";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface Props {
   open: boolean;
@@ -35,6 +44,8 @@ function isValidLink(href: string): boolean {
   );
 }
 
+type ActionMode = "product" | "link" | "none";
+
 export function MenuBannerDialog({
   open,
   onOpenChange,
@@ -44,11 +55,14 @@ export function MenuBannerDialog({
 }: Props) {
   const { create, update } = useMenuBanners(restaurantId);
   const { toast } = useToast();
+  const { products } = useProducts();
 
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [linkUrl, setLinkUrl] = useState("");
+  const [productId, setProductId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [mode, setMode] = useState<ActionMode>("none");
 
   const isEditing = !!banner;
 
@@ -56,8 +70,13 @@ export function MenuBannerDialog({
     if (open) {
       setImageUrl(banner?.image_url ?? null);
       setLinkUrl(banner?.link_url ?? "");
+      setProductId(banner?.product_id ?? null);
       setTitle(banner?.title ?? "");
       setIsActive(banner?.is_active ?? true);
+      // Determine initial mode based on saved data
+      if (banner?.product_id) setMode("product");
+      else if (banner?.link_url) setMode("link");
+      else setMode("none");
     }
   }, [open, banner]);
 
@@ -66,19 +85,43 @@ export function MenuBannerDialog({
   const wouldExceedOnActivate =
     isActive && isEditing && !banner?.is_active && activeCount >= 5;
 
+  // Available products for selection (only active, non-paused)
+  const selectableProducts = (products as any[])
+    .filter((p) => p.is_active && !p.is_paused)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
   const handleSave = async () => {
     if (!imageUrl) {
       toast({ title: "Adicione uma imagem", variant: "destructive" });
       return;
     }
-    if (linkUrl && !isValidLink(linkUrl)) {
-      toast({
-        title: "Link inválido",
-        description: "Use https://... ou um caminho interno como /menu/seurestaurante",
-        variant: "destructive",
-      });
-      return;
+
+    // Validate based on selected mode
+    let payloadLinkUrl: string | null = null;
+    let payloadProductId: string | null = null;
+
+    if (mode === "product") {
+      if (!productId) {
+        toast({
+          title: "Selecione um produto",
+          description: "Escolha o produto que será aberto ao clicar no banner.",
+          variant: "destructive",
+        });
+        return;
+      }
+      payloadProductId = productId;
+    } else if (mode === "link") {
+      if (linkUrl && !isValidLink(linkUrl)) {
+        toast({
+          title: "Link inválido",
+          description: "Use https://... ou um caminho interno como /menu/seurestaurante",
+          variant: "destructive",
+        });
+        return;
+      }
+      payloadLinkUrl = linkUrl.trim() || null;
     }
+
     if (wouldExceedLimit || wouldExceedOnActivate) {
       toast({
         title: "Limite atingido",
@@ -94,15 +137,17 @@ export function MenuBannerDialog({
           id: banner.id,
           patch: {
             image_url: imageUrl,
-            link_url: linkUrl.trim() || null,
+            link_url: payloadLinkUrl,
+            product_id: payloadProductId,
             title: title.trim() || null,
             is_active: isActive,
-          },
+          } as any,
         });
       } else {
         await create.mutateAsync({
           image_url: imageUrl,
-          link_url: linkUrl.trim() || null,
+          link_url: payloadLinkUrl,
+          product_id: payloadProductId,
           title: title.trim() || null,
           is_active: isActive,
         });
@@ -117,7 +162,7 @@ export function MenuBannerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEditing ? "Editar banner" : "Novo banner"}</DialogTitle>
           <DialogDescription>
@@ -153,15 +198,58 @@ export function MenuBannerDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Link de destino (opcional)</Label>
-            <Input
-              placeholder="https://... ou /menu/seu-slug"
-              value={linkUrl}
-              onChange={(e) => setLinkUrl(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              Para onde o cliente irá ao clicar no banner. Deixe vazio para banner apenas visual.
-            </p>
+            <Label>Ação ao clicar no banner</Label>
+            <Tabs value={mode} onValueChange={(v) => setMode(v as ActionMode)}>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="none">Apenas visual</TabsTrigger>
+                <TabsTrigger value="product">Abrir produto</TabsTrigger>
+                <TabsTrigger value="link">Link externo</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="none" className="pt-3">
+                <p className="text-xs text-muted-foreground">
+                  O banner será apenas visual — não acontece nada ao clicar nele.
+                </p>
+              </TabsContent>
+
+              <TabsContent value="product" className="pt-3 space-y-2">
+                <Select
+                  value={productId ?? undefined}
+                  onValueChange={(v) => setProductId(v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione um produto..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectableProducts.length === 0 ? (
+                      <div className="px-2 py-3 text-sm text-muted-foreground text-center">
+                        Nenhum produto disponível.
+                      </div>
+                    ) : (
+                      selectableProducts.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Ao clicar no banner, o produto abrirá em modal direto no cardápio — sem sair da página.
+                </p>
+              </TabsContent>
+
+              <TabsContent value="link" className="pt-3 space-y-2">
+                <Input
+                  placeholder="https://... ou /menu/seu-slug"
+                  value={linkUrl}
+                  onChange={(e) => setLinkUrl(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  URL externa (https://...) ou caminho interno (/menu/...). O cliente será redirecionado ao clicar.
+                </p>
+              </TabsContent>
+            </Tabs>
           </div>
 
           <div className="flex items-center justify-between rounded-lg border p-3">

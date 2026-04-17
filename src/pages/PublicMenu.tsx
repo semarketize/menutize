@@ -336,7 +336,15 @@ function MenuContent() {
       )}
 
       {/* Promotional banners carousel — hidden in dine-in mode */}
-      {!isDineIn && <PromoBannerCarousel restaurantId={restaurant.id} />}
+      {!isDineIn && (
+        <PromoBannerCarousel
+          restaurantId={restaurant.id}
+          onProductClick={(productId) => {
+            const product = products.find((p) => p.id === productId);
+            if (product) setSelectedProduct(product);
+          }}
+        />
+      )}
 
       {/* Products */}
       <div className="px-4 py-6 space-y-8 max-w-4xl mx-auto">

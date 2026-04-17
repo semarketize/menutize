@@ -640,6 +640,42 @@ export type Database = {
         }
         Relationships: []
       }
+      menu_banners: {
+        Row: {
+          created_at: string
+          id: string
+          image_url: string
+          is_active: boolean
+          link_url: string | null
+          order_index: number
+          restaurant_id: string
+          title: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          image_url: string
+          is_active?: boolean
+          link_url?: string | null
+          order_index?: number
+          restaurant_id: string
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          image_url?: string
+          is_active?: boolean
+          link_url?: string | null
+          order_index?: number
+          restaurant_id?: string
+          title?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       mp_webhooks_log: {
         Row: {
           created_at: string

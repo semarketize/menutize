@@ -1,4 +1,5 @@
 import { useCart, type CartItem } from "@/contexts/CartContext";
+import { toast as sonnerToast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -37,16 +38,19 @@ export function CartSidebar() {
         .from("products")
         .select("*")
         .eq("id", item.productId)
-        .single();
+        .maybeSingle();
       if (data) {
         setEditProduct(data as Product);
         setEditingItem(item);
         setEditModalOpen(true);
+      } else {
+        sonnerToast.error("Esse produto não está mais disponível.");
+        removeItem(item.id);
       }
     } finally {
       setLoadingEdit(null);
     }
-  }, []);
+  }, [removeItem]);
 
   const handleCheckout = () => {
     if (navigating) return;

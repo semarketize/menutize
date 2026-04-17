@@ -138,7 +138,7 @@ export default function OrderTracking() {
         .from("restaurants")
         .select("delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max, name, phone, theme_primary_color, theme_secondary_color")
         .eq("id", order!.restaurant_id)
-        .single();
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -152,7 +152,7 @@ export default function OrderTracking() {
         .from("delivery_drivers")
         .select("name, phone, vehicle_type")
         .eq("id", order!.driver_id!)
-        .single();
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -188,7 +188,7 @@ export default function OrderTracking() {
         .from("orders")
         .select("*")
         .eq("id", orderId)
-        .single();
+        .maybeSingle();
       if (!error && data) {
         prevStatusRef.current = data.status;
         setOrder(data);

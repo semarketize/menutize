@@ -38,13 +38,7 @@ function mapStatus(mpStatus: string): { payment_status: string; order_status?: s
 }
 
 // Validação HMAC do webhook conforme docs do Mercado Pago.
-// Doc: https://www.mercadopago.com.br/developers/pt/docs/your-integrations/notifications/webhooks
-// Manifest oficial (campos opcionais — só inclui se existir):
-//   id:<DATA_ID_FROM_QUERY>;request-id:<X_REQUEST_ID>;ts:<TS>;
-// Importante:
-//  - O <DATA_ID> usado é o da QUERY STRING (?data.id=...), NÃO do body.
-//  - Mantém o case original do data.id (não força lowercase — quebra a assinatura).
-//  - Se algum campo não vier, omite a linha inteira do manifest.
+// Manifest oficial: id:<DATA_ID_FROM_QUERY>;request-id:<X_REQUEST_ID>;ts:<TS>;
 async function verifySignature(req: Request, url: URL): Promise<{ valid: boolean; reason?: string }> {
   if (!MP_WEBHOOK_SECRET) return { valid: true, reason: "no secret configured" };
   const xSignature = req.headers.get("x-signature") || "";
@@ -64,10 +58,8 @@ async function verifySignature(req: Request, url: URL): Promise<{ valid: boolean
   const v1 = parts.v1;
   if (!ts || !v1) return { valid: false, reason: "missing ts/v1 in x-signature" };
 
-  // MP usa o data.id que veio na query string da URL do webhook.
   const queryId = url.searchParams.get("data.id") || url.searchParams.get("id") || "";
 
-  // Monta manifest pulando linhas vazias (formato oficial MP).
   let manifest = "";
   if (queryId) manifest += `id:${queryId};`;
   if (xRequestId) manifest += `request-id:${xRequestId};`;
@@ -97,62 +89,51 @@ async function verifySignature(req: Request, url: URL): Promise<{ valid: boolean
   return { valid: true };
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-
+// Processamento em background — MP exige resposta < 22s, então respondemos 200 imediato
+// e fazemos o trabalho pesado depois.
+async function processWebhook(params: {
+  event: string;
+  dataId: string;
+  payload: any;
+  sigValid: boolean;
+  sigReason?: string;
+}) {
+  const { event, dataId, payload, sigValid, sigReason } = params;
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
-  let payload: any = {};
-  let event = "unknown";
-  let dataId = "";
+
+  const { data: logRow } = await supabase
+    .from("mp_webhooks_log")
+    .insert({
+      event,
+      payload,
+      mp_payment_id: dataId || null,
+      processed: false,
+      error_message: sigValid ? null : `invalid signature: ${sigReason}`,
+    })
+    .select("id")
+    .maybeSingle();
 
   try {
-    const url = new URL(req.url);
-    payload = await req.json();
-    event = payload.type || payload.action || "unknown";
-    dataId = String(payload?.data?.id || payload?.resource || url.searchParams.get("data.id") || "");
-
-    // Log inicial
-    const { data: logRow } = await supabase
-      .from("mp_webhooks_log")
-      .insert({
-        event,
-        payload,
-        mp_payment_id: dataId || null,
-        processed: false,
-      })
-      .select("id")
-      .maybeSingle();
-
-    // Validação HMAC (se MERCADOPAGO_WEBHOOK_SECRET estiver setado).
-    // Não bloqueia o processamento — apenas registra o resultado pra debug.
-    const sigResult = await verifySignature(req, url);
-    if (!sigResult.valid) {
-      console.warn("[mp-webhook] assinatura inválida:", sigResult.reason);
-      if (logRow?.id) {
-        await supabase
-          .from("mp_webhooks_log")
-          .update({ error_message: `invalid signature: ${sigResult.reason}` })
-          .eq("id", logRow.id);
-      }
+    if (!sigValid) {
+      console.warn("[mp-webhook] assinatura inválida — ignorando processamento:", sigReason);
+      return;
     }
 
-    // Só processa eventos de payment
     if (event !== "payment" && !event.startsWith("payment.")) {
       if (logRow?.id) await supabase.from("mp_webhooks_log").update({ processed: true, error_message: "ignored event" }).eq("id", logRow.id);
-      return new Response("ok", { headers: corsHeaders });
+      return;
     }
 
     if (!dataId) {
       if (logRow?.id) await supabase.from("mp_webhooks_log").update({ error_message: "missing data.id" }).eq("id", logRow.id);
-      return new Response("ok", { headers: corsHeaders });
+      return;
     }
 
-    // Busca o pagamento no MP
     const mpPayment = await mpFetch(`/v1/payments/${dataId}`);
     const externalRef = mpPayment.external_reference;
     if (!externalRef) {
       if (logRow?.id) await supabase.from("mp_webhooks_log").update({ error_message: "missing external_reference" }).eq("id", logRow.id);
-      return new Response("ok", { headers: corsHeaders });
+      return;
     }
 
     const { data: order } = await supabase
@@ -163,7 +144,7 @@ Deno.serve(async (req) => {
 
     if (!order) {
       if (logRow?.id) await supabase.from("mp_webhooks_log").update({ error_message: "order not found" }).eq("id", logRow.id);
-      return new Response("ok", { headers: corsHeaders });
+      return;
     }
 
     const mapped = mapStatus(mpPayment.status);
@@ -176,8 +157,6 @@ Deno.serve(async (req) => {
 
     await supabase.from("orders").update(update).eq("id", order.id);
 
-    // Se já existe uma tentativa de cartão pra esse mp_payment_id, atualiza o status final
-    // (ex.: aprovação assíncrona após análise antifraude).
     try {
       await supabase
         .from("card_payment_attempts")
@@ -198,18 +177,65 @@ Deno.serve(async (req) => {
         mp_payment_id: String(mpPayment.id),
       }).eq("id", logRow.id);
     }
+  } catch (err: any) {
+    console.error("[mp-webhook bg] error:", err.message);
+    if (logRow?.id) {
+      await supabase.from("mp_webhooks_log").update({ error_message: err.message }).eq("id", logRow.id);
+    }
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  let payload: any = {};
+  let event = "unknown";
+  let dataId = "";
+
+  try {
+    const url = new URL(req.url);
+    payload = await req.json();
+    event = payload.type || payload.action || "unknown";
+    dataId = String(payload?.data?.id || payload?.resource || url.searchParams.get("data.id") || "");
+
+    const sigResult = await verifySignature(req, url);
+
+    // HMAC obrigatório quando secret está configurada — bloqueia com 401.
+    // MP recomenda rejeitar requests sem assinatura válida pra garantir autenticidade.
+    if (MP_WEBHOOK_SECRET && !sigResult.valid) {
+      console.warn("[mp-webhook] 401 invalid signature:", sigResult.reason);
+      // Loga a tentativa rejeitada
+      try {
+        const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+        await supabase.from("mp_webhooks_log").insert({
+          event,
+          payload,
+          mp_payment_id: dataId || null,
+          processed: false,
+          error_message: `rejected 401: ${sigResult.reason}`,
+        });
+      } catch { /* ignore log errors */ }
+      return new Response("invalid signature", { status: 401, headers: corsHeaders });
+    }
+
+    // Responde 200 imediato e processa em background (MP exige < 22s).
+    // @ts-expect-error EdgeRuntime existe no Supabase Edge Functions runtime
+    EdgeRuntime.waitUntil(processWebhook({ event, dataId, payload, sigValid: sigResult.valid, sigReason: sigResult.reason }));
 
     return new Response("ok", { headers: corsHeaders });
   } catch (err: any) {
     console.error("[mercadopago-webhook] error:", err.message);
-    await supabase.from("mp_webhooks_log").insert({
-      event,
-      payload,
-      mp_payment_id: dataId || null,
-      processed: false,
-      error_message: err.message,
-    });
-    // Retorna 200 pra MP não ficar reenviando indefinidamente em caso de erro nosso
+    try {
+      const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+      await supabase.from("mp_webhooks_log").insert({
+        event,
+        payload,
+        mp_payment_id: dataId || null,
+        processed: false,
+        error_message: err.message,
+      });
+    } catch { /* ignore */ }
+    // 200 pra MP não reenviar indefinidamente
     return new Response("error logged", { headers: corsHeaders });
   }
 });

@@ -23,7 +23,7 @@ Todas com `verify_jwt = false` em `supabase/config.toml`:
 | `mercadopago-create-card-payment` | **LEGADO** — cria preferência Checkout Pro. Mantida por idempotência de pedidos antigos, não é mais chamada pelo checkout. |
 | `mercadopago-public-key` | Retorna a `MERCADOPAGO_PUBLIC_KEY` para o frontend inicializar o SDK do Brick. |
 | `mercadopago-check-payment` | Polling de status. PIX consulta `/v1/payments/{id}`, cartão usa `/v1/payments/search?external_reference=`. |
-| `mercadopago-webhook` | Recebe notificações MP, valida HMAC se `MERCADOPAGO_WEBHOOK_SECRET` setado, atualiza `orders` e loga em `mp_webhooks_log`. HMAC pode estar desativado se a chave secreta do MP não estiver disponível. |
+| `mercadopago-webhook` | Recebe notificações MP. Responde **200 OK imediato** via `EdgeRuntime.waitUntil` (MP exige <22s). HMAC SHA-256 **obrigatório** quando `MERCADOPAGO_WEBHOOK_SECRET` está setada — rejeita com 401 se inválido. Atualiza `orders` e loga em `mp_webhooks_log`. |
 
 ## Secrets necessários
 - `MERCADOPAGO_PUBLIC_KEY` — `APP_USR-...` (produção) ou `TEST-...` (sandbox). Exposta pro frontend via edge function `mercadopago-public-key`.
@@ -71,4 +71,7 @@ Quando vem `cc_rejected_high_risk`, a UI em `/menu/:slug/pagamento-cartao/:order
 
 ## Webhook
 URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/mercadopago-webhook`
-Cadastrar no painel MP → Webhooks → eventos `payment`.
+Cadastrar no painel MP → Webhooks → eventos `payment`. A URL também é enviada como `notification_url` no payload de cada `/v1/payments` (PIX e cartão), garantindo redundância.
+
+## Medição de qualidade MP
+Para subir pontuação no homologador do MP, o payload de `/v1/payments` (PIX e cartão) inclui: `external_reference`, `notification_url`, `statement_descriptor`, `metadata` (order_number, restaurant_id, source, device_id), `additional_info` completo (items com `category_id: "food_and_drink"`, payer enriquecido, shipments.receiver_address quando há delivery), payer com CPF/email/phone/address, e `X-Forwarded-For` com IP real do cliente. Webhook responde 200 imediato + valida HMAC obrigatório. Para medir: fazer 1 pagamento real em produção, pegar o `payment_id` em `/admin/pedidos`, ir em https://www.mercadopago.com.br/developers/panel/app → app → "Iniciar medição".

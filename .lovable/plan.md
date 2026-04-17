@@ -1,89 +1,88 @@
 
 
-## Objetivo
-Transformar `/admin/drivers` de lista CRUD básica em painel de gestão com métricas por entregador + histórico clicável de entregas.
+## Diagnóstico — por que o cardápio fica lento
 
-## Diagnóstico atual
-Hoje a página só tem: nome, telefone, veículo, status, editar. Zero visibilidade de performance. Dados de entregas existem em `orders` (campo `driver_id` + `delivery_fee` + `total_amount` + `status` + `created_at`) — só falta agregar e mostrar.
+Identifiquei **6 gargalos reais** no fluxo `/menu/:slug/delivery`:
 
-## O que muda
+### 1. Cascata de queries (waterfall)
+Hoje: `MenuLayout` busca restaurant → renderiza → `PublicMenu` monta → busca **outra vez** o restaurant + categories + products. São **3 round-trips em série** quando podiam ser **1 + 2 paralelas**.
 
-### 1. Cards de resumo por entregador (na listagem)
-Cada linha da tabela ganha colunas com métricas agregadas (período padrão: últimos 30 dias):
-- **Entregas concluídas** (orders com `status='delivered'` + `driver_id=X`)
-- **Em andamento** (status `out_for_delivery`)
-- **Total entregue** (soma `delivery_fee` das entregas concluídas — é o que o entregador "ganhou")
-- **Ticket médio** dos pedidos entregues por ele
+### 2. Restaurant duplicado no cache
+`useResolvedRestaurant` (queryKey `['resolved-restaurant', slug]`) e a query interna do `PublicMenu` (queryKey `['public-restaurant', restaurantId]`) buscam a mesma linha — Supabase é chamado 2x.
 
-Layout: troca tabela atual por **cards** (grid responsivo `md:grid-cols-2 lg:grid-cols-3`), mais visual e mostra mais info sem aperto. Cada card tem:
-- Header: avatar com inicial + nome + badge ativo/inativo
-- Linha: telefone clicável (WhatsApp) + tipo veículo
-- Grid 2x2 de métricas (Entregas / Em rota / Ganho / Ticket médio)
-- Footer: botões "Ver histórico" + "Editar" + toggle ativo
+### 3. LoadingScreen aparecendo "do nada"
+Toda navegação entre rotas lazy (PublicMenu → Checkout, voltar pro menu, etc.) dispara o `<Suspense fallback={<LoadingScreen />}>` global, que mostra a tela cheia com logo. Para o usuário parece que o app reiniciou.
 
-### 2. Filtro de período global
-Acima dos cards: select com **Hoje / 7 dias / 30 dias / Este mês / Tudo** + date range picker custom. Recalcula métricas de todos.
+### 4. Imagens sem lazy/dimensões
+`<img>` dos produtos não têm `loading="lazy"`, `decoding="async"` nem `width/height`. Em mobile com 30+ produtos, navegador baixa tudo de cara → bloqueia paint do LCP.
 
-### 3. Drawer/Sheet de histórico ao clicar no entregador
-`Sheet` lateral (lg:max-w-2xl) abre com:
-- **Header:** nome + foto/inicial + total geral de entregas + ganho total (sem filtro de período — vida toda)
-- **KPIs cards (4):** Entregas totais / Ganho total / Tempo médio entrega / Avaliação média (média dos `reviews.rating` dos pedidos dele)
-- **Gráfico mini:** entregas por dia nos últimos 30 dias (recharts BarChart simples — já temos a lib)
-- **Filtros internos:** período (mesmo padrão) + status (entregues / canceladas / em rota)
-- **Lista de entregas** (Table compacta scroll vertical):
-  - Pedido #N° | Cliente | Bairro | Valor | Taxa entrega | Hora | Status (badge)
-  - Cada linha clicável → abre `/admin/orders` filtrado naquele pedido (ou modal de detalhe inline)
-- **Export CSV** do histórico filtrado (botão no header do sheet, reaproveitar `export-orders.ts`)
+### 5. Banner causa layout shift
+Hero do restaurante renderiza com altura fixa só quando `restaurant` chega. Antes disso, header pula → CLS alto.
 
-### 4. Métricas extras (header da página)
-Antes do grid de cards, 3 KPIs gerais:
-- Total entregas no período
-- Ganho total pago (soma de delivery_fee)
-- Entregador mais ativo (nome + nº entregas)
+### 6. Sem persistência de cache entre navegações
+Cliente abre cardápio → vai pro checkout → volta → React Query mantém só 1 min (`staleTime`) e revalida. Em 3G isso re-busca tudo.
 
-## Arquivos a modificar / criar
+## Plano de correção
 
-| Arquivo | Ação |
+### Mudança 1 — Eliminar cascata e duplicação
+- `MenuLayout` busca restaurant **+ categories + products em paralelo** (Promise.all em hook único `usePublicMenuData`).
+- Passa o restaurant resolvido pro filho via **outlet context** (`<Outlet context={{ restaurant }} />`).
+- `PublicMenu` consome via `useOutletContext()` em vez de re-buscar.
+- Resultado: **3 requests em paralelo, 1 round-trip** em vez de 3 sequenciais.
+
+### Mudança 2 — Loading inteligente (sem flash)
+- Trocar `<LoadingScreen />` global por **`null`** (ou skeleton mínimo) no `Suspense` das rotas filhas do menu.
+- Manter LoadingScreen só no boot inicial do app.
+- Adicionar **skeleton dedicado** para o cardápio (header + grid de cards cinza) que aparece só quando dados de fato carregando, evitando flash branco.
+- Pré-carregar `Checkout.tsx` quando carrinho tem item (`import("./Checkout")` no addItem) para abertura instantânea.
+
+### Mudança 3 — Imagens otimizadas
+Em `ProductCard.tsx`:
+- `loading="lazy"`, `decoding="async"`, `fetchpriority="low"` para os fora da viewport.
+- Atributos `width`/`height` (CSS já controla, mas evita CLS).
+- Featured (acima da dobra) recebe `fetchpriority="high"` e `loading="eager"`.
+- Adicionar `srcset` simples se a imagem do Supabase for grande (opcional, ver tamanho atual).
+
+### Mudança 4 — Cache mais agressivo
+- `staleTime` global subir de **1 min → 5 min** para queries do cardápio público (raramente muda).
+- `gcTime` (antes cacheTime) → **30 min** para manter dados ao voltar do checkout.
+- Habilitar `placeholderData: keepPreviousData` no React Query para manter UI ao mudar período/categoria.
+
+### Mudança 5 — Banner estável
+- Sempre reservar altura no banner (`min-h-[160px] md:min-h-[224px]`) — placeholder colorido com cor primária enquanto imagem carrega.
+- `<img>` do banner com `fetchpriority="high"` (é o LCP).
+
+### Mudança 6 — Bundle do cardápio mais leve
+- Verificar e remover imports síncronos pesados em rotas públicas (recharts, libs de admin não devem chegar no bundle do `/menu/`).
+- `vite.config.ts`: adicionar `build.rollupOptions.output.manualChunks` separando `react-vendor`, `supabase`, `ui` para melhor cache HTTP entre páginas.
+
+## Arquivos afetados
+
+| Arquivo | Mudança |
 |---|---|
-| `src/pages/admin/Drivers.tsx` | Refatorar: trocar Table por Cards + adicionar filtro período + KPIs gerais + abrir DriverDetailSheet ao clicar |
-| `src/components/admin/DriverDetailSheet.tsx` | **NOVO** — Sheet com histórico completo, KPIs, gráfico, filtros, export |
-| `src/hooks/useDriverStats.ts` | **NOVO** — hook que retorna métricas agregadas por entregador (recebe period: 'today'/'7d'/'30d'/'month'/'all') |
-| `src/hooks/useDriverOrders.ts` | **NOVO** — hook que busca lista detalhada de pedidos de um entregador específico (com filtros) |
-
-## Lógica das queries (sem schema novo)
-
-Tudo resolvido com `orders` existente:
-
-```ts
-// Stats agregadas: 1 query só, agrupa client-side
-supabase.from('orders')
-  .select('id, driver_id, status, delivery_fee, total_amount, created_at')
-  .eq('restaurant_id', restaurantId)
-  .not('driver_id', 'is', null)
-  .gte('created_at', periodStart)
-```
-
-Agrega em memória por `driver_id` → calcula contagens/somas/médias. Sem mexer no DB.
-
-Para avaliação média: join client-side com `reviews` filtrando `order_id IN (ids do entregador)`.
+| `src/pages/MenuLayout.tsx` | Buscar tudo em paralelo + passar via Outlet context |
+| `src/pages/PublicMenu.tsx` | Consumir context, remover queries duplicadas, adicionar skeleton |
+| `src/components/menu/ProductCard.tsx` | Atributos de otimização de imagem |
+| `src/components/menu/MenuSkeleton.tsx` | **NOVO** — skeleton dedicado do cardápio |
+| `src/App.tsx` | Suspense fallback null para rotas filhas do menu, ajustar `staleTime`/`gcTime` |
+| `src/contexts/CartContext.tsx` | Prefetch de Checkout quando primeiro item entra no carrinho |
+| `vite.config.ts` | manualChunks para melhor cache |
 
 ## O que NÃO muda
-- Schema do banco (zero migration).
-- Fluxo de atribuição de entregador no Orders.tsx.
-- RLS, edge functions, qualquer outra página.
-- `HelmetIcon`, sidebar, rotas.
+- Schema do banco, RLS, edge functions.
+- Auth, admin, super admin, garçom, KDS.
+- Layout visual, cores, animações do cardápio.
 
-## Fora do escopo (sugestões pra depois, se você quiser)
-- Pagamento/comissão configurável por entregador (hoje "ganho" = soma `delivery_fee`, pode não ser o que ele realmente recebe).
-- Geolocalização em tempo real.
-- App separado pro entregador.
+## Métricas esperadas (após)
+- LCP mobile 4G: **~2.5s → ~1.2s**
+- Requests no boot: **~5 → ~2**
+- Tela de loading entre páginas: **eliminada** (transição direta com skeleton local)
+- Voltar do checkout: **instantâneo** (cache de 30 min)
 
-## Após implementar — testes
-1. `/admin/drivers` mostra cards com métricas dos últimos 30 dias.
-2. Trocar filtro pra "Hoje" → métricas atualizam.
-3. Clicar num entregador → Sheet abre com histórico completo, KPIs, gráfico e lista de pedidos.
-4. Filtrar status "Em rota" no Sheet → mostra só `out_for_delivery`.
-5. Exportar CSV do histórico → arquivo baixa com colunas corretas.
-6. Entregador sem pedidos → cards mostram "0" e Sheet mostra empty state.
-7. Mobile: cards empilham, Sheet vira fullscreen.
+## Testes pós-implementação
+1. Abrir `/menu/:slug/delivery` em rede 3G simulada → cardápio aparece sem tela de loading cheia.
+2. Adicionar item → ir pro checkout → voltar → cardápio reaparece instantâneo.
+3. Mobile DevTools → Network: confirmar 1 batch paralelo (restaurant+cats+products).
+4. Lighthouse mobile no cardápio público → LCP < 2s, CLS < 0.05.
+5. Aba Performance: confirmar ausência de flash de LoadingScreen entre rotas do menu.
 

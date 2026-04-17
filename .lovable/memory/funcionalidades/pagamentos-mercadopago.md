@@ -71,4 +71,7 @@ Quando vem `cc_rejected_high_risk`, a UI em `/menu/:slug/pagamento-cartao/:order
 
 ## Webhook
 URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/mercadopago-webhook`
-Cadastrar no painel MP → Webhooks → eventos `payment`.
+Cadastrar no painel MP → Webhooks → eventos `payment`. A URL também é enviada como `notification_url` no payload de cada `/v1/payments` (PIX e cartão), garantindo redundância.
+
+## Medição de qualidade MP
+Para subir pontuação no homologador do MP, o payload de `/v1/payments` (PIX e cartão) inclui: `external_reference`, `notification_url`, `statement_descriptor`, `metadata` (order_number, restaurant_id, source, device_id), `additional_info` completo (items com `category_id: "food_and_drink"`, payer enriquecido, shipments.receiver_address quando há delivery), payer com CPF/email/phone/address, e `X-Forwarded-For` com IP real do cliente. Webhook responde 200 imediato + valida HMAC obrigatório. Para medir: fazer 1 pagamento real em produção, pegar o `payment_id` em `/admin/pedidos`, ir em https://www.mercadopago.com.br/developers/panel/app → app → "Iniciar medição".

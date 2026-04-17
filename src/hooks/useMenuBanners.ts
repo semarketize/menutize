@@ -18,6 +18,17 @@ export interface MenuBanner {
 }
 
 const TABLE = "menu_banners" as const;
+const CLICKS_TABLE = "menu_banner_clicks" as const;
+
+/** Fire-and-forget banner click tracking (public). */
+export function trackBannerClick(bannerId: string, restaurantId: string) {
+  void supabase
+    .from(CLICKS_TABLE as any)
+    .insert({ banner_id: bannerId, restaurant_id: restaurantId } as any)
+    .then(({ error }) => {
+      if (error) console.warn("[trackBannerClick]", error.message);
+    });
+}
 
 /** Public read of active banners ordered for the carousel. */
 export function useActiveMenuBanners(restaurantId: string | undefined) {

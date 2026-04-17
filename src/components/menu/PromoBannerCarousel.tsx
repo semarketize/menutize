@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
 import { useNavigate } from "react-router-dom";
-import { useActiveMenuBanners } from "@/hooks/useMenuBanners";
+import { useActiveMenuBanners, trackBannerClick } from "@/hooks/useMenuBanners";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 

@@ -289,6 +289,43 @@ export function MenuBannerDialog({
             </Tabs>
           </div>
 
+          <div className="space-y-2 rounded-lg border p-3">
+            <Label className="text-sm font-medium">Agendamento (opcional)</Label>
+            <p className="text-xs text-muted-foreground">
+              Defina quando o banner deve aparecer e desaparecer no cardápio. Deixe em branco para mantê-lo sempre visível enquanto estiver ativo.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="space-y-1">
+                <Label htmlFor="banner-starts-at" className="text-xs">Início</Label>
+                <Input
+                  id="banner-starts-at"
+                  type="datetime-local"
+                  value={startsAt}
+                  onChange={(e) => setStartsAt(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="banner-ends-at" className="text-xs">Término</Label>
+                <Input
+                  id="banner-ends-at"
+                  type="datetime-local"
+                  value={endsAt}
+                  onChange={(e) => setEndsAt(e.target.value)}
+                  min={startsAt || undefined}
+                />
+              </div>
+            </div>
+            {(startsAt || endsAt) && (
+              <button
+                type="button"
+                onClick={() => { setStartsAt(""); setEndsAt(""); }}
+                className="text-xs text-muted-foreground hover:text-foreground underline mt-1"
+              >
+                Limpar agendamento
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center justify-between rounded-lg border p-3">
             <div>
               <p className="text-sm font-medium">Ativo no cardápio</p>

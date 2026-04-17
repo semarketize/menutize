@@ -158,7 +158,23 @@ export function MenuBannersTab() {
                       ) : (
                         <Badge variant="outline" className="text-[10px] h-5">Inativo</Badge>
                       )}
+                      {(() => {
+                        const s = getScheduleStatus(banner);
+                        return s ? (
+                          <Badge variant={s.variant} className="text-[10px] h-5 gap-1">
+                            <CalendarClock className="h-3 w-3" />
+                            {s.label}
+                          </Badge>
+                        ) : null;
+                      })()}
                     </div>
+                    {(banner.starts_at || banner.ends_at) && (
+                      <p className="text-xs text-muted-foreground">
+                        {banner.starts_at ? `De ${formatDate(banner.starts_at)}` : "Desde sempre"}
+                        {" · "}
+                        {banner.ends_at ? `até ${formatDate(banner.ends_at)}` : "sem término"}
+                      </p>
+                    )}
                     {banner.product_id && productMap.get(banner.product_id) ? (
                       <div className="inline-flex items-center gap-1 text-xs text-muted-foreground truncate max-w-full">
                         <Package className="h-3 w-3 shrink-0" />

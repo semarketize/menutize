@@ -42,7 +42,7 @@ export function CheckoutScarcityTimer({ restaurantId }: Props) {
 
   if (expired) {
     return (
-      <div className="sticky top-0 z-20 -mx-4 px-4 py-2 flex items-center gap-2 text-sm border-b border-red-200 bg-red-50 text-red-700 animate-pulse">
+      <div className="sticky -top-px z-30 -mx-4 -mt-4 px-4 py-2.5 flex items-center gap-2 text-sm border-b border-red-200 bg-red-50 text-red-700 shadow-sm animate-pulse">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <p className="leading-tight">
           <strong>Atenção:</strong> seu carrinho pode ter sido reservado para outro cliente. Conclua agora!
@@ -54,16 +54,16 @@ export function CheckoutScarcityTimer({ restaurantId }: Props) {
   const rgb = hexToRgb(primaryColor);
   return (
     <div
-      className="sticky top-0 z-20 -mx-4 px-4 py-2 flex items-center gap-2 text-sm border-b"
+      className="sticky -top-px z-30 -mx-4 -mt-4 px-4 py-2.5 flex items-center gap-2 text-sm border-b shadow-sm"
       style={{
-        backgroundColor: `rgba(${rgb}, 0.08)`,
-        borderColor: `rgba(${rgb}, 0.2)`,
+        backgroundColor: "#ffffff",
+        borderColor: `rgba(${rgb}, 0.25)`,
         color: primaryColor,
       }}
     >
       <Clock className="h-4 w-4 shrink-0" />
       <p className="leading-tight flex-1">
-        <strong>Garante seu pedido agora</strong> — depois desse tempo seu carrinho pode expirar.
+        <strong>Garanta seu pedido agora</strong> — depois desse tempo seu carrinho pode expirar.
       </p>
       <span className="font-mono font-bold tabular-nums">{fmtTime(remaining)}</span>
     </div>

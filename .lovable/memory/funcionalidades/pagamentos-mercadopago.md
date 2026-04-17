@@ -37,6 +37,9 @@ Todas com `verify_jwt = false` em `supabase/config.toml`:
 - `refunded` / `charged_back` → `refunded`
 - `pending` / `in_process` / `authorized` → `awaiting_payment`
 
+## Auditoria de tentativas de cartão
+Tabela `card_payment_attempts` registra **cada tentativa** (sucesso, recusa ou erro). Campos: `status`, `status_detail`, `status_detail_pt` (tradução PT), `amount`, `installments`, `payment_method_id`, `last_four`, `mp_payment_id`, `error_message`. A edge function `mercadopago-create-card-token-payment` insere após cada chamada ao MP; o webhook atualiza o status final via `mp_payment_id`. Exibida no Dialog de detalhes do pedido em `/admin/pedidos`.
+
 ## Fluxo cliente
 1. **PIX**: Checkout → `mercadopago-create-pix-payment` → redireciona pra `/menu/:slug/pagamento/:orderId` (QR + polling 4s).
 2. **Cartão**: Checkout → redireciona direto pra `/menu/:slug/pagamento-cartao/:orderId` (sem chamar edge function ainda). Página carrega Card Brick com a public key. Cliente preenche → Brick tokeniza → frontend chama `mercadopago-create-card-token-payment` → resposta inline:

@@ -5,6 +5,7 @@ import {
   ClipboardList,
   LogOut,
   UserCircle,
+  FileText,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,6 +27,7 @@ const menuItems = [
   { title: "Restaurantes", url: "/superadmin/restaurants", icon: Store },
   { title: "Usuários", url: "/superadmin/users", icon: Users },
   { title: "Pedidos", url: "/superadmin/orders", icon: ClipboardList },
+  { title: "Documentação", url: "/superadmin/docs", icon: FileText },
 ];
 
 export function SuperAdminSidebar() {

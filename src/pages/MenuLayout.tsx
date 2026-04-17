@@ -12,19 +12,18 @@ function deliveryModeSupports(mode: string | null | undefined, target: "delivery
   return ["dine_in", "pickup_dine_in", "all"].includes(m);
 }
 
-
 export default function MenuLayout({ orderType }: { orderType: "delivery" | "dine_in" }) {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const [searchParams] = useSearchParams();
   const tableNumber = searchParams.get("table") || undefined;
   const navigate = useNavigate();
 
-  const { data, isLoading } = usePublicMenuData(slugOrId);
+  const { data, isPending } = usePublicMenuData(slugOrId);
   const restaurant = data?.restaurant;
 
   // Redirect if route is incompatible with delivery_mode
   useEffect(() => {
-    if (isLoading || !restaurant) return;
+    if (isPending || !restaurant) return;
     const mode = restaurant.delivery_mode || "both";
     const slug = restaurant.slug;
 
@@ -33,11 +32,46 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
     } else if (orderType === "dine_in" && !deliveryModeSupports(mode, "dine_in")) {
       navigate(`/menu/${slug}/delivery`, { replace: true });
     }
-  }, [restaurant, isLoading, orderType, navigate]);
+  }, [restaurant, isPending, orderType, navigate]);
+
+  // Inject preload for the banner image as soon as we know the URL — pulls
+  // it ahead of the React tree mount and improves LCP significantly on mobile.
+  useEffect(() => {
+    const url = restaurant?.banner_url;
+    if (!url) return;
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "image";
+    link.href = url;
+    (link as any).fetchPriority = "high";
+    document.head.appendChild(link);
+    return () => {
+      document.head.removeChild(link);
+    };
+  }, [restaurant?.banner_url]);
+
+  // Prefetch heavy chunks during browser idle so navigation/cart open feels instant.
+  useEffect(() => {
+    if (!restaurant) return;
+    const prefetch = () => {
+      import("@/pages/Checkout").catch(() => {});
+      import("@/components/menu/ProductModal").catch(() => {});
+      import("@/components/menu/CartSidebar").catch(() => {});
+    };
+    const ric = (window as any).requestIdleCallback as undefined | ((cb: () => void) => number);
+    if (ric) {
+      const id = ric(prefetch);
+      return () => (window as any).cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(prefetch, 1500);
+    return () => clearTimeout(t);
+  }, [restaurant]);
 
   if (!slugOrId) return null;
 
-  if (isLoading) {
+  // Only show full skeleton when we have nothing to display (cold load).
+  // With placeholderData: keepPreviousData, revisits render instantly.
+  if (isPending && !data) {
     return <MenuSkeleton />;
   }
 

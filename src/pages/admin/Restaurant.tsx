@@ -60,7 +60,7 @@ const schema = z.object({
   total_tables: z.coerce.number().min(0).optional(),
   waiter_access_enabled: z.boolean().optional(),
   waiter_access_code: z.string().optional(),
-  manually_closed: z.boolean().optional(),
+  
   facebook_pixel_id: z.string().optional(),
   gtm_id: z.string().optional(),
   theme_primary_color: z.string().optional(),
@@ -103,7 +103,7 @@ export default function Restaurant() {
       total_tables: 10,
       waiter_access_enabled: true,
       waiter_access_code: "",
-      manually_closed: false,
+      
       facebook_pixel_id: "",
       gtm_id: "",
       theme_primary_color: "#ea580c",
@@ -137,7 +137,7 @@ export default function Restaurant() {
         total_tables: restaurant.total_tables || 10,
         waiter_access_enabled: restaurant.waiter_access_enabled ?? true,
         waiter_access_code: restaurant.waiter_access_code || "",
-        manually_closed: restaurant.manually_closed || false,
+        
         facebook_pixel_id: restaurant.facebook_pixel_id || "",
         gtm_id: restaurant.gtm_id || "",
         theme_primary_color: (restaurant as any).theme_primary_color || "#ea580c",
@@ -179,7 +179,7 @@ export default function Restaurant() {
       total_tables: values.total_tables || 10,
       waiter_access_enabled: values.waiter_access_enabled ?? true,
       waiter_access_code: values.waiter_access_code || null,
-      manually_closed: values.manually_closed || false,
+      
       facebook_pixel_id: values.facebook_pixel_id || null,
       gtm_id: values.gtm_id || null,
       working_hours: workingHours as unknown as any,

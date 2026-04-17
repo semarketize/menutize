@@ -25,14 +25,14 @@ export default function ReviewPage() {
         .from("orders")
         .select("restaurant_id")
         .eq("id", orderId)
-        .single();
+        .maybeSingle();
       if (data) {
         setRestaurantId(data.restaurant_id);
         const { data: rest } = await supabase
           .from("restaurants")
           .select("theme_primary_color")
           .eq("id", data.restaurant_id)
-          .single();
+          .maybeSingle();
         if (rest?.theme_primary_color) setPrimaryColor(rest.theme_primary_color);
       }
     })();

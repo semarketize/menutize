@@ -46,6 +46,23 @@ function isValidLink(href: string): boolean {
 
 type ActionMode = "product" | "link" | "none";
 
+/** Convert ISO timestamp -> value usable by <input type="datetime-local"> in local time. */
+function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Convert datetime-local value (local) -> ISO string for storage. Empty -> null. */
+function fromLocalInput(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
 export function MenuBannerDialog({
   open,
   onOpenChange,
@@ -63,6 +80,8 @@ export function MenuBannerDialog({
   const [title, setTitle] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [mode, setMode] = useState<ActionMode>("none");
+  const [startsAt, setStartsAt] = useState<string>("");
+  const [endsAt, setEndsAt] = useState<string>("");
 
   const isEditing = !!banner;
 
@@ -73,6 +92,8 @@ export function MenuBannerDialog({
       setProductId(banner?.product_id ?? null);
       setTitle(banner?.title ?? "");
       setIsActive(banner?.is_active ?? true);
+      setStartsAt(toLocalInput(banner?.starts_at));
+      setEndsAt(toLocalInput(banner?.ends_at));
       // Determine initial mode based on saved data
       if (banner?.product_id) setMode("product");
       else if (banner?.link_url) setMode("link");
@@ -122,6 +143,18 @@ export function MenuBannerDialog({
       payloadLinkUrl = linkUrl.trim() || null;
     }
 
+    // Validate schedule window
+    const startsAtIso = fromLocalInput(startsAt);
+    const endsAtIso = fromLocalInput(endsAt);
+    if (startsAtIso && endsAtIso && new Date(endsAtIso).getTime() <= new Date(startsAtIso).getTime()) {
+      toast({
+        title: "Datas inválidas",
+        description: "A data de término deve ser posterior à data de início.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (wouldExceedLimit || wouldExceedOnActivate) {
       toast({
         title: "Limite atingido",
@@ -141,6 +174,8 @@ export function MenuBannerDialog({
             product_id: payloadProductId,
             title: title.trim() || null,
             is_active: isActive,
+            starts_at: startsAtIso,
+            ends_at: endsAtIso,
           } as any,
         });
       } else {
@@ -150,6 +185,8 @@ export function MenuBannerDialog({
           product_id: payloadProductId,
           title: title.trim() || null,
           is_active: isActive,
+          starts_at: startsAtIso,
+          ends_at: endsAtIso,
         });
       }
       onOpenChange(false);
@@ -250,6 +287,43 @@ export function MenuBannerDialog({
                 </p>
               </TabsContent>
             </Tabs>
+          </div>
+
+          <div className="space-y-2 rounded-lg border p-3">
+            <Label className="text-sm font-medium">Agendamento (opcional)</Label>
+            <p className="text-xs text-muted-foreground">
+              Defina quando o banner deve aparecer e desaparecer no cardápio. Deixe em branco para mantê-lo sempre visível enquanto estiver ativo.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="space-y-1">
+                <Label htmlFor="banner-starts-at" className="text-xs">Início</Label>
+                <Input
+                  id="banner-starts-at"
+                  type="datetime-local"
+                  value={startsAt}
+                  onChange={(e) => setStartsAt(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="banner-ends-at" className="text-xs">Término</Label>
+                <Input
+                  id="banner-ends-at"
+                  type="datetime-local"
+                  value={endsAt}
+                  onChange={(e) => setEndsAt(e.target.value)}
+                  min={startsAt || undefined}
+                />
+              </div>
+            </div>
+            {(startsAt || endsAt) && (
+              <button
+                type="button"
+                onClick={() => { setStartsAt(""); setEndsAt(""); }}
+                className="text-xs text-muted-foreground hover:text-foreground underline mt-1"
+              >
+                Limpar agendamento
+              </button>
+            )}
           </div>
 
           <div className="flex items-center justify-between rounded-lg border p-3">

@@ -16,8 +16,29 @@ import {
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useMenuBanners, type MenuBanner } from "@/hooks/useMenuBanners";
 import { MenuBannerDialog } from "./MenuBannerDialog";
-import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package, CalendarClock } from "lucide-react";
 import { useProducts } from "@/hooks/useProducts";
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  } catch {
+    return iso;
+  }
+}
+
+function getScheduleStatus(banner: { starts_at: string | null; ends_at: string | null }): {
+  label: string;
+  variant: "secondary" | "outline" | "destructive";
+} | null {
+  if (!banner.starts_at && !banner.ends_at) return null;
+  const now = Date.now();
+  const start = banner.starts_at ? new Date(banner.starts_at).getTime() : null;
+  const end = banner.ends_at ? new Date(banner.ends_at).getTime() : null;
+  if (start && now < start) return { label: "Agendado", variant: "outline" };
+  if (end && now > end) return { label: "Expirado", variant: "destructive" };
+  return { label: "Em vigor", variant: "secondary" };
+}
 
 export function MenuBannersTab() {
   const { restaurant } = useRestaurant();
@@ -137,7 +158,23 @@ export function MenuBannersTab() {
                       ) : (
                         <Badge variant="outline" className="text-[10px] h-5">Inativo</Badge>
                       )}
+                      {(() => {
+                        const s = getScheduleStatus(banner);
+                        return s ? (
+                          <Badge variant={s.variant} className="text-[10px] h-5 gap-1">
+                            <CalendarClock className="h-3 w-3" />
+                            {s.label}
+                          </Badge>
+                        ) : null;
+                      })()}
                     </div>
+                    {(banner.starts_at || banner.ends_at) && (
+                      <p className="text-xs text-muted-foreground">
+                        {banner.starts_at ? `De ${formatDate(banner.starts_at)}` : "Desde sempre"}
+                        {" · "}
+                        {banner.ends_at ? `até ${formatDate(banner.ends_at)}` : "sem término"}
+                      </p>
+                    )}
                     {banner.product_id && productMap.get(banner.product_id) ? (
                       <div className="inline-flex items-center gap-1 text-xs text-muted-foreground truncate max-w-full">
                         <Package className="h-3 w-3 shrink-0" />

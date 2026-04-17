@@ -643,6 +643,7 @@ export type Database = {
       menu_banners: {
         Row: {
           created_at: string
+          ends_at: string | null
           id: string
           image_url: string
           is_active: boolean
@@ -650,11 +651,13 @@ export type Database = {
           order_index: number
           product_id: string | null
           restaurant_id: string
+          starts_at: string | null
           title: string | null
           updated_at: string
         }
         Insert: {
           created_at?: string
+          ends_at?: string | null
           id?: string
           image_url: string
           is_active?: boolean
@@ -662,11 +665,13 @@ export type Database = {
           order_index?: number
           product_id?: string | null
           restaurant_id: string
+          starts_at?: string | null
           title?: string | null
           updated_at?: string
         }
         Update: {
           created_at?: string
+          ends_at?: string | null
           id?: string
           image_url?: string
           is_active?: boolean
@@ -674,6 +679,7 @@ export type Database = {
           order_index?: number
           product_id?: string | null
           restaurant_id?: string
+          starts_at?: string | null
           title?: string | null
           updated_at?: string
         }

@@ -26,7 +26,16 @@ const statusConfig: Record<string, { label: string; icon: any; color: string; st
   cancelled: { label: "Cancelado", icon: XCircle, color: "text-destructive", step: -1 },
 };
 
-const steps = ["pending", "confirmed", "preparing", "ready", "out_for_delivery", "delivered"];
+const allSteps = ["pending", "confirmed", "preparing", "ready", "out_for_delivery", "delivered"];
+
+const stepDescriptions: Record<string, (orderType: string) => string> = {
+  pending: () => "Aguardando confirmação do restaurante.",
+  confirmed: () => "Pedido confirmado! Em breve será preparado.",
+  preparing: () => "A cozinha está preparando seu pedido.",
+  ready: (t) => t === "pickup" ? "Pronto pra retirada!" : t === "dine_in" ? "Pronto, bom apetite!" : "Pronto, aguardando entregador.",
+  out_for_delivery: () => "Saiu pra entrega! Em breve chega aí.",
+  delivered: () => "Pedido entregue. Bom apetite! 🎉",
+};
 
 const orderTypeLabels: Record<string, string> = {
   delivery: "Delivery",

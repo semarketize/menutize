@@ -44,6 +44,7 @@ export function MenuBannersTab() {
   const { restaurant } = useRestaurant();
   const restaurantId = restaurant?.id;
   const { list, update, remove, reorder, activeCount } = useMenuBanners(restaurantId);
+  const { data: clickCounts } = useMenuBannerClickCounts(restaurantId);
   const { products } = useProducts();
   const productMap = new Map((products as any[]).map((p) => [p.id, p]));
 

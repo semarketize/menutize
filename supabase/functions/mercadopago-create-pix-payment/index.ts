@@ -131,24 +131,92 @@ Deno.serve(async (req) => {
 
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 min
 
+    // IP real do cliente (anti-fraude)
+    const xff = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "";
+    const clientIp = xff.split(",")[0]?.trim() || undefined;
+
+    const phoneSplit = splitPhone(order.customer_phone || "");
+
+    // Endereço (se delivery)
+    const address = (order.delivery_cep || order.delivery_street) ? {
+      zip_code: onlyDigits(order.delivery_cep || ""),
+      street_name: order.delivery_street || "",
+      street_number: order.delivery_number ? Number(onlyDigits(order.delivery_number)) || order.delivery_number : "",
+    } : undefined;
+
+    // additional_info: itens + payer + endereço (mesmo padrão do cartão, melhora score)
+    const items = Array.isArray(order.items) ? order.items.map((it: any, idx: number) => ({
+      id: String(it.product_id || it.id || `item_${idx}`),
+      title: String(it.name || it.product_name || "Item").slice(0, 250),
+      description: String(it.name || it.product_name || "Item").slice(0, 250),
+      category_id: "food_and_drink",
+      quantity: Number(it.quantity || 1),
+      unit_price: Number(it.price ?? it.unit_price ?? 0),
+    })) : [{
+      id: order.id,
+      title: `Pedido #${order.order_number}`,
+      description: `Pedido #${order.order_number}`,
+      category_id: "food_and_drink",
+      quantity: 1,
+      unit_price: Number(orderTotal.toFixed(2)),
+    }];
+
+    const additionalInfo: any = {
+      items,
+      payer: {
+        first_name: firstName,
+        last_name: lastName,
+        ...(phoneSplit ? { phone: phoneSplit } : {}),
+        ...(address ? { address } : {}),
+        registration_date: order.created_at || new Date().toISOString(),
+      },
+    };
+    if (address) {
+      additionalInfo.shipments = {
+        receiver_address: {
+          ...address,
+          apartment: order.delivery_complement || "",
+          city_name: "",
+          state_name: "",
+          floor: "",
+        },
+      };
+    }
+
+    const payerObj: any = {
+      email,
+      first_name: firstName,
+      last_name: lastName,
+      identification: { type: "CPF", number: cpf },
+    };
+    if (phoneSplit) payerObj.phone = phoneSplit;
+    if (address) payerObj.address = address;
+
     const paymentPayload = {
       transaction_amount: Number(orderTotal.toFixed(2)),
       description: `Pedido #${order.order_number}`,
       payment_method_id: "pix",
       external_reference: order.id,
+      statement_descriptor: "MENUTIZE",
+      notification_url: `${SUPABASE_URL}/functions/v1/mercadopago-webhook`,
       date_of_expiration: expiresAt.toISOString().replace("Z", "-00:00"),
-      payer: {
-        email,
-        first_name: firstName,
-        last_name: lastName,
-        identification: { type: "CPF", number: cpf },
+      payer: payerObj,
+      additional_info: additionalInfo,
+      metadata: {
+        order_number: String(order.order_number),
+        restaurant_id: order.restaurant_id,
+        source: "menutize_checkout",
+        ...(body.device_id ? { device_id: body.device_id } : {}),
       },
     };
 
     const idempotencyKey = `pix-${order.id}-${Date.now()}`;
+    const mpHeaders: Record<string, string> = {};
+    if (clientIp) mpHeaders["X-Forwarded-For"] = clientIp;
     const payment = await mpFetch("/v1/payments", {
       method: "POST",
       body: JSON.stringify(paymentPayload),
+      headers: mpHeaders,
     }, idempotencyKey);
 
     const qrCode = payment?.point_of_interaction?.transaction_data?.qr_code;

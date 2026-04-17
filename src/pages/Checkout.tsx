@@ -838,6 +838,37 @@ export default function Checkout() {
                     <FormMessage />
                   </FormItem>
                 )} />
+
+                {isCashSelected && (
+                  <FormField control={form.control} name="change_for" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Troco para quanto? <span className="text-xs text-muted-foreground font-normal">(opcional)</span></FormLabel>
+                      <FormControl>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder={`Ex: ${fmt(Math.ceil(totalAmount / 10) * 10)}`}
+                          className="menu-focus-ring"
+                          {...field}
+                          value={field.value || ""}
+                        />
+                      </FormControl>
+                      {(() => {
+                        const raw = (field.value || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
+                        const v = parseFloat(raw);
+                        if (!raw || isNaN(v) || v <= 0) {
+                          return <p className="text-xs text-muted-foreground">Deixe vazio se não precisar de troco.</p>;
+                        }
+                        if (v < totalAmount) {
+                          return <p className="text-xs text-destructive">Valor menor que o total ({fmt(totalAmount)}).</p>;
+                        }
+                        const change = v - totalAmount;
+                        return <p className="text-xs text-emerald-600">Troco a devolver: <strong>{fmt(change)}</strong></p>;
+                      })()}
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
               </>
             )}
 

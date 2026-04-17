@@ -30,6 +30,8 @@ const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", c
 
 const cpfField = z.string().trim().optional();
 
+// Pagamento 100% offline (na entrega/retirada). CPF opcional só para nota.
+// "change_for" só faz sentido quando payment_method === "cash"; salvo em payment_details.
 const deliverySchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
@@ -40,22 +42,18 @@ const deliverySchema = z.object({
   delivery_complement: z.string().trim().max(100).optional(),
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  change_for: z.string().trim().optional(),
   notes: z.string().max(500).optional(),
-}).refine(
-  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
-);
+});
 
 const pickupSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
   customer_cpf: cpfField,
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  change_for: z.string().trim().optional(),
   notes: z.string().max(500).optional(),
-}).refine(
-  (data) => !["pix", "credit_card"].includes(data.payment_method) || (data.customer_cpf && isValidCPF(data.customer_cpf)),
-  { message: "CPF válido é obrigatório para este método de pagamento", path: ["customer_cpf"] }
-);
+});
 
 const dineInSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
@@ -72,9 +70,9 @@ const paymentIcons: Record<string, React.ReactNode> = {
 };
 
 const paymentLabels: Record<string, string> = {
-  pix: "PIX",
-  credit_card: "Cartão de Crédito",
-  debit_card: "Cartão de Débito",
+  pix: "PIX (na entrega)",
+  credit_card: "Cartão (na entrega)",
+  debit_card: "Cartão (na entrega)",
   cash: "Dinheiro",
   other: "Outro",
 };
@@ -192,12 +190,7 @@ export default function Checkout() {
   });
 
   const selectedPayment = form.watch("payment_method");
-  const isPixSelected = (isDelivery || isPickup) && selectedPayment === "pix";
-  const isCardSelected = (isDelivery || isPickup) && selectedPayment === "credit_card";
-  const requiresCpf = isPixSelected || isCardSelected;
-
-  // Card payment redirect state
-  const [cardRedirecting, setCardRedirecting] = useState(false);
+  const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 

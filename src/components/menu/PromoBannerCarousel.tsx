@@ -70,8 +70,8 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
 
   if (!banners || banners.length === 0) return null;
 
-  const handleClick = (link: string | null) => {
-    if (!link || !isSafeLink(link)) return;
+  const handleLinkClick = (link: string) => {
+    if (!isSafeLink(link)) return;
     if (isInternalLink(link)) {
       navigate(link);
     } else {
@@ -84,7 +84,18 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
       <div className="overflow-hidden rounded-xl" ref={emblaRef}>
         <div className="flex">
           {banners.map((banner, idx) => {
-            const clickable = !!banner.link_url && isSafeLink(banner.link_url);
+            const hasProduct = !!banner.product_id && !!onProductClick;
+            const hasLink = !!banner.link_url && isSafeLink(banner.link_url);
+            const clickable = hasProduct || hasLink;
+
+            const onClick = () => {
+              if (hasProduct && onProductClick && banner.product_id) {
+                onProductClick(banner.product_id);
+              } else if (hasLink && banner.link_url) {
+                handleLinkClick(banner.link_url);
+              }
+            };
+
             return (
               <div
                 key={banner.id}
@@ -96,7 +107,7 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
               >
                 <button
                   type="button"
-                  onClick={() => clickable && handleClick(banner.link_url)}
+                  onClick={onClick}
                   disabled={!clickable}
                   aria-label={banner.title || `Banner promocional ${idx + 1}`}
                   className={cn(

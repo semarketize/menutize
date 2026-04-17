@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Zap, Eye, Ticket, Loader2 } from "lucide-react";
+import { STATUS_UPDATE_DEFAULT_TEMPLATE } from "@/lib/whatsapp-templates";
 
 const triggerTypes = [
   { value: "post_first_order", label: "Pós-primeiro pedido", desc: "Enviar boas-vindas após o 1º pedido do cliente", configLabel: "" },

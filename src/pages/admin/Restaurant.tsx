@@ -382,24 +382,38 @@ export default function Restaurant() {
                     <FormItem>
                       <div className="grid grid-cols-2 gap-3">
                         {paymentOptions.map((option) => (
-                          <FormField key={option.value} control={form.control} name="payment_methods" render={({ field }) => (
-                            <FormItem className="flex items-center space-x-3 space-y-0 rounded-lg border p-3">
-                              <FormControl>
-                                <Checkbox
-                                  checked={field.value?.includes(option.value)}
-                                  onCheckedChange={(checked) => {
-                                    const current = field.value || [];
-                                    field.onChange(
-                                      checked
-                                        ? [...current, option.value]
-                                        : current.filter((v) => v !== option.value)
-                                    );
-                                  }}
-                                />
-                              </FormControl>
-                              <FormLabel className="font-normal cursor-pointer">{option.label}</FormLabel>
-                            </FormItem>
-                          )} />
+                          <FormField key={option.value} control={form.control} name="payment_methods" render={({ field }) => {
+                            const isChecked = field.value?.includes(option.value);
+                            const toggle = () => {
+                              const current = field.value || [];
+                              field.onChange(
+                                isChecked
+                                  ? current.filter((v) => v !== option.value)
+                                  : [...current, option.value]
+                              );
+                            };
+                            return (
+                              <FormItem
+                                className={`flex items-center space-x-3 space-y-0 rounded-lg border p-3 cursor-pointer transition-colors ${
+                                  isChecked
+                                    ? "border-primary bg-primary/10 ring-1 ring-primary"
+                                    : "hover:bg-accent/50"
+                                }`}
+                                onClick={toggle}
+                              >
+                                <FormControl>
+                                  <Checkbox
+                                    checked={isChecked}
+                                    onCheckedChange={toggle}
+                                    onClick={(e) => e.stopPropagation()}
+                                  />
+                                </FormControl>
+                                <FormLabel className={`font-normal cursor-pointer ${isChecked ? "font-medium text-foreground" : ""}`}>
+                                  {option.label}
+                                </FormLabel>
+                              </FormItem>
+                            );
+                          }} />
                         ))}
                       </div>
                     </FormItem>

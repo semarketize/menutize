@@ -11,12 +11,15 @@ interface Props {
   onClick: () => void;
   variant?: "card" | "list";
   disabled?: boolean;
+  priority?: boolean;
 }
 
-export function ProductCard({ product, onClick, variant = "card", disabled }: Props) {
+export function ProductCard({ product, onClick, variant = "card", disabled, priority }: Props) {
   const { primaryColor } = useMenuTheme();
   const isOnSale = isSaleActiveToday(product);
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
+  const imgLoading = priority ? "eager" : "lazy";
+  const imgFetchPriority = (priority ? "high" : "low") as "high" | "low";
 
   if (variant === "list") {
     return (
@@ -51,7 +54,7 @@ export function ProductCard({ product, onClick, variant = "card", disabled }: Pr
         </div>
         <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-lg overflow-hidden">
           {product.image_url ? (
-            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <img src={product.image_url} alt={product.name} loading={imgLoading} decoding="async" {...({ fetchpriority: imgFetchPriority } as any)} width={112} height={112} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
           ) : (
             <div className="w-full h-full bg-gray-100 flex items-center justify-center">
               <span className="text-2xl">🍽️</span>
@@ -81,7 +84,7 @@ export function ProductCard({ product, onClick, variant = "card", disabled }: Pr
     >
       <div className="relative aspect-[4/3] overflow-hidden">
         {product.image_url ? (
-          <img src={product.image_url} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+          <img src={product.image_url} alt={product.name} loading={imgLoading} decoding="async" {...({ fetchpriority: imgFetchPriority } as any)} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
         ) : (
           <div className="w-full h-full bg-gray-100 flex items-center justify-center">
             <span className="text-3xl">🍽️</span>

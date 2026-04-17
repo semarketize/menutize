@@ -245,6 +245,13 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
           <div className="space-y-2">
             <Label>Mensagem</Label>
             <Textarea value={template} onChange={e => setTemplate(e.target.value)} rows={4} />
+            {triggerType === "status_update" && (
+              <p className="text-xs text-muted-foreground">
+                💡 Mantendo a mensagem padrão acima, o sistema envia uma mensagem específica
+                para cada status (confirmado, preparando, pronto, saiu para entrega, entregue, cancelado).
+                Se você editar este texto, ele será usado em <em>todos</em> os status.
+              </p>
+            )}
           </div>
 
           <Separator />

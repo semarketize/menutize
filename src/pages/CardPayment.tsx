@@ -182,7 +182,11 @@ export default function CardPayment() {
                       payment_method_id: cardFormData.payment_method_id,
                       installments: cardFormData.installments,
                       issuer_id: cardFormData.issuer_id,
-                      customer_name: order.customer_name || cardFormData?.payer?.name || "Cliente",
+                      customer_name:
+                        cardFormData.cardholderName ||
+                        cardFormData?.payer?.name ||
+                        order.customer_name ||
+                        "Cliente",
                       customer_email: cardFormData?.payer?.email,
                       customer_cpf:
                         cardFormData?.payer?.identification?.number ||

@@ -16,7 +16,8 @@ interface Props {
 }
 
 function ProductCardImpl({ product, onClick, variant = "card", disabled, priority }: Props) {
-  const { primaryColor } = useMenuTheme();
+  const { primaryColor, secondaryColor, saleBadgeUseSecondaryColor } = useMenuTheme();
+  const saleBadgeColor = saleBadgeUseSecondaryColor ? secondaryColor : null;
   const isOnSale = isSaleActiveToday(product);
   const isCombo = !!(product as any).is_combo;
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;

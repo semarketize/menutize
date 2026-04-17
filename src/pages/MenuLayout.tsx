@@ -12,9 +12,6 @@ function deliveryModeSupports(mode: string | null | undefined, target: "delivery
   return ["dine_in", "pickup_dine_in", "all"].includes(m);
 }
 
-function resolveInitialOrderType(routeType: "delivery" | "dine_in"): "delivery" | "dine_in" {
-  return routeType;
-}
 
 export default function MenuLayout({ orderType }: { orderType: "delivery" | "dine_in" }) {
   const { slugOrId } = useParams<{ slugOrId: string }>();

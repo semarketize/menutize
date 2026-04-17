@@ -14,6 +14,7 @@ import { toast } from "sonner";
 declare global {
   interface Window {
     MercadoPago?: any;
+    MP_DEVICE_SESSION_ID?: string;
   }
 }
 

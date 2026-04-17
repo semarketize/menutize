@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Upload, X, Loader2 } from "lucide-react";
 import imageCompression from "browser-image-compression";
 import { useToast } from "@/hooks/use-toast";
+import { useRestaurant } from "@/hooks/useRestaurant";
 
 interface ImageUploadProps {
   value?: string | null;
@@ -29,10 +30,21 @@ export function ImageUpload({
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const { restaurant } = useRestaurant();
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!restaurant?.id) {
+      toast({
+        title: "Aguarde o carregamento do restaurante",
+        description: "Não foi possível identificar seu restaurante. Recarregue a página e tente novamente.",
+        variant: "destructive",
+      });
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
 
     setUploading(true);
     try {
@@ -43,7 +55,7 @@ export function ImageUpload({
       });
 
       const ext = file.name.split(".").pop();
-      const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const fileName = `${restaurant.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
       const { error: uploadError } = await supabase.storage
         .from(bucket)

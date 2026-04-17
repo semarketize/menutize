@@ -83,7 +83,7 @@ export function UpsellSuggestions({ onAdded }: Props) {
                 type="button"
                 onClick={() => handleAdd(product)}
                 aria-label={ariaLabel}
-                className="shrink-0 w-[140px] snap-start rounded-lg border border-border bg-card overflow-hidden flex flex-col text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="shrink-0 w-[160px] snap-start rounded-lg border border-border bg-card overflow-hidden flex flex-col text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="relative aspect-square bg-muted">
                   {product.image_url ? (
@@ -104,8 +104,8 @@ export function UpsellSuggestions({ onAdded }: Props) {
                     </span>
                   )}
                 </div>
-                <div className="p-2 space-y-1">
-                  <p className="text-xs font-medium text-foreground line-clamp-2 leading-tight min-h-[2rem]">
+                <div className="p-2.5 space-y-1.5">
+                  <p className="text-xs font-medium text-foreground line-clamp-2 leading-snug min-h-[2.25rem]">
                     {product.name}
                   </p>
                   <p className="text-sm font-bold text-green-700">

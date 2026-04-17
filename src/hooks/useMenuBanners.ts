@@ -18,43 +18,6 @@ export interface MenuBanner {
 }
 
 const TABLE = "menu_banners" as const;
-const CLICKS_TABLE = "menu_banner_clicks" as const;
-
-/**
- * Fire-and-forget tracking of a banner click. Public/anon insert allowed by RLS.
- * Errors are intentionally swallowed so they never block the user navigation.
- */
-export async function trackBannerClick(bannerId: string, restaurantId: string): Promise<void> {
-  try {
-    await supabase
-      .from(CLICKS_TABLE as any)
-      .insert({ banner_id: bannerId, restaurant_id: restaurantId } as any);
-  } catch {
-    // ignore — tracking must never break the user experience
-  }
-}
-
-/** Admin: aggregate click counts per banner for a restaurant. */
-export function useMenuBannerClickCounts(restaurantId: string | undefined) {
-  return useQuery<Record<string, number>>({
-    queryKey: ["menu-banner-clicks", restaurantId],
-    queryFn: async () => {
-      if (!restaurantId) return {};
-      const { data, error } = await supabase
-        .from(CLICKS_TABLE as any)
-        .select("banner_id")
-        .eq("restaurant_id", restaurantId);
-      if (error) throw error;
-      const counts: Record<string, number> = {};
-      for (const row of (data || []) as Array<{ banner_id: string }>) {
-        counts[row.banner_id] = (counts[row.banner_id] || 0) + 1;
-      }
-      return counts;
-    },
-    enabled: !!restaurantId,
-    staleTime: 60 * 1000,
-  });
-}
 
 /** Public read of active banners ordered for the carousel. */
 export function useActiveMenuBanners(restaurantId: string | undefined) {

@@ -10,15 +10,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Pencil, Loader2, Phone } from "lucide-react";
+import { Plus, Pencil, Loader2, Phone, Package, Truck, DollarSign, TrendingUp, History } from "lucide-react";
 import { HelmetIcon } from "@/components/icons/HelmetIcon";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { maskPhone } from "@/lib/masks";
+import { useDriverStats, type StatsPeriod } from "@/hooks/useDriverStats";
+import { DriverDetailSheet } from "@/components/admin/DriverDetailSheet";
 
 type Driver = {
   id: string;
@@ -38,6 +39,14 @@ const vehicleLabels: Record<string, string> = {
   foot: "A pé",
 };
 
+const periodLabels: Record<StatsPeriod, string> = {
+  today: "Hoje",
+  "7d": "Últimos 7 dias",
+  "30d": "Últimos 30 dias",
+  month: "Este mês",
+  all: "Tudo",
+};
+
 export default function Drivers() {
   const { restaurant, isLoading: loadingRestaurant } = useRestaurant();
   const { user, session, loading: authLoading } = useAuth();
@@ -49,6 +58,8 @@ export default function Drivers() {
   const [phone, setPhone] = useState("");
   const [vehicleType, setVehicleType] = useState("moto");
   const [isActive, setIsActive] = useState(true);
+  const [period, setPeriod] = useState<StatsPeriod>("30d");
+  const [detailDriver, setDetailDriver] = useState<Driver | null>(null);
 
   const isAuthReady = !!user && !!session && !authLoading;
 
@@ -66,11 +77,12 @@ export default function Drivers() {
     enabled: !!restaurant?.id && isAuthReady,
   });
 
+  const { data: stats } = useDriverStats(restaurant?.id, period, isAuthReady);
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!restaurant) throw new Error("Restaurante não encontrado.");
       if (!name.trim()) throw new Error("Nome é obrigatório.");
-
       const payload = {
         name: name.trim(),
         phone: phone || null,
@@ -78,18 +90,11 @@ export default function Drivers() {
         is_active: isActive,
         restaurant_id: restaurant.id,
       };
-
       if (editing) {
-        const { error } = await supabase
-          .from("delivery_drivers")
-          .update(payload)
-          .eq("id", editing.id)
-          .eq("restaurant_id", restaurant.id);
+        const { error } = await supabase.from("delivery_drivers").update(payload).eq("id", editing.id).eq("restaurant_id", restaurant.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase
-          .from("delivery_drivers")
-          .insert(payload);
+        const { error } = await supabase.from("delivery_drivers").insert(payload);
         if (error) throw error;
       }
     },
@@ -98,9 +103,7 @@ export default function Drivers() {
       closeDialog();
       qc.invalidateQueries({ queryKey: ["delivery-drivers"] });
     },
-    onError: (e) => {
-      toast({ title: "Erro", description: (e as Error).message, variant: "destructive" });
-    },
+    onError: (e) => toast({ title: "Erro", description: (e as Error).message, variant: "destructive" }),
   });
 
   const toggleActive = useMutation({
@@ -112,42 +115,32 @@ export default function Drivers() {
         .eq("restaurant_id", restaurant!.id);
       if (error) throw error;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["delivery-drivers"] });
-    },
-    onError: (e) => {
-      toast({ title: "Erro", description: (e as Error).message, variant: "destructive" });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["delivery-drivers"] }),
+    onError: (e) => toast({ title: "Erro", description: (e as Error).message, variant: "destructive" }),
   });
 
   const openCreate = () => {
     setEditing(null);
-    setName("");
-    setPhone("");
-    setVehicleType("moto");
-    setIsActive(true);
+    setName(""); setPhone(""); setVehicleType("moto"); setIsActive(true);
     setDialogOpen(true);
   };
 
   const openEdit = (driver: Driver) => {
     setEditing(driver);
-    setName(driver.name);
-    setPhone(driver.phone || "");
-    setVehicleType(driver.vehicle_type || "moto");
-    setIsActive(driver.is_active);
+    setName(driver.name); setPhone(driver.phone || "");
+    setVehicleType(driver.vehicle_type || "moto"); setIsActive(driver.is_active);
     setDialogOpen(true);
   };
 
-  const closeDialog = () => {
-    setDialogOpen(false);
-    setEditing(null);
-  };
+  const closeDialog = () => { setDialogOpen(false); setEditing(null); };
 
   if (authLoading || loadingRestaurant || isLoading) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-8 w-48" />
-        <Card><div className="p-4 space-y-3">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div></Card>
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-48 w-full" />)}
+        </div>
       </div>
     );
   }
@@ -162,13 +155,27 @@ export default function Drivers() {
   }
 
   const activeDrivers = drivers.filter((d) => d.is_active).length;
+  const topDriverName = stats?.topDriverId ? drivers.find((d) => d.id === stats.topDriverId)?.name : null;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Entregadores" description={`${drivers.length} entregadores cadastrados · ${activeDrivers} ativos`}>
-        <Button onClick={openCreate} size="sm">
-          <Plus className="h-4 w-4 mr-1" /> Adicionar
-        </Button>
+      <PageHeader
+        title="Entregadores"
+        description={`${drivers.length} cadastrados · ${activeDrivers} ativos`}
+      >
+        <div className="flex gap-2 items-center">
+          <Select value={period} onValueChange={(v) => setPeriod(v as StatsPeriod)}>
+            <SelectTrigger className="h-9 w-[160px] text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(periodLabels) as StatsPeriod[]).map((k) => (
+                <SelectItem key={k} value={k}>{periodLabels[k]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button onClick={openCreate} size="sm">
+            <Plus className="h-4 w-4 mr-1" /> Adicionar
+          </Button>
+        </div>
       </PageHeader>
 
       {drivers.length === 0 ? (
@@ -178,46 +185,91 @@ export default function Drivers() {
           description="Adicione entregadores para atribuí-los aos pedidos delivery."
         />
       ) : (
-        <Card className="border-border/40">
-          <div className="w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="text-xs">Nome</TableHead>
-                  <TableHead className="text-xs">Telefone</TableHead>
-                  <TableHead className="text-xs hidden sm:table-cell">Veículo</TableHead>
-                  <TableHead className="text-xs">Status</TableHead>
-                  <TableHead className="text-xs text-right">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {drivers.map((driver) => (
-                  <TableRow key={driver.id} className="admin-table-row">
-                    <TableCell className="font-medium text-sm">{driver.name}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{driver.phone || "—"}</TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <Badge variant="outline" className="text-[10px]">
-                        {vehicleLabels[driver.vehicle_type || "moto"] || driver.vehicle_type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Switch
-                        checked={driver.is_active}
-                        onCheckedChange={(checked) => toggleActive.mutate({ id: driver.id, active: checked })}
-                        className="scale-75 data-[state=checked]:bg-success"
-                      />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(driver)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+        <>
+          {/* Global KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <SummaryCard
+              icon={<Package className="h-4 w-4" />}
+              label={`Entregas · ${periodLabels[period].toLowerCase()}`}
+              value={String(stats?.totalDelivered ?? 0)}
+            />
+            <SummaryCard
+              icon={<DollarSign className="h-4 w-4" />}
+              label="Total em taxas"
+              value={`R$ ${(stats?.totalEarned ?? 0).toFixed(2)}`}
+            />
+            <SummaryCard
+              icon={<TrendingUp className="h-4 w-4" />}
+              label="Mais ativo"
+              value={topDriverName ? `${topDriverName} (${stats?.topDriverCount})` : "—"}
+            />
           </div>
-        </Card>
+
+          {/* Cards grid */}
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {drivers.map((d) => {
+              const s = stats?.byDriver.get(d.id);
+              const initial = d.name.charAt(0).toUpperCase();
+              return (
+                <Card key={d.id} className="p-4 flex flex-col gap-3 border-border/40">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      onClick={() => setDetailDriver(d)}
+                      className="flex items-center gap-3 text-left flex-1 min-w-0 hover:opacity-80 transition-opacity"
+                    >
+                      <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold shrink-0">
+                        {initial}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm truncate">{d.name}</div>
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+                          <Badge variant={d.is_active ? "default" : "outline"} className="text-[9px] px-1.5 py-0">
+                            {d.is_active ? "Ativo" : "Inativo"}
+                          </Badge>
+                          <span className="text-[10px]">·</span>
+                          <span className="text-[10px]">{vehicleLabels[d.vehicle_type || "moto"]}</span>
+                        </div>
+                      </div>
+                    </button>
+                    <Switch
+                      checked={d.is_active}
+                      onCheckedChange={(c) => toggleActive.mutate({ id: d.id, active: c })}
+                      className="scale-75 data-[state=checked]:bg-success"
+                    />
+                  </div>
+
+                  {d.phone && (
+                    <a
+                      href={`https://wa.me/55${d.phone.replace(/\D/g, "")}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-muted-foreground hover:text-primary inline-flex items-center gap-1"
+                    >
+                      <Phone className="h-3 w-3" />
+                      {d.phone}
+                    </a>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border/40">
+                    <Metric label="Entregas" value={String(s?.delivered ?? 0)} />
+                    <Metric label="Em rota" value={String(s?.inRoute ?? 0)} highlight={!!s?.inRoute} />
+                    <Metric label="Taxas" value={`R$ ${(s?.totalEarned ?? 0).toFixed(2)}`} />
+                    <Metric label="Ticket médio" value={`R$ ${(s?.avgTicket ?? 0).toFixed(2)}`} />
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    <Button variant="outline" size="sm" className="flex-1 h-8 text-xs" onClick={() => setDetailDriver(d)}>
+                      <History className="h-3.5 w-3.5 mr-1" /> Histórico
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(d)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </>
       )}
 
       <Dialog open={dialogOpen} onOpenChange={(open) => !open && closeDialog()}>
@@ -232,11 +284,7 @@ export default function Drivers() {
             </div>
             <div className="space-y-2">
               <Label>Telefone</Label>
-              <Input
-                value={phone}
-                onChange={(e) => setPhone(maskPhone(e.target.value))}
-                placeholder="(00) 00000-0000"
-              />
+              <Input value={phone} onChange={(e) => setPhone(maskPhone(e.target.value))} placeholder="(00) 00000-0000" />
             </div>
             <div className="space-y-2">
               <Label>Veículo</Label>
@@ -263,6 +311,34 @@ export default function Drivers() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DriverDetailSheet
+        driver={detailDriver}
+        restaurantId={restaurant.id}
+        open={!!detailDriver}
+        onClose={() => setDetailDriver(null)}
+      />
+    </div>
+  );
+}
+
+function SummaryCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <Card className="p-4 border-border/40">
+      <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
+        {icon}
+        <span className="text-[10px] uppercase tracking-wide">{label}</span>
+      </div>
+      <div className="text-xl font-semibold tabular-nums truncate">{value}</div>
+    </Card>
+  );
+}
+
+function Metric({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className={`text-sm font-semibold tabular-nums ${highlight ? "text-primary" : ""}`}>{value}</div>
     </div>
   );
 }

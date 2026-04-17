@@ -16,7 +16,8 @@ import {
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { useMenuBanners, type MenuBanner } from "@/hooks/useMenuBanners";
 import { MenuBannerDialog } from "./MenuBannerDialog";
-import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Trash2, ExternalLink, Loader2, Package } from "lucide-react";
+import { useProducts } from "@/hooks/useProducts";
 
 export function MenuBannersTab() {
   const { restaurant } = useRestaurant();

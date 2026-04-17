@@ -28,6 +28,7 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
   const saleBadgeColor = saleBadgeUseSecondaryColor ? secondaryColor : null;
   const isOnSale = isSaleActiveToday(product);
   const isCombo = !!(product as any).is_combo;
+  const isNew = !isOnSale && !isCombo && isNewProduct((product as any).created_at);
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
   const imgLoading = priority ? "eager" : "lazy";
   const imgFetchPriority = (priority ? "high" : "low") as "high" | "low";

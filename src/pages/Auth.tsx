@@ -68,13 +68,8 @@ export default function Auth() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-pulse text-primary text-lg">Carregando...</div>
-      </div>
-    );
-  }
+  // Avoid the "Carregando..." flash on first visit — AuthContext handles redirect.
+  if (loading) return null;
 
   return (
     <div className="min-h-screen flex bg-background">

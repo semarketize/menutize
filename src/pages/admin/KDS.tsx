@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
@@ -84,7 +84,12 @@ export default function KDS() {
     refetchInterval: 15000,
   });
 
-  // Realtime subscription
+  // Keep latest soundEnabled in a ref so the realtime channel
+  // does NOT resubscribe every time the user toggles the sound.
+  const soundEnabledRef = useRef(soundEnabled);
+  useEffect(() => { soundEnabledRef.current = soundEnabled; }, [soundEnabled]);
+
+  // Realtime subscription — single channel for the lifetime of the restaurant.
   useEffect(() => {
     if (!restaurant?.id) return;
     const channel = supabase
@@ -96,7 +101,7 @@ export default function KDS() {
         filter: `restaurant_id=eq.${restaurant.id}`,
       }, (payload) => {
         qc.invalidateQueries({ queryKey: ["kds-orders"] });
-        if (payload.eventType === "INSERT" && soundEnabled) {
+        if (payload.eventType === "INSERT" && soundEnabledRef.current) {
           const audio = new Audio(NOTIFICATION_SOUND);
           audio.play().catch(() => {});
         }
@@ -104,7 +109,7 @@ export default function KDS() {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [restaurant?.id, soundEnabled, qc]);
+  }, [restaurant?.id, qc]);
 
   const advanceStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {

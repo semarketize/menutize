@@ -109,7 +109,12 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
     staleTime: 1000 * 60,
   });
 
-  // Realtime subscription for new messages
+  // Keep selectedPhone in a ref so realtime channel doesn't resubscribe
+  // every time the admin opens a different conversation.
+  const selectedPhoneRef = useRef<string | null>(selectedPhone);
+  useEffect(() => { selectedPhoneRef.current = selectedPhone; }, [selectedPhone]);
+
+  // Realtime subscription for new messages — single channel per restaurant.
   useEffect(() => {
     if (!restaurantId) return;
 
@@ -132,7 +137,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
 
           // Increment unread if message is not from the currently selected conversation
           const newMsg = payload.new as Message;
-          if (newMsg.customer_phone !== selectedPhone) {
+          if (newMsg.customer_phone !== selectedPhoneRef.current) {
             setUnreadCount(prev => prev + 1);
           }
 
@@ -146,7 +151,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [restaurantId, selectedPhone, qc]);
+  }, [restaurantId, qc]);
 
   // Propagate unread count to parent
   useEffect(() => {

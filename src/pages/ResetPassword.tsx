@@ -63,7 +63,7 @@ export default function ResetPassword() {
       if (error) throw error;
       setSuccess(true);
       toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
-      setTimeout(() => navigate("/auth", { replace: true }), 3000);
+      navigate("/auth", { replace: true });
     } catch (error: any) {
       toast({ title: "Erro ao redefinir senha", description: error.message, variant: "destructive" });
     } finally {

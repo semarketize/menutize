@@ -34,19 +34,11 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const { restaurant_id, phone, mode } = body;
+    const { restaurant_id, phone, mode, ids } = body;
 
-    if (!restaurant_id || !phone) {
+    if (!restaurant_id) {
       return new Response(
-        JSON.stringify({ error: "restaurant_id and phone are required" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const digits = String(phone).replace(/\D/g, "");
-    if (digits.length < 10 || digits.length > 11) {
-      return new Response(
-        JSON.stringify({ error: "Invalid phone number" }),
+        JSON.stringify({ error: "restaurant_id is required" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -59,10 +51,60 @@ Deno.serve(async (req) => {
       );
     }
 
+    // mode === "by_ids" doesn't require phone
+    const isByIds = mode === "by_ids";
+    let digits = "";
+    if (!isByIds) {
+      if (!phone) {
+        return new Response(
+          JSON.stringify({ error: "phone is required" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      digits = String(phone).replace(/\D/g, "");
+      if (digits.length < 10 || digits.length > 11) {
+        return new Response(
+          JSON.stringify({ error: "Invalid phone number" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
     const serviceClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
+
+    // mode === "by_ids" → fetch a list of orders by ids, scoped to restaurant.
+    // Used by /meus-pedidos to hydrate orders saved in localStorage.
+    if (isByIds) {
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return new Response(JSON.stringify({ orders: [] }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const validIds = (ids as unknown[])
+        .filter((x): x is string => typeof x === "string" && UUID_RE.test(x))
+        .slice(0, 50);
+
+      if (validIds.length === 0) {
+        return new Response(JSON.stringify({ orders: [] }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data, error } = await serviceClient
+        .from("orders")
+        .select("id, order_number, status, total_amount, created_at, order_type")
+        .eq("restaurant_id", restaurant_id)
+        .in("id", validIds)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+
+      return new Response(JSON.stringify({ orders: data || [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // mode === "autofill" → return only the most recent order's customer/address
     // fields for the checkout autofill flow (no order list leaks).

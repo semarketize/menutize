@@ -37,8 +37,9 @@ export function useRestaurant() {
           .update({ ...values, slug: slug + "-" + existing.id.slice(0, 4) })
           .eq("id", existing.id)
           .select()
-          .single();
+          .maybeSingle();
         if (error) throw error;
+        if (!data) throw new Error("Sessão expirou ou restaurante não encontrado. Faça login novamente.");
         return data;
       } else {
         // For new restaurants, we'll set slug after getting the ID
@@ -46,17 +47,18 @@ export function useRestaurant() {
           .from("restaurants")
           .insert({ ...values, owner_id: user!.id, slug: slug + "-" + Date.now().toString(36).slice(-4) })
           .select()
-          .single();
+          .maybeSingle();
         if (error) throw error;
+        if (!data) throw new Error("Não foi possível criar o restaurante. Tente novamente.");
         // Update slug with actual ID suffix
         const { data: updated, error: updateError } = await supabase
           .from("restaurants")
           .update({ slug: slug + "-" + data.id.slice(0, 4) })
           .eq("id", data.id)
           .select()
-          .single();
+          .maybeSingle();
         if (updateError) throw updateError;
-        return updated;
+        return updated ?? data;
       }
     },
     onSuccess: () => {

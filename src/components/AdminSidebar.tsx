@@ -12,8 +12,6 @@ import {
   QrCode,
   Ticket,
   Star,
-  Power,
-  Loader2,
   MonitorSmartphone,
   Wallet,
   Package,
@@ -89,12 +87,9 @@ export function AdminSidebar() {
 
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
 
+  // Status driven 100% by working_hours — legacy manually_* fields ignored.
   const status = restaurant
-    ? isRestaurantOpen(
-        (restaurant.working_hours as any) || [],
-        restaurant.manually_closed || false,
-        restaurant.manually_opened || false
-      )
+    ? isRestaurantOpen((restaurant.working_hours as any) || [], false, false)
     : null;
 
   const isOpen = status?.open ?? null;

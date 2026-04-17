@@ -22,11 +22,8 @@ interface Props {
 }
 
 export function RestaurantInfoSheet({ open, onOpenChange, restaurant }: Props) {
-  const openStatus = isRestaurantOpen(
-    restaurant.working_hours as any,
-    restaurant.manually_closed,
-    (restaurant as any).manually_opened
-  );
+  // Status driven 100% by working_hours — legacy manually_* fields ignored.
+  const openStatus = isRestaurantOpen(restaurant.working_hours as any, false, false);
 
   const slots = (restaurant.working_hours as unknown as WorkingHourSlot[]) || [];
   const payments = (restaurant.payment_methods as string[]) || [];

@@ -135,11 +135,11 @@ function MenuContent() {
   const showAll = activeCategory === "__all__";
   const showFeatured = activeCategory === "__featured__";
 
-  const openStatus = restaurant ? isRestaurantOpen(
-    restaurant.working_hours as any,
-    restaurant.manually_closed,
-    (restaurant as any).manually_opened
-  ) : { open: true, manualOverride: false };
+  // Status is driven 100% by working_hours. Legacy manually_closed/opened
+  // fields are intentionally ignored (the toggle UI was removed).
+  const openStatus = restaurant
+    ? isRestaurantOpen(restaurant.working_hours as any, false, false)
+    : { open: true, manualOverride: false };
   const isClosed = !openStatus.open;
 
   const canToggleDeliveryPickup = !isDineIn && restaurant && supportsDeliveryAndPickup(restaurant.delivery_mode);

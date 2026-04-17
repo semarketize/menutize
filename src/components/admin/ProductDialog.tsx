@@ -347,7 +347,7 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                             <div className="flex gap-2 flex-wrap">
                               {dayLabels.map((label, idx) => (
                                 <Button
-                                  key={idx}
+                                  key={label}
                                   type="button"
                                   size="sm"
                                   variant={(field.value || []).includes(idx) ? "default" : "outline"}

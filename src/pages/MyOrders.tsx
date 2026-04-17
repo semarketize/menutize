@@ -68,16 +68,28 @@ export default function MyOrders() {
     }
 
     const ids = recent.map((r) => r.orderId);
-    supabase
-      .from("orders")
-      .select("id, order_number, status, total_amount, created_at, order_type")
-      .in("id", ids)
-      .eq("restaurant_id", restaurantId)
-      .order("created_at", { ascending: false })
-      .then(({ data }) => {
-        setLocalOrders((data as OrderResult[]) || []);
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("search-orders-by-phone", {
+          body: { restaurant_id: restaurantId, mode: "by_ids", ids },
+        });
+        if (error) throw error;
+        const orders = (data?.orders as OrderResult[]) || [];
+        setLocalOrders(orders);
+
+        // Clean up localStorage: drop ids that no longer exist in the DB.
+        if (orders.length !== recent.length) {
+          const validIds = new Set(orders.map((o) => o.id));
+          const cleaned = recent.filter((r) => validIds.has(r.orderId));
+          localStorage.setItem(storageKey, JSON.stringify(cleaned));
+        }
+      } catch (err) {
+        console.error("Failed to load local orders:", err);
+        setLocalOrders([]);
+      } finally {
         setLoadingLocal(false);
-      });
+      }
+    })();
   }, [restaurantId, slugOrId]);
 
   const handleSearch = async () => {

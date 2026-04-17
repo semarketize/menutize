@@ -1,51 +1,55 @@
 
-## Refinar UX de variações no carrossel "Que tal adicionar?"
 
-A implementação atual **já funciona** com variações: quando o produto tem `option_groups` ou `combo_groups`, o botão "+" abre o `ProductModal` (que tem todo o suporte completo a escolhas, combos, observações e quantidade). O que falta é deixar a experiência mais clara e agradável.
+## Corrigir RLS de upload de imagens (todos os tipos)
 
-### Problemas atuais
-1. **Sem aviso visual**: o card não mostra que o produto tem variações — usuário clica no "+" esperando 1-clique e é "surpreendido" pelo modal.
-2. **Botão genérico**: ícone "+" é o mesmo para 1-clique e para abrir modal, perdendo affordance.
-3. **Toast confuso**: ao salvar do modal, o sucesso já é tratado pelo próprio `ProductModal` — sem fricção, mas o cart sheet (se aberto) não fecha/avança.
-4. **Preço base pode enganar**: produtos com opções têm preço final maior, mas o card mostra só o preço base.
+### Causa raiz
+A política RLS do bucket `restaurant-assets` exige que **o primeiro segmento do path seja o UUID do restaurante do usuário logado**:
+
+```sql
+-- INSERT/UPDATE/DELETE policies:
+WITH CHECK (storage.foldername(name)[1] IN (
+  SELECT id::text FROM restaurants WHERE owner_id = auth.uid()
+))
+```
+
+Mas o componente `ImageUpload` está enviando arquivos como `products/abc.webp`, `logos/abc.webp`, `categories/abc.webp`, etc. — **sem o UUID do restaurante na frente**. Resultado: todos os uploads novos batem em `403 — new row violates row-level security policy`.
+
+Os 3 arquivos antigos que existem com path `<restaurantId>/...` foram salvos por outro caminho (provavelmente código já corrigido em outros pontos ou inserts manuais). Os novos uploads via UI quebram.
 
 ### Solução
 
-**No card do carrossel (`UpsellSuggestions.tsx`):**
+**Mudança única e centralizada no `ImageUpload.tsx`:**
 
-1. **Detectar `hasOptions(product)` no render** e usar essa flag para:
-   - Trocar o ícone do botão de `Plus` para `Settings2` (ou `ChevronRight`) quando tem variações — sinaliza "vai abrir mais opções".
-   - Adicionar prefixo `"A partir de "` antes do preço quando tem variações (padrão iFood/Rappi).
-   - Mudar o `aria-label` para `"Escolher opções de {nome}"` em vez de `"Adicionar {nome}"`.
+1. Receber o `restaurantId` do contexto (`useRestaurant()`) automaticamente — sem mudar nenhum dos 7+ pontos de uso.
+2. Construir o path como `<restaurantId>/<folder>/<timestamp>-<rand>.<ext>`.
+3. Se não houver `restaurantId` (caso raro: tela de Profile/avatar do usuário, que não pertence a restaurante nenhum), **continuar suportando** — usar uma policy especial ou um bucket separado.
 
-2. **Tornar o card inteiro clicável** (não só o botão) — área de toque maior melhora UX mobile. Click em qualquer parte do card chama `handleAdd`. O botão visual continua como affordance.
+### Casos especiais identificados
 
-3. **Callback `onAdded` também dispara após salvar do modal**: hoje só dispara no caminho 1-clique. Vamos passar `onAdded` para o `onOpenChange` do modal — quando o modal fecha **após uma adição bem-sucedida**, fechar o cart sheet também.
-   - Detecção: comparar `items.length` antes/depois (se aumentou, foi adição). Salvar contagem no `useRef` ao abrir o modal.
+- **Profile (avatar do usuário)** — `src/pages/admin/Profile.tsx`: o avatar é do **usuário**, não do restaurante. Vai dar 403 porque não há `restaurantId` adequado.
+  - **Decisão:** salvar avatar dentro do path do restaurante atual do usuário também (`<restaurantId>/avatars/...`). Faz sentido pois 1 user = 1 restaurante neste sistema, e a policy permite. Sem mudar bucket nem policy.
 
-4. **Animação de entrada do modal**: o `ProductModal` já tem fade-in + zoom (Radix Dialog padrão do projeto). Sem mudanças necessárias aqui.
+- **Onboarding** — usuário ainda não tem `restaurantId` quando está criando o primeiro restaurante.
+  - **Verificar:** se o restaurante já foi criado antes do upload (fluxo atual) — caso sim, usar o id existente. Se o upload precisa rolar antes do restaurante existir, criar o restaurante primeiro com placeholder e depois fazer upload (precisa olhar o fluxo).
 
-5. **Feedback visual no card durante "loading"** (opcional, leve): scale-down + opacity ao clicar para indicar tap. Já temos `active:scale-90` no botão; vamos estender pro card todo via `active:scale-[0.98]`.
-
-### Mudanças
+### Arquivos a modificar
 
 **Modificado:**
-- `src/components/menu/UpsellSuggestions.tsx`:
-  - Importar `Settings2` do lucide-react.
-  - Calcular `needsOptions = hasOptions(product)` por item no map.
-  - Card como `<button>` ou `<div role="button">` clicável inteiro.
-  - Ícone do FAB condicional: `needsOptions ? Settings2 : Plus`.
-  - Prefixo `"A partir de"` quando `needsOptions`.
-  - Aria-label condicional.
-  - Tracking de `items.length` via ref para chamar `onAdded` quando modal fecha após adição.
+- `src/components/ImageUpload.tsx` — usar `useRestaurant()` para prefixar o path com `<restaurantId>/`. Sem novas props necessárias para os callers.
 
 **Sem mudanças:**
-- `ProductModal.tsx` — já lida perfeitamente com tudo (variações, combos, quantidade, observações, edição de promoções, animações).
-- Hook de sugestões — não precisa mudar.
-- Cart/Checkout — integração existente já é compatível.
+- Nenhum dos 7 componentes que usam `ImageUpload` precisa mudar (API se mantém compatível).
+- RLS do storage permanece como está (já é a correta e segura).
+- Não migra arquivos antigos — eles continuam acessíveis via SELECT público (`Anyone can view restaurant assets`).
 
-### Pontos de atenção
+### Limpeza opcional (não bloqueante)
+- Os arquivos antigos órfãos em `logos/`, `banners/`, `products/`, `option-images/` (5 arquivos) continuam servindo via URL pública. Não removo nada para evitar quebrar imagens já cadastradas no banco.
 
-- **Combos**: o filtro do hook (`useUpsellSuggestions`) hoje exclui combos (`p.is_combo` → `false`). Como o `ProductModal` suporta combos perfeitamente, **vou remover essa exclusão** — combos com `combo_groups` configurados vão abrir o modal igual produtos com opções, ampliando o leque de upsell.
-- **Acessibilidade**: card-button precisa de `type="button"`, role correto, e o botão visual interno deve usar `pointer-events-none` para não duplicar o click.
-- **Não quebra mobile**: tap na imagem ou no nome agora também abre — mais natural que mirar no botão pequeno.
+### Validação após fix
+- Upload de logo e banner em **Restaurante**.
+- Upload de imagem em **Categoria**.
+- Upload de imagem em **Produto** (principal + adicionais/opções).
+- Upload de banner em **Marketing → Banners**.
+- Upload de avatar em **Perfil**.
+- Verificar que imagens antigas continuam aparecendo.
+

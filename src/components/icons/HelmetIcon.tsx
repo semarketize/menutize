@@ -1,5 +1,9 @@
 import { type SVGProps } from "react";
 
+/**
+ * Ícone de moto (scooter de delivery) — usado para representar entregadores.
+ * Mantém o nome HelmetIcon por compatibilidade com imports existentes.
+ */
 export function HelmetIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
@@ -12,14 +16,18 @@ export function HelmetIcon(props: SVGProps<SVGSVGElement>) {
       strokeLinejoin="round"
       {...props}
     >
-      {/* Helmet dome */}
-      <path d="M3 15c0-6 4-11 9-11s9 5 9 11" />
-      {/* Chin guard */}
-      <path d="M3 15c0 1.5.5 3 2 4h2l1-1.5h8L17 19h2c1.5-1 2-2.5 2-4" />
-      {/* Visor line */}
-      <path d="M3 15h18" />
-      {/* Visor opening */}
-      <path d="M5 15v-2c0-1 .8-2.5 3-3.5c1.5-.7 3-1 4-1" />
+      {/* Roda traseira */}
+      <circle cx="5.5" cy="17.5" r="3.5" />
+      {/* Roda dianteira */}
+      <circle cx="18.5" cy="17.5" r="3.5" />
+      {/* Banco/quadro indo até o garfo */}
+      <path d="M9 17.5h6l-2.5-5H7l-1.5 5" />
+      {/* Coluna do guidão */}
+      <path d="M12.5 12.5l3-5h2" />
+      {/* Guidão */}
+      <path d="M14 7.5h3.5" />
+      {/* Farol/garfo dianteiro até a roda */}
+      <path d="M16.5 8l2 9.5" />
     </svg>
   );
 }

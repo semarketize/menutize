@@ -17,13 +17,19 @@ const OrderNotificationContext = createContext<OrderNotificationContextType>({
 
 export const useOrderNotifications = () => useContext(OrderNotificationContext);
 
-// Base64-encoded short beep sound (avoids external file dependency)
-const NOTIFICATION_SOUND_URL = "data:audio/wav;base64,UklGRl9vT19teleQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU" +
-  "tvT19XQVZFZm10"; // fallback below
+// Module-level singleton AudioContext to avoid Chrome warnings about
+// creating a new context on every beep.
+let sharedAudioCtx: AudioContext | null = null;
 
 function playNotificationSound() {
   try {
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    }
+    const ctx = sharedAudioCtx;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     oscillator.connect(gain);
@@ -59,6 +65,17 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
   const [pendingCount, setPendingCount] = useState(0);
   const initialLoadDone = useRef(false);
 
+  // Refs so subscribe effect doesn't re-run when these change
+  const isConnectedRef = useRef(isConnected);
+  const autoPrintRef = useRef(autoPrint);
+  const printOrderRef = useRef(printOrder);
+  const restaurantNameRef = useRef(restaurant?.name);
+
+  useEffect(() => { isConnectedRef.current = isConnected; }, [isConnected]);
+  useEffect(() => { autoPrintRef.current = autoPrint; }, [autoPrint]);
+  useEffect(() => { printOrderRef.current = printOrder; }, [printOrder]);
+  useEffect(() => { restaurantNameRef.current = restaurant?.name; }, [restaurant?.name]);
+
   // Fetch initial pending count
   useEffect(() => {
     if (!restaurant?.id) return;
@@ -76,7 +93,8 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
     fetchPending();
   }, [restaurant?.id]);
 
-  // Subscribe to realtime changes
+  // Subscribe to realtime changes — depend ONLY on restaurant.id so the
+  // channel stays stable for the whole admin session.
   useEffect(() => {
     if (!restaurant?.id) return;
 
@@ -101,17 +119,16 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
                 description: `Pedido #${newOrder.order_number} recebido`,
               });
 
-              // Auto-print if thermal printer connected and enabled
-              if (isConnected && autoPrint) {
-                // Fetch full order to print
+              // Auto-print if thermal printer connected and enabled (via refs)
+              if (isConnectedRef.current && autoPrintRef.current) {
                 supabase
                   .from("orders")
                   .select("*")
                   .eq("id", newOrder.id)
-                  .single()
+                  .maybeSingle()
                   .then(({ data }) => {
                     if (data) {
-                      printOrder(data as any, restaurant?.name).catch(() => {});
+                      printOrderRef.current(data as any, restaurantNameRef.current).catch(() => {});
                     }
                   });
               }
@@ -158,7 +175,7 @@ export function OrderNotificationProvider({ children }: { children: ReactNode })
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [restaurant?.id, queryClient, toast, isConnected, autoPrint, printOrder]);
+  }, [restaurant?.id, queryClient, toast]);
 
   const clearNotifications = useCallback(() => {
     setPendingCount(0);

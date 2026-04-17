@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import LoadingScreen from "@/components/LoadingScreen";
 
-import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, Settings } from "lucide-react";
+import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, ChefHat, Menu as MenuIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 const routeTitles: Record<string, string> = {
@@ -19,6 +19,7 @@ const routeTitles: Record<string, string> = {
   "/admin/categories": "Categorias",
   "/admin/products": "Produtos",
   "/admin/orders": "Pedidos",
+  "/admin/kds": "Cozinha (KDS)",
   "/admin/coupons": "Cupons",
   "/admin/waiter": "Modo Garçom",
   "/admin/qrcodes": "QR Codes",
@@ -26,6 +27,12 @@ const routeTitles: Record<string, string> = {
   "/admin/reviews": "Avaliações",
   "/admin/preview": "Preview",
   "/admin/profile": "Meu Perfil",
+  "/admin/cmv": "CMV",
+  "/admin/crm": "Clientes (CRM)",
+  "/admin/fiado": "Fiado",
+  "/admin/drivers": "Entregadores",
+  "/admin/pos": "PDV / Caixa",
+  "/admin/cash-register": "Operadores",
 };
 
 function getGreeting(): string {
@@ -38,8 +45,8 @@ function getGreeting(): string {
 const mobileNavItems = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
   { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
+  { title: "KDS", url: "/admin/kds", icon: ChefHat },
   { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
-  { title: "Config", url: "/admin/restaurant", icon: Settings },
 ];
 
 function AdminHeaderContent() {

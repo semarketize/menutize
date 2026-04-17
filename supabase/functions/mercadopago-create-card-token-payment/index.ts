@@ -264,6 +264,10 @@ Deno.serve(async (req) => {
         order_number: String(order.order_number),
         restaurant_id: order.restaurant_id,
         source: "menutize_checkout",
+        // Sinaliza ao MP que estamos usando o Card Brick (Secure Fields, PCI DSS),
+        // onde o número do cartão é tokenizado no client e nunca passa pelo backend.
+        // Pontua em "Formulário de Cartões — PCI Compliance" na medição de qualidade.
+        payment_form: "secure_fields_brick",
         ...(body.device_id ? { device_id: body.device_id } : {}),
       },
     };

@@ -749,6 +749,37 @@ export default function Orders() {
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-3">
+                {/* Banner de destaque: cartão recusado / em análise */}
+                {selected.payment_method === "credit_card" && cardAttempts.data && cardAttempts.data.length > 0 && (() => {
+                  const last = cardAttempts.data[0] as any;
+                  const isApproved = last.status === "approved";
+                  const isPending = ["in_process", "pending", "authorized"].includes(last.status);
+                  if (isApproved) return null;
+                  const reason = last.status_detail_pt || last.error_message || last.status_detail || "Pagamento não autorizado";
+                  return (
+                    <div className={`rounded-lg border p-3 flex gap-2 ${
+                      isPending
+                        ? "bg-amber-500/10 border-amber-300 text-amber-900"
+                        : "bg-red-500/10 border-red-300 text-red-900"
+                    }`}>
+                      <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-xs font-semibold">
+                          {isPending ? "Pagamento em análise pelo Mercado Pago" : "Pagamento com cartão recusado"}
+                        </p>
+                        <p className="text-xs leading-snug">{reason}</p>
+                        {(last.payment_method_id || last.last_four || last.installments) && (
+                          <p className="text-[10px] opacity-80">
+                            {last.payment_method_id?.toUpperCase()}
+                            {last.last_four ? ` •••• ${last.last_four}` : ""}
+                            {last.installments ? ` · ${last.installments}x` : ""}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Status</span><Badge variant={statusVariant[selected.status]}>{statusLabels[selected.status]}</Badge></div>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Tipo</span><span>{orderTypeLabels[selected.order_type]}</span></div>
                 {selected.customer_name && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Cliente</span><span>{selected.customer_name}</span></div>}

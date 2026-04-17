@@ -14,6 +14,7 @@ import { toast } from "sonner";
 declare global {
   interface Window {
     MercadoPago?: any;
+    MP_DEVICE_SESSION_ID?: string;
   }
 }
 
@@ -39,7 +40,7 @@ export default function CardPayment() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, order_type")
+        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
         .eq("id", orderId!)
         .maybeSingle();
       if (error) throw error;
@@ -48,6 +49,13 @@ export default function CardPayment() {
     enabled: !!orderId,
     refetchInterval: 5000,
   });
+
+  const lastStatusDetail = (order?.payment_details as any)?.mp_status_detail as string | undefined;
+  const isHighRisk =
+    lastStatusDetail === "cc_rejected_high_risk" ||
+    lastStatusDetail === "rejected_high_risk" ||
+    (errorMsg || "").toLowerCase().includes("risco") ||
+    (errorMsg || "").toLowerCase().includes("high_risk");
 
   const backToMenu = () => {
     const target = restaurant?.slug || slugOrId;
@@ -180,6 +188,7 @@ export default function CardPayment() {
                         cardFormData?.payer?.identification?.number ||
                         order.customer_cpf ||
                         undefined,
+                      device_id: window.MP_DEVICE_SESSION_ID || null,
                     },
                   }
                 );
@@ -305,14 +314,35 @@ export default function CardPayment() {
             <Card className="p-6 text-center space-y-3 border-destructive/30 bg-destructive/5">
               <XCircle className="h-12 w-12 text-destructive mx-auto" />
               <h2 className="text-lg font-bold">Pagamento recusado</h2>
-              {errorMsg && <p className="text-sm text-muted-foreground">{errorMsg}</p>}
-              <Button
-                onClick={() => { setResultStatus(null); setErrorMsg(null); setBrickReady(false); }}
-                variant="outline"
-                className="w-full"
-              >
-                Tentar outro cartão
-              </Button>
+              {isHighRisk ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    O Mercado Pago bloqueou esta transação por análise de risco (anti-fraude),
+                    mesmo que o cartão esteja válido.
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Você pode tentar outro cartão ou pagar com <strong>PIX</strong> (aprovação na hora).
+                  </p>
+                </div>
+              ) : (
+                errorMsg && <p className="text-sm text-muted-foreground">{errorMsg}</p>
+              )}
+              <div className="space-y-2 pt-1">
+                <Button
+                  onClick={() => navigate(`/menu/${slugOrId}/pagamento/${orderId}`)}
+                  className="w-full"
+                  style={{ backgroundColor: primaryColor, color: "#fff" }}
+                >
+                  Pagar com PIX
+                </Button>
+                <Button
+                  onClick={() => { setResultStatus(null); setErrorMsg(null); setBrickReady(false); }}
+                  variant="outline"
+                  className="w-full"
+                >
+                  Tentar outro cartão
+                </Button>
+              </div>
             </Card>
           )}
 

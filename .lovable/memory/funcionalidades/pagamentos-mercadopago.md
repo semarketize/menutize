@@ -48,24 +48,26 @@ Tabela `card_payment_attempts` registra **cada tentativa** (sucesso, recusa ou e
    - `rejected` → mostra erro com botão "tentar outro cartão".
 
 ## SDK Mercado Pago no frontend
-Carregado em `index.html`:
+Carregados em `index.html`:
 ```html
 <link rel="preconnect" href="https://sdk.mercadopago.com" crossorigin>
+<link rel="preconnect" href="https://www.mercadopago.com" crossorigin>
 <script src="https://sdk.mercadopago.com/js/v2"></script>
+<script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
 ```
+O `security.js` gera `window.MP_DEVICE_SESSION_ID` (device fingerprint), enviado pra edge function como `device_id` e incluído em `metadata.device_id` do payment — fator que mais reduz `cc_rejected_high_risk`.
 
-Inicialização do Brick (em `src/pages/CardPayment.tsx`):
-```ts
-const mp = new window.MercadoPago(publicKey, { locale: "pt-BR" });
-const builder = mp.bricks();
-await builder.create("cardPayment", "container-id", {
-  initialization: { amount },
-  customization: { paymentMethods: { maxInstallments: 12 } },
-  callbacks: { onReady, onSubmit, onError },
-});
-```
+## Anti-fraude (redução de cc_rejected_high_risk)
+A edge function `mercadopago-create-card-token-payment` envia ao MP o pacote completo de dados que reduz score de risco:
+- **Device ID** via `metadata.device_id` (do `MP_DEVICE_SESSION_ID`).
+- **Payer enriquecido**: `first_name`, `last_name` (split do `customer_name`), `phone` (area_code+number), `address` completo (CEP, rua, número, bairro), CPF.
+- **`additional_info.items`** mapeados de `order.items` (id, title, quantity, unit_price, category_id="food").
+- **`additional_info.payer`** com `registration_date` (created_at do pedido).
+- **`additional_info.shipments.receiver_address`** quando há endereço de delivery.
+- **IP real do cliente** encaminhado via header `X-Forwarded-For` na chamada ao MP.
+- **Email de fallback "limpo"**: `cliente.<phone>@checkout.menutize.app` em vez de `marketize.app`.
 
-No `onSubmit`, `cardFormData` traz: `token`, `payment_method_id`, `installments`, `issuer_id`, `payer.email`, `payer.identification.number`.
+Quando vem `cc_rejected_high_risk`, a UI em `/menu/:slug/pagamento-cartao/:orderId` mostra mensagem específica e botão **"Pagar com PIX"** (redireciona pra `/menu/:slug/pagamento/:orderId`).
 
 ## Webhook
 URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/mercadopago-webhook`

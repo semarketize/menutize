@@ -29,6 +29,25 @@ export function UpsellSuggestions({ onAdded }: Props) {
   const [modalProduct, setModalProduct] = useState<Product | null>(null);
   // Track item count when modal opens; if it grows after closing, fire onAdded.
   const itemCountAtOpenRef = useRef<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [atEnd, setAtEnd] = useState(false);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      setAtEnd(maxScroll <= 0 || el.scrollLeft >= maxScroll - 4);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, [suggestions.length]);
 
   // Detect successful add via modal (item count increased while modal was open)
   useEffect(() => {

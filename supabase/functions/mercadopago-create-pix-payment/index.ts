@@ -20,6 +20,14 @@ interface CreatePayload {
   customer_email?: string;
   customer_phone?: string;
   customer_cpf?: string;
+  device_id?: string | null;
+}
+
+function splitPhone(phone: string): { area_code: string; number: string } | null {
+  const d = (phone || "").replace(/\D/g, "");
+  if (d.length < 10) return null;
+  const local = d.length > 11 ? d.slice(-11) : d;
+  return { area_code: local.slice(0, 2), number: local.slice(2) };
 }
 
 function onlyDigits(s?: string) {

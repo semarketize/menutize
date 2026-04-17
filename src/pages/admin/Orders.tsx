@@ -292,6 +292,21 @@ export default function Orders() {
     staleTime: 1000 * 60 * 2,
   });
 
+  // Histórico de tentativas de pagamento por cartão (Mercado Pago)
+  const cardAttempts = useQuery({
+    queryKey: ["card-payment-attempts", selected?.id],
+    enabled: !!selected?.id && isAuthReady && selected?.payment_method === "credit_card",
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("card_payment_attempts")
+        .select("*")
+        .eq("order_id", selected!.id)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 1000 * 30,
+
   const handlePrint = useCallback((order: Order) => {
     if (thermalConnected) {
       thermalPrint(order as any, restaurant?.name).catch(() => {

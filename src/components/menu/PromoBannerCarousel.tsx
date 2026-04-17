@@ -22,7 +22,7 @@ function isSafeLink(href: string): boolean {
   return trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/");
 }
 
-export function PromoBannerCarousel({ restaurantId }: PromoBannerCarouselProps) {
+export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBannerCarouselProps) {
   const { data: banners, isLoading } = useActiveMenuBanners(restaurantId);
   const navigate = useNavigate();
 

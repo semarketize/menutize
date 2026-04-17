@@ -196,6 +196,10 @@ Deno.serve(async (req) => {
     if (phoneSplit) payerObj.phone = phoneSplit;
     if (address) payerObj.address = address;
 
+    if (!body.device_id) {
+      console.warn("[create-pix-payment] device_id ausente — pagamento sem fingerprint anti-fraude");
+    }
+
     const paymentPayload = {
       transaction_amount: Number(orderTotal.toFixed(2)),
       description: `Pedido #${order.order_number}`,

@@ -1,78 +1,51 @@
-## "Sugestões para você" + Cronômetro de Escassez no Checkout
 
-Duas funcionalidades separadas, ambas pra aumentar ticket médio e taxa de conversão.
+## Refinar UX de variações no carrossel "Que tal adicionar?"
 
----
+A implementação atual **já funciona** com variações: quando o produto tem `option_groups` ou `combo_groups`, o botão "+" abre o `ProductModal` (que tem todo o suporte completo a escolhas, combos, observações e quantidade). O que falta é deixar a experiência mais clara e agradável.
 
-### Parte 1: Sugestões inteligentes (upsell)
+### Problemas atuais
+1. **Sem aviso visual**: o card não mostra que o produto tem variações — usuário clica no "+" esperando 1-clique e é "surpreendido" pelo modal.
+2. **Botão genérico**: ícone "+" é o mesmo para 1-clique e para abrir modal, perdendo affordance.
+3. **Toast confuso**: ao salvar do modal, o sucesso já é tratado pelo próprio `ProductModal` — sem fricção, mas o cart sheet (se aberto) não fecha/avança.
+4. **Preço base pode enganar**: produtos com opções têm preço final maior, mas o card mostra só o preço base.
 
-**Onde aparece:** Carrinho lateral (`CartSidebar`) E topo do Checkout, antes do resumo. Em ambos: carrossel horizontal com 3-5 produtos no máximo, cards compactos com botão "+" pra adicionar 1-clique (sem abrir modal, se o produto não tem opções; com modal se tiver).
+### Solução
 
-**Estratégia de seleção (tudo client-side, sem nova tabela):**
+**No card do carrossel (`UpsellSuggestions.tsx`):**
 
-1. **Categorias complementares** primeiro: se o carrinho tem produto da categoria X, sugerir produtos das categorias Y mais comuns "ao lado" (bebidas, sobremesas*, acompanhamentos, combos). Detecção: pegar todas as categorias presentes no cardápio que **não estão no carrinho ainda** e priorizar:
-  - Categorias com nome contendo termos de upsell típicos: `bebida`, `drink`, `suco`, `refri`, `sobremesa`, `dessert`, `acompanha`, `extra`, `adicional`, `porção`, `entrada`.
-  - Caso não bata em nenhum termo, usar simplesmente todas as outras categorias.
-2. **Em destaque** (`is_featured=true`) ganham boost no ranking.
-3. **Em promoção ativa hoje** (reusar `isSaleActiveToday` de `src/lib/sale-utils.ts`) ganham boost extra + badge "OFERTA".
-4. Filtrar fora: produtos já no carrinho, pausados (`is_paused`), inativos, sem estoque (`stock_enabled && stock_quantity<=0`), e combos (combos têm fluxo próprio que exige modal — manter de fora pra não complicar o "1-clique").
-5. Embaralhar dentro de cada bucket pra rotacionar sugestões entre visitas.
-6. Limitar a 5 itens.
+1. **Detectar `hasOptions(product)` no render** e usar essa flag para:
+   - Trocar o ícone do botão de `Plus` para `Settings2` (ou `ChevronRight`) quando tem variações — sinaliza "vai abrir mais opções".
+   - Adicionar prefixo `"A partir de "` antes do preço quando tem variações (padrão iFood/Rappi).
+   - Mudar o `aria-label` para `"Escolher opções de {nome}"` em vez de `"Adicionar {nome}"`.
 
-**Implementação:**
+2. **Tornar o card inteiro clicável** (não só o botão) — área de toque maior melhora UX mobile. Click em qualquer parte do card chama `handleAdd`. O botão visual continua como affordance.
 
-- Novo hook `src/hooks/useUpsellSuggestions.ts` — recebe `restaurantId`, `cartItems`, retorna `Product[]`. Reusa `usePublicMenuData` (cache já quente, zero requests adicionais).
-- Novo componente `src/components/menu/UpsellSuggestions.tsx` — carrossel horizontal estilo iFood (mesma técnica de basis + peek do banner), cards 140px de largura com imagem, nome, preço (verde), badge de oferta se aplicável, e botão "+" no canto. Click no "+" → se produto tem `option_groups` ou `combo_groups`, abre `ProductModal`; senão chama `addItem` direto e dispara micro-toast "Adicionado!".
-- Heading: "Que tal adicionar?" com ícone Sparkles.
-- Esconder seção se não houver sugestões válidas.
+3. **Callback `onAdded` também dispara após salvar do modal**: hoje só dispara no caminho 1-clique. Vamos passar `onAdded` para o `onOpenChange` do modal — quando o modal fecha **após uma adição bem-sucedida**, fechar o cart sheet também.
+   - Detecção: comparar `items.length` antes/depois (se aumentou, foi adição). Salvar contagem no `useRef` ao abrir o modal.
 
-**Inserir em:**
+4. **Animação de entrada do modal**: o `ProductModal` já tem fade-in + zoom (Radix Dialog padrão do projeto). Sem mudanças necessárias aqui.
 
-- `CartSidebar.tsx`: depois da lista de itens, antes do `Separator` final do footer.
-- `Checkout.tsx`: depois do resumo do pedido (linha ~599), antes do bloco de cupom.
+5. **Feedback visual no card durante "loading"** (opcional, leve): scale-down + opacity ao clicar para indicar tap. Já temos `active:scale-90` no botão; vamos estender pro card todo via `active:scale-[0.98]`.
 
----
+### Mudanças
 
-### Parte 2: Cronômetro de escassez no checkout
+**Modificado:**
+- `src/components/menu/UpsellSuggestions.tsx`:
+  - Importar `Settings2` do lucide-react.
+  - Calcular `needsOptions = hasOptions(product)` por item no map.
+  - Card como `<button>` ou `<div role="button">` clicável inteiro.
+  - Ícone do FAB condicional: `needsOptions ? Settings2 : Plus`.
+  - Prefixo `"A partir de"` quando `needsOptions`.
+  - Aria-label condicional.
+  - Tracking de `items.length` via ref para chamar `onAdded` quando modal fecha após adição.
 
-**Conceito:** Banner discreto no topo do checkout: "⏰ **Garante seu pedido agora [04:32]** — depois desse tempo seu carrinho pode expirar". Cronômetro de **5 minutos** que reinicia a cada vez que o usuário entra na página de checkout.
-
-**Comportamento:**
-
-- Persistir `checkout_timer_started_at_<restaurantId>` em `sessionStorage` (não localStorage — escassez só vale na sessão atual).
-- Ao montar o Checkout, se não existir ou se já passou >5min, criar novo timestamp.
-- Timer roda no client (setInterval 1s) calculando `5min - (now - started)`.
-- Quando chega a zero: muda mensagem pra "⚠️ **Atenção:** seu carrinho pode ter sido reservado para outro cliente. Conclua agora!" (cor vermelha pulsante leve). **Não bloqueia checkout** — só pressiona psicologicamente. Bloquear seria furar o pé do restaurante.
-- Visual: barra horizontal no topo (acima do `ArrowLeft` voltar), 40px de altura, fundo `primaryColor` com 8% opacity, ícone Clock + texto + tempo em mono bold. Em mobile fica sticky.
-- Pode ser desligado por uma flag (constante no arquivo) caso o restaurante decida desativar — sem painel admin nesse primeiro release pra manter escopo enxuto.
-
-**Implementação:**
-
-- Novo componente `src/components/menu/CheckoutScarcityTimer.tsx` com toda a lógica (estado, sessionStorage, formatação mm:ss).
-- Inserir em `Checkout.tsx` no topo do conteúdo principal (acima do título "Finalizar Pedido").
-
----
-
-### Arquivos
-
-**Novos:**
-
-- `src/hooks/useUpsellSuggestions.ts`
-- `src/components/menu/UpsellSuggestions.tsx`
-- `src/components/menu/CheckoutScarcityTimer.tsx`
-
-**Modificados:**
-
-- `src/components/menu/CartSidebar.tsx` — inserir `<UpsellSuggestions />` antes do footer.
-- `src/pages/Checkout.tsx` — inserir `<CheckoutScarcityTimer />` no topo e `<UpsellSuggestions />` antes do cupom.
-
-**Sem mudanças:** banco, RLS, edge functions. Tudo client-side, usando dados já carregados.
-
----
+**Sem mudanças:**
+- `ProductModal.tsx` — já lida perfeitamente com tudo (variações, combos, quantidade, observações, edição de promoções, animações).
+- Hook de sugestões — não precisa mudar.
+- Cart/Checkout — integração existente já é compatível.
 
 ### Pontos de atenção
 
-- **Performance:** sugestões reusam o cache do `usePublicMenuData` — zero queries novas.
-- **Multi-tenant:** sugestões são sempre do `restaurantId` atual (já filtrado pelo hook).
-- **UX:** o "1-clique" só funciona pra produtos sem opções; com opções abre o modal pra evitar pedidos com configuração padrão errada.
-- **Mobile:** carrossel com peek + scroll horizontal nativo (touch friendly).
+- **Combos**: o filtro do hook (`useUpsellSuggestions`) hoje exclui combos (`p.is_combo` → `false`). Como o `ProductModal` suporta combos perfeitamente, **vou remover essa exclusão** — combos com `combo_groups` configurados vão abrir o modal igual produtos com opções, ampliando o leque de upsell.
+- **Acessibilidade**: card-button precisa de `type="button"`, role correto, e o botão visual interno deve usar `pointer-events-none` para não duplicar o click.
+- **Não quebra mobile**: tap na imagem ou no nome agora também abre — mais natural que mirar no botão pequeno.

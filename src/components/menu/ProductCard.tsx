@@ -217,6 +217,7 @@ export const ProductCard = memo(ProductCardImpl, (prev, next) => {
     (a as any).is_combo === (b as any).is_combo &&
     a.stock_enabled === b.stock_enabled &&
     a.stock_quantity === b.stock_quantity &&
-    a.category_id === b.category_id
+    a.category_id === b.category_id &&
+    (a as any).created_at === (b as any).created_at
   );
 });

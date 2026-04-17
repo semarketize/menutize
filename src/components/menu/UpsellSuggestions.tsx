@@ -86,10 +86,12 @@ export function UpsellSuggestions({ onAdded }: Props) {
         <div className="px-1">
           <h3 className="text-sm font-semibold text-foreground">Sugestões para você:</h3>
         </div>
-        <div
-          className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory"
-          style={{ scrollbarWidth: "none" }}
-        >
+        <div className="relative">
+          <div
+            ref={scrollRef}
+            className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory"
+            style={{ scrollbarWidth: "none" }}
+          >
           {suggestions.map(({ product, isOnSale }) => {
             const price = isOnSale && product.sale_price != null ? product.sale_price : product.price;
             const needsOptions = hasOptions(product);

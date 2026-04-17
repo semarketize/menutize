@@ -9,10 +9,11 @@ import LoadingScreen from "@/components/LoadingScreen";
 
 // Eager-loaded (critical path)
 import AdminLayout from "./components/AdminLayout";
+// Index is eager to render LCP (H1) immediately without Suspense delay
+import Index from "./pages/Index";
 
 // Lazy-loaded pages
 const Auth = lazy(() => import("./pages/Auth"));
-const Index = lazy(() => import("./pages/Index"));
 const Dashboard = lazy(() => import("./pages/admin/Dashboard"));
 const Restaurant = lazy(() => import("./pages/admin/Restaurant"));
 const Categories = lazy(() => import("./pages/admin/Categories"));

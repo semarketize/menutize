@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
@@ -23,6 +23,7 @@ import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
 import { RestaurantStatusControl } from "@/components/admin/RestaurantStatusControl";
 import { DeliveryZonesEditor, type DeliveryZone } from "@/components/admin/DeliveryZonesEditor";
 import { PrinterSettings } from "@/components/admin/PrinterSettings";
+import { MenuBannersTab } from "@/components/admin/MenuBannersTab";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 
 const paymentOptions = [
@@ -232,6 +233,7 @@ export default function Restaurant() {
               <TabsTrigger value="loyalty" className="gap-1.5 shrink-0"><Gift className="h-4 w-4" /> Fidelidade</TabsTrigger>
               <TabsTrigger value="printer" className="gap-1.5 shrink-0"><Printer className="h-4 w-4" /> Impressora</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
+              <TabsTrigger value="banners" className="gap-1.5 shrink-0"><Images className="h-4 w-4" /> Banners</TabsTrigger>
               <TabsTrigger value="domain" className="gap-1.5 shrink-0"><Globe className="h-4 w-4" /> Domínio</TabsTrigger>
             </TabsList>
 
@@ -673,6 +675,11 @@ export default function Restaurant() {
                   )} />
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            {/* BANNERS TAB */}
+            <TabsContent value="banners" className="space-y-6 mt-6">
+              <MenuBannersTab />
             </TabsContent>
 
             {/* DOMAIN TAB */}

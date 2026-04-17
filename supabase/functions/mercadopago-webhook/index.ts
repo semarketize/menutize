@@ -124,14 +124,14 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     // Validação HMAC (se MERCADOPAGO_WEBHOOK_SECRET estiver setado).
-    // Não bloqueia o processamento — apenas registra o resultado.
-    const valid = await verifySignature(req, dataId, url);
-    if (!valid) {
-      console.warn("[mp-webhook] assinatura inválida — prosseguindo (HMAC opcional)");
+    // Não bloqueia o processamento — apenas registra o resultado pra debug.
+    const sigResult = await verifySignature(req, url);
+    if (!sigResult.valid) {
+      console.warn("[mp-webhook] assinatura inválida:", sigResult.reason);
       if (logRow?.id) {
         await supabase
           .from("mp_webhooks_log")
-          .update({ error_message: "invalid signature (ignored)" })
+          .update({ error_message: `invalid signature: ${sigResult.reason}` })
           .eq("id", logRow.id);
       }
     }

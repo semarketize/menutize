@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Sparkles, Plus } from "lucide-react";
+import { Sparkles, Plus, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
 import { useUpsellSuggestions } from "@/hooks/useUpsellSuggestions";
@@ -28,11 +28,24 @@ export function UpsellSuggestions({ onAdded }: Props) {
   const { primaryColor } = useMenuTheme();
   const suggestions = useUpsellSuggestions(slugOrId, items);
   const [modalProduct, setModalProduct] = useState<Product | null>(null);
+  // Track item count when modal opens; if it grows after closing, fire onAdded.
+  const itemCountAtOpenRef = useRef<number | null>(null);
+
+  // Detect successful add via modal (item count increased while modal was open)
+  useEffect(() => {
+    if (modalProduct === null && itemCountAtOpenRef.current !== null) {
+      if (items.length > itemCountAtOpenRef.current) {
+        onAdded?.();
+      }
+      itemCountAtOpenRef.current = null;
+    }
+  }, [modalProduct, items.length, onAdded]);
 
   if (suggestions.length === 0) return null;
 
   const handleAdd = (product: Product) => {
     if (hasOptions(product)) {
+      itemCountAtOpenRef.current = items.length;
       setModalProduct(product);
       return;
     }
@@ -62,10 +75,18 @@ export function UpsellSuggestions({ onAdded }: Props) {
         >
           {suggestions.map(({ product, isOnSale }) => {
             const price = isOnSale && product.sale_price != null ? product.sale_price : product.price;
+            const needsOptions = hasOptions(product);
+            const ActionIcon = needsOptions ? Settings2 : Plus;
+            const ariaLabel = needsOptions
+              ? `Escolher opções de ${product.name}`
+              : `Adicionar ${product.name}`;
             return (
-              <div
+              <button
                 key={product.id}
-                className="shrink-0 w-[140px] snap-start rounded-lg border border-border bg-card overflow-hidden flex flex-col"
+                type="button"
+                onClick={() => handleAdd(product)}
+                aria-label={ariaLabel}
+                className="shrink-0 w-[140px] snap-start rounded-lg border border-border bg-card overflow-hidden flex flex-col text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="relative aspect-square bg-muted">
                   {product.image_url ? (
@@ -85,23 +106,28 @@ export function UpsellSuggestions({ onAdded }: Props) {
                       Oferta
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleAdd(product)}
-                    aria-label={`Adicionar ${product.name}`}
-                    className="absolute bottom-1.5 right-1.5 h-8 w-8 rounded-full flex items-center justify-center text-white shadow-md transition-transform active:scale-90"
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-1.5 right-1.5 h-8 w-8 rounded-full flex items-center justify-center text-white shadow-md"
                     style={{ backgroundColor: primaryColor }}
                   >
-                    <Plus className="h-4 w-4" />
-                  </button>
+                    <ActionIcon className="h-4 w-4" />
+                  </span>
                 </div>
                 <div className="p-2 space-y-0.5">
                   <p className="text-xs font-medium text-foreground line-clamp-2 leading-tight min-h-[2rem]">
                     {product.name}
                   </p>
-                  <p className="text-sm font-bold text-green-700">{fmt(price)}</p>
+                  <p className="text-sm font-bold text-green-700">
+                    {needsOptions && (
+                      <span className="text-[10px] font-normal text-muted-foreground mr-1">
+                        A partir de
+                      </span>
+                    )}
+                    {fmt(price)}
+                  </p>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

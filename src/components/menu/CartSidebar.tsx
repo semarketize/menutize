@@ -49,9 +49,12 @@ export function CartSidebar() {
   }, []);
 
   const handleCheckout = () => {
+    if (navigating) return;
     setNavigating(true);
-    setOpen(false);
-    navigate(`/menu/${slugOrId}/delivery/checkout`);
+    // Aguarda 1 frame pra spinner aparecer antes da navegação resolver
+    requestAnimationFrame(() => {
+      navigate(`/menu/${slugOrId}/delivery/checkout`);
+    });
   };
 
   useEffect(() => {
@@ -178,13 +181,21 @@ export function CartSidebar() {
                           )}
                           <p className="text-sm font-bold text-green-700 mt-1">{fmt(lineTotal)}</p>
                           <div className="flex items-center gap-1.5 mt-2">
-                            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => updateQuantity(item.id, item.quantity - 1)}>
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                              className="h-8 w-8 inline-flex items-center justify-center rounded-md bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors"
+                            >
                               <Minus className="h-3 w-3" />
-                            </Button>
+                            </button>
                             <span className="text-sm font-medium w-6 text-center">{item.quantity}</span>
-                            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => updateQuantity(item.id, item.quantity + 1)}>
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                              className="h-8 w-8 inline-flex items-center justify-center rounded-md bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors"
+                            >
                               <Plus className="h-3 w-3" />
-                            </Button>
+                            </button>
                             <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground ml-auto" onClick={() => handleEditItem(item)} disabled={loadingEdit === item.id}>
                               {loadingEdit === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
                             </Button>

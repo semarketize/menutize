@@ -1,4 +1,4 @@
-import { Home, Search, Percent, ClipboardList } from "lucide-react";
+import { Home, Search, BadgePercent, ClipboardList } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMenuTheme } from "@/contexts/MenuThemeContext";
@@ -36,7 +36,7 @@ export function MobileBottomNav({ promoCount, onSearchClick, onHomeClick, onProm
           <span className="text-[10px] font-medium">Buscar</span>
         </button>
         <button onClick={onPromosClick} className="relative flex flex-col items-center gap-0.5 text-gray-400 transition-colors" {...hoverHandlers}>
-          <Percent className="h-5 w-5" />
+          <BadgePercent className="h-5 w-5" />
           <span className="text-[10px] font-medium">Promoções</span>
           {promoCount > 0 && (
             <Badge className="absolute -top-1 -right-3 h-4 w-4 rounded-full p-0 flex items-center justify-center text-[9px] border-2 border-white text-white" style={{ backgroundColor: primaryColor }}>

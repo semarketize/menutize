@@ -69,6 +69,7 @@ const schema = z.object({
   theme_primary_color: z.string().optional(),
   theme_secondary_color: z.string().optional(),
   theme_bg_color: z.string().optional(),
+  sale_badge_use_secondary_color: z.boolean().optional(),
   loyalty_enabled: z.boolean().optional(),
   loyalty_orders_required: z.coerce.number().min(2).optional(),
   loyalty_discount_type: z.enum(["percentage", "fixed"]).optional(),
@@ -112,6 +113,7 @@ export default function Restaurant() {
       theme_primary_color: "#ea580c",
       theme_secondary_color: "#fb923c",
       theme_bg_color: "#fff7ed",
+      sale_badge_use_secondary_color: false,
       loyalty_enabled: false,
       loyalty_orders_required: 10,
       loyalty_discount_type: "percentage" as const,
@@ -146,6 +148,7 @@ export default function Restaurant() {
         theme_primary_color: (restaurant as any).theme_primary_color || "#ea580c",
         theme_secondary_color: (restaurant as any).theme_secondary_color || "#fb923c",
         theme_bg_color: (restaurant as any).theme_bg_color || "#fff7ed",
+        sale_badge_use_secondary_color: !!(restaurant as any).sale_badge_use_secondary_color,
         loyalty_enabled: (restaurant as any).loyalty_enabled || false,
         loyalty_orders_required: (restaurant as any).loyalty_orders_required || 10,
         loyalty_discount_type: (restaurant as any).loyalty_discount_type || "percentage",
@@ -190,6 +193,7 @@ export default function Restaurant() {
       theme_primary_color: values.theme_primary_color || "#ea580c",
       theme_secondary_color: values.theme_secondary_color || "#fb923c",
       theme_bg_color: values.theme_bg_color || "#fff7ed",
+      sale_badge_use_secondary_color: values.sale_badge_use_secondary_color ?? false,
       loyalty_enabled: values.loyalty_enabled || false,
       loyalty_orders_required: values.loyalty_orders_required || 10,
       loyalty_discount_type: values.loyalty_discount_type || "percentage",
@@ -598,11 +602,30 @@ export default function Restaurant() {
                   </div>
                   <div className="rounded-xl p-6 border" style={{ background: "#fafafa" }}>
                     <p className="text-sm font-medium mb-2" style={{ color: form.watch("theme_primary_color") || "#ea580c" }}>Preview do tema</p>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 flex-wrap">
                       <div className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: form.watch("theme_primary_color") || "#ea580c" }}>Botão primário</div>
                       <div className="rounded-full px-4 py-1.5 text-sm font-medium text-white" style={{ background: form.watch("theme_secondary_color") || "#fb923c" }}>Botão secundário</div>
+                      <div
+                        className="rounded-md px-2.5 py-1 text-xs font-bold uppercase text-white"
+                        style={{ background: form.watch("sale_badge_use_secondary_color") ? (form.watch("theme_secondary_color") || "#fb923c") : "#dc2626" }}
+                      >
+                        Oferta
+                      </div>
                     </div>
                   </div>
+                  <FormField control={form.control} name="sale_badge_use_secondary_color" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
+                      <div className="space-y-0.5 pr-4">
+                        <FormLabel className="text-base">Usar cor secundária no badge "Oferta"</FormLabel>
+                        <FormDescription>
+                          Por padrão o badge de promoção é vermelho. Ative para usar a cor secundária da sua marca.
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )} />
                 </CardContent>
               </Card>
             </TabsContent>

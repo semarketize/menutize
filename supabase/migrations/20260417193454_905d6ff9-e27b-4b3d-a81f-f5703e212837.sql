@@ -1,0 +1,1 @@
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS sale_badge_use_secondary_color boolean NOT NULL DEFAULT false;

@@ -1160,6 +1160,7 @@ export type Database = {
           phone: string
           pickup_time_max: number | null
           pickup_time_min: number | null
+          sale_badge_use_secondary_color: boolean
           scheduling_config: Json | null
           slug: string
           theme_bg_color: string | null
@@ -1202,6 +1203,7 @@ export type Database = {
           phone: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          sale_badge_use_secondary_color?: boolean
           scheduling_config?: Json | null
           slug: string
           theme_bg_color?: string | null
@@ -1244,6 +1246,7 @@ export type Database = {
           phone?: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          sale_badge_use_secondary_color?: boolean
           scheduling_config?: Json | null
           slug?: string
           theme_bg_color?: string | null

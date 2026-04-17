@@ -150,7 +150,11 @@ function MenuContent() {
 
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
   const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
-  const themeValue = useMemo(() => ({ primaryColor, secondaryColor }), [primaryColor, secondaryColor]);
+  const saleBadgeUseSecondaryColor = !!(restaurant as any)?.sale_badge_use_secondary_color;
+  const themeValue = useMemo(
+    () => ({ primaryColor, secondaryColor, saleBadgeUseSecondaryColor }),
+    [primaryColor, secondaryColor, saleBadgeUseSecondaryColor]
+  );
 
   if (loadingRestaurant) {
     return <MenuSkeleton />;

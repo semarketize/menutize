@@ -16,7 +16,8 @@ interface Props {
 }
 
 function ProductCardImpl({ product, onClick, variant = "card", disabled, priority }: Props) {
-  const { primaryColor } = useMenuTheme();
+  const { primaryColor, secondaryColor, saleBadgeUseSecondaryColor } = useMenuTheme();
+  const saleBadgeColor = saleBadgeUseSecondaryColor ? secondaryColor : null;
   const isOnSale = isSaleActiveToday(product);
   const isCombo = !!(product as any).is_combo;
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
@@ -73,7 +74,10 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
             </div>
           )}
           {isOnSale && (
-            <div className="absolute top-1 left-1 bg-red-600 text-white rounded-md px-1.5 py-0.5 flex items-center gap-0.5">
+            <div
+              className={`absolute top-1 left-1 text-white rounded-md px-1.5 py-0.5 flex items-center gap-0.5 shadow ${saleBadgeColor ? "" : "bg-red-600"}`}
+              style={saleBadgeColor ? { backgroundColor: saleBadgeColor } : undefined}
+            >
               <Percent className="h-2.5 w-2.5" />
               <span className="text-[10px] font-bold uppercase">Oferta</span>
             </div>
@@ -122,7 +126,10 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
           </div>
         )}
         {isOnSale && (
-          <div className="absolute top-1.5 left-1.5 bg-red-600 text-white rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md">
+          <div
+            className={`absolute top-1.5 left-1.5 text-white rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md ${saleBadgeColor ? "" : "bg-red-600"}`}
+            style={saleBadgeColor ? { backgroundColor: saleBadgeColor } : undefined}
+          >
             <Percent className="h-3 w-3" />
             <span className="text-xs font-semibold uppercase">Oferta</span>
           </div>

@@ -1,86 +1,78 @@
+## "Sugestões para você" + Cronômetro de Escassez no Checkout
 
+Duas funcionalidades separadas, ambas pra aumentar ticket médio e taxa de conversão.
 
-## Banners Promocionais (Carrossel Estilo iFood)
+---
 
-Adicionar um carrossel de banners promocionais no cardápio público, configurável pelo admin (até 5 ativos), com link clicável que abre na mesma aba.
+### Parte 1: Sugestões inteligentes (upsell)
 
-### Onde aparecerá no cardápio
-Entre o **toggle de Entrega/Retirada** e a **lista de produtos** — local natural e com alta visibilidade, sem competir com o banner principal (logo) do topo.
+**Onde aparece:** Carrinho lateral (`CartSidebar`) E topo do Checkout, antes do resumo. Em ambos: carrossel horizontal com 3-5 produtos no máximo, cards compactos com botão "+" pra adicionar 1-clique (sem abrir modal, se o produto não tem opções; com modal se tiver).
 
-```text
-┌──────────────────────────────────┐
-│ Banner topo + Logo + Nome        │
-├──────────────────────────────────┤
-│ Categorias / Busca               │
-├──────────────────────────────────┤
-│ [Entrega] [Retirada]    Hoje 30m │
-├──────────────────────────────────┤
-│ ◀ [Banner Promo 1] [Banner 2 ▶│ ← NOVO carrossel
-├──────────────────────────────────┤
-│ Em Destaque / Produtos           │
-└──────────────────────────────────┘
-```
+**Estratégia de seleção (tudo client-side, sem nova tabela):**
 
-### Especificações do Carrossel
-- **Proporção:** 16:6 (≈ 1200x450px) — formato horizontal típico iFood/Rappi, nem alto demais nem fino.
-- **Comportamento:** Estilo Netflix — cada slide ocupa ~92% da largura, deixando aparecer o início do próximo banner à direita.
-- **Autoplay:** Avança a cada 5s, pausa no hover/touch. Loop infinito.
-- **Indicadores:** Bolinhas (dots) na base + setas em desktop.
-- **Click:** Abre `link_url` na mesma aba (`window.location.href`); se for caminho interno (ex: `/menu/slug?promo=xyz`) usa navegação do React Router.
-- **Mobile:** Swipe nativo (já suportado por embla-carousel).
-- **Responsivo:** Mantém proporção 16:6 em todas as telas.
+1. **Categorias complementares** primeiro: se o carrinho tem produto da categoria X, sugerir produtos das categorias Y mais comuns "ao lado" (bebidas, sobremesas*, acompanhamentos, combos). Detecção: pegar todas as categorias presentes no cardápio que **não estão no carrinho ainda** e priorizar:
+  - Categorias com nome contendo termos de upsell típicos: `bebida`, `drink`, `suco`, `refri`, `sobremesa`, `dessert`, `acompanha`, `extra`, `adicional`, `porção`, `entrada`.
+  - Caso não bata em nenhum termo, usar simplesmente todas as outras categorias.
+2. **Em destaque** (`is_featured=true`) ganham boost no ranking.
+3. **Em promoção ativa hoje** (reusar `isSaleActiveToday` de `src/lib/sale-utils.ts`) ganham boost extra + badge "OFERTA".
+4. Filtrar fora: produtos já no carrinho, pausados (`is_paused`), inativos, sem estoque (`stock_enabled && stock_quantity<=0`), e combos (combos têm fluxo próprio que exige modal — manter de fora pra não complicar o "1-clique").
+5. Embaralhar dentro de cada bucket pra rotacionar sugestões entre visitas.
+6. Limitar a 5 itens.
 
-### Backend (Supabase)
-Nova tabela `menu_banners`:
+**Implementação:**
 
-| Coluna          | Tipo         | Notas                                   |
-|-----------------|--------------|-----------------------------------------|
-| id              | uuid PK      | gen_random_uuid()                       |
-| restaurant_id   | uuid         | FK lógica para restaurants              |
-| image_url       | text         | URL do bucket `restaurant-assets`       |
-| link_url        | text NULL    | URL externa ou caminho interno          |
-| title           | text NULL    | Apenas referência interna (admin)       |
-| order_index     | integer      | Ordenação do carrossel                  |
-| is_active       | boolean      | Default true                            |
-| created_at / updated_at | timestamptz |                                  |
+- Novo hook `src/hooks/useUpsellSuggestions.ts` — recebe `restaurantId`, `cartItems`, retorna `Product[]`. Reusa `usePublicMenuData` (cache já quente, zero requests adicionais).
+- Novo componente `src/components/menu/UpsellSuggestions.tsx` — carrossel horizontal estilo iFood (mesma técnica de basis + peek do banner), cards 140px de largura com imagem, nome, preço (verde), badge de oferta se aplicável, e botão "+" no canto. Click no "+" → se produto tem `option_groups` ou `combo_groups`, abre `ProductModal`; senão chama `addItem` direto e dispara micro-toast "Adicionado!".
+- Heading: "Que tal adicionar?" com ícone Sparkles.
+- Esconder seção se não houver sugestões válidas.
 
-**RLS** (idêntica ao padrão das outras tabelas):
-- Admin: gerencia banners do próprio restaurante.
-- Public (anon): SELECT apenas `is_active = true`.
-- Super admin: tudo.
+**Inserir em:**
 
-**Trigger de validação:** limita a 5 banners ativos por restaurante (raise exception se tentar ativar o 6º).
+- `CartSidebar.tsx`: depois da lista de itens, antes do `Separator` final do footer.
+- `Checkout.tsx`: depois do resumo do pedido (linha ~599), antes do bloco de cupom.
 
-### Painel Admin
-Nova subaba **"Banners Promocionais"** dentro de `/admin/restaurant` (próxima a "Marketing"), incluindo:
-- Lista visual dos banners cadastrados (preview thumbnail).
-- Botão **"Adicionar banner"** (desabilitado se já houver 5 ativos, com aviso).
-- Por banner: upload de imagem (com `ImageUpload` existente, sugerindo 1200x450px ≤ 1MB), campo URL de destino opcional, título interno, switch ativo/inativo, botões reordenar (↑↓) e excluir.
-- Indicador "X de 5 banners ativos".
+---
 
-### Frontend (Cardápio)
-- Novo hook `useMenuBanners(restaurantId)` — fetch público dos banners ativos ordenados.
-- Novo componente `<PromoBannerCarousel />` usando `embla-carousel-react` (já instalado) + plugin `embla-carousel-autoplay`.
-- Renderizado em `PublicMenu.tsx` somente se houver ≥1 banner ativo e **não estiver em modo `dine_in`** (mesa não tem promo de delivery).
-- Lazy carregar imagens dos slides 2+ (`loading="lazy"`) para não impactar LCP. Slide 1 é eager.
-- Oculto se cardápio fechado? **Não** — banners continuam visíveis para divulgar promos futuras.
+### Parte 2: Cronômetro de escassez no checkout
 
-### Detalhes Técnicos
-- Validação de `link_url`: aceita `https://...` ou `/...` (caminho interno). Sanitização básica (sem `javascript:`).
-- Compressão de imagem no upload (já existe utilitário no projeto).
-- Skeleton durante o carregamento dos banners para evitar CLS.
-- Adicionar `embla-carousel-autoplay` ao `package.json` (plugin oficial, ~3KB).
+**Conceito:** Banner discreto no topo do checkout: "⏰ **Garante seu pedido agora [04:32]** — depois desse tempo seu carrinho pode expirar". Cronômetro de **5 minutos** que reinicia a cada vez que o usuário entra na página de checkout.
+
+**Comportamento:**
+
+- Persistir `checkout_timer_started_at_<restaurantId>` em `sessionStorage` (não localStorage — escassez só vale na sessão atual).
+- Ao montar o Checkout, se não existir ou se já passou >5min, criar novo timestamp.
+- Timer roda no client (setInterval 1s) calculando `5min - (now - started)`.
+- Quando chega a zero: muda mensagem pra "⚠️ **Atenção:** seu carrinho pode ter sido reservado para outro cliente. Conclua agora!" (cor vermelha pulsante leve). **Não bloqueia checkout** — só pressiona psicologicamente. Bloquear seria furar o pé do restaurante.
+- Visual: barra horizontal no topo (acima do `ArrowLeft` voltar), 40px de altura, fundo `primaryColor` com 8% opacity, ícone Clock + texto + tempo em mono bold. Em mobile fica sticky.
+- Pode ser desligado por uma flag (constante no arquivo) caso o restaurante decida desativar — sem painel admin nesse primeiro release pra manter escopo enxuto.
+
+**Implementação:**
+
+- Novo componente `src/components/menu/CheckoutScarcityTimer.tsx` com toda a lógica (estado, sessionStorage, formatação mm:ss).
+- Inserir em `Checkout.tsx` no topo do conteúdo principal (acima do título "Finalizar Pedido").
+
+---
 
 ### Arquivos
+
 **Novos:**
-- `src/hooks/useMenuBanners.ts`
-- `src/components/menu/PromoBannerCarousel.tsx`
-- `src/components/admin/MenuBannersTab.tsx`
-- `src/components/admin/MenuBannerDialog.tsx`
-- Migration: `create_menu_banners_table` (tabela + RLS + trigger limite 5)
+
+- `src/hooks/useUpsellSuggestions.ts`
+- `src/components/menu/UpsellSuggestions.tsx`
+- `src/components/menu/CheckoutScarcityTimer.tsx`
 
 **Modificados:**
-- `src/pages/PublicMenu.tsx` — inserir `<PromoBannerCarousel />` após o toggle delivery/pickup.
-- `src/pages/admin/Restaurant.tsx` — adicionar nova aba "Banners".
-- `package.json` — `embla-carousel-autoplay`.
 
+- `src/components/menu/CartSidebar.tsx` — inserir `<UpsellSuggestions />` antes do footer.
+- `src/pages/Checkout.tsx` — inserir `<CheckoutScarcityTimer />` no topo e `<UpsellSuggestions />` antes do cupom.
+
+**Sem mudanças:** banco, RLS, edge functions. Tudo client-side, usando dados já carregados.
+
+---
+
+### Pontos de atenção
+
+- **Performance:** sugestões reusam o cache do `usePublicMenuData` — zero queries novas.
+- **Multi-tenant:** sugestões são sempre do `restaurantId` atual (já filtrado pelo hook).
+- **UX:** o "1-clique" só funciona pra produtos sem opções; com opções abre o modal pra evitar pedidos com configuração padrão errada.
+- **Mobile:** carrossel com peek + scroll horizontal nativo (touch friendly).

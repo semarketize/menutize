@@ -640,6 +640,27 @@ export type Database = {
         }
         Relationships: []
       }
+      menu_banner_clicks: {
+        Row: {
+          banner_id: string
+          created_at: string
+          id: string
+          restaurant_id: string
+        }
+        Insert: {
+          banner_id: string
+          created_at?: string
+          id?: string
+          restaurant_id: string
+        }
+        Update: {
+          banner_id?: string
+          created_at?: string
+          id?: string
+          restaurant_id?: string
+        }
+        Relationships: []
+      }
       menu_banners: {
         Row: {
           created_at: string

@@ -14,7 +14,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -230,6 +231,7 @@ export default function Restaurant() {
               <TabsTrigger value="loyalty" className="gap-1.5 shrink-0"><Gift className="h-4 w-4" /> Fidelidade</TabsTrigger>
               <TabsTrigger value="printer" className="gap-1.5 shrink-0"><Printer className="h-4 w-4" /> Impressora</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
+              <TabsTrigger value="domain" className="gap-1.5 shrink-0"><Globe className="h-4 w-4" /> Domínio</TabsTrigger>
             </TabsList>
 
             {/* GENERAL TAB */}
@@ -347,6 +349,26 @@ export default function Restaurant() {
 
             {/* PAYMENT TAB */}
             <TabsContent value="payment" className="space-y-6 mt-6">
+              <Card className="border-dashed border-primary/30 bg-primary/5">
+                <CardHeader>
+                  <div className="flex items-start gap-3">
+                    <div className="rounded-xl bg-primary/10 p-2.5 text-primary ring-1 ring-primary/20">
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <CardTitle className="text-base">Pagamentos online dentro do app</CardTitle>
+                        <Badge variant="secondary" className="text-[10px] h-5">Em breve</Badge>
+                      </div>
+                      <CardDescription>
+                        Em breve seus clientes poderão pagar PIX e cartão direto no checkout, sem maquininha.
+                        Estamos construindo a integração para liberar nas próximas semanas.
+                      </CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+              </Card>
+
               <Card>
                 <CardHeader>
                   <CardTitle>Formas de Pagamento</CardTitle>

@@ -252,14 +252,17 @@ Deno.serve(async (req) => {
       payment_method_id: body.payment_method_id,
       external_reference: order.id,
       statement_descriptor: "MENUTIZE",
+      notification_url: `${SUPABASE_URL}/functions/v1/mercadopago-webhook`,
       payer: payerObj,
       additional_info: additionalInfo,
+      metadata: {
+        order_number: String(order.order_number),
+        restaurant_id: order.restaurant_id,
+        source: "menutize_checkout",
+        ...(body.device_id ? { device_id: body.device_id } : {}),
+      },
     };
     if (body.issuer_id) paymentPayload.issuer_id = body.issuer_id;
-    // Device fingerprint do MP — fator que mais reduz cc_rejected_high_risk
-    if (body.device_id) {
-      paymentPayload.metadata = { device_id: body.device_id };
-    }
 
     const idempotencyKey = `card-${order.id}-${Date.now()}`;
     const payment = await mpFetch("/v1/payments", {

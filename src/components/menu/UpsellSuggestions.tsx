@@ -29,6 +29,25 @@ export function UpsellSuggestions({ onAdded }: Props) {
   const [modalProduct, setModalProduct] = useState<Product | null>(null);
   // Track item count when modal opens; if it grows after closing, fire onAdded.
   const itemCountAtOpenRef = useRef<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [atEnd, setAtEnd] = useState(false);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      setAtEnd(maxScroll <= 0 || el.scrollLeft >= maxScroll - 4);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, [suggestions.length]);
 
   // Detect successful add via modal (item count increased while modal was open)
   useEffect(() => {
@@ -67,10 +86,12 @@ export function UpsellSuggestions({ onAdded }: Props) {
         <div className="px-1">
           <h3 className="text-sm font-semibold text-foreground">Sugestões para você:</h3>
         </div>
-        <div
-          className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory"
-          style={{ scrollbarWidth: "none" }}
-        >
+        <div className="relative">
+          <div
+            ref={scrollRef}
+            className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory"
+            style={{ scrollbarWidth: "none" }}
+          >
           {suggestions.map(({ product, isOnSale }) => {
             const price = isOnSale && product.sale_price != null ? product.sale_price : product.price;
             const needsOptions = hasOptions(product);
@@ -127,6 +148,11 @@ export function UpsellSuggestions({ onAdded }: Props) {
               </button>
             );
           })}
+          </div>
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute right-0 top-0 bottom-2 w-10 bg-gradient-to-l from-background to-transparent transition-opacity duration-200 ${atEnd ? "opacity-0" : "opacity-100"}`}
+          />
         </div>
       </div>
 

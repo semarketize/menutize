@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Sparkles, Plus, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
 import { useUpsellSuggestions } from "@/hooks/useUpsellSuggestions";
@@ -65,9 +64,8 @@ export function UpsellSuggestions({ onAdded }: Props) {
   return (
     <>
       <div className="space-y-2">
-        <div className="flex items-center gap-1.5 px-1">
-          <Sparkles className="h-4 w-4" style={{ color: primaryColor }} />
-          <h3 className="text-sm font-semibold text-foreground">Que tal adicionar?</h3>
+        <div className="px-1">
+          <h3 className="text-sm font-semibold text-foreground">Sugestões para você:</h3>
         </div>
         <div
           className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory"
@@ -76,7 +74,6 @@ export function UpsellSuggestions({ onAdded }: Props) {
           {suggestions.map(({ product, isOnSale }) => {
             const price = isOnSale && product.sale_price != null ? product.sale_price : product.price;
             const needsOptions = hasOptions(product);
-            const ActionIcon = needsOptions ? Settings2 : Plus;
             const ariaLabel = needsOptions
               ? `Escolher opções de ${product.name}`
               : `Adicionar ${product.name}`;
@@ -106,15 +103,8 @@ export function UpsellSuggestions({ onAdded }: Props) {
                       Oferta
                     </span>
                   )}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-1.5 right-1.5 h-8 w-8 rounded-full flex items-center justify-center text-white shadow-md"
-                    style={{ backgroundColor: primaryColor }}
-                  >
-                    <ActionIcon className="h-4 w-4" />
-                  </span>
                 </div>
-                <div className="p-2 space-y-0.5">
+                <div className="p-2 space-y-1">
                   <p className="text-xs font-medium text-foreground line-clamp-2 leading-tight min-h-[2rem]">
                     {product.name}
                   </p>
@@ -126,6 +116,13 @@ export function UpsellSuggestions({ onAdded }: Props) {
                     )}
                     {fmt(price)}
                   </p>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none mt-1 flex h-8 w-full items-center justify-center rounded-md text-xs font-semibold text-white"
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    Adicionar
+                  </span>
                 </div>
               </button>
             );

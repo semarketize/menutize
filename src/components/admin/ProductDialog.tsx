@@ -328,12 +328,6 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                         <FormLabel>Destaque</FormLabel>
                       </FormItem>
                     )} />
-                    <FormField control={form.control} name="is_combo" render={({ field }) => (
-                      <FormItem className="flex items-center gap-2 space-y-0">
-                        <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
-                        <FormLabel>É combo</FormLabel>
-                      </FormItem>
-                    )} />
                     <FormField control={form.control} name="is_active" render={({ field }) => (
                       <FormItem className="flex items-center gap-2 space-y-0">
                         <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
@@ -341,6 +335,47 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                       </FormItem>
                     )} />
                   </div>
+
+                  {/* É combo — bloco destacado com descrição */}
+                  <FormField control={form.control} name="is_combo" render={({ field }) => (
+                    <FormItem className="rounded-lg border p-4 space-y-0">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1">
+                          <FormLabel className="flex items-center gap-2 text-base">
+                            <Package className="h-4 w-4" />
+                            Este produto é um combo
+                          </FormLabel>
+                          <FormDescription className="mt-1">
+                            Combos permitem que o cliente monte o pedido escolhendo entre vários produtos
+                            (ex: 1 lanche + 1 bebida + 1 acompanhamento).
+                          </FormDescription>
+                        </div>
+                        <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+                      </div>
+                    </FormItem>
+                  )} />
+                  {isCombo && (
+                    <Alert className="border-primary/40 bg-primary/5">
+                      <AlertCircle className="h-4 w-4 text-primary" />
+                      <AlertDescription className="flex items-center justify-between gap-3 pl-1">
+                        <span className="text-sm">
+                          {comboNeedsConfig
+                            ? "Agora configure os grupos do combo para que o cliente possa montar o pedido."
+                            : `${comboGroupsWatch.length} grupo(s) configurado(s).`}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={comboNeedsConfig ? "default" : "outline"}
+                          onClick={() => setActiveTab("combo")}
+                          className="gap-1 shrink-0"
+                        >
+                          {comboNeedsConfig ? "Configurar agora" : "Editar"}
+                          <ArrowRight className="h-3 w-3" />
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
                 </TabsContent>
 
                 {/* PROMO TAB */}

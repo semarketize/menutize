@@ -58,12 +58,11 @@ export function useUpsellSuggestions(
         .filter(Boolean) as string[],
     );
 
-    // Eligible products
+    // Eligible products (combos allowed — ProductModal supports them)
     const eligible = products.filter((p) => {
       if (cartProductIds.has(p.id)) return false;
       if (p.is_paused) return false;
       if (p.is_active === false) return false;
-      if (p.is_combo) return false;
       if (p.stock_enabled && (p.stock_quantity ?? 0) <= 0) return false;
       return true;
     });

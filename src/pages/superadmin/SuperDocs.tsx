@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileText, ChevronRight, CreditCard, Search } from "lucide-react";
+import { FileText, ChevronRight, CreditCard, Search, MessageCircle, Globe } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { ASAAS_VS_PAGARME_DOC } from "@/docs/asaas-vs-pagarme";
+import { AUTOMACOES_WHATSAPP_API_DOC } from "@/docs/automacoes-whatsapp-api";
+import { DOMINIO_PERSONALIZADO_DOC } from "@/docs/dominio-personalizado";
 
 type Doc = {
   id: string;
@@ -30,6 +32,28 @@ const DOCS: Doc[] = [
     updatedAt: "2026-04-17",
     icon: CreditCard,
     content: ASAAS_VS_PAGARME_DOC,
+  },
+  {
+    id: "automacoes-whatsapp-api",
+    title: "Automações via WhatsApp Cloud API",
+    description:
+      "Migração das automações de CRM (hoje wa.me manuais) para a API oficial da Meta, com fila, tracking de entrega e chat bidirecional. Roadmap em 4 fases.",
+    category: "Automações",
+    status: "planejamento",
+    updatedAt: "2026-04-17",
+    icon: MessageCircle,
+    content: AUTOMACOES_WHATSAPP_API_DOC,
+  },
+  {
+    id: "dominio-personalizado",
+    title: "Domínio Personalizado por Restaurante",
+    description:
+      "Permitir que cada restaurante conecte um domínio próprio (raiz ou subdomínio) ao cardápio, com SSL automático via Cloudflare for SaaS. Roadmap em 3 fases.",
+    category: "Infraestrutura",
+    status: "planejamento",
+    updatedAt: "2026-04-17",
+    icon: Globe,
+    content: DOMINIO_PERSONALIZADO_DOC,
   },
 ];
 

@@ -23,7 +23,7 @@ Todas com `verify_jwt = false` em `supabase/config.toml`:
 | `mercadopago-create-card-payment` | **LEGADO** — cria preferência Checkout Pro. Mantida por idempotência de pedidos antigos, não é mais chamada pelo checkout. |
 | `mercadopago-public-key` | Retorna a `MERCADOPAGO_PUBLIC_KEY` para o frontend inicializar o SDK do Brick. |
 | `mercadopago-check-payment` | Polling de status. PIX consulta `/v1/payments/{id}`, cartão usa `/v1/payments/search?external_reference=`. |
-| `mercadopago-webhook` | Recebe notificações MP, valida HMAC se `MERCADOPAGO_WEBHOOK_SECRET` setado, atualiza `orders` e loga em `mp_webhooks_log`. HMAC pode estar desativado se a chave secreta do MP não estiver disponível. |
+| `mercadopago-webhook` | Recebe notificações MP. Responde **200 OK imediato** via `EdgeRuntime.waitUntil` (MP exige <22s). HMAC SHA-256 **obrigatório** quando `MERCADOPAGO_WEBHOOK_SECRET` está setada — rejeita com 401 se inválido. Atualiza `orders` e loga em `mp_webhooks_log`. |
 
 ## Secrets necessários
 - `MERCADOPAGO_PUBLIC_KEY` — `APP_USR-...` (produção) ou `TEST-...` (sandbox). Exposta pro frontend via edge function `mercadopago-public-key`.

@@ -1,80 +1,67 @@
 
 
-## Diagnóstico
+## Resposta: o que fazer no painel do Mercado Pago pra reduzir recusas
 
-O erro `cc_rejected_high_risk` vem do **anti-fraude do Mercado Pago**, não do banco emissor. O MP analisa cada transação e atribui um score de risco. Quando os dados enviados são pobres ou inconsistentes, o score sobe e o pagamento é recusado mesmo com cartão válido.
+Não é mudança de código — é configuração na sua conta MP. Aqui vai o checklist em ordem de impacto:
 
-Olhando o `mercadopago-create-card-token-payment/index.ts`, o `payer` que mandamos hoje é **mínimo demais**:
+### 1. Conta verificada e dados completos (crítico)
+No painel MP → **Seu perfil** → **Dados da conta**:
+- CNPJ/CPF do titular validado
+- Razão social, MCC (categoria do negócio = "Restaurantes / Food delivery" — código 5812)
+- Endereço comercial completo
+- Telefone validado
+- Conta bancária verificada pra recebimento
 
-```ts
-payer: {
-  email,                          // muitas vezes gerado fake: cliente_xxx@marketize.app
-  identification: { CPF }         // só CPF
-}
-```
+Conta "incompleta" tem score de risco mais alto por padrão.
 
-Faltam: nome do titular, sobrenome, telefone, endereço completo, dados do item, IP do cliente, e `device_id` (fingerprint do dispositivo — **fator que mais reduz risco**).
+### 2. Configurar regras anti-fraude (Prevenção de Fraudes)
+Painel MP → **Sua empresa** → **Prevenção de fraudes** (ou "Gerenciar riscos"):
+- Ative **"Recomendações automáticas"** (deixa o MP ajustar regras pelo seu histórico)
+- Em **"Regras personalizadas"**, evite criar regras restritivas demais (ex: bloquear todo cartão acima de X). Comece sem regras e deixe o MP aprender.
+- Se você tem muitos pedidos do mesmo CEP/região, crie uma regra de **"Aceitar"** pra essa região — sinaliza pro MP que é zona segura.
 
-## O que vou implementar
+### 3. Webhooks ativos (você já tem, mas confirma)
+Painel MP → **Suas integrações** → seu app → **Webhooks**:
+- URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/mercadopago-webhook`
+- Eventos marcados: **`payment`** (obrigatório). Pode marcar `merchant_order` também.
+- Modo: **Produção** (não Test)
 
-### 1. Device ID (MP Device Fingerprint) — maior impacto
-Adicionar o script oficial do MP no `index.html`:
-```html
-<script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
-```
-Ele gera automaticamente `window.MP_DEVICE_SESSION_ID`. Capturamos no `CardPayment.tsx` e enviamos como header `X-meli-session-id` na chamada da edge function. **Isso sozinho costuma derrubar 30-50% das recusas por high_risk.**
+Webhook funcionando = MP entende que você acompanha as transações = score melhor.
 
-### 2. Enriquecer o `payer` na edge function
-Mandar pro MP tudo que o pedido já tem:
-```ts
-payer: {
-  email: <email real do cliente, não fake>,
-  first_name, last_name,           // separar customer_name
-  identification: { CPF },
-  phone: { area_code, number },    // do customer_phone
-  address: {                        // do delivery_address
-    zip_code, street_name, street_number, neighborhood, city, federal_unit
-  }
-}
-```
+### 4. Domínio cadastrado / Branding
+Painel MP → **Suas integrações** → seu app → **Configurações**:
+- **URL do site**: cadastra `https://tasty-tables-now.lovable.app` (ou seu domínio próprio)
+- **URL de redirecionamento (back_urls)**: mesmo domínio
+- **Logo da loja**: faz upload — aparece no extrato do cliente e reduz chargeback
 
-### 3. Adicionar `additional_info` ao payment
-Campo que o MP usa fortemente no scoring:
-```ts
-additional_info: {
-  items: [{ id, title, quantity, unit_price }],   // do order.items
-  payer: { first_name, last_name, phone, address, registration_date },
-  shipments: { receiver_address: { ... } }       // se for delivery
-}
-```
+Domínio "fantasma" / sem branding = MP trata como app suspeito.
 
-### 4. Encaminhar IP real do cliente
-Capturar do header `x-forwarded-for` na edge e mandar em `X-Forwarded-For` na chamada do MP. MP usa IP pra geolocalização e detecção de proxies.
+### 5. Modo de produção, não Sandbox
+Confere que `MERCADOPAGO_ENVIRONMENT=production` e que as chaves são `APP_USR-...` (não `TEST-...`). Sandbox tem regras de risco totalmente diferentes e simula recusas.
 
-### 5. Email de fallback mais "limpo"
-Se o cliente não tem email, em vez de `cliente_xxx@marketize.app`, usar formato baseado no nome+telefone — ainda fake, mas com domínio que parece menos genérico. Ainda melhor: **pedir email opcional no checkout de cartão** (1 campo a mais).
+### 6. Histórico de volume (tempo)
+O score do MP **melhora com volume aprovado**. Conta nova ou com poucas transações → MP é mais conservador. Não tem atalho aqui — quanto mais você processar com sucesso, mais o score sobe. Por isso PIX é seu aliado: cada PIX aprovado conta pro histórico da loja.
 
-### 6. UX no frontend
-- Quando vier `cc_rejected_high_risk`, exibir mensagem específica: "O Mercado Pago bloqueou a transação por análise de risco. Tente outro cartão ou pague com PIX."
-- Botão direto pra "Pagar com PIX" como fallback (já temos a função pronta).
+### 7. Ativar 3DS 2.0 (autenticação reforçada)
+Painel MP → **Suas integrações** → **Configurações de pagamento** → **Autenticação 3DS**:
+- Ative **"3DS quando recomendado"** (não "obrigatório")
+- Quando o MP detectar risco, em vez de **recusar**, ele pede pro cliente confirmar no app do banco (biometria/senha). Isso **converte recusas em aprovações**.
 
-## Arquivos a alterar
+Requer um pequeno ajuste no código (Card Brick suporta nativamente — é só passar `payment.processing_mode = "aggregator"` e habilitar 3DS na inicialização). Posso implementar se você quiser.
 
-| Arquivo | Mudança |
+### 8. Solicitar revisão manual de score
+Se você já tem volume e ainda está com taxa alta de `high_risk`, abre chamado em:
+**Painel MP → Ajuda → Falar com vendas/suporte técnico** → pede "revisão do perfil de risco da minha conta de cobrança". Eles ajustam manualmente o threshold da sua loja.
+
+---
+
+## O que eu posso fazer no código (se quiser)
+
+| Ação | Impacto extra |
 |---|---|
-| `index.html` | Adicionar `<script src="https://www.mercadopago.com/v2/security.js" view="checkout">` |
-| `src/pages/CardPayment.tsx` | Capturar `MP_DEVICE_SESSION_ID`, enviar payload completo (nome, telefone, endereço, email real do pedido), exibir CTA "Pagar com PIX" em caso de high_risk |
-| `supabase/functions/mercadopago-create-card-token-payment/index.ts` | Enriquecer `payer`, adicionar `additional_info`, encaminhar IP via header, aceitar `device_id` no body |
+| Habilitar **3DS 2.0** no Card Brick | Alto — converte recusa em desafio biométrico |
+| Pedir **email opcional** no checkout antes do cartão | Médio — email real > fallback |
+| Salvar **CPF do pedido anterior** do mesmo telefone (recorrência) | Médio — MP valoriza cliente recorrente |
 
-## Tabela de impacto esperado
-
-| Mudança | Impacto na taxa de aprovação |
-|---|---|
-| Device ID | Alto (30-50%) |
-| `additional_info.items` + `payer` completo | Alto |
-| IP real do cliente | Médio |
-| Email real (não fake) | Médio |
-| Endereço no `payer` | Médio |
-
-Sem mudanças no banco. Sem novos secrets.
+Me diz se quer que eu implemente o 3DS 2.0 ou o campo de email — esses dois são os de maior retorno do lado do código. O resto é só configurar na sua conta MP.
 

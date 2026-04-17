@@ -23,6 +23,8 @@ export function MenuBannersTab() {
   const { restaurant } = useRestaurant();
   const restaurantId = restaurant?.id;
   const { list, update, remove, reorder, activeCount } = useMenuBanners(restaurantId);
+  const { products } = useProducts();
+  const productMap = new Map((products as any[]).map((p) => [p.id, p]));
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<MenuBanner | null>(null);

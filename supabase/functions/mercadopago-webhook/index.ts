@@ -37,23 +37,33 @@ function mapStatus(mpStatus: string): { payment_status: string; order_status?: s
   }
 }
 
-// Validação HMAC do webhook (quando MP_WEBHOOK_SECRET estiver configurado)
-async function verifySignature(req: Request, dataId: string): Promise<boolean> {
-  if (!MP_WEBHOOK_SECRET) return true; // Não configurado ainda — aceita
+// Validação HMAC do webhook conforme docs do Mercado Pago.
+// Manifest oficial: id:<DATA_ID_LOWER>;request-id:<X_REQUEST_ID>;ts:<TS>;
+async function verifySignature(req: Request, dataId: string, url: URL): Promise<boolean> {
+  if (!MP_WEBHOOK_SECRET) return true; // segredo não configurado — aceita
   const xSignature = req.headers.get("x-signature") || "";
   const xRequestId = req.headers.get("x-request-id") || "";
   if (!xSignature || !xRequestId) return false;
 
-  const parts = xSignature.split(",").reduce((acc: any, p) => {
-    const [k, v] = p.split("=");
-    if (k && v) acc[k.trim()] = v.trim();
+  const parts = xSignature.split(",").reduce((acc: Record<string, string>, p) => {
+    const idx = p.indexOf("=");
+    if (idx > 0) {
+      const k = p.slice(0, idx).trim();
+      const v = p.slice(idx + 1).trim();
+      if (k && v) acc[k] = v;
+    }
     return acc;
   }, {});
   const ts = parts.ts;
   const v1 = parts.v1;
   if (!ts || !v1) return false;
 
-  const manifest = `id:${dataId};request-id:${xRequestId};ts:${ts};`;
+  // MP exige data.id em minúsculas. Aceita também ?data.id= da query como fallback.
+  const queryId = url.searchParams.get("data.id") || url.searchParams.get("id") || "";
+  const idForManifest = (dataId || queryId).toLowerCase();
+  if (!idForManifest) return false;
+
+  const manifest = `id:${idForManifest};request-id:${xRequestId};ts:${ts};`;
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
@@ -66,7 +76,11 @@ async function verifySignature(req: Request, dataId: string): Promise<boolean> {
   const hex = Array.from(new Uint8Array(sig))
     .map(b => b.toString(16).padStart(2, "0"))
     .join("");
-  return hex === v1;
+
+  if (hex.length !== v1.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ v1.charCodeAt(i);
+  return diff === 0;
 }
 
 Deno.serve(async (req) => {

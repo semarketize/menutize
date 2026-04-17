@@ -1,55 +1,43 @@
 
 
-## Corrigir RLS de upload de imagens (todos os tipos)
+## Tornar o "É combo" funcional e auto-explicativo
 
-### Causa raiz
-A política RLS do bucket `restaurant-assets` exige que **o primeiro segmento do path seja o UUID do restaurante do usuário logado**:
+### O que já existe (e o usuário não está vendo)
+Quando o switch **É combo** é ativado no tab "Básico", uma aba extra **"Combo"** aparece silenciosamente no menu de tabs, com toda a infraestrutura de configuração (grupos, produtos do cardápio que compõem o combo, mín/máx de seleções). O `ProductModal` público também já consome `combo_groups` corretamente. **A funcionalidade existe — falha o feedback de UX.**
 
-```sql
--- INSERT/UPDATE/DELETE policies:
-WITH CHECK (storage.foldername(name)[1] IN (
-  SELECT id::text FROM restaurants WHERE owner_id = auth.uid()
-))
-```
+### Por que parece "não fazer nada"
+1. A tab nova aparece sem destaque visual nem animação — passa despercebida no meio das outras 4.
+2. O switch fica isolado entre "Destaque" e "Ativo", sem texto explicativo.
+3. Nenhum aviso/banner orienta "agora vá configurar o combo".
+4. Se o usuário salvar com `is_combo=true` mas sem `combo_groups`, o produto vira um combo "vazio" no cardápio público.
 
-Mas o componente `ImageUpload` está enviando arquivos como `products/abc.webp`, `logos/abc.webp`, `categories/abc.webp`, etc. — **sem o UUID do restaurante na frente**. Resultado: todos os uploads novos batem em `403 — new row violates row-level security policy`.
+### Solução (UX, sem mudar o backend)
 
-Os 3 arquivos antigos que existem com path `<restaurantId>/...` foram salvos por outro caminho (provavelmente código já corrigido em outros pontos ou inserts manuais). Os novos uploads via UI quebram.
+**1. Reorganizar o switch "É combo" no tab Básico:**
+- Tirar do meio dos toggles inline e colocar em um **bloco com borda** (igual ao bloco "Promoção ativa" no tab Promoção), com:
+  - Label: "Este produto é um combo"
+  - Descrição: "Combos permitem que o cliente monte o pedido escolhendo entre vários produtos (ex: 1 lanche + 1 bebida + 1 acompanhamento)."
+- Quando ativado, mostrar logo abaixo um **alerta verde** com botão: *"Configure os grupos do combo na aba 'Combo' →"* que ao clicar muda a tab ativa para "combo".
 
-### Solução
+**2. Destacar a tab "Combo" quando aparece:**
+- Adicionar ícone `Package` ao label da tab.
+- Aplicar uma classe destacada (ex: `data-[state=inactive]:text-primary data-[state=inactive]:font-semibold`) enquanto `is_combo=true && combo_groups.length === 0`, com um pequeno ponto animado pulsando ao lado, sinalizando "ação pendente".
 
-**Mudança única e centralizada no `ImageUpload.tsx`:**
+**3. Mensagem inicial dentro da tab "Combo":**
+- Se `combo_groups.length === 0`, exibir um **empty state** explicativo no topo:
+  > *"Crie pelo menos um grupo (ex: 'Escolha seu lanche'), defina quantos itens o cliente pode escolher e marque os produtos disponíveis para esse grupo. O preço do combo continua sendo o preço base do produto principal."*
+- Botão grande "Adicionar primeiro grupo" no centro, em vez do botão tímido no fim.
 
-1. Receber o `restaurantId` do contexto (`useRestaurant()`) automaticamente — sem mudar nenhum dos 7+ pontos de uso.
-2. Construir o path como `<restaurantId>/<folder>/<timestamp>-<rand>.<ext>`.
-3. Se não houver `restaurantId` (caso raro: tela de Profile/avatar do usuário, que não pertence a restaurante nenhum), **continuar suportando** — usar uma policy especial ou um bucket separado.
+**4. Validação ao salvar:**
+- Se `is_combo=true` e `combo_groups.length === 0`, mostrar toast de aviso: *"Combo sem grupos configurados. Adicione pelo menos um grupo na aba 'Combo' antes de salvar."* — e mudar a aba ativa para "combo" automaticamente. Não bloqueia o save (pode ser intencional rascunho), apenas avisa.
 
-### Casos especiais identificados
-
-- **Profile (avatar do usuário)** — `src/pages/admin/Profile.tsx`: o avatar é do **usuário**, não do restaurante. Vai dar 403 porque não há `restaurantId` adequado.
-  - **Decisão:** salvar avatar dentro do path do restaurante atual do usuário também (`<restaurantId>/avatars/...`). Faz sentido pois 1 user = 1 restaurante neste sistema, e a policy permite. Sem mudar bucket nem policy.
-
-- **Onboarding** — usuário ainda não tem `restaurantId` quando está criando o primeiro restaurante.
-  - **Verificar:** se o restaurante já foi criado antes do upload (fluxo atual) — caso sim, usar o id existente. Se o upload precisa rolar antes do restaurante existir, criar o restaurante primeiro com placeholder e depois fazer upload (precisa olhar o fluxo).
+**5. Badge "Combo" visível no card do produto público:**
+- Já existe badge "Combo" na listagem admin. Verificar se aparece também nos cards do cardápio público (`ProductCard.tsx`) — se não, adicionar uma badge sutil tipo "Monte seu combo".
 
 ### Arquivos a modificar
+- `src/components/admin/ProductDialog.tsx` — reorganizar switch, alerta CTA, destaque da tab, empty state da tab Combo, validação no submit.
+- `src/components/menu/ProductCard.tsx` — badge "Combo" no card público (verificar se já existe; adicionar se não).
 
-**Modificado:**
-- `src/components/ImageUpload.tsx` — usar `useRestaurant()` para prefixar o path com `<restaurantId>/`. Sem novas props necessárias para os callers.
-
-**Sem mudanças:**
-- Nenhum dos 7 componentes que usam `ImageUpload` precisa mudar (API se mantém compatível).
-- RLS do storage permanece como está (já é a correta e segura).
-- Não migra arquivos antigos — eles continuam acessíveis via SELECT público (`Anyone can view restaurant assets`).
-
-### Limpeza opcional (não bloqueante)
-- Os arquivos antigos órfãos em `logos/`, `banners/`, `products/`, `option-images/` (5 arquivos) continuam servindo via URL pública. Não removo nada para evitar quebrar imagens já cadastradas no banco.
-
-### Validação após fix
-- Upload de logo e banner em **Restaurante**.
-- Upload de imagem em **Categoria**.
-- Upload de imagem em **Produto** (principal + adicionais/opções).
-- Upload de banner em **Marketing → Banners**.
-- Upload de avatar em **Perfil**.
-- Verificar que imagens antigas continuam aparecendo.
+### Sem mudanças
+- Esquema do banco, RLS, hooks, modal público (`ProductModal` já lê combos corretamente).
 

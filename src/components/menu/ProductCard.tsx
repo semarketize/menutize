@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Percent } from "lucide-react";
+import { Percent, Package } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import { useMenuTheme } from "@/contexts/MenuThemeContext";
@@ -18,6 +18,7 @@ interface Props {
 function ProductCardImpl({ product, onClick, variant = "card", disabled, priority }: Props) {
   const { primaryColor } = useMenuTheme();
   const isOnSale = isSaleActiveToday(product);
+  const isCombo = !!(product as any).is_combo;
   const outOfStock = product.stock_enabled && (product.stock_quantity ?? 0) <= 0;
   const imgLoading = priority ? "eager" : "lazy";
   const imgFetchPriority = (priority ? "high" : "low") as "high" | "low";
@@ -77,6 +78,12 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
               <span className="text-[10px] font-bold uppercase">Oferta</span>
             </div>
           )}
+          {isCombo && !isOnSale && (
+            <div className="absolute top-1 left-1 bg-primary text-primary-foreground rounded-md px-1.5 py-0.5 flex items-center gap-0.5 shadow">
+              <Package className="h-2.5 w-2.5" />
+              <span className="text-[10px] font-bold uppercase">Combo</span>
+            </div>
+          )}
           {outOfStock && (
             <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
               <Badge variant="destructive" className="text-[10px]">Esgotado</Badge>
@@ -115,6 +122,12 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
           <div className="absolute top-1.5 left-1.5 bg-red-600 text-white rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md">
             <Percent className="h-3 w-3" />
             <span className="text-xs font-semibold uppercase">Oferta</span>
+          </div>
+        )}
+        {isCombo && !isOnSale && (
+          <div className="absolute top-1.5 left-1.5 bg-primary text-primary-foreground rounded-lg px-2.5 py-1 flex items-center gap-1 shadow-md">
+            <Package className="h-3 w-3" />
+            <span className="text-xs font-semibold uppercase">Combo</span>
           </div>
         )}
         {outOfStock && (
@@ -161,6 +174,7 @@ export const ProductCard = memo(ProductCardImpl, (prev, next) => {
     a.sale_always_active === b.sale_always_active &&
     a.is_featured === b.is_featured &&
     a.is_paused === b.is_paused &&
+    (a as any).is_combo === (b as any).is_combo &&
     a.stock_enabled === b.stock_enabled &&
     a.stock_quantity === b.stock_quantity &&
     a.category_id === b.category_id

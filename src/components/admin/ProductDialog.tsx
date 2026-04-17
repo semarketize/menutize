@@ -15,7 +15,8 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ImageUpload } from "@/components/ImageUpload";
-import { Loader2, Plus, Trash2, Package, Image as ImageIcon, Sparkles } from "lucide-react";
+import { Loader2, Plus, Trash2, Package, Image as ImageIcon, Sparkles, ArrowRight, AlertCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import type { Product } from "@/hooks/useProducts";
@@ -162,6 +163,16 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   };
 
   const onSubmit = async (values: FormValues) => {
+    // Validação: combo sem grupos configurados
+    if (values.is_combo && (!values.combo_groups || values.combo_groups.length === 0)) {
+      toast({
+        title: "Combo sem grupos configurados",
+        description: "Adicione pelo menos um grupo na aba 'Combo' antes de salvar.",
+        variant: "destructive",
+      });
+      setActiveTab("combo");
+      return;
+    }
     try {
       await onSave({
         ...(product ? { id: product.id } : {}),
@@ -192,6 +203,13 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
   const saleAlwaysActive = form.watch("sale_always_active");
   const stockEnabled = form.watch("stock_enabled");
   const isCombo = form.watch("is_combo");
+  const comboGroupsWatch = form.watch("combo_groups") || [];
+  const comboNeedsConfig = isCombo && comboGroupsWatch.length === 0;
+  const [activeTab, setActiveTab] = useState("basic");
+
+  useEffect(() => {
+    if (open) setActiveTab("basic");
+  }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -202,12 +220,23 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
         <ScrollArea className="max-h-[calc(90vh-8rem)]">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 px-6 pb-6">
-              <Tabs defaultValue="basic" className="w-full">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className={`grid w-full ${isCombo ? "grid-cols-5" : "grid-cols-4"}`}>
                   <TabsTrigger value="basic">Básico</TabsTrigger>
                   <TabsTrigger value="promo">Promoção</TabsTrigger>
                   <TabsTrigger value="options">Opções</TabsTrigger>
-                  {isCombo && <TabsTrigger value="combo">Combo</TabsTrigger>}
+                  {isCombo && (
+                    <TabsTrigger
+                      value="combo"
+                      className={comboNeedsConfig ? "data-[state=inactive]:text-primary data-[state=inactive]:font-semibold" : ""}
+                    >
+                      <Package className="h-3.5 w-3.5 mr-1" />
+                      Combo
+                      {comboNeedsConfig && (
+                        <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-primary animate-pulse" />
+                      )}
+                    </TabsTrigger>
+                  )}
                   <TabsTrigger value="stock">Estoque</TabsTrigger>
                 </TabsList>
 
@@ -299,12 +328,6 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                         <FormLabel>Destaque</FormLabel>
                       </FormItem>
                     )} />
-                    <FormField control={form.control} name="is_combo" render={({ field }) => (
-                      <FormItem className="flex items-center gap-2 space-y-0">
-                        <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
-                        <FormLabel>É combo</FormLabel>
-                      </FormItem>
-                    )} />
                     <FormField control={form.control} name="is_active" render={({ field }) => (
                       <FormItem className="flex items-center gap-2 space-y-0">
                         <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
@@ -312,6 +335,47 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                       </FormItem>
                     )} />
                   </div>
+
+                  {/* É combo — bloco destacado com descrição */}
+                  <FormField control={form.control} name="is_combo" render={({ field }) => (
+                    <FormItem className="rounded-lg border p-4 space-y-0">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1">
+                          <FormLabel className="flex items-center gap-2 text-base">
+                            <Package className="h-4 w-4" />
+                            Este produto é um combo
+                          </FormLabel>
+                          <FormDescription className="mt-1">
+                            Combos permitem que o cliente monte o pedido escolhendo entre vários produtos
+                            (ex: 1 lanche + 1 bebida + 1 acompanhamento).
+                          </FormDescription>
+                        </div>
+                        <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+                      </div>
+                    </FormItem>
+                  )} />
+                  {isCombo && (
+                    <Alert className="border-primary/40 bg-primary/5">
+                      <AlertCircle className="h-4 w-4 text-primary" />
+                      <AlertDescription className="flex items-center justify-between gap-3 pl-1">
+                        <span className="text-sm">
+                          {comboNeedsConfig
+                            ? "Agora configure os grupos do combo para que o cliente possa montar o pedido."
+                            : `${comboGroupsWatch.length} grupo(s) configurado(s).`}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={comboNeedsConfig ? "default" : "outline"}
+                          onClick={() => setActiveTab("combo")}
+                          className="gap-1 shrink-0"
+                        >
+                          {comboNeedsConfig ? "Configurar agora" : "Editar"}
+                          <ArrowRight className="h-3 w-3" />
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
                 </TabsContent>
 
                 {/* PROMO TAB */}
@@ -440,57 +504,83 @@ export function ProductDialog({ open, onOpenChange, product, categories, onSave,
                 {/* COMBO TAB */}
                 {isCombo && (
                   <TabsContent value="combo" className="space-y-4 mt-4">
-                    <p className="text-sm text-muted-foreground">
-                      Configure os grupos do combo. Cada grupo permite ao cliente escolher entre produtos do cardápio.
-                    </p>
-                    {comboGroupFields.map((groupField, groupIdx) => (
-                      <Card key={groupField.id}>
-                        <CardHeader className="pb-3">
-                          <div className="flex items-center justify-between">
-                            <CardTitle className="text-base flex items-center gap-2">
-                              <Package className="h-4 w-4" />
-                              Grupo {groupIdx + 1}
-                            </CardTitle>
-                            <Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => removeComboGroup(groupIdx)}>
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                          <FormField control={form.control} name={`combo_groups.${groupIdx}.name`} render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Nome do grupo</FormLabel>
-                              <FormControl><Input placeholder="Ex: Escolha seu lanche" {...field} /></FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )} />
-                          <div className="grid grid-cols-2 gap-3">
-                            <FormField control={form.control} name={`combo_groups.${groupIdx}.min`} render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Mín. seleções</FormLabel>
-                                <FormControl><Input type="number" min="1" {...field} /></FormControl>
-                              </FormItem>
-                            )} />
-                            <FormField control={form.control} name={`combo_groups.${groupIdx}.max`} render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Máx. seleções</FormLabel>
-                                <FormControl><Input type="number" min="1" {...field} /></FormControl>
-                              </FormItem>
-                            )} />
-                          </div>
-                          <Separator />
-                          <ComboProductSelector
-                            control={form.control}
-                            groupIdx={groupIdx}
-                            products={comboProductOptions}
-                            categories={categories}
-                          />
-                        </CardContent>
-                      </Card>
-                    ))}
-                    <Button type="button" variant="outline" className="w-full" onClick={() => addComboGroup({ name: "", min: 1, max: 1, product_ids: [] })}>
-                      <Plus className="h-4 w-4 mr-2" /> Adicionar grupo do combo
-                    </Button>
+                    {comboGroupFields.length === 0 ? (
+                      <div className="rounded-lg border-2 border-dashed border-primary/30 bg-primary/5 p-8 text-center space-y-4">
+                        <div className="mx-auto w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
+                          <Package className="h-7 w-7 text-primary" />
+                        </div>
+                        <div className="space-y-2 max-w-md mx-auto">
+                          <h3 className="font-semibold text-base">Configure os grupos do seu combo</h3>
+                          <p className="text-sm text-muted-foreground leading-relaxed">
+                            Crie pelo menos um grupo (ex: <strong>"Escolha seu lanche"</strong>), defina quantos itens
+                            o cliente pode escolher e marque os produtos disponíveis para esse grupo.
+                            O preço do combo continua sendo o preço base do produto principal.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="lg"
+                          onClick={() => addComboGroup({ name: "", min: 1, max: 1, product_ids: [] })}
+                          className="gap-2"
+                        >
+                          <Plus className="h-4 w-4" /> Adicionar primeiro grupo
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-sm text-muted-foreground">
+                          Configure os grupos do combo. Cada grupo permite ao cliente escolher entre produtos do cardápio.
+                        </p>
+                        {comboGroupFields.map((groupField, groupIdx) => (
+                          <Card key={groupField.id}>
+                            <CardHeader className="pb-3">
+                              <div className="flex items-center justify-between">
+                                <CardTitle className="text-base flex items-center gap-2">
+                                  <Package className="h-4 w-4" />
+                                  Grupo {groupIdx + 1}
+                                </CardTitle>
+                                <Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => removeComboGroup(groupIdx)}>
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </CardHeader>
+                            <CardContent className="space-y-3">
+                              <FormField control={form.control} name={`combo_groups.${groupIdx}.name`} render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Nome do grupo</FormLabel>
+                                  <FormControl><Input placeholder="Ex: Escolha seu lanche" {...field} /></FormControl>
+                                  <FormMessage />
+                                </FormItem>
+                              )} />
+                              <div className="grid grid-cols-2 gap-3">
+                                <FormField control={form.control} name={`combo_groups.${groupIdx}.min`} render={({ field }) => (
+                                  <FormItem>
+                                    <FormLabel>Mín. seleções</FormLabel>
+                                    <FormControl><Input type="number" min="1" {...field} /></FormControl>
+                                  </FormItem>
+                                )} />
+                                <FormField control={form.control} name={`combo_groups.${groupIdx}.max`} render={({ field }) => (
+                                  <FormItem>
+                                    <FormLabel>Máx. seleções</FormLabel>
+                                    <FormControl><Input type="number" min="1" {...field} /></FormControl>
+                                  </FormItem>
+                                )} />
+                              </div>
+                              <Separator />
+                              <ComboProductSelector
+                                control={form.control}
+                                groupIdx={groupIdx}
+                                products={comboProductOptions}
+                                categories={categories}
+                              />
+                            </CardContent>
+                          </Card>
+                        ))}
+                        <Button type="button" variant="outline" className="w-full" onClick={() => addComboGroup({ name: "", min: 1, max: 1, product_ids: [] })}>
+                          <Plus className="h-4 w-4 mr-2" /> Adicionar grupo do combo
+                        </Button>
+                      </>
+                    )}
                   </TabsContent>
                 )}
 

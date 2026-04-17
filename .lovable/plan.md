@@ -1,66 +1,75 @@
 
 
-## Plano: Roadmaps + Banners "Em Breve"
+O usuário quer reintroduzir o controle manual de abrir/fechar o restaurante, mas de forma que **conviva bem** com os horários automáticos (`working_hours`). Antes a gente removeu porque tinha bug + UI confusa. Agora a ideia é trazer de volta com semântica clara.
 
-### Parte 1 — Dois novos documentos no painel Super Admin
+## Diagnóstico
 
-Criar dois novos arquivos `.ts` em `src/docs/` (mesmo padrão do `asaas-vs-pagarme.ts`) e registrá-los no array `DOCS` em `src/pages/superadmin/SuperDocs.tsx`.
+Os campos `manually_closed` e `manually_opened` ainda existem no banco (tabela `restaurants`), só estão sendo ignorados no front. Não precisa migration. Só recolocar a UI + voltar a passar os campos pra função `isRestaurantOpen` (que já trata os 3 cenários: manual fechado > manual aberto > horário automático).
 
-**Doc A — `src/docs/automacoes-whatsapp-api.ts`**
-Roadmap completo da migração das automações de CRM (hoje via `wa.me` deep links manuais) para envio via API oficial. Conteúdo:
-- **Estado atual**: AutomationsTab abre WhatsApp Web em lote (1 a 1, com `await sleep(500)`), limite de 10 por execução, requer admin presente.
-- **Visão alvo**: disparo automático em background via API, sem intervenção humana, com tracking de entrega/leitura.
-- **Comparativo de provedores**: WhatsApp Cloud API (Meta oficial) vs Twilio vs Z-API/UltraMsg (não-oficial). Recomendação: Cloud API (oficial, gratuita até 1.000 conversas/mês, requer aprovação Meta Business).
-- **Pré-requisitos**: Meta Business verificada, número dedicado, aprovação de templates HSM (Highly Structured Messages).
-- **Arquitetura proposta**: edge function `send-whatsapp-template` + tabela `whatsapp_templates` + tabela `whatsapp_message_logs` (status: queued/sent/delivered/read/failed) + cron job (pg_cron) que processa fila a cada 5 min.
-- **Roadmap em 4 fases**: (1) infra + 1 template piloto "pedido confirmado", (2) migrar todas as automações de status para templates aprovados, (3) campanhas de CRM em massa via API, (4) chat bidirecional (receber respostas via webhook).
-- **Custos estimados**: 0,063 USD por conversa de marketing (Brasil), 0,008 USD por utility, free tier 1k/mês.
-- **Segurança**: tokens em Supabase Vault, webhook com HMAC SHA256, opt-out automático.
+## Proposta — 3 estados num único controle
 
-**Doc B — `src/docs/dominio-personalizado.ts`**
-Roadmap para permitir que cada restaurante conecte seu próprio domínio (`pizzariadojoao.com.br`) ao cardápio, em vez do `/menu/slug` atual. Conteúdo:
-- **Estado atual**: cardápio acessado via `app.menutize.com.br/menu/:slug`. Slug amigável já existe.
-- **Visão alvo**: restaurante aponta `cardapio.pizzariadojoao.com.br` (CNAME) ou `pizzariadojoao.com.br` (A record) → resolve direto no cardápio dele, com SSL automático.
-- **Arquitetura proposta**: 
-  - Tabela nova `restaurant_domains` (restaurant_id, hostname, status: pending/verifying/active/failed, ssl_issued_at, verification_token).
-  - Edge function `verify-domain` (DNS lookup + cria registro Cloudflare for SaaS / Vercel domain).
-  - Middleware no Vite/Vercel que detecta `Host` header → resolve `restaurant_id` via tabela → renderiza cardápio sem `/menu/slug`.
-  - Provedor de SSL: Cloudflare for SaaS (até 100 hostnames grátis) ou Vercel Domains API.
-- **Fluxo para o usuário**: Configurações → aba Domínio → digita hostname → mostra DNS instructions (CNAME para `cardapio.menutize.app`) → botão "Verificar" → status atualiza em tempo real.
-- **Roadmap em 3 fases**: (1) MVP só subdomínios via CNAME (mais simples, sem SSL wildcard), (2) domínios raiz com A record, (3) compra de domínio integrada.
-- **Custos**: Cloudflare for SaaS Free até 100 domínios; Enterprise SaaS R$2/mês por domínio acima.
-- **Riscos**: SEO (canonical tag), cookies (path), shared session entre subdomínios.
+Em vez de 2 switches confusos ("manualmente fechado" + "manualmente aberto"), um seletor único com **3 opções claras** na aba **Configurações → Horários** (topo do card):
 
-### Parte 2 — Banners "Em Breve" no painel admin
+| Estado | Comportamento |
+|---|---|
+| **Automático** (padrão) | Segue 100% os `working_hours` configurados |
+| **Forçar aberto** | Aceita pedidos mesmo fora do horário |
+| **Forçar fechado** | Bloqueia pedidos mesmo dentro do horário |
 
-**Local 1 — `src/pages/admin/Restaurant.tsx`, aba "Pagamento" (linha 348)**
-Adicionar um Card destacado **acima** do Card "Formas de Pagamento" existente, com:
-- Ícone `Sparkles` + Badge "Em breve"
-- Título: "Pagamentos online dentro do app"
-- Descrição: "Em breve seus clientes poderão pagar PIX e cartão direto no checkout, sem maquininha. Estamos construindo a integração para liberar nas próximas semanas."
-- Visual: borda dashed, fundo `bg-primary/5`, ícone em destaque.
+Visual: card destacado no topo dos horários, com badge de status atual ("Aberto agora" / "Fechado agora") e 3 botões pill. Mudança é instantânea (mutation otimista) — sem precisar clicar em "Salvar".
 
-**Local 2 — `src/pages/admin/Restaurant.tsx`, nova aba "Domínio"**
-Adicionar nova `TabsTrigger value="domain"` (com ícone `Globe`) entre Marketing e o final, e o `TabsContent` renderiza:
-- Card "Em breve" com mesmo padrão visual do banner de pagamentos.
-- Título: "Domínio personalizado"
-- Descrição: "Conecte seu próprio domínio (ex: cardapio.seurestaurante.com.br) ao seu cardápio. Recurso em desenvolvimento — em breve disponível para todos os planos."
-- Mock visual de como vai ficar (input desabilitado mostrando "seurestaurante.com.br" + botão "Verificar" desabilitado).
+## Implementação (mudanças mínimas)
 
-### Arquivos afetados
+### 1. `src/pages/admin/Restaurant.tsx` — aba "Horários"
+- Adicionar card **"Status do restaurante"** acima do `WorkingHoursEditor`.
+- 3 botões: Automático / Forçar aberto / Forçar fechado.
+- Mutation direta no `restaurants`: seta `manually_closed` e `manually_opened` (mutuamente exclusivos — só um pode ser `true` por vez; "Automático" zera os dois).
+- Mostrar status atual em tempo real usando `isRestaurantOpen`.
+- Aviso textual quando override está ativo: *"Você está forçando o status. Volte para Automático para usar os horários configurados."*
+
+### 2. Reativar leitura dos campos manuais no front (3 arquivos)
+Reverter a mudança que ignorava `manually_closed`/`manually_opened`:
+- `src/pages/PublicMenu.tsx` — passar os campos reais pra `isRestaurantOpen`.
+- `src/components/menu/RestaurantInfoSheet.tsx` — idem.
+- `src/components/AdminSidebar.tsx` — idem (mostra status no menu lateral).
+
+A função `src/lib/restaurant-hours.ts` **já trata** essa lógica corretamente (manual fechado tem prioridade > manual aberto > horários). Não precisa mexer.
+
+### 3. Cache invalidation
+Após a mutation, invalidar `["restaurant"]` e `["resolved-restaurant"]` para o cardápio público refletir na hora.
+
+## Arquivos afetados
 
 | Arquivo | Mudança |
 |---|---|
-| `src/docs/automacoes-whatsapp-api.ts` | **NOVO** — roadmap completo |
-| `src/docs/dominio-personalizado.ts` | **NOVO** — roadmap completo |
-| `src/pages/superadmin/SuperDocs.tsx` | Adicionar 2 entradas no array `DOCS` |
-| `src/pages/admin/Restaurant.tsx` | Banner "Em breve" na aba Pagamento + nova aba Domínio com banner |
+| `src/pages/admin/Restaurant.tsx` | Novo card de "Status do restaurante" no topo da aba Horários |
+| `src/pages/PublicMenu.tsx` | Voltar a passar `manually_closed`/`manually_opened` |
+| `src/components/menu/RestaurantInfoSheet.tsx` | Idem |
+| `src/components/AdminSidebar.tsx` | Idem |
 
-### O que NÃO muda
-- Schema do banco. RLS. Edge functions existentes. Fluxo de checkout atual. Automações WhatsApp atuais (continuam via `wa.me`). Slugs (continuam funcionando).
+## O que NÃO muda
+- Schema do banco (campos já existem).
+- `restaurant-hours.ts` (lógica já correta).
+- Working hours editor (continua igual).
+- RLS, edge functions, layout do cardápio.
 
-### Testes pós-implementação
-1. Super Admin → Documentação → ver 3 docs listados (Pagamento, Automações WhatsApp API, Domínio Personalizado), todos abrindo conteúdo formatado.
-2. Admin → Configurações → Pagamento → ver banner "Em breve" no topo, sem quebrar formas de pagamento atuais.
-3. Admin → Configurações → nova aba "Domínio" visível e clicável, mostrando banner "Em breve".
+## UX detalhada do card
+
+```
+┌─────────────────────────────────────────────┐
+│ Status do restaurante      [● Aberto agora] │
+│                                             │
+│ [Automático] [Forçar aberto] [Forçar fechado]│
+│                                             │
+│ Por padrão segue os horários abaixo.        │
+└─────────────────────────────────────────────┘
+```
+
+Quando override ativo, fundo do card muda pra âmbar com aviso explícito.
+
+## Testes pós-implementação
+1. Configurações → Horários → clicar "Forçar fechado" → cardápio público vira "Fechado" instantaneamente, mesmo dentro do horário.
+2. Clicar "Forçar aberto" → cardápio aceita pedidos fora do horário.
+3. Voltar pra "Automático" → status volta a seguir `working_hours`.
+4. Sidebar admin mostra status correto nos 3 modos.
 

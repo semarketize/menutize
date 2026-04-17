@@ -4,22 +4,22 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, Search, Loader2, Package, Clock } from "lucide-react";
+import { ArrowLeft, Search, Loader2, Package, Clock, Truck, Store, UtensilsCrossed } from "lucide-react";
 import { maskPhone } from "@/lib/masks";
 import { useResolvedRestaurant } from "@/hooks/useResolvedRestaurant";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
-const statusLabels: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "Pendente", variant: "secondary" },
-  confirmed: { label: "Confirmado", variant: "outline" },
-  preparing: { label: "Preparando", variant: "default" },
-  ready: { label: "Pronto", variant: "default" },
-  delivered: { label: "Entregue", variant: "secondary" },
-  cancelled: { label: "Cancelado", variant: "destructive" },
+const statusConfig: Record<string, { label: string; bg: string; color: string }> = {
+  pending: { label: "Pendente", bg: "#fef3c7", color: "#92400e" },
+  confirmed: { label: "Confirmado", bg: "#dbeafe", color: "#1e40af" },
+  preparing: { label: "Preparando", bg: "#fed7aa", color: "#9a3412" },
+  ready: { label: "Pronto", bg: "#ede9fe", color: "#5b21b6" },
+  out_for_delivery: { label: "A caminho", bg: "#cffafe", color: "#155e75" },
+  delivered: { label: "Entregue", bg: "#d1fae5", color: "#065f46" },
+  cancelled: { label: "Cancelado", bg: "#fee2e2", color: "#991b1b" },
 };
 
 interface RecentOrder {
@@ -37,6 +37,12 @@ interface OrderResult {
   created_at: string;
   order_type: string;
 }
+
+const orderTypeConfig: Record<string, { label: string; Icon: typeof Truck }> = {
+  delivery: { label: "Delivery", Icon: Truck },
+  pickup: { label: "Retirada", Icon: Store },
+  dine_in: { label: "Mesa", Icon: UtensilsCrossed },
+};
 
 export default function MyOrders() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
@@ -95,14 +101,10 @@ export default function MyOrders() {
   const formatDate = (d: string) =>
     new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-  const orderTypeLabels: Record<string, string> = {
-    delivery: "Delivery",
-    pickup: "Retirada",
-    dine_in: "Mesa",
-  };
-
   const renderOrder = (order: OrderResult) => {
-    const st = statusLabels[order.status] || statusLabels.pending;
+    const st = statusConfig[order.status] || statusConfig.pending;
+    const ot = orderTypeConfig[order.order_type] || { label: order.order_type, Icon: Package };
+    const TypeIcon = ot.Icon;
     return (
       <Link key={order.id} to={`/menu/${slugOrId}/pedido/${order.id}`}>
         <Card
@@ -110,24 +112,37 @@ export default function MyOrders() {
           onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${primaryColor}0d`; }}
           onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = ""; }}
         >
-          <CardContent className="py-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center shrink-0">
-                <Package className="h-5 w-5 text-muted-foreground" />
-              </div>
-              <div className="min-w-0">
-                <p className="font-semibold text-sm">Pedido #{order.order_number}</p>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock className="h-3 w-3" />
-                  <span>{formatDate(order.created_at)}</span>
-                  <span>•</span>
-                  <span>{orderTypeLabels[order.order_type] || order.order_type}</span>
+          <CardContent className="py-3.5 px-4 space-y-2">
+            {/* Linha 1: número + status badge */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="h-9 w-9 rounded-full bg-muted flex items-center justify-center shrink-0">
+                  <Package className="h-4.5 w-4.5 text-muted-foreground" style={{ width: 18, height: 18 }} />
                 </div>
+                <p className="font-semibold text-sm">Pedido #{order.order_number}</p>
+              </div>
+              <span
+                className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
+                style={{ backgroundColor: st.bg, color: st.color }}
+              >
+                {st.label}
+              </span>
+            </div>
+
+            {/* Linha 2: tipo + data */}
+            <div className="flex items-center justify-between text-xs text-muted-foreground pl-11">
+              <div className="flex items-center gap-1.5">
+                <TypeIcon className="h-3.5 w-3.5" />
+                <span>{ot.label}</span>
+                <span>•</span>
+                <Clock className="h-3 w-3" />
+                <span>{formatDate(order.created_at)}</span>
               </div>
             </div>
-            <div className="text-right shrink-0 space-y-1">
-              <Badge variant={st.variant} className="text-xs">{st.label}</Badge>
-              <p className="text-sm font-bold">{fmt(Number(order.total_amount))}</p>
+
+            {/* Linha 3: total */}
+            <div className="flex justify-end pl-11">
+              <p className="text-base font-bold text-green-700">{fmt(Number(order.total_amount))}</p>
             </div>
           </CardContent>
         </Card>

@@ -70,9 +70,9 @@ const paymentIcons: Record<string, React.ReactNode> = {
 };
 
 const paymentLabels: Record<string, string> = {
-  pix: "PIX (na entrega)",
-  credit_card: "Cartão (na entrega)",
-  debit_card: "Cartão (na entrega)",
+  pix: "PIX",
+  credit_card: "Cartão",
+  debit_card: "Cartão",
   cash: "Dinheiro",
   other: "Outro",
 };
@@ -817,6 +817,7 @@ export default function Checkout() {
                 <FormField control={form.control} name="payment_method" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Forma de pagamento *</FormLabel>
+                    <p className="text-xs text-muted-foreground -mt-1">Pago na entrega/retirada</p>
                     <FormControl>
                       <RadioGroup onValueChange={field.onChange} value={field.value} className="grid grid-cols-2 gap-2">
                         {availablePayments.map(({ value, label }) => (

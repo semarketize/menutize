@@ -157,13 +157,17 @@ function MenuContent() {
     <div className="min-h-screen pb-32 md:pb-24" style={{ backgroundColor: "#fafafa" }}>
       {/* Banner */}
       <div className="relative max-w-4xl mx-auto">
-        {restaurant.banner_url ? (
-          <div className="h-40 md:h-56 overflow-hidden">
-            <img src={restaurant.banner_url} alt="" className="w-full h-full object-cover" />
-          </div>
-        ) : (
-          <div className="h-32" style={{ background: `linear-gradient(to right, rgba(${hexToRgb(primaryColor)}, 0.15), rgba(${hexToRgb(primaryColor)}, 0.05))` }} />
-        )}
+        <div className="h-40 md:h-56 overflow-hidden" style={{ background: `linear-gradient(to right, rgba(${hexToRgb(primaryColor)}, 0.15), rgba(${hexToRgb(primaryColor)}, 0.05))` }}>
+          {restaurant.banner_url && (
+            <img
+              src={restaurant.banner_url}
+              alt=""
+              className="w-full h-full object-cover"
+              {...({ fetchpriority: "high" } as any)}
+              decoding="async"
+            />
+          )}
+        </div>
 
         {/* Status badge */}
         <div className="absolute top-3 right-3">
@@ -319,9 +323,9 @@ function MenuContent() {
             <h2 className="text-xl font-bold text-gray-800 mt-2 mb-4">Em Destaque</h2>
             <div className="overflow-x-auto scrollbar-hide snap-x">
               <div className="flex gap-4">
-                {featured.map((p) => (
+                {featured.map((p, idx) => (
                   <div key={p.id} className="flex-shrink-0 w-72 snap-start">
-                    <ProductCard product={p} variant="card" onClick={() => setSelectedProduct(p)} disabled={isClosed && !isDineIn} />
+                    <ProductCard product={p} variant="card" onClick={() => setSelectedProduct(p)} disabled={isClosed && !isDineIn} priority={idx < 2} />
                   </div>
                 ))}
               </div>

@@ -100,6 +100,15 @@ function ProductCardImpl({ product, onClick, variant = "card", disabled, priorit
               <span className="text-[10px] font-bold uppercase">Combo</span>
             </div>
           )}
+          {isNew && (
+            <div
+              className="absolute top-1 left-1 text-white rounded-md px-1.5 py-0.5 flex items-center gap-0.5 shadow"
+              style={{ backgroundColor: secondaryColor }}
+            >
+              <Sparkles className="h-2.5 w-2.5" />
+              <span className="text-[10px] font-bold uppercase">Novo</span>
+            </div>
+          )}
           {outOfStock && (
             <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
               <Badge variant="destructive" className="text-[10px]">Esgotado</Badge>

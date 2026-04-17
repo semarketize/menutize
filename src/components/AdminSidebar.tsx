@@ -87,9 +87,13 @@ export function AdminSidebar() {
 
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
 
-  // Status driven 100% by working_hours — legacy manually_* fields ignored.
+  // Manual override (fechado/aberto) tem prioridade sobre working_hours.
   const status = restaurant
-    ? isRestaurantOpen((restaurant.working_hours as any) || [], false, false)
+    ? isRestaurantOpen(
+        (restaurant.working_hours as any) || [],
+        restaurant.manually_closed,
+        restaurant.manually_opened,
+      )
     : null;
 
   const isOpen = status?.open ?? null;

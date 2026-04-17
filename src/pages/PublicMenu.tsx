@@ -135,10 +135,13 @@ function MenuContent() {
   const showAll = activeCategory === "__all__";
   const showFeatured = activeCategory === "__featured__";
 
-  // Status is driven 100% by working_hours. Legacy manually_closed/opened
-  // fields are intentionally ignored (the toggle UI was removed).
+  // Status: manual override (closed/opened) tem prioridade sobre working_hours.
   const openStatus = restaurant
-    ? isRestaurantOpen(restaurant.working_hours as any, false, false)
+    ? isRestaurantOpen(
+        restaurant.working_hours as any,
+        restaurant.manually_closed,
+        restaurant.manually_opened,
+      )
     : { open: true, manualOverride: false };
   const isClosed = !openStatus.open;
 

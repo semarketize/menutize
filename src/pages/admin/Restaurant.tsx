@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
+import { RestaurantStatusControl } from "@/components/admin/RestaurantStatusControl";
 import { DeliveryZonesEditor, type DeliveryZone } from "@/components/admin/DeliveryZonesEditor";
 import { PrinterSettings } from "@/components/admin/PrinterSettings";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
@@ -540,6 +541,14 @@ export default function Restaurant() {
 
             {/* HOURS TAB */}
             <TabsContent value="hours" className="space-y-6 mt-6">
+              {restaurant && (
+                <RestaurantStatusControl
+                  restaurantId={restaurant.id}
+                  workingHours={workingHours}
+                  manuallyClosed={!!restaurant.manually_closed}
+                  manuallyOpened={!!restaurant.manually_opened}
+                />
+              )}
               <WorkingHoursEditor value={workingHours} onChange={setWorkingHours} />
             </TabsContent>
 

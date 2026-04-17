@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileText, ChevronRight, CreditCard, Search, MessageCircle, Globe } from "lucide-react";
+import { FileText, ChevronRight, CreditCard, Search, MessageCircle, Globe, Building2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { ASAAS_VS_PAGARME_DOC } from "@/docs/asaas-vs-pagarme";
 import { AUTOMACOES_WHATSAPP_API_DOC } from "@/docs/automacoes-whatsapp-api";
 import { DOMINIO_PERSONALIZADO_DOC } from "@/docs/dominio-personalizado";
+import { MULTI_ESTABELECIMENTO_DOC } from "@/docs/multi-estabelecimento";
 
 type Doc = {
   id: string;
@@ -54,6 +55,17 @@ const DOCS: Doc[] = [
     updatedAt: "2026-04-17",
     icon: Globe,
     content: DOMINIO_PERSONALIZADO_DOC,
+  },
+  {
+    id: "multi-estabelecimento",
+    title: "Multi-Estabelecimento (Redes / Franquias)",
+    description:
+      "Suporte a redes/franquias: 1 organização → N estabelecimentos com cardápio, equipe, fidelidade e CRM unificados ou independentes. Roadmap em 4 fases.",
+    category: "Arquitetura",
+    status: "planejamento",
+    updatedAt: "2026-04-17",
+    icon: Building2,
+    content: MULTI_ESTABELECIMENTO_DOC,
   },
 ];
 

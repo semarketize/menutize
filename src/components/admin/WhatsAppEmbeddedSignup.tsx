@@ -55,6 +55,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
   const [config, setConfig] = useState<{ app_id: string; config_id: string; graph_version: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
+  const [diagnosticMessage, setDiagnosticMessage] = useState<string | null>(null);
   const sessionDataRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
 
   // Busca app_id + config_id da edge function pública

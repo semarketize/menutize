@@ -75,8 +75,15 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
           config_id: data.config_id,
           graph_version: data.graph_version || "v25.0",
         });
+        console.info("[WhatsApp Embedded Signup] Config carregada", {
+          origin: window.location.origin,
+          app_id: data.app_id,
+          config_id: data.config_id,
+          graph_version: data.graph_version || "v25.0",
+        });
         await loadFacebookSdk(data.app_id, data.graph_version || "v25.0");
       } catch (e: any) {
+        setDiagnosticMessage("Não foi possível carregar a configuração pública da Meta para este ambiente.");
         toast.error("Não foi possível carregar o conector da Meta: " + (e?.message || ""));
       } finally {
         if (mounted) setLoading(false);
@@ -90,7 +97,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
   // Listener do postMessage do Embedded Signup (carrega waba_id + phone_number_id)
   useEffect(() => {
     const handler = (event: MessageEvent) => {
-      if (!event.origin.includes("facebook.com")) return;
+      if (!event.origin.endsWith("facebook.com")) return;
       try {
         const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
         if (payload?.type !== "WA_EMBEDDED_SIGNUP") return;

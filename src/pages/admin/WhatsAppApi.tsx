@@ -28,7 +28,7 @@ export default function WhatsAppApi() {
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
-    exchangeCode, disconnect, syncTemplates, upsertStatusConfig,
+    exchangeCode, disconnect, syncTemplates, upsertStatusConfig, directConnect,
     isConnected,
   } = useWhatsAppIntegration();
 
@@ -101,6 +101,24 @@ export default function WhatsAppApi() {
             </div>
           ) : (
             <div className="space-y-4">
+              <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-4 space-y-3">
+                <p className="font-medium text-sm flex items-center gap-2">
+                  ⚡ Conexão rápida (token + IDs salvos nos secrets)
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Você já cadastrou <code className="bg-background px-1 rounded">WHATSAPP_TEMP_ACCESS_TOKEN</code>,{" "}
+                  <code className="bg-background px-1 rounded">WHATSAPP_WABA_ID</code> e{" "}
+                  <code className="bg-background px-1 rounded">WHATSAPP_PHONE_NUMBER_ID</code>. Clique abaixo para validar e conectar este restaurante.
+                </p>
+                <Button onClick={() => directConnect.mutate()} disabled={directConnect.isPending} className="w-full">
+                  <Plug className="h-4 w-4 mr-2" />
+                  {directConnect.isPending ? "Conectando…" : "Conectar com secrets salvos"}
+                </Button>
+                <p className="text-[11px] text-muted-foreground">
+                  ⚠️ Token de teste da Meta dura ~24h. Para produção, gere um <strong>token de longa duração</strong> em System Users → Generate Token.
+                </p>
+              </div>
+
               <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
                 <p className="font-medium">📋 Configuração do webhook na Meta</p>
                 <p className="text-muted-foreground">No painel Meta → WhatsApp → Configuration → Webhook, cole:</p>

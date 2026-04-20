@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const GRAPH_VERSION = Deno.env.get("META_GRAPH_API_VERSION") || "v21.0";
+    const GRAPH_VERSION = Deno.env.get("META_GRAPH_API_VERSION") || "v25.0";
 
     const ACCESS_TOKEN = Deno.env.get("WHATSAPP_TEMP_ACCESS_TOKEN");
     const WABA_ID = Deno.env.get("WHATSAPP_WABA_ID");

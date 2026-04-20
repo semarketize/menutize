@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { Button } from "@/components/ui/button";
@@ -10,8 +9,9 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, RefreshCw, Plug, Unplug, MessageSquare, AlertCircle, ExternalLink, Copy, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, RefreshCw, Unplug, MessageSquare, AlertCircle, Copy, CheckCircle2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { WhatsAppEmbeddedSignup } from "@/components/admin/WhatsAppEmbeddedSignup";
 
 const ORDER_STATUSES = [
   { key: "pending", label: "Pendente" },
@@ -28,27 +28,15 @@ export default function WhatsAppApi() {
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
-    exchangeCode, disconnect, syncTemplates, upsertStatusConfig, directConnect,
+    exchangeCode, disconnect, syncTemplates, upsertStatusConfig,
     isConnected,
   } = useWhatsAppIntegration();
-
-  const [code, setCode] = useState("");
-  const [wabaId, setWabaId] = useState("");
-  const [phoneId, setPhoneId] = useState("");
 
   const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/whatsapp-webhook`;
 
   const copy = (txt: string, label: string) => {
     navigator.clipboard.writeText(txt);
     toast.success(`${label} copiado!`);
-  };
-
-  const handleConnect = () => {
-    if (!code || !wabaId || !phoneId) {
-      toast.error("Preencha os 3 campos");
-      return;
-    }
-    exchangeCode.mutate({ code: code.trim(), waba_id: wabaId.trim(), phone_number_id: phoneId.trim() });
   };
 
   const getConfigForStatus = (status: string) =>
@@ -101,28 +89,39 @@ export default function WhatsAppApi() {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-4 space-y-3">
-                <p className="font-medium text-sm flex items-center gap-2">
-                  ⚡ Conexão rápida (token + IDs salvos nos secrets)
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Você já cadastrou <code className="bg-background px-1 rounded">WHATSAPP_TEMP_ACCESS_TOKEN</code>,{" "}
-                  <code className="bg-background px-1 rounded">WHATSAPP_WABA_ID</code> e{" "}
-                  <code className="bg-background px-1 rounded">WHATSAPP_PHONE_NUMBER_ID</code>. Clique abaixo para validar e conectar este restaurante.
-                </p>
-                <Button onClick={() => directConnect.mutate()} disabled={directConnect.isPending} className="w-full">
-                  <Plug className="h-4 w-4 mr-2" />
-                  {directConnect.isPending ? "Conectando…" : "Conectar com secrets salvos"}
-                </Button>
-                <p className="text-[11px] text-muted-foreground">
-                  ⚠️ Token de teste da Meta dura ~24h. Para produção, gere um <strong>token de longa duração</strong> em System Users → Generate Token.
-                </p>
+              <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-6 space-y-4 text-center">
+                <div className="space-y-1">
+                  <h3 className="font-semibold text-base">Conecte seu WhatsApp Business em 1 clique</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Faça login com Facebook, escolha o número e pronto. Sem códigos, sem tokens.
+                  </p>
+                </div>
+
+                <WhatsAppEmbeddedSignup
+                  isConnecting={exchangeCode.isPending}
+                  onConnected={(vars) => exchangeCode.mutate(vars)}
+                />
+
+                <div className="flex items-center justify-center gap-2 text-[11px] text-muted-foreground pt-1">
+                  <ShieldCheck className="h-3 w-3" />
+                  <span>Conexão oficial com a Meta · seus dados ficam protegidos</span>
+                </div>
               </div>
 
               <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
-                <p className="font-medium">📋 Configuração do webhook na Meta</p>
-                <p className="text-muted-foreground">No painel Meta → WhatsApp → Configuration → Webhook, cole:</p>
-                <div className="space-y-2 mt-2">
+                <p className="font-medium">💰 Quanto custa?</p>
+                <ul className="text-xs text-muted-foreground space-y-1 list-disc pl-4">
+                  <li><strong>Grátis:</strong> 1.000 conversas iniciadas pelo cliente por mês</li>
+                  <li><strong>Notificações de pedido</strong> (utility): ~R$ 0,05 por conversa</li>
+                  <li><strong>Mensagens de marketing:</strong> ~R$ 0,40 por conversa</li>
+                  <li>Cobrança feita <strong>direto pela Meta</strong> com seu cartão</li>
+                </ul>
+              </div>
+
+              <details className="rounded-lg border bg-muted/30 p-4 text-sm">
+                <summary className="font-medium cursor-pointer">📋 Configuração técnica do webhook (avançado)</summary>
+                <div className="mt-3 space-y-2">
+                  <p className="text-muted-foreground text-xs">No painel Meta → WhatsApp → Configuration → Webhook:</p>
                   <div>
                     <Label className="text-xs">Callback URL</Label>
                     <div className="flex gap-2 mt-1">
@@ -132,44 +131,14 @@ export default function WhatsAppApi() {
                   </div>
                   <div>
                     <Label className="text-xs">Verify Token</Label>
-                    <p className="text-xs text-muted-foreground">O mesmo que você salvou no secret <code className="bg-background px-1 rounded">META_WHATSAPP_WEBHOOK_VERIFY_TOKEN</code></p>
+                    <p className="text-xs text-muted-foreground">O mesmo que está no secret <code className="bg-background px-1 rounded">META_WHATSAPP_WEBHOOK_VERIFY_TOKEN</code></p>
                   </div>
                   <div>
                     <Label className="text-xs">Subscribe to fields</Label>
                     <p className="text-xs text-muted-foreground">Marque <code className="bg-background px-1 rounded">messages</code> e <code className="bg-background px-1 rounded">message_template_status_update</code></p>
                   </div>
                 </div>
-              </div>
-
-              <div className="rounded-lg border p-4 space-y-3">
-                <p className="font-medium text-sm">🔑 Conectar com Embedded Signup</p>
-                <p className="text-xs text-muted-foreground">
-                  Em produção, um botão "Login com Facebook" abre o popup da Meta. Por enquanto (modo dev), cole manualmente os valores que a Meta retorna após o signup:
-                </p>
-                <div className="space-y-2">
-                  <div>
-                    <Label htmlFor="code">Authorization Code</Label>
-                    <Input id="code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="AQB..." />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label htmlFor="waba">WABA ID</Label>
-                      <Input id="waba" value={wabaId} onChange={(e) => setWabaId(e.target.value)} placeholder="123456789012345" />
-                    </div>
-                    <div>
-                      <Label htmlFor="phone">Phone Number ID</Label>
-                      <Input id="phone" value={phoneId} onChange={(e) => setPhoneId(e.target.value)} placeholder="987654321098765" />
-                    </div>
-                  </div>
-                </div>
-                <Button onClick={handleConnect} disabled={exchangeCode.isPending} className="w-full">
-                  <Plug className="h-4 w-4 mr-2" />
-                  {exchangeCode.isPending ? "Conectando…" : "Conectar"}
-                </Button>
-                <a href="https://developers.facebook.com/docs/whatsapp/embedded-signup" target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline inline-flex items-center gap-1">
-                  Documentação Meta Embedded Signup <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
+              </details>
             </div>
           )}
         </CardContent>

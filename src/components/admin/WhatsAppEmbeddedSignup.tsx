@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+
+/**
+ * Botão "Conectar com Facebook" — abre o popup oficial do Embedded Signup da Meta.
+ * Quando o usuário conclui, o Facebook devolve um `code` + dispara um postMessage
+ * com `waba_id` + `phone_number_id`. Encaminhamos os 3 valores para a edge function
+ * `whatsapp-exchange-code` que troca por um access token de longa duração.
+ */
+
+declare global {
+  interface Window {
+    FB?: any;
+    fbAsyncInit?: () => void;
+  }
+}
+
+interface Props {
+  onConnected: (vars: { code: string; waba_id: string; phone_number_id: string }) => void;
+  isConnecting?: boolean;
+}
+
+let sdkLoadingPromise: Promise<void> | null = null;
+
+function loadFacebookSdk(appId: string, graphVersion: string): Promise<void> {
+  if (window.FB) return Promise.resolve();
+  if (sdkLoadingPromise) return sdkLoadingPromise;
+
+  sdkLoadingPromise = new Promise((resolve, reject) => {
+    window.fbAsyncInit = () => {
+      window.FB.init({
+        appId,
+        cookie: true,
+        xfbml: false,
+        version: graphVersion,
+      });
+      resolve();
+    };
+    const script = document.createElement("script");
+    script.src = "https://connect.facebook.net/en_US/sdk.js";
+    script.async = true;
+    script.defer = true;
+    script.crossOrigin = "anonymous";
+    script.onerror = () => reject(new Error("Falha ao carregar SDK do Facebook"));
+    document.body.appendChild(script);
+  });
+
+  return sdkLoadingPromise;
+}
+
+export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
+  const [config, setConfig] = useState<{ app_id: string; config_id: string; graph_version: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState(false);
+  const sessionDataRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
+
+  // Busca app_id + config_id da edge function pública
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("whatsapp-config", { body: {} });
+        if (error) throw error;
+        if (!mounted) return;
+        if (!data?.app_id || !data?.config_id) {
+          throw new Error("Configuração da Meta incompleta no servidor");
+        }
+        setConfig({
+          app_id: data.app_id,
+          config_id: data.config_id,
+          graph_version: data.graph_version || "v25.0",
+        });
+        await loadFacebookSdk(data.app_id, data.graph_version || "v25.0");
+      } catch (e: any) {
+        toast.error("Não foi possível carregar o conector da Meta: " + (e?.message || ""));
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Listener do postMessage do Embedded Signup (carrega waba_id + phone_number_id)
+  useEffect(() => {
+    const handler = (event: MessageEvent) => {
+      if (!event.origin.includes("facebook.com")) return;
+      try {
+        const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (payload?.type !== "WA_EMBEDDED_SIGNUP") return;
+        if (payload?.event === "FINISH" && payload?.data) {
+          sessionDataRef.current = {
+            waba_id: payload.data.waba_id,
+            phone_number_id: payload.data.phone_number_id,
+          };
+        }
+        if (payload?.event === "CANCEL") {
+          sessionDataRef.current = {};
+        }
+      } catch {
+        // não-JSON, ignora
+      }
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, []);
+
+  const handleClick = () => {
+    if (!config || !window.FB) {
+      toast.error("Conector ainda não está pronto, aguarde alguns segundos");
+      return;
+    }
+    setOpening(true);
+    sessionDataRef.current = {};
+
+    window.FB.login(
+      (response: any) => {
+        setOpening(false);
+        if (response?.authResponse?.code) {
+          const { waba_id, phone_number_id } = sessionDataRef.current;
+          if (!waba_id || !phone_number_id) {
+            toast.error("Não recebemos os IDs do WhatsApp. Tente novamente e finalize todos os passos do popup.");
+            return;
+          }
+          onConnected({
+            code: response.authResponse.code,
+            waba_id,
+            phone_number_id,
+          });
+        } else {
+          // usuário cancelou ou erro
+          if (response?.status !== "unknown") {
+            toast.info("Conexão cancelada");
+          }
+        }
+      },
+      {
+        config_id: config.config_id,
+        response_type: "code",
+        override_default_response_type: true,
+        extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+      },
+    );
+  };
+
+  return (
+    <Button
+      onClick={handleClick}
+      disabled={loading || opening || isConnecting || !config}
+      size="lg"
+      className="w-full bg-[#1877F2] hover:bg-[#166FE5] text-white"
+    >
+      {loading ? (
+        <>
+          <Loader2 className="h-5 w-5 mr-2 animate-spin" /> Carregando…
+        </>
+      ) : opening || isConnecting ? (
+        <>
+          <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+          {isConnecting ? "Salvando conexão…" : "Aguardando Facebook…"}
+        </>
+      ) : (
+        <>
+          <svg className="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+          </svg>
+          Conectar com Facebook
+        </>
+      )}
+    </Button>
+  );
+}

@@ -123,15 +123,22 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
       toast.error("Conector ainda não está pronto, aguarde alguns segundos");
       return;
     }
+    setDiagnosticMessage(null);
     setOpening(true);
     sessionDataRef.current = {};
 
     window.FB.login(
       (response: any) => {
         setOpening(false);
+        console.info("[WhatsApp Embedded Signup] Resposta do FB.login", {
+          origin: window.location.origin,
+          status: response?.status,
+          hasCode: Boolean(response?.authResponse?.code),
+        });
         if (response?.authResponse?.code) {
           const { waba_id, phone_number_id } = sessionDataRef.current;
           if (!waba_id || !phone_number_id) {
+            setDiagnosticMessage("A Meta autenticou o login, mas não retornou os IDs do WhatsApp. Revise a configuração Embedded Signup e conclua todos os passos do popup.");
             toast.error("Não recebemos os IDs do WhatsApp. Tente novamente e finalize todos os passos do popup.");
             return;
           }
@@ -141,17 +148,20 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
             phone_number_id,
           });
         } else {
-          // usuário cancelou ou erro
-          if (response?.status !== "unknown") {
+          if (response?.status === "unknown") {
             toast.info("Conexão cancelada");
+            return;
           }
+
+          setDiagnosticMessage("A Meta recusou a abertura do fluxo. Verifique os domínios permitidos no JavaScript SDK e se o config_id é do tipo WhatsApp Embedded Signup.");
+          toast.error("A Meta recusou esta configuração do Embedded Signup.");
         }
       },
       {
         config_id: config.config_id,
         response_type: "code",
         override_default_response_type: true,
-        extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+        extras: { setup: {} },
       },
     );
   };

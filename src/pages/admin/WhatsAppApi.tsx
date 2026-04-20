@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { Button } from "@/components/ui/button";
@@ -10,8 +9,9 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, RefreshCw, Plug, Unplug, MessageSquare, AlertCircle, ExternalLink, Copy, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, RefreshCw, Unplug, MessageSquare, AlertCircle, Copy, CheckCircle2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { WhatsAppEmbeddedSignup } from "@/components/admin/WhatsAppEmbeddedSignup";
 
 const ORDER_STATUSES = [
   { key: "pending", label: "Pendente" },
@@ -28,27 +28,15 @@ export default function WhatsAppApi() {
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
-    exchangeCode, disconnect, syncTemplates, upsertStatusConfig, directConnect,
+    exchangeCode, disconnect, syncTemplates, upsertStatusConfig,
     isConnected,
   } = useWhatsAppIntegration();
-
-  const [code, setCode] = useState("");
-  const [wabaId, setWabaId] = useState("");
-  const [phoneId, setPhoneId] = useState("");
 
   const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/whatsapp-webhook`;
 
   const copy = (txt: string, label: string) => {
     navigator.clipboard.writeText(txt);
     toast.success(`${label} copiado!`);
-  };
-
-  const handleConnect = () => {
-    if (!code || !wabaId || !phoneId) {
-      toast.error("Preencha os 3 campos");
-      return;
-    }
-    exchangeCode.mutate({ code: code.trim(), waba_id: wabaId.trim(), phone_number_id: phoneId.trim() });
   };
 
   const getConfigForStatus = (status: string) =>

@@ -33,8 +33,9 @@ function loadFacebookSdk(appId: string, graphVersion: string): Promise<void> {
     window.fbAsyncInit = () => {
       window.FB.init({
         appId,
+        autoLogAppEvents: true,
         cookie: true,
-        xfbml: false,
+        xfbml: true,
         version: graphVersion,
       });
       resolve();

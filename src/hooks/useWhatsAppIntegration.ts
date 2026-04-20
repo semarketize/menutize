@@ -64,22 +64,6 @@ export function useWhatsAppIntegration() {
     onError: (e: any) => toast.error("Falha ao conectar: " + (e?.message || "tente novamente")),
   });
 
-  const directConnect = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke("whatsapp-direct-connect", {
-        body: { restaurant_id: restaurantId },
-      });
-      if (error) throw error;
-      if ((data as any)?.error) throw new Error((data as any)?.details || (data as any).error);
-      return data;
-    },
-    onSuccess: (d: any) => {
-      toast.success(`Conectado! Número ${d?.display_phone_number || ""}`);
-      qc.invalidateQueries({ queryKey: ["whatsapp-integration"] });
-    },
-    onError: (e: any) => toast.error("Falha: " + (e?.message || "tente novamente")),
-  });
-
   const disconnect = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.functions.invoke("whatsapp-disconnect", {
@@ -151,7 +135,6 @@ export function useWhatsAppIntegration() {
     disconnect,
     syncTemplates,
     upsertStatusConfig,
-    directConnect,
     isConnected: !!integration.data && integration.data.status === "connected",
   };
 }

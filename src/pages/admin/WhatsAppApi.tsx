@@ -102,6 +102,12 @@ export default function WhatsAppApi() {
                   onConnected={(vars) => exchangeCode.mutate(vars)}
                 />
 
+                <div className="rounded-lg border bg-muted/30 p-3 text-left text-xs text-muted-foreground space-y-1">
+                  <p><strong>Checklist Meta:</strong> habilite Client OAuth Login, Web OAuth Login e Login with the JavaScript SDK.</p>
+                  <p><strong>Allowed domains:</strong> use apenas a origem, como <code className="bg-background px-1 rounded">https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app</code> e <code className="bg-background px-1 rounded">https://tasty-tables-now.lovable.app</code>.</p>
+                  <p><strong>Configuração:</strong> o <code className="bg-background px-1 rounded">config_id</code> precisa ser do tipo <code className="bg-background px-1 rounded">WhatsApp Embedded Signup</code>.</p>
+                </div>
+
                 <div className="flex items-center justify-center gap-2 text-[11px] text-muted-foreground pt-1">
                   <ShieldCheck className="h-3 w-3" />
                   <span>Conexão oficial com a Meta · seus dados ficam protegidos</span>

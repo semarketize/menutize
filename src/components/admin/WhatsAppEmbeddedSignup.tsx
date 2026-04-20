@@ -33,8 +33,9 @@ function loadFacebookSdk(appId: string, graphVersion: string): Promise<void> {
     window.fbAsyncInit = () => {
       window.FB.init({
         appId,
+        autoLogAppEvents: true,
         cookie: true,
-        xfbml: false,
+        xfbml: true,
         version: graphVersion,
       });
       resolve();
@@ -55,6 +56,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
   const [config, setConfig] = useState<{ app_id: string; config_id: string; graph_version: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
+  const [diagnosticMessage, setDiagnosticMessage] = useState<string | null>(null);
   const sessionDataRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
 
   // Busca app_id + config_id da edge function pública
@@ -73,8 +75,15 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
           config_id: data.config_id,
           graph_version: data.graph_version || "v25.0",
         });
+        console.info("[WhatsApp Embedded Signup] Config carregada", {
+          origin: window.location.origin,
+          app_id: data.app_id,
+          config_id: data.config_id,
+          graph_version: data.graph_version || "v25.0",
+        });
         await loadFacebookSdk(data.app_id, data.graph_version || "v25.0");
       } catch (e: any) {
+        setDiagnosticMessage("Não foi possível carregar a configuração pública da Meta para este ambiente.");
         toast.error("Não foi possível carregar o conector da Meta: " + (e?.message || ""));
       } finally {
         if (mounted) setLoading(false);
@@ -88,7 +97,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
   // Listener do postMessage do Embedded Signup (carrega waba_id + phone_number_id)
   useEffect(() => {
     const handler = (event: MessageEvent) => {
-      if (!event.origin.includes("facebook.com")) return;
+      if (!event.origin.endsWith("facebook.com")) return;
       try {
         const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
         if (payload?.type !== "WA_EMBEDDED_SIGNUP") return;
@@ -114,15 +123,22 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
       toast.error("Conector ainda não está pronto, aguarde alguns segundos");
       return;
     }
+    setDiagnosticMessage(null);
     setOpening(true);
     sessionDataRef.current = {};
 
     window.FB.login(
       (response: any) => {
         setOpening(false);
+        console.info("[WhatsApp Embedded Signup] Resposta do FB.login", {
+          origin: window.location.origin,
+          status: response?.status,
+          hasCode: Boolean(response?.authResponse?.code),
+        });
         if (response?.authResponse?.code) {
           const { waba_id, phone_number_id } = sessionDataRef.current;
           if (!waba_id || !phone_number_id) {
+            setDiagnosticMessage("A Meta autenticou o login, mas não retornou os IDs do WhatsApp. Revise a configuração Embedded Signup e conclua todos os passos do popup.");
             toast.error("Não recebemos os IDs do WhatsApp. Tente novamente e finalize todos os passos do popup.");
             return;
           }
@@ -132,45 +148,56 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
             phone_number_id,
           });
         } else {
-          // usuário cancelou ou erro
-          if (response?.status !== "unknown") {
+          if (response?.status === "unknown") {
             toast.info("Conexão cancelada");
+            return;
           }
+
+          setDiagnosticMessage("A Meta recusou a abertura do fluxo. Verifique os domínios permitidos no JavaScript SDK e se o config_id é do tipo WhatsApp Embedded Signup.");
+          toast.error("A Meta recusou esta configuração do Embedded Signup.");
         }
       },
       {
         config_id: config.config_id,
         response_type: "code",
         override_default_response_type: true,
-        extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+        extras: { setup: {} },
       },
     );
   };
 
   return (
-    <Button
-      onClick={handleClick}
-      disabled={loading || opening || isConnecting || !config}
-      size="lg"
-      className="w-full bg-[#1877F2] hover:bg-[#166FE5] text-white"
-    >
-      {loading ? (
-        <>
-          <Loader2 className="h-5 w-5 mr-2 animate-spin" /> Carregando…
-        </>
-      ) : opening || isConnecting ? (
-        <>
-          <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-          {isConnecting ? "Salvando conexão…" : "Aguardando Facebook…"}
-        </>
-      ) : (
-        <>
-          <svg className="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-          </svg>
-          Conectar com Facebook
-        </>
+    <div className="space-y-3">
+      <Button
+        onClick={handleClick}
+        disabled={loading || opening || isConnecting || !config}
+        size="lg"
+        className="w-full"
+      >
+        {loading ? (
+          <>
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Carregando…
+          </>
+        ) : opening || isConnecting ? (
+          <>
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+            {isConnecting ? "Salvando conexão…" : "Aguardando Facebook…"}
+          </>
+        ) : (
+          <>
+            <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+            </svg>
+            Conectar com Facebook
+          </>
+        )}
+      </Button>
+
+      {diagnosticMessage && (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-left text-xs text-destructive">
+          {diagnosticMessage}
+        </div>
       )}
-    </Button>
+    </div>
   );
 }

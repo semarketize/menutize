@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
   try {
     const APP_ID = Deno.env.get("META_APP_ID");
     const APP_SECRET = Deno.env.get("META_APP_SECRET");
-    const GRAPH_VERSION = Deno.env.get("META_GRAPH_API_VERSION") || "v21.0";
+    const GRAPH_VERSION = Deno.env.get("META_GRAPH_API_VERSION") || "v25.0";
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 

@@ -218,7 +218,7 @@ export default function Orders() {
   const qc = useQueryClient();
   const { clearNotifications } = useOrderNotifications();
   const { isConnected: thermalConnected, printOrder: thermalPrint } = useThermalPrinter();
-  const { canUseAutomation } = useWhatsAppIntegration();
+  const { canUseAutomation, canSendMessages } = useWhatsAppIntegration();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -695,7 +695,7 @@ export default function Orders() {
                           <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
                           {o.customer_phone && (
                             <>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" disabled={!canSendMessages} onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
                                 <MessageCircle className="h-4 w-4" />
                               </Button>
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-primary opacity-70 hover:opacity-100" title="Ver no CRM" onClick={() => navigate(`/admin/crm?phone=${encodeURIComponent(o.customer_phone!)}`)}>
@@ -766,7 +766,7 @@ export default function Orders() {
                     </Button>
                     {selected.customer_phone && (
                       <>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" onClick={() => openWhatsApp(selected.customer_phone, selected.order_number)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" disabled={!canSendMessages} onClick={() => openWhatsApp(selected.customer_phone, selected.order_number)}>
                           <MessageCircle className="h-4 w-4" />
                         </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" title="Ver no CRM" onClick={() => { setSelected(null); navigate(`/admin/crm?phone=${encodeURIComponent(selected.customer_phone!)}`) }}>

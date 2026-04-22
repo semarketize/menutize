@@ -149,7 +149,6 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
             },
           });
           if (sendError) throw sendError;
-          logMessage?.({ phone: c.phone, name: c.name, text: msg, type: "campaign", sourceId: data.id });
         }
         toast({ title: "Campanha enviada com sucesso!" });
       } else {

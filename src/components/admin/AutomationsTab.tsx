@@ -141,7 +141,6 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
           },
         });
         if (error) throw error;
-        await logMessage?.({ phone: c.phone, name: c.name, text: msg, type: "automation", sourceId: automation.id });
       }
 
       qc.invalidateQueries({ queryKey: ["crm-automations"] });

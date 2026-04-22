@@ -115,11 +115,40 @@ export default function WhatsAppApi() {
                   </p>
                 </div>
 
+                <div className="grid gap-3 text-left md:grid-cols-3">
+                  {[
+                    {
+                      title: "1. Entrar na conta",
+                      description: "O dono faz login com a conta Facebook que administra o WhatsApp Business da empresa.",
+                    },
+                    {
+                      title: "2. Escolher o número",
+                      description: "No popup da Meta, ele seleciona ou cadastra o número do próprio negócio e autoriza o uso na plataforma.",
+                    },
+                    {
+                      title: "3. Ativar e usar",
+                      description: "Depois da confirmação final, o número fica conectado aqui para automações e atendimento das conversas.",
+                    },
+                  ].map((step) => (
+                    <div key={step.title} className="rounded-lg border bg-background/80 p-4 space-y-1 text-xs">
+                      <p className="font-medium text-foreground">{step.title}</p>
+                      <p className="text-muted-foreground">{step.description}</p>
+                    </div>
+                  ))}
+                </div>
+
                 <WhatsAppEmbeddedSignup
                   isConnecting={exchangeCode.isPending}
                   onConnected={(vars) => exchangeCode.mutate(vars)}
                   onConfigLoaded={setEmbeddedConfig}
                 />
+
+                <div className="rounded-lg border bg-background/80 p-4 text-left text-xs text-muted-foreground space-y-2">
+                  <p className="font-medium text-foreground">Como isso funciona na prática</p>
+                  <p>O restaurante conecta o <strong>próprio número de WhatsApp Business</strong> dentro do popup oficial da Meta. Não precisa criar app novo e não é um QR code como nas APIs não-oficiais.</p>
+                  <p>Na API oficial, o fluxo correto é: escolher a conta da empresa, selecionar ou cadastrar o número do negócio, concluir a autorização e só então a plataforma recebe o <span className="font-mono">WABA ID</span> e o <span className="font-mono">Phone Number ID</span> para ativar automações e conversas.</p>
+                  <p>Se o popup parar antes da etapa final, o login acontece, mas a conexão não é concluída — que é exatamente o erro que você acabou vendo.</p>
+                </div>
 
                 <div className="rounded-lg border bg-muted/30 p-4 text-left space-y-3">
                   <div className="flex items-center gap-2 text-sm font-medium">
@@ -178,7 +207,7 @@ export default function WhatsAppApi() {
                     ))}
                   </ul>
                   <p><strong>Configuração:</strong> o <code className="bg-background px-1 rounded">config_id</code> precisa ser do tipo <code className="bg-background px-1 rounded">WhatsApp Embedded Signup</code>.</p>
-                  <p><strong>Graph API:</strong> o runtime está carregando <code className="bg-background px-1 rounded">{publicConfig?.graph_version || "—"}</code>; se quiser padronizar em <code className="bg-background px-1 rounded">v25.0</code>, atualize apenas o secret correspondente.</p>
+                  <p><strong>Importante:</strong> o popup precisa ir até o final, com a confirmação do número. Se ele pedir permissões e fechar antes da conclusão, a Meta não devolve os IDs necessários para conectar.</p>
                 </div>
 
                 <div className="flex items-center justify-center gap-2 text-[11px] text-muted-foreground pt-1">

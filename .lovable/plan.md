@@ -1,112 +1,95 @@
 
-Objetivo: fazer o botão “Desconectar” realmente encerrar a sessão do WhatsApp na Z-API e refletir isso de forma consistente na UI, em vez de apenas limpar o banco local enquanto o provedor continua conectado.
+Objetivo: fazer a criação de usuário no painel de Super Admin voltar a funcionar de forma confiável, corrigindo o erro de chamada da Edge Function e endurecendo o contrato de autenticação/CORS do fluxo.
 
-1. Corrigir a causa raiz no backend
-- Reescrever `supabase/functions/whatsapp-disconnect/index.ts` para executar a desconexão no provedor antes de atualizar o banco.
-- Hoje a função só faz `update` em `whatsapp_integrations`, então a sessão continua ativa na Z-API.
-- Implementar chamada HTTP para o endpoint de logout/disconnect da instância Z-API usando:
-  - `provider_instance_id`
-  - `provider_token`
-  - `provider_client_token`
-- Tratar explicitamente os cenários:
-  - instância já desconectada
-  - desconexão concluída com sucesso
-  - provedor recusou ou falhou
-  - credenciais da instância ausentes
+1. Corrigir a causa raiz da falha da Edge Function
+- Ajustar `supabase/functions/admin-users/index.ts` porque o erro reportado no front é “Failed to send a request to the Edge Function”, o que indica falha antes mesmo do backend responder normalmente.
+- Hoje a função usa uma allowlist rígida de origens:
+  - `https://tasty-tables-now.lovable.app`
+  - `https://id-preview--...lovable.app`
+  - `http://localhost:8080`
+- O preview atual está rodando em domínio `*.lovableproject.com`, que não está na lista, então a chamada do navegador pode falhar por CORS.
+- Reescrever o CORS para aceitar corretamente os domínios ativos do projeto e incluir os headers em todas as respostas, inclusive erros e preflight.
 
-2. Padronizar o contrato de resposta da desconexão
-- Fazer a edge function retornar payload claro e confiável, por exemplo:
+2. Padronizar CORS do jeito mais seguro e estável
+- Substituir a implementação manual frágil por um contrato consistente na função:
+  - tratar `OPTIONS` explicitamente
+  - devolver `Access-Control-Allow-Origin` para os domínios válidos do ambiente atual
+  - garantir `Access-Control-Allow-Headers` compatível com o `supabase.functions.invoke()`
+- Se o projeto continuar usando allowlist, incluir também:
+  - domínio preview atual `*.lovableproject.com`
+  - possíveis variantes de preview/publicação realmente usadas no projeto
+- Alternativa preferencial: centralizar um helper de CORS no próprio arquivo da função para evitar divergência entre sucesso/erro.
+
+3. Endurecer autenticação e validação da função
+- Manter o padrão de dois clients:
+  - client com contexto do usuário para validar sessão/role
+  - client service role para operações administrativas
+- Melhorar `verifySuperAdmin()` para retornar erro claro quando:
+  - header `Authorization` estiver ausente
+  - token não puder ser validado
+  - usuário não tiver role `super_admin`
+- Validar body do `POST` antes de executar a ação:
+  - `action`
+  - `email`
+  - `password`
+  - `full_name`
+  - `user_id`
+- Isso evita 500 genérico quando o problema for payload inválido.
+
+4. Melhorar robustez da ação de criação de usuário
+- Revisar o bloco `action === "create"` em `supabase/functions/admin-users/index.ts`.
+- Garantir resposta semântica para cenários comuns:
+  - email já existe
+  - senha inválida
+  - erro de configuração do backend
+  - erro inesperado do provider de autenticação
+- Retornar payload claro como:
   - `success`
-  - `provider_disconnected`
-  - `connection_status`
-  - `connected`
-  - `last_error`
-  - `info_message`
-- Se a Z-API não confirmar o desligamento, não responder “success: true” como se tudo tivesse dado certo.
-- Usar erros explícitos como:
-  - `not_configured`
-  - `forbidden`
-  - `provider_disconnect_failed`
-  - `provider_status_check_failed`
-  - `db_error`
+  - `error`
+  - `message`
+- Assim o frontend deixa de exibir erro genérico de transporte quando houver erro funcional real.
 
-3. Validar a desconexão antes de persistir no banco
-- Após chamar o endpoint de desconexão, consultar novamente o status da instância para confirmar que ela saiu do estado conectado.
-- Só então limpar no banco:
-  - `connection_status`
-  - `status`
-  - `connected_phone`
-  - `display_phone_number`
-  - `qr_code_base64`
-  - `qr_code_url`
-  - `qr_expires_at`
-  - `connected_at`
-- Se o provedor ainda reportar `connected = true`, manter erro técnico registrado em `last_error` em vez de forçar estado falso de desconectado.
-
-4. Alinhar com o polling já existente
-- O problema atual tende a se repetir porque `whatsapp-connection-status` continua consultando a Z-API e regrava o banco como conectado.
-- Ajustar o fluxo para que `whatsapp-disconnect` e `whatsapp-connection-status` usem o mesmo entendimento de estado.
-- Após desconectar com sucesso:
-  - o polling deve passar a retornar `pending_qr`, `disconnected` ou equivalente real do provedor
-  - nunca voltar para `connected` por causa de sessão ainda aberta
-
-5. Ajustar a experiência da página `/admin/whatsapp-api`
-- Em `src/hooks/useWhatsAppIntegration.ts`, manter a mutation de disconnect, mas tratar melhor o retorno:
-  - mostrar sucesso só quando a edge function confirmar desconexão real
-  - em erro, mostrar a mensagem do backend
+5. Melhorar feedback do frontend no Super Admin
+- Ajustar `src/pages/superadmin/SuperUsers.tsx` para tratar melhor respostas da função:
+  - diferenciar erro de rede/CORS de erro de negócio
+  - mostrar mensagem legível para “email já cadastrado”, “sem permissão”, “sessão expirada” etc.
 - Após sucesso:
-  - invalidar `whatsapp-integration`
-  - invalidar `whatsapp-connection-status`
-  - disparar refetch imediato do status
-- Em `src/pages/admin/WhatsAppApi.tsx`, manter o botão responsivo:
-  - loading visível durante a operação
-  - mensagem clara se a sessão não puder ser encerrada
-  - voltar para estado de “Conectar / Gerar QR” após sucesso real
+  - fechar modal
+  - limpar campos
+  - invalidar `["super-users"]`
+- Em falha:
+  - preservar os dados digitados
+  - manter loading consistente
+  - exibir mensagem retornada pela função quando disponível
 
-6. Ajustar também a visão do Super Admin
-- Atualizar `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` para seguir o mesmo contrato novo da edge function.
-- O botão de desconectar do super admin também deve:
-  - aguardar confirmação real do provedor
-  - refazer a consulta de status
-  - só mostrar “Sessão desconectada” quando o provedor realmente tiver encerrado a sessão
+6. Corrigir o warning secundário do modal em `/superadmin/users`
+- Há um warning no console: “Function components cannot be given refs” envolvendo `DialogFooter`.
+- Revisar `src/pages/superadmin/SuperUsers.tsx` e o uso dos componentes de `Dialog`/`AlertDialog` para identificar se algum componente customizado está sendo passado onde o Radix espera elemento com ref.
+- Isso não parece ser a causa direta da falha da Edge Function, mas vale corrigir no mesmo fluxo porque afeta a estabilidade da tela de usuários.
 
-7. Melhorar observabilidade para depuração
-- Adicionar logs úteis em `whatsapp-disconnect`:
-  - restaurant_id
-  - instance_id
-  - endpoint chamado no provedor
-  - status HTTP da Z-API
-  - resposta resumida do provedor
-  - status final após conferência
-- Isso permite diferenciar:
-  - clique sem request
-  - request chegando mas falhando autorização
-  - request concluindo no banco, mas não no provedor
-  - provedor ignorando ou rejeitando o logout
+7. Verificação após implementação
+- Testar criação de usuário pelo painel `/superadmin/users`.
+- Confirmar que:
+  - a chamada para `admin-users` sai do navegador sem erro de transporte
+  - a função responde 200/4xx com JSON válido
+  - o toast mostra sucesso ou mensagem funcional correta
+  - a lista de usuários é atualizada após criação
+- Revalidar também ações já existentes da mesma função:
+  - listar usuários
+  - bloquear/desbloquear
+  - excluir
+- Isso é importante porque todas dependem do mesmo contrato de CORS/autenticação.
 
-8. Resultado esperado
-- Ao clicar em “Desconectar”, a sessão é encerrada de verdade na Z-API.
-- O número conectado some da interface.
-- O painel deixa de mostrar “conectado” após o próximo refresh/polling.
-- O restaurante volta para o fluxo de QR Code para reconectar.
-- Não haverá mais falso sucesso de desconexão apenas por limpeza local do banco.
+8. Arquivos principais a ajustar
+- `supabase/functions/admin-users/index.ts`
+- `src/pages/superadmin/SuperUsers.tsx`
 
-Arquivos principais
-- `supabase/functions/whatsapp-disconnect/index.ts`
-- `supabase/functions/whatsapp-connection-status/index.ts`
-- `src/hooks/useWhatsAppIntegration.ts`
-- `src/pages/admin/WhatsAppApi.tsx`
-- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
+9. Problema identificado
+- O sintoma atual não aponta para falha de lógica de criação em si, e sim para falha de chamada da Edge Function.
+- A causa mais provável é CORS/origem não autorizada, porque a função `admin-users` só aceita alguns domínios antigos, enquanto o preview atual usa `lovableproject.com`.
+- Como resultado, o navegador bloqueia a requisição e o frontend recebe “Failed to send a request to the Edge Function”.
 
-Problema identificado
-- A função `whatsapp-disconnect` atual não desconecta a instância na Z-API; ela apenas atualiza `whatsapp_integrations`.
-- Como `whatsapp-connection-status` consulta o provedor real, a sessão continua aparecendo como conectada depois.
-- Ou seja: o bug não está no botão em si, mas no backend que finge desconectar sem encerrar a sessão externa.
-
-Verificação final
-- Clicar em “Desconectar” na página admin.
-- Confirmar que a edge function chama o provedor e recebe confirmação.
-- Confirmar que o refetch retorna `connected = false`.
-- Confirmar que o número deixa de aparecer como conectado.
-- Confirmar que a tela volta para “Gerar QR”.
-- Repetir a mesma checagem no painel de super admin.
+10. Resultado esperado
+- O Super Admin conseguirá criar usuários normalmente pelo painel.
+- A função `admin-users` ficará compatível com preview e produção.
+- Erros futuros deixarão de aparecer como falha genérica da Edge Function e passarão a ser mostrados de forma clara e acionável.

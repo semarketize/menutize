@@ -21,7 +21,7 @@ type ApiResponse = {
   message?: string;
   users?: unknown[];
   total?: number;
-  user?: { id: string; email: string | null };
+   user?: { id: string; email: string | null; requires_password_setup?: boolean };
 };
 
 function getAllowedOrigin(origin: string | null) {
@@ -112,6 +112,45 @@ function normalizeCreateError(message: string) {
   return { error: "create_user_failed", message: "Não foi possível criar o usuário agora." };
 }
 
+async function ensureProfileAndAdminRole(
+  serviceClient: ReturnType<typeof getServiceClient>,
+  userId: string,
+  fullName: string,
+) {
+  const { data: profile } = await serviceClient
+    .from("profiles")
+    .select("id")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (!profile) {
+    const { error: profileError } = await serviceClient
+      .from("profiles")
+      .insert({ user_id: userId, full_name: fullName || null });
+
+    if (profileError) {
+      throw new Error("Não foi possível preparar o perfil inicial do usuário.");
+    }
+  }
+
+  const { data: adminRole } = await serviceClient
+    .from("user_roles")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("role", "admin")
+    .maybeSingle();
+
+  if (!adminRole) {
+    const { error: roleError } = await serviceClient
+      .from("user_roles")
+      .insert({ user_id: userId, role: "admin" });
+
+    if (roleError) {
+      throw new Error("Não foi possível liberar o acesso administrativo do usuário.");
+    }
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: getCorsHeaders(req) });
@@ -164,6 +203,7 @@ Deno.serve(async (req) => {
         last_sign_in_at: u.last_sign_in_at,
         full_name: u.user_metadata?.full_name || null,
         banned_until: u.banned_until || null,
+        requires_password_setup: !!u.user_metadata?.requires_password_setup,
       }));
 
       return json(req, 200, {
@@ -247,7 +287,11 @@ Deno.serve(async (req) => {
         email,
         password,
         email_confirm: true,
-        user_metadata: { full_name: fullName },
+        user_metadata: {
+          full_name: fullName,
+          invited_by_super_admin: true,
+          requires_password_setup: true,
+        },
       });
 
       if (createError) {
@@ -259,10 +303,16 @@ Deno.serve(async (req) => {
         });
       }
 
+      await ensureProfileAndAdminRole(serviceClient, newUser.user.id, fullName);
+
       return json(req, 200, {
         success: true,
-        message: "Usuário criado com sucesso.",
-        user: { id: newUser.user.id, email: newUser.user.email ?? null },
+        message: "Usuário criado com acesso admin. No primeiro login, ele deverá definir a senha definitiva e concluir a configuração inicial.",
+        user: {
+          id: newUser.user.id,
+          email: newUser.user.email ?? null,
+          requires_password_setup: true,
+        },
       });
     }
 

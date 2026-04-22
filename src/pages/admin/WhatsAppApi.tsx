@@ -32,15 +32,62 @@ function formatDateTime(value?: string | null) {
   }
 }
 
+function cleanBase64(base64String: string) {
+  let cleaned = base64String.trim().replace(/^"+|"+$/g, "");
+
+  if (cleaned.startsWith("data:")) {
+    const commaIndex = cleaned.indexOf(",");
+    if (commaIndex >= 0) {
+      cleaned = cleaned.slice(commaIndex + 1);
+    }
+  }
+
+  return cleaned.replace(/\s/g, "");
+}
+
 function normalizeQrCode(value?: string | null) {
   if (!value) return null;
 
-  const trimmed = value.trim();
-  if (trimmed.startsWith("data:image")) return trimmed;
+  const unwrapQrValue = (input: string): string | null => {
+    const trimmed = input.trim().replace(/^"+|"+$/g, "");
+
+    if (!trimmed) return null;
+
+    if (trimmed.includes('{"value":') || trimmed.includes('{"qr_code_base64":')) {
+      const jsonStart = trimmed.indexOf("{");
+      if (jsonStart >= 0) {
+        return unwrapQrValue(trimmed.slice(jsonStart));
+      }
+    }
+
+    if (trimmed.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(trimmed) as {
+          value?: string;
+          qr_code_base64?: string;
+          data?: string;
+        };
+
+        const nestedValue = parsed?.qr_code_base64 || parsed?.value || parsed?.data;
+        return typeof nestedValue === "string" ? unwrapQrValue(nestedValue) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    if (trimmed.includes("data:image")) {
+      const dataUriIndex = trimmed.indexOf("data:image");
+      const dataUri = trimmed.slice(dataUriIndex);
+      const base64 = cleanBase64(dataUri);
+      return base64 ? `data:image/png;base64,${base64}` : null;
+    }
+
+    const base64 = cleanBase64(trimmed);
+    return base64 ? `data:image/png;base64,${base64}` : null;
+  };
 
   try {
-    const parsed = JSON.parse(trimmed) as { value?: string };
-    return typeof parsed?.value === "string" ? parsed.value : null;
+    return unwrapQrValue(value);
   } catch {
     return null;
   }

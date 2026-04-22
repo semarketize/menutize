@@ -466,14 +466,16 @@ export default function Checkout() {
           orderType: orderData.order_type,
         });
 
-        supabase
-          .from("campaign_automations")
-          .select("*")
-          .eq("restaurant_id", restaurantId!)
-          .eq("trigger_type", "post_order")
-          .eq("is_active", true)
-          .limit(1)
-          .then(async ({ data: automations, error: automationError }) => {
+        void (async () => {
+          try {
+            const { data: automations, error: automationError } = await supabase
+              .from("campaign_automations")
+              .select("*")
+              .eq("restaurant_id", restaurantId!)
+              .eq("trigger_type", "post_order")
+              .eq("is_active", true)
+              .limit(1);
+
             if (automationError) throw automationError;
 
             const automation = automations?.[0] ?? null;
@@ -508,13 +510,13 @@ export default function Checkout() {
               providerStatus: result?.provider_status,
               automationId: sourceId,
             });
-          })
-          .catch((notifyError) => {
-          console.error("[WhatsApp][post_order] falha ao enviar confirmação", {
-            orderId: data.id,
-            error: notifyError,
-          });
-        });
+          } catch (notifyError) {
+            console.error("[WhatsApp][post_order] falha ao enviar confirmação", {
+              orderId: data.id,
+              error: notifyError,
+            });
+          }
+        })();
       } else if (isDelivery || isPickup) {
         console.warn("[WhatsApp][post_order] pedido sem telefone; envio ignorado", {
           orderId: data.id,

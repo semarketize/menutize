@@ -1674,6 +1674,48 @@ export type Database = {
           },
         ]
       }
+      whatsapp_webhook_events: {
+        Row: {
+          created_at: string
+          customer_phone: string | null
+          direction: string | null
+          event_status: string | null
+          event_type: string
+          id: string
+          payload: Json
+          payload_summary: string | null
+          provider: string
+          restaurant_id: string
+          source_instance_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          customer_phone?: string | null
+          direction?: string | null
+          event_status?: string | null
+          event_type: string
+          id?: string
+          payload?: Json
+          payload_summary?: string | null
+          provider?: string
+          restaurant_id: string
+          source_instance_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          customer_phone?: string | null
+          direction?: string | null
+          event_status?: string | null
+          event_type?: string
+          id?: string
+          payload?: Json
+          payload_summary?: string | null
+          provider?: string
+          restaurant_id?: string
+          source_instance_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

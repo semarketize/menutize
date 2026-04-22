@@ -298,6 +298,13 @@ export function useWhatsAppIntegration() {
   const connectionError = connectionStatus.data?.last_error ?? resolvedIntegration?.last_error ?? null;
   const hasQrCode = !!qrCodeSrc;
   const canGenerateQr = integrationConfigured && !generateQr.isPending && !disconnect.isPending && !normalizedConnected;
+  const validatedConnectedPhone = normalizedConnected
+    ? connectionStatus.data?.display_phone_number
+      || connectionStatus.data?.connected_phone
+      || resolvedIntegration?.display_phone_number
+      || resolvedIntegration?.connected_phone
+      || null
+    : null;
 
   return {
     integration: resolvedIntegration,
@@ -327,6 +334,7 @@ export function useWhatsAppIntegration() {
     canSendMessages: normalizedConnected,
     canUseAutomation: normalizedConnected,
     isConnected: normalizedConnected,
+    validatedConnectedPhone,
     isWaitingQr,
     hasQrCode,
     canGenerateQr,

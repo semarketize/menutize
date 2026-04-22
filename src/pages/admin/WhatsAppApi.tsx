@@ -25,14 +25,11 @@ import {
   CircleCheckBig,
   Loader2,
   Radio,
+  QrCode,
+  Lock,
+  Smartphone,
 } from "lucide-react";
 import { toast } from "sonner";
-import { WhatsAppEmbeddedSignup } from "@/components/admin/WhatsAppEmbeddedSignup";
-import {
-  createInitialWhatsAppSignupState,
-  type WhatsAppConnectionStep,
-  type WhatsAppEmbeddedSignupState,
-} from "@/components/admin/whatsappEmbeddedSignup.types";
 import { cn } from "@/lib/utils";
 
 const ORDER_STATUSES = [
@@ -45,24 +42,25 @@ const ORDER_STATUSES = [
   { key: "cancelled", label: "Cancelado" },
 ];
 
-const FLOW_ORDER: WhatsAppConnectionStep[] = ["prepare", "login", "number", "connect", "sync"];
-const STEP_LABELS: Record<WhatsAppConnectionStep, string> = {
-  prepare: "Preparar conta",
-  login: "Entrar com Facebook",
-  number: "Escolher e confirmar número",
-  connect: "Conectar à plataforma",
-  sync: "Sincronizar templates e conversas",
+const FLOW_ORDER = ["prepare", "qrcode", "connect", "sync"] as const;
+type FlowStep = (typeof FLOW_ORDER)[number];
+const STEP_LABELS: Record<FlowStep, string> = {
+  prepare: "Configurar credenciais",
+  qrcode: "Gerar QR",
+  connect: "Aguardar conexão",
+  sync: "Liberar envios",
 };
 
 export default function WhatsAppApi() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [signupState, setSignupState] = useState<WhatsAppEmbeddedSignupState>(() => createInitialWhatsAppSignupState());
+  const [form, setForm] = useState({ instance_id: "", client_token: "", token: "", country_code: "55", area_code: "", local_number: "" });
   const {
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
-    exchangeCode, disconnect, syncTemplates, upsertStatusConfig,
-    isConnected,
+    disconnect, syncTemplates, upsertStatusConfig,
+    isConnected, connectionStatus, connectionStatusLoading, connectionStatusRefreshing,
+    refreshConnectionStatus, generateQr, canSendMessages, canUseAutomation,
   } = useWhatsAppIntegration();
 
   const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/whatsapp-webhook`;
@@ -74,49 +72,59 @@ export default function WhatsAppApi() {
 
   const getConfigForStatus = (status: string) => statusConfig.find((c: any) => c.order_status === status);
 
-  const activeStep = (() => {
-    if (isConnected) return syncTemplates.isPending ? "sync" : "sync";
-    if (exchangeCode.isPending) return "connect";
-    if (signupState.status === "connecting") return "connect";
-    return signupState.currentStep;
+  const activeStep: FlowStep = (() => {
+    if (isConnected) return "sync";
+    if (generateQr.isPending) return "qrcode";
+    if (connectionStatus?.connection_status === "pending_qr") return "qrcode";
+    if (connectionStatus?.connection_status === "awaiting_sync") return "connect";
+    return "prepare";
   })();
 
   const completedSteps = useMemo(() => {
-    const steps = [...signupState.completedSteps];
-    if (signupState.hasCode) steps.push("login");
-    if (signupState.hasPhoneNumberId && signupState.hasWabaId) steps.push("number");
-    if (isConnected) steps.push("prepare", "login", "number", "connect");
-    if (isConnected && (templates.length > 0 || syncTemplates.isSuccess || !syncTemplates.isPending)) steps.push("sync");
+    const steps: FlowStep[] = [];
+    if (integration?.provider_instance_id) steps.push("prepare");
+    if (connectionStatus?.qr_code_base64 || connectionStatus?.connection_status === "pending_qr") steps.push("qrcode");
+    if (connectionStatus?.connection_status === "awaiting_sync" || isConnected) steps.push("connect");
+    if (isConnected) steps.push("sync");
     return Array.from(new Set(steps));
-  }, [isConnected, signupState, syncTemplates.isPending, syncTemplates.isSuccess, templates.length]);
+  }, [connectionStatus, integration?.provider_instance_id, isConnected]);
 
   const activeIndex = FLOW_ORDER.indexOf(activeStep);
   const completedCount = completedSteps.length;
   const progressValue = isConnected
     ? 100
-    : Math.max(10, Math.round(((Math.max(activeIndex, 0) + (exchangeCode.isPending || syncTemplates.isPending ? 0.5 : 0)) / (FLOW_ORDER.length - 1)) * 100));
+    : Math.max(10, Math.round(((Math.max(activeIndex, 0) + (generateQr.isPending || connectionStatusRefreshing ? 0.5 : 0)) / (FLOW_ORDER.length - 1)) * 100));
 
   const nextAction = (() => {
-    if (isConnected) {
-      return templates.length > 0
-        ? "Número conectado e templates sincronizados. Agora você pode ligar automações e começar a usar as conversas."
-        : "Número conectado. Se ainda não houver templates, sincronize agora ou crie os templates utilitários na Meta.";
-    }
-    if (exchangeCode.isPending) return "Aguarde enquanto confirmamos o número com a plataforma e sincronizamos a conta.";
-    if (signupState.diagnosticMessage) return signupState.diagnosticMessage;
-    return signupState.helperMessage || "Clique para começar o assistente oficial e siga até a confirmação final do número.";
+    if (isConnected) return "Integração conectada. Agora o painel libera conversa manual, campanhas e automações.";
+    if (generateQr.isPending) return "Gerando o QR da Z-API e consultando o status da instância.";
+    if (connectionStatus?.connection_status === "pending_qr") return "Escaneie o QR com o WhatsApp do restaurante. O painel atualiza o status automaticamente.";
+    if (connectionStatus?.connection_status === "awaiting_sync") return "O QR já foi lido. Aguarde a confirmação final da conexão do aparelho.";
+    if (connectionStatus?.last_error) return connectionStatus.last_error;
+    return "Preencha as credenciais da instância, clique em gerar QR e só depois da conexão o envio será habilitado.";
   })();
 
-  const scenarioCards = [
-    {
-      title: "Já usa WhatsApp Business",
-      description: "O restaurante entra com a própria conta, escolhe o número que já usa e conclui a verificação no assistente oficial.",
-    },
-    {
-      title: "Vai cadastrar um número novo",
-      description: "O assistente também permite cadastrar e validar um número novo para ativar automações, templates e conversas.",
-    },
-  ];
+  const handleGenerateQr = () => {
+    if (!form.instance_id || !form.client_token || !form.token) {
+      toast.error("Preencha instance id, token e client-token para gerar o QR.");
+      return;
+    }
+
+    generateQr.mutate({
+      ...form,
+      connected_phone: [form.country_code, form.area_code, form.local_number].filter(Boolean).join(""),
+    });
+  };
+
+  const liveStatusLabel = isConnected
+    ? "Conectado"
+    : connectionStatus?.connection_status === "pending_qr"
+      ? "Aguardando leitura do QR"
+      : connectionStatus?.connection_status === "awaiting_sync"
+        ? "Sincronizando aparelho"
+        : connectionStatus?.connection_status === "error"
+          ? "Erro na instância"
+          : "Não conectado";
 
   return (
     <div className="container max-w-6xl space-y-6 py-6">
@@ -147,20 +155,21 @@ export default function WhatsAppApi() {
                 ) : (
                   <Badge variant="outline">Aguardando conexão</Badge>
                 )}
+                {connectionStatusRefreshing && <Badge variant="outline">Atualizando ao vivo…</Badge>}
               </div>
               <CardDescription>
-                O fluxo recomendado é o oficial da Meta. A diferença aqui é que o painel agora guia o restaurante até a confirmação real do número.
+                Gere o QR da Z-API, acompanhe o status ao vivo e só libere envios quando o número estiver realmente conectado.
               </CardDescription>
             </div>
 
             <div className="grid gap-2 text-sm sm:grid-cols-2 lg:min-w-[320px]">
               <div className="rounded-md border border-border/60 bg-muted/30 p-3">
                 <p className="text-xs text-muted-foreground">Status atual</p>
-                <p className="font-medium text-foreground">{isConnected ? "Número pronto para uso" : STEP_LABELS[activeStep]}</p>
+                <p className="font-medium text-foreground">{liveStatusLabel}</p>
               </div>
               <div className="rounded-md border border-border/60 bg-muted/30 p-3">
                 <p className="text-xs text-muted-foreground">Próximo passo</p>
-                <p className="font-medium text-foreground">{isConnected ? "Ativar automações" : STEP_LABELS[activeStep === "sync" ? "sync" : activeStep]}</p>
+                <p className="font-medium text-foreground">{isConnected ? "Usar envios e automações" : STEP_LABELS[activeStep]}</p>
               </div>
             </div>
           </div>
@@ -213,7 +222,7 @@ export default function WhatsAppApi() {
                     <div className="space-y-1">
                       <p className="font-medium text-foreground">Número conectado e pronto para automações</p>
                       <p className="text-sm text-muted-foreground">
-                        A plataforma já recebeu os identificadores oficiais do canal e pode usar esse número para templates, status de pedido e histórico de conversas.
+                        A instância da Z-API está conectada e o painel já pode enviar mensagens manuais, campanhas e automações de status.
                       </p>
                     </div>
                   </div>
@@ -221,11 +230,11 @@ export default function WhatsAppApi() {
                   <div className="grid gap-4 md:grid-cols-2">
                     <div>
                       <div className="text-xs text-muted-foreground">Número conectado</div>
-                      <div className="font-mono text-sm font-semibold text-foreground">{integration.display_phone_number || "—"}</div>
+                      <div className="font-mono text-sm font-semibold text-foreground">{integration.connected_phone || integration.display_phone_number || "—"}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted-foreground">Conta comercial</div>
-                      <div className="text-sm font-semibold text-foreground">{integration.business_name || "—"}</div>
+                      <div className="text-xs text-muted-foreground">Instância</div>
+                      <div className="text-sm font-semibold text-foreground">{integration.provider_instance_id || "—"}</div>
                     </div>
                   </div>
 
@@ -240,7 +249,7 @@ export default function WhatsAppApi() {
                 <div className="space-y-3 rounded-md border border-border/60 bg-muted/20 p-5">
                   <div>
                     <p className="text-sm font-medium text-foreground">Pós-conexão</p>
-                    <p className="text-xs text-muted-foreground">Assim que o número conecta, a plataforma sincroniza templates e deixa o canal pronto para automações.</p>
+                    <p className="text-xs text-muted-foreground">Com a conexão ativa, os módulos de mensagens e automação ficam liberados automaticamente.</p>
                   </div>
                   <Button onClick={() => syncTemplates.mutate()} disabled={syncTemplates.isPending} className="w-full">
                     <RefreshCw className={cn("mr-2 h-4 w-4", syncTemplates.isPending && "animate-spin")} />
@@ -257,25 +266,25 @@ export default function WhatsAppApi() {
               <div className="space-y-5">
                 <div className="rounded-md border border-border/60 bg-muted/20 p-5">
                   <div className="mb-4 space-y-1">
-                    <p className="text-base font-medium text-foreground">Como o restaurante conecta o próprio número</p>
+                    <p className="text-base font-medium text-foreground">Como o restaurante conecta o próprio número pela Z-API</p>
                     <p className="text-sm text-muted-foreground">
-                      Sem QR code e sem token manual: o dono entra no assistente oficial, escolhe o número do restaurante e confirma a ativação até a etapa final. Para números já ativos no WhatsApp Business, o caminho recomendado é a coexistência oficial.
+                      O painel gera o QR com base nas credenciais da instância Z-API. Depois do scan, o status muda ao vivo e só então o envio fica disponível.
                     </p>
                   </div>
 
                   <div className="grid gap-3 md:grid-cols-3">
                     {[
                       {
-                        title: "1. Entrar na conta",
-                        description: "Use a conta Facebook que administra o WhatsApp Business da empresa.",
+                        title: "1. Preencher credenciais",
+                        description: "Informe instance id, token e client-token da instância do restaurante.",
                       },
                       {
-                        title: "2. Escolher o número",
-                         description: "Selecione um número existente ou cadastre um novo e finalize a verificação no assistente oficial. Em coexistência, conclua também a etapa final de vínculo do número.",
+                        title: "2. Gerar e ler QR",
+                         description: "Clique em gerar QR e escaneie com o WhatsApp do restaurante usando o celular correto.",
                       },
                       {
-                        title: "3. Ativar automações",
-                        description: "Depois da confirmação final, a plataforma conecta o canal e sincroniza os templates automaticamente.",
+                        title: "3. Liberar operação",
+                        description: "Quando o status virar conectado, conversa manual, campanhas e automações são liberadas.",
                       },
                     ].map((step) => (
                       <div key={step.title} className="rounded-md border border-border/60 bg-background p-4 text-xs">
@@ -286,20 +295,79 @@ export default function WhatsAppApi() {
                   </div>
                 </div>
 
-                <WhatsAppEmbeddedSignup
-                  isConnecting={exchangeCode.isPending || syncTemplates.isPending}
-                  onConnected={(vars) => exchangeCode.mutate(vars)}
-                  onStateChange={setSignupState}
-                />
+                <div className="rounded-md border border-border/60 bg-background p-5 space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <QrCode className="h-4 w-4 text-primary" /> Conexão Z-API por QR Code
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Instance ID</Label>
+                      <Input value={form.instance_id} onChange={(e) => setForm((prev) => ({ ...prev, instance_id: e.target.value }))} placeholder="Ex: 3A1B2C..." />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Client-Token</Label>
+                      <Input value={form.client_token} onChange={(e) => setForm((prev) => ({ ...prev, client_token: e.target.value }))} placeholder="Obrigatório em toda requisição" />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label>Token da instância</Label>
+                      <Input value={form.token} onChange={(e) => setForm((prev) => ({ ...prev, token: e.target.value }))} placeholder="Token da instância Z-API" />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div className="space-y-2">
+                      <Label>País (DDI)</Label>
+                      <Input value={form.country_code} onChange={(e) => setForm((prev) => ({ ...prev, country_code: e.target.value }))} placeholder="55" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>DDD</Label>
+                      <Input value={form.area_code} onChange={(e) => setForm((prev) => ({ ...prev, area_code: e.target.value }))} placeholder="11" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Número</Label>
+                      <Input value={form.local_number} onChange={(e) => setForm((prev) => ({ ...prev, local_number: e.target.value }))} placeholder="999999999" />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3">
+                    <Button onClick={handleGenerateQr} disabled={generateQr.isPending}>
+                      <QrCode className="mr-2 h-4 w-4" />
+                      {generateQr.isPending ? "Gerando QR…" : "Gerar QR"}
+                    </Button>
+                    <Button variant="outline" onClick={() => refreshConnectionStatus()} disabled={connectionStatusLoading || generateQr.isPending}>
+                      <RefreshCw className={cn("mr-2 h-4 w-4", connectionStatusRefreshing && "animate-spin")} /> Atualizar status
+                    </Button>
+                  </div>
+
+                  {connectionStatus?.qr_code_base64 ? (
+                    <div className="grid gap-4 lg:grid-cols-[220px,1fr] items-start rounded-md border border-border/60 bg-muted/20 p-4">
+                      <div className="rounded-md border border-border/60 bg-background p-3">
+                        <img src={connectionStatus.qr_code_base64} alt="QR Code da instância Z-API" className="h-full w-full" />
+                      </div>
+                      <div className="space-y-3 text-sm">
+                        <div className="flex items-center gap-2 font-medium text-foreground">
+                          <Smartphone className="h-4 w-4 text-primary" /> Escaneie com o WhatsApp do restaurante
+                        </div>
+                        <p className="text-muted-foreground">Deixe esta tela aberta. O painel consulta a instância automaticamente e atualiza o status em tempo real.</p>
+                        <Badge variant="outline">{liveStatusLabel}</Badge>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-dashed border-border/60 bg-muted/20 p-6 text-sm text-muted-foreground">
+                      Gere o QR para exibir o código de conexão aqui.
+                    </div>
+                  )}
+                </div>
 
                 <div className="rounded-md border border-border/60 bg-background p-5">
                   <div className="mb-3 flex items-center gap-2 text-sm font-medium text-foreground">
                     <ShieldCheck className="h-4 w-4 text-primary" /> Próximo passo do restaurante
                   </div>
                   <p className="text-sm text-muted-foreground">{nextAction}</p>
-                  {(signupState.hasCode && !signupState.hasPhoneNumberId) && (
+                  {!isConnected && (
                     <div className="mt-3 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
-                      A conta já foi autenticada, mas o número ainda não foi concluído. Volte para a janela ou aba da Meta, escolha o número do restaurante e siga até a confirmação final. Se esse número já estiver no WhatsApp Business, complete também a etapa de coexistência antes de fechar.
+                      Enquanto a instância não estiver conectada, os módulos de conversa, campanhas e automações devem permanecer bloqueados.
                     </div>
                   )}
                 </div>
@@ -307,41 +375,39 @@ export default function WhatsAppApi() {
 
               <div className="space-y-4">
                 <div className="rounded-md border border-border/60 bg-muted/20 p-5">
-                  <p className="text-sm font-medium text-foreground">Cenários suportados</p>
+                  <p className="text-sm font-medium text-foreground">Liberado somente quando conectar</p>
                   <div className="mt-3 space-y-3">
-                    {scenarioCards.map((scenario) => (
-                      <div key={scenario.title} className="rounded-md border border-border/60 bg-background p-4 text-xs">
-                        <p className="font-medium text-foreground">{scenario.title}</p>
-                        <p className="mt-1 text-muted-foreground">{scenario.description}</p>
+                    {[
+                      { title: "Conversa manual", enabled: canSendMessages },
+                      { title: "Campanhas em massa", enabled: canSendMessages },
+                      { title: "Automações por status", enabled: canUseAutomation },
+                    ].map((item) => (
+                      <div key={item.title} className="rounded-md border border-border/60 bg-background p-4 text-xs flex items-center justify-between gap-3">
+                        <p className="font-medium text-foreground">{item.title}</p>
+                        <Badge variant={item.enabled ? "default" : "outline"} className={!item.enabled ? "gap-1" : ""}>
+                          {!item.enabled && <Lock className="h-3 w-3" />}
+                          {item.enabled ? "Liberado" : "Bloqueado"}
+                        </Badge>
                       </div>
                     ))}
                   </div>
                 </div>
 
                 <div className="rounded-md border border-border/60 bg-muted/20 p-5 text-sm">
-                  <p className="font-medium text-foreground">Forma correta e recomendada</p>
+                  <p className="font-medium text-foreground">Status ao vivo da instância</p>
                   <div className="mt-3 space-y-2 text-xs text-muted-foreground">
-                    <p>
-                       Ferramentas como Manychat e Kommo também se apoiam no onboarding oficial da Meta. O diferencial delas é a condução visual do processo, não um tipo diferente de conexão.
-                    </p>
-                    <p>
-                       Por isso, a forma recomendada aqui é manter a API oficial e guiar melhor a jornada: autenticar, escolher a empresa, selecionar ou cadastrar o número e só mostrar sucesso quando a Meta realmente devolver o canal pronto. Para número já em uso, o cenário correto é coexistência oficial.
-                    </p>
-                    <p>
-                      A Meta pode abrir popup ou nova aba. Isso não muda o fluxo correto — o importante é seguir até a tela final e não interromper o assistente antes da confirmação do número.
-                    </p>
-                     <p>
-                       O artigo que você enviou reforça exatamente isso: coexistência depende de app aprovado e do fluxo completo de Embedded Signup, então a interface agora precisa orientar melhor essa etapa de vínculo final do número.
-                     </p>
+                    <p>O status é consultado periodicamente na Z-API e reflete se o celular já leu o QR e se a instância ficou realmente conectada.</p>
+                    <p>Enquanto o status não for <strong>Conectado</strong>, o painel mantém envios e automações bloqueados.</p>
+                    <p>Se o QR expirar ou travar, clique em <strong>Gerar QR</strong> novamente para renovar.</p>
                   </div>
                 </div>
 
                 <div className="rounded-md border border-border/60 bg-muted/20 p-5 text-sm">
                   <p className="font-medium text-foreground">O que fazer se travar no meio</p>
                   <ul className="mt-3 list-disc space-y-2 pl-4 text-xs text-muted-foreground">
-                    <li>Se o login foi aceito, volte para a janela da Meta e conclua a seleção do número até a confirmação final.</li>
-                    <li>Se o número já está em uso no WhatsApp Business, finalize também a etapa de coexistência antes de fechar o assistente.</li>
-                    <li>Se fechar a janela antes da confirmação final, basta clicar no botão novamente e recomeçar do ponto guiado.</li>
+                    <li>Confirme se instance id, token e client-token pertencem à mesma instância.</li>
+                    <li>Se o QR não aparecer ou vencer, gere um novo QR.</li>
+                    <li>Se o celular leu o QR e o status não mudou, atualize o status ou reinicie a instância no painel da Z-API.</li>
                   </ul>
                 </div>
               </div>
@@ -353,7 +419,7 @@ export default function WhatsAppApi() {
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <p className="text-sm font-medium text-foreground">Configurações avançadas</p>
-                  <p className="text-xs text-muted-foreground">Deixe isso recolhido na rotina. Aqui fica apenas o webhook para configuração avançada.</p>
+                  <p className="text-xs text-muted-foreground">Deixe isso recolhido na rotina. Aqui ficam apenas dados técnicos da integração.</p>
                 </div>
                 <CollapsibleTrigger asChild>
                   <Button variant="outline" size="sm">
@@ -376,12 +442,8 @@ export default function WhatsAppApi() {
                     </div>
                   </div>
                   <div>
-                    <Label className="text-xs">Verify Token</Label>
-                    <p className="text-muted-foreground">Use o mesmo valor salvo no secret <code className="rounded bg-muted px-1 py-0.5">META_WHATSAPP_WEBHOOK_VERIFY_TOKEN</code>.</p>
-                  </div>
-                  <div>
-                    <Label className="text-xs">Subscribe to fields</Label>
-                    <p className="text-muted-foreground">Marque <code className="rounded bg-muted px-1 py-0.5">messages</code> e <code className="rounded bg-muted px-1 py-0.5">message_template_status_update</code>.</p>
+                    <Label className="text-xs">Status ao vivo</Label>
+                    <p className="text-muted-foreground">{liveStatusLabel}{connectionStatus?.smartphone_connected ? " • aparelho já pareado" : ""}</p>
                   </div>
                 </div>
               </CollapsibleContent>
@@ -403,7 +465,7 @@ export default function WhatsAppApi() {
                 <div className="flex items-center justify-between">
                   <div>
                     <CardTitle>Templates aprovados</CardTitle>
-                    <CardDescription>Sincronizados da sua conta Meta WhatsApp Business</CardDescription>
+                      <CardDescription>Espaço reservado para reaproveitar configurações já existentes no painel</CardDescription>
                   </div>
                   <Button onClick={() => syncTemplates.mutate()} disabled={syncTemplates.isPending} size="sm">
                     <RefreshCw className={cn("mr-2 h-4 w-4", syncTemplates.isPending && "animate-spin")} /> Sincronizar
@@ -413,8 +475,8 @@ export default function WhatsAppApi() {
               <CardContent>
                 {templatesLoading ? <Skeleton className="h-32" /> : templates.length === 0 ? (
                   <div className="py-8 text-center text-sm text-muted-foreground">
-                    <p>Nenhum template ainda. Clique em "Sincronizar" para puxar da Meta.</p>
-                    <p className="mt-2 text-xs">Crie templates no Meta Business Manager → WhatsApp → Templates de Mensagens.</p>
+                      <p>Nenhum item sincronizado ainda.</p>
+                      <p className="mt-2 text-xs">Na Z-API o envio principal será por texto livre, mídia e automações do próprio sistema.</p>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -486,7 +548,7 @@ export default function WhatsAppApi() {
                 })}
                 {templates.filter((t: any) => t.status === "approved").length === 0 && (
                   <p className="py-2 text-center text-xs text-muted-foreground">
-                    Nenhum template aprovado ainda. Sincronize na aba "Templates" depois que a Meta aprovar.
+                    A integração está conectada, mas não há templates sincronizados. Os envios livres continuam liberados normalmente.
                   </p>
                 )}
               </CardContent>

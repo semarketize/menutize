@@ -50,6 +50,15 @@ function normalizeDigits(value: string) {
   return value.replace(/\D/g, "");
 }
 
+function looksLikeUrl(value: string) {
+  return /^https?:\/\//i.test(value.trim());
+}
+
+function isInvalidCredentialValue(value: string) {
+  const trimmed = value.trim();
+  return !trimmed || looksLikeUrl(trimmed) || trimmed.includes("/instances/") || trimmed.includes("/send-text");
+}
+
 export default function SuperWhatsAppAnalysis() {
   const { isSuperAdmin, loading } = useAuth();
   const { data: restaurants, isLoading: restaurantsLoading } = useSuperRestaurants();
@@ -124,6 +133,9 @@ export default function SuperWhatsAppAnalysis() {
       if (!selectedRestaurantId) throw new Error("Selecione um restaurante.");
       if (!form.instance_id || !form.client_token || !form.token) {
         throw new Error("Preencha Instance ID, Client-Token e Token da instância.");
+      }
+      if (isInvalidCredentialValue(form.client_token)) {
+        throw new Error("O Client-Token deve ser somente o token da Z-API, não a URL da API ou endpoint de envio.");
       }
 
       const normalizedPhone = [form.country_code, form.area_code, form.local_number]
@@ -371,6 +383,9 @@ export default function SuperWhatsAppAnalysis() {
                 <div className="space-y-2">
                   <Label>Client-Token</Label>
                   <Input value={form.client_token} onChange={(e) => setForm((prev) => ({ ...prev, client_token: e.target.value }))} placeholder="Obrigatório em toda requisição" />
+                  <p className="text-xs text-muted-foreground">
+                    Cole apenas o valor do Client-Token. Não use a URL da instância nem o endpoint <span className="font-medium text-foreground">/send-text</span>.
+                  </p>
                 </div>
                 <div className="space-y-2 md:col-span-2">
                   <Label>Token da instância</Label>

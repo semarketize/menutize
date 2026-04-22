@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { Button } from "@/components/ui/button";
@@ -24,13 +25,22 @@ const ORDER_STATUSES = [
 ];
 
 export default function WhatsAppApi() {
+  const [embeddedConfig, setEmbeddedConfig] = useState<{ app_id: string; config_id: string; graph_version: string; origin: string } | null>(null);
   const {
+    publicConfig, publicConfigLoading,
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
     exchangeCode, disconnect, syncTemplates, upsertStatusConfig,
     isConnected,
   } = useWhatsAppIntegration();
+
+  const currentOrigin = typeof window !== "undefined" ? window.location.origin : "";
+  const environmentLabel = useMemo(() => {
+    if (currentOrigin.includes("id-preview--")) return "Preview";
+    if (currentOrigin.includes("lovable.app")) return "Publicado";
+    return "Personalizado";
+  }, [currentOrigin]);
 
   const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/whatsapp-webhook`;
 
@@ -100,7 +110,44 @@ export default function WhatsAppApi() {
                 <WhatsAppEmbeddedSignup
                   isConnecting={exchangeCode.isPending}
                   onConnected={(vars) => exchangeCode.mutate(vars)}
+                  onConfigLoaded={setEmbeddedConfig}
                 />
+
+                <div className="rounded-lg border bg-muted/30 p-4 text-left space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <ShieldCheck className="h-4 w-4 text-primary" /> Diagnóstico da configuração carregada
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2 text-xs">
+                    <div>
+                      <div className="text-muted-foreground">Ambiente</div>
+                      <div className="font-medium">{environmentLabel}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Origin atual</div>
+                      <div className="font-mono break-all">{embeddedConfig?.origin || currentOrigin || "—"}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">App ID em runtime</div>
+                      <div className="font-mono break-all">{publicConfigLoading ? "Carregando..." : publicConfig?.app_id || "—"}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Config ID em runtime</div>
+                      <div className="font-mono break-all">{publicConfigLoading ? "Carregando..." : publicConfig?.config_id || "—"}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Graph API</div>
+                      <div className="font-mono">{publicConfigLoading ? "Carregando..." : publicConfig?.graph_version || "—"}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Exchange code</div>
+                      <div className="font-medium">{exchangeCode.isPending ? "Trocando code..." : exchangeCode.isError ? "Falhou" : exchangeCode.isSuccess ? "Concluído" : "Aguardando"}</div>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border/60 bg-background/70 p-3 text-xs text-muted-foreground space-y-1">
+                    <p>Se o App ID aqui não for o mesmo app configurado na Meta, o popup sempre vai falhar com erro de JSSDK.</p>
+                    <p>Hoje o runtime precisa apontar exatamente para o app onde o <span className="font-mono">config_id</span> foi criado e onde os domínios desta tela foram liberados.</p>
+                  </div>
+                </div>
 
                 <div className="rounded-lg border bg-muted/30 p-3 text-left text-xs text-muted-foreground space-y-1">
                   <p><strong>Checklist Meta:</strong> habilite Client OAuth Login, Web OAuth Login e Login with the JavaScript SDK.</p>

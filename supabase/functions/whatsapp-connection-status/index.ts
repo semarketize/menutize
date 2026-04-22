@@ -46,6 +46,11 @@ async function fetchZApiStatus(integration: any) {
 
   const statusResponse = await fetch(`${baseUrl}/status`, { headers });
   const statusJson = await statusResponse.json().catch(() => ({}));
+  const statusMessage = typeof statusJson?.message === "string"
+    ? statusJson.message
+    : typeof statusJson?.error === "string"
+      ? statusJson.error
+      : null;
   if (!statusResponse.ok) {
     return {
       connected: false,
@@ -53,11 +58,11 @@ async function fetchZApiStatus(integration: any) {
       smartphone_connected: false,
       qr_code_base64: integration?.qr_code_base64 || null,
       qr_code_url: integration?.qr_code_url || null,
-      last_error: statusJson?.error || statusJson?.message || "Não foi possível consultar o status da instância.",
+        last_error: statusMessage || "Não foi possível consultar o status da instância.",
       updated_fields: {
         connection_status: "error",
         status: "error",
-        last_error: statusJson?.error || statusJson?.message || "Não foi possível consultar o status da instância.",
+          last_error: statusMessage || "Não foi possível consultar o status da instância.",
         last_status_at: new Date().toISOString(),
       },
     };
@@ -72,6 +77,10 @@ async function fetchZApiStatus(integration: any) {
   let qrCodeBase64 = integration?.qr_code_base64 || null;
   let qrCodeUrl = integration?.qr_code_url || null;
   let qrExpiresAt = integration?.qr_expires_at || null;
+  let resolvedLastError: string | null = null;
+  const infoMessage = connected && /already connected/i.test(statusMessage || "")
+    ? statusMessage
+    : null;
 
   if (!connected) {
     const qrResponse = await fetch(`${baseUrl}/qr-code/image`, { headers });
@@ -81,6 +90,24 @@ async function fetchZApiStatus(integration: any) {
       qrCodeBase64 = qrPayload.startsWith("data:image") ? qrPayload : `data:image/png;base64,${qrPayload}`;
       qrCodeUrl = null;
       qrExpiresAt = new Date(Date.now() + 60 * 1000).toISOString();
+    } else {
+      const qrJson = await qrResponse.json().catch(() => ({}));
+      resolvedLastError = qrJson?.error || qrJson?.message || "Não foi possível gerar o QR Code da instância.";
+      return {
+        connected: false,
+        connection_status: "error",
+        smartphone_connected: false,
+        qr_code_base64: integration?.qr_code_base64 || null,
+        qr_code_url: integration?.qr_code_url || null,
+        last_error: resolvedLastError,
+        info_message: null,
+        updated_fields: {
+          connection_status: "error",
+          status: "error",
+          last_error: resolvedLastError,
+          last_status_at: new Date().toISOString(),
+        },
+      };
     }
   } else {
     qrCodeBase64 = null;
@@ -94,7 +121,7 @@ async function fetchZApiStatus(integration: any) {
     qr_code_base64: qrCodeBase64,
     qr_code_url: qrCodeUrl,
     qr_expires_at: qrExpiresAt,
-    last_error: statusJson?.error || null,
+    last_error: resolvedLastError,
     last_status_at: new Date().toISOString(),
     connected_at: connected ? new Date().toISOString() : integration?.connected_at,
   };
@@ -105,7 +132,8 @@ async function fetchZApiStatus(integration: any) {
     smartphone_connected: smartphoneConnected,
     qr_code_base64: qrCodeBase64,
     qr_code_url: qrCodeUrl,
-    last_error: statusJson?.error || null,
+    last_error: resolvedLastError,
+    info_message: infoMessage,
     updated_fields: updatedFields,
   };
 }
@@ -183,6 +211,7 @@ Deno.serve(async (req) => {
       qr_code_base64: statusPayload.qr_code_base64,
       qr_code_url: statusPayload.qr_code_url,
       last_error: statusPayload.last_error,
+      info_message: statusPayload.info_message ?? null,
       can_send_messages: statusPayload.connected,
       can_use_automation: statusPayload.connected,
       integration: mergedIntegration,

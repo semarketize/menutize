@@ -260,12 +260,12 @@ Deno.serve(async (req) => {
     }
 
     const connectedPhone = statusConnected
-      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration.connected_phone
-      : integration.connected_phone;
+      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || null
+      : null;
 
     const displayPhoneNumber = statusConnected
-      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration.display_phone_number
-      : integration.display_phone_number;
+      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || null
+      : null;
 
     const { error: updateError } = await admin
       .from("whatsapp_integrations")
@@ -299,8 +299,10 @@ Deno.serve(async (req) => {
       display_phone_number: displayPhoneNumber,
       connected: statusConnected,
       smartphone_connected: statusSmartphoneConnected,
-      phone_source: statusConnected ? "zapi_device" : "integration_record",
+      phone_source: statusConnected ? "zapi_device" : null,
       device: deviceJson,
+      connected_phone: connectedPhone,
+      display_phone_number: displayPhoneNumber,
       qr_code_base64: resolvedQrBase64,
       qr_code_base64_raw: resolvedQrBase64,
       qr_code_data_url: resolvedQrDataUrl,

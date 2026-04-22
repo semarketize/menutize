@@ -26,39 +26,13 @@ import { printReceipt } from "@/lib/print-receipt";
 import { exportOrdersCSV } from "@/lib/export-orders";
 import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import type { Tables } from "@/integrations/supabase/types";
-import { pickStatusMessageTemplate } from "@/lib/whatsapp-templates";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
+import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
 
 type Order = Tables<"orders">;
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
-
-function buildOrderDetailsForMessage(order: Order): { itemsText: string; totalText: string; addressText: string; locationLink: string } {
-  const items = (order.items as any[]) || [];
-  const itemsText = items.map((item: any) => `• ${item.quantity}x ${item.name}${item.selectedOptions ? " (" + Object.values(item.selectedOptions).flat().map((o: any) => typeof o === "string" ? o : o?.name || "").filter(Boolean).join(", ") + ")" : ""} — ${fmt(item.price * item.quantity)}`).join("\n");
-  const totalText = fmt(Number(order.total_amount));
-
-  let addressText = "";
-  if (order.order_type === "delivery") {
-    const parts = [order.delivery_street, order.delivery_number, order.delivery_complement, order.delivery_neighborhood].filter(Boolean);
-    if (parts.length > 0) {
-      addressText = `\n🏠 *Entrega:* ${parts.join(", ")}`;
-      if (order.delivery_cep) addressText += ` — CEP ${order.delivery_cep}`;
-    } else if (order.delivery_address) {
-      addressText = `\n🏠 *Entrega:* ${order.delivery_address}`;
-    }
-  }
-
-  // Google Maps link from address
-  let locationLink = "";
-  if (order.order_type === "delivery") {
-    const addr = [order.delivery_street, order.delivery_number, order.delivery_neighborhood, order.delivery_cep].filter(Boolean).join(", ");
-    if (addr) locationLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
-  }
-
-  return { itemsText, totalText, addressText, locationLink };
-}
 
 const withTimeout = <T,>(promise: Promise<T>, ms = 10000): Promise<T> =>
   Promise.race([
@@ -219,7 +193,7 @@ export default function Orders() {
   const qc = useQueryClient();
   const { clearNotifications } = useOrderNotifications();
   const { isConnected: thermalConnected, printOrder: thermalPrint } = useThermalPrinter();
-  const { canUseAutomation, canSendMessages } = useWhatsAppIntegration();
+  const { canSendMessages } = useWhatsAppIntegration();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -435,9 +409,15 @@ export default function Orders() {
         setSelected(updatedOrder);
       }
 
-      // Auto-dispatch WhatsApp message if status_update automation is active
-      if (canUseAutomation && updatedOrder.customer_phone && restaurant) {
+      // Auto-dispatch WhatsApp message for status updates when outbound is connected
+      if (canSendMessages && updatedOrder.customer_phone && restaurant) {
         try {
+          console.info("[WhatsApp][status_update] tentando enviar atualização", {
+            orderId: updatedOrder.id,
+            status: updatedOrder.status,
+            restaurantId: restaurant.id,
+          });
+
           const { data: automations } = await supabase
             .from("campaign_automations")
             .select("*")
@@ -447,65 +427,43 @@ export default function Orders() {
             .limit(1);
 
           const automation = automations?.[0];
-          if (automation) {
-            const statusLabelsMap: Record<string, string> = {
-              pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
-              ready: "Pronto", out_for_delivery: "Saiu p/ Entrega", delivered: "Entregue", cancelled: "Cancelado",
-            };
-            const { itemsText, totalText, addressText, locationLink } = buildOrderDetailsForMessage(updatedOrder);
+          const { message, sourceId } = renderOrderAutomationMessage({
+            triggerType: "status_update",
+            order: updatedOrder,
+            restaurant,
+            automation: automation ?? null,
+          });
 
-            // Tempo estimado conforme tipo de pedido + config do restaurante
-            const r = restaurant as any;
-            let etaText = "";
-            if (updatedOrder.order_type === "delivery" && r.delivery_time_min && r.delivery_time_max) {
-              etaText = `${r.delivery_time_min}–${r.delivery_time_max} min`;
-            } else if (updatedOrder.order_type === "pickup" && r.pickup_time_min && r.pickup_time_max) {
-              etaText = `${r.pickup_time_min}–${r.pickup_time_max} min`;
-            } else {
-              etaText = "em breve";
-            }
+          await invokeWhatsAppSend({
+            restaurant_id: restaurant.id,
+            to_phone: updatedOrder.customer_phone,
+            customer_name: updatedOrder.customer_name,
+            message,
+            message_type: "automation",
+            source_id: sourceId,
+            order_id: updatedOrder.id,
+          });
 
-            // Primeiro item do pedido (usado em {ultimo_produto} no template "preparing")
-            const firstItem = ((updatedOrder.items as any[]) || [])[0];
-            const firstItemName = firstItem?.name || "pedido";
-
-            // Pega template específico por status (fallback no template do admin se ele customizou)
-            const baseTemplate = pickStatusMessageTemplate(
-              updatedOrder.status,
-              automation.message_template as string | null,
-            );
-
-            const trackingLink = restaurant.slug
-              ? `${window.location.origin}/menu/${restaurant.slug}/pedidos`
-              : "";
-
-            let msg = baseTemplate
-              .replace(/\{nome\}/g, updatedOrder.customer_name || "Cliente")
-              .replace(/\{numero_pedido\}/g, String(updatedOrder.order_number))
-              .replace(/\{status_pedido\}/g, statusLabelsMap[updatedOrder.status] || updatedOrder.status)
-              .replace(/\{link_rastreamento\}/g, trackingLink)
-              .replace(/\{itens_pedido\}/g, itemsText)
-              .replace(/\{valor_total\}/g, totalText)
-              .replace(/\{endereco_entrega\}/g, addressText)
-              .replace(/\{link_localizacao\}/g, locationLink)
-              .replace(/\{tempo_estimado\}/g, etaText)
-              .replace(/\{nome_restaurante\}/g, restaurant.name || "")
-              .replace(/\{telefone_restaurante\}/g, restaurant.phone || "")
-              .replace(/\{ultimo_produto\}/g, firstItemName);
-
-            await invokeWhatsAppSend({
-              restaurant_id: restaurant.id,
-              to_phone: updatedOrder.customer_phone,
-              customer_name: updatedOrder.customer_name,
-              message: msg,
-              message_type: "automation",
-              source_id: automation.id,
-              order_id: updatedOrder.id,
-            });
-          }
+          console.info("[WhatsApp][status_update] atualização enviada", {
+            orderId: updatedOrder.id,
+            status: updatedOrder.status,
+            automationId: sourceId,
+          });
         } catch (e) {
-          console.error("Auto-dispatch error:", e);
+          console.error("[WhatsApp][status_update] falha ao enviar atualização", {
+            orderId: updatedOrder.id,
+            status: updatedOrder.status,
+            error: e,
+          });
         }
+      } else if (!updatedOrder.customer_phone) {
+        console.warn("[WhatsApp][status_update] pedido sem telefone; envio ignorado", {
+          orderId: updatedOrder.id,
+        });
+      } else if (!canSendMessages) {
+        console.warn("[WhatsApp][status_update] sessão Z-API desconectada; envio ignorado", {
+          orderId: updatedOrder.id,
+        });
       }
     },
     onError: (error) => {

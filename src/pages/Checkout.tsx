@@ -24,6 +24,8 @@ import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF } from "@/lib/masks";
 import { CheckoutScarcityTimer } from "@/components/menu/CheckoutScarcityTimer";
 import { UpsellSuggestions } from "@/components/menu/UpsellSuggestions";
+import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
+import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
 
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -130,7 +132,7 @@ export default function Checkout() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config")
+        .select("name, slug, phone, delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config, delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max")
         .eq("id", restaurantId!)
         .maybeSingle();
       if (error) throw error;
@@ -452,10 +454,74 @@ export default function Checkout() {
       const { data, error } = await supabase
         .from("orders")
         .insert(orderData)
-        .select("id, order_number")
+        .select("*")
         .single();
 
       if (error) throw error;
+
+      if ((isDelivery || isPickup) && values.customer_phone) {
+        console.info("[WhatsApp][post_order] tentando enviar confirmação inicial", {
+          orderId: data.id,
+          restaurantId,
+          orderType: orderData.order_type,
+        });
+
+        void (async () => {
+          try {
+            const { data: automations, error: automationError } = await supabase
+              .from("campaign_automations")
+              .select("*")
+              .eq("restaurant_id", restaurantId!)
+              .eq("trigger_type", "post_order")
+              .eq("is_active", true)
+              .limit(1);
+
+            if (automationError) throw automationError;
+
+            const automation = automations?.[0] ?? null;
+            const { message, sourceId } = renderOrderAutomationMessage({
+              triggerType: "post_order",
+              order: data,
+              restaurant: {
+                id: restaurantId!,
+                slug: restaurant?.slug,
+                name: restaurant?.name,
+                phone: restaurant?.phone,
+                delivery_time_min: restaurant?.delivery_time_min,
+                delivery_time_max: restaurant?.delivery_time_max,
+                pickup_time_min: restaurant?.pickup_time_min,
+                pickup_time_max: restaurant?.pickup_time_max,
+              },
+              automation,
+            });
+
+            const result = await invokeWhatsAppSend({
+              restaurant_id: restaurantId!,
+              to_phone: values.customer_phone,
+              customer_name: values.customer_name,
+              message,
+              message_type: "automation",
+              source_id: sourceId,
+              order_id: data.id,
+            });
+
+            console.info("[WhatsApp][post_order] confirmação enviada", {
+              orderId: data.id,
+              providerStatus: result?.provider_status,
+              automationId: sourceId,
+            });
+          } catch (notifyError) {
+            console.error("[WhatsApp][post_order] falha ao enviar confirmação", {
+              orderId: data.id,
+              error: notifyError,
+            });
+          }
+        })();
+      } else if (isDelivery || isPickup) {
+        console.warn("[WhatsApp][post_order] pedido sem telefone; envio ignorado", {
+          orderId: data.id,
+        });
+      }
 
       // Save customer data to localStorage for future auto-fill
       try {

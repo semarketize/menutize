@@ -93,6 +93,105 @@ export function useSuperRestaurants() {
   });
 }
 
+export function useSuperWhatsAppOperations() {
+  return useQuery({
+    queryKey: ["super-whatsapp-operations"],
+    queryFn: async () => {
+      const [restaurantsRes, integrationsRes, providerEventsRes, customerMessagesRes] = await Promise.all([
+        supabase
+          .from("restaurants")
+          .select("id, name, slug, is_active, created_at")
+          .order("name", { ascending: true }),
+        supabase
+          .from("whatsapp_integrations")
+          .select("*")
+          .order("updated_at", { ascending: false }),
+        supabase
+          .from("whatsapp_messages_log")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(60),
+        supabase
+          .from("customer_messages")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(60),
+      ]);
+
+      if (restaurantsRes.error) throw restaurantsRes.error;
+      if (integrationsRes.error) throw integrationsRes.error;
+      if (providerEventsRes.error) throw providerEventsRes.error;
+      if (customerMessagesRes.error) throw customerMessagesRes.error;
+
+      const restaurants = restaurantsRes.data || [];
+      const integrations = integrationsRes.data || [];
+      const providerEvents = providerEventsRes.data || [];
+      const customerMessages = customerMessagesRes.data || [];
+
+      const restaurantsMap = new Map(restaurants.map((restaurant) => [restaurant.id, restaurant]));
+
+      const integrationsWithRestaurant = integrations.map((integration) => {
+        const restaurant = restaurantsMap.get(integration.restaurant_id);
+        const configured = !!(
+          integration.provider_instance_id &&
+          integration.provider_client_token &&
+          integration.provider_token
+        );
+
+        return {
+          ...integration,
+          restaurant_name: restaurant?.name ?? "Restaurante não encontrado",
+          restaurant_slug: restaurant?.slug ?? null,
+          restaurant_active: restaurant?.is_active ?? false,
+          configured,
+        };
+      });
+
+      const recentEvents = [
+        ...providerEvents.map((event) => ({
+          id: `provider-${event.id}`,
+          source: "provider" as const,
+          created_at: event.created_at,
+          restaurant_id: event.restaurant_id,
+          restaurant_name: restaurantsMap.get(event.restaurant_id)?.name ?? "Restaurante não encontrado",
+          phone: event.to_phone,
+          direction: event.direction,
+          status: event.status,
+          provider_status: event.provider_status,
+          error_message: event.error_message,
+          provider_message_id: event.provider_message_id,
+          summary: event.template_name || event.caption || event.message_type,
+          payload_preview: event.raw_response ?? event.payload,
+        })),
+        ...customerMessages.map((message) => ({
+          id: `message-${message.id}`,
+          source: "conversation" as const,
+          created_at: message.created_at,
+          restaurant_id: message.restaurant_id,
+          restaurant_name: restaurantsMap.get(message.restaurant_id)?.name ?? "Restaurante não encontrado",
+          phone: message.customer_phone,
+          direction: message.direction,
+          status: message.status,
+          provider_status: null,
+          error_message: null,
+          provider_message_id: message.source_id,
+          summary: message.message_text,
+          payload_preview: null,
+        })),
+      ]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .slice(0, 100);
+
+      return {
+        restaurants,
+        integrations: integrationsWithRestaurant,
+        configuredRestaurants: integrationsWithRestaurant.filter((integration) => integration.configured),
+        recentEvents,
+      };
+    },
+  });
+}
+
 export function useSuperOrders(filters?: {
   restaurantId?: string;
   status?: string;

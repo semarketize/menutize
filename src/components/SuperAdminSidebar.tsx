@@ -27,7 +27,7 @@ const menuItems = [
   { title: "Restaurantes", url: "/superadmin/restaurants", icon: Store },
   { title: "Usuários", url: "/superadmin/users", icon: Users },
   { title: "Pedidos", url: "/superadmin/orders", icon: ClipboardList },
-  { title: "WhatsApp Interno", url: "/superadmin/whatsapp-strategy", icon: FileText },
+  { title: "API WhatsApp", url: "/superadmin/whatsapp-strategy", icon: FileText },
   { title: "Documentação", url: "/superadmin/docs", icon: FileText },
 ];
 

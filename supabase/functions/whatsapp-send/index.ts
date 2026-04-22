@@ -1,5 +1,3 @@
-// Envia uma mensagem template do restaurante para um cliente via WhatsApp Cloud API.
-// Body: { restaurant_id, to_phone, template_name, language?, variables: string[], order_id? }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -7,82 +5,193 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const DEFAULT_COUNTRY_CODE = "55";
+
+function normalizePhone(input: string) {
+  const digits = String(input || "").replace(/\D/g, "");
+  return digits.startsWith(DEFAULT_COUNTRY_CODE) ? digits : `${DEFAULT_COUNTRY_CODE}${digits}`;
+}
+
+async function getAuthedUser(req: Request) {
+  const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+  const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) return null;
+
+  const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: authHeader } },
+  });
+
+  const { data: { user } } = await userClient.auth.getUser();
+  return user ?? null;
+}
+
+async function sendViaZApi(integration: any, body: { to_phone: string; message?: string; image_url?: string | null; caption?: string | null; }) {
+  const baseUrl = `https://api.z-api.io/instances/${integration.provider_instance_id}/token/${integration.provider_token}`;
+  const headers = {
+    "Content-Type": "application/json",
+    "Client-Token": integration.provider_client_token,
+  };
+  const phone = normalizePhone(body.to_phone);
+  const isImage = !!body.image_url;
+  const endpoint = isImage ? "send-image" : "send-text";
+  const payload = isImage
+    ? { phone, image: body.image_url, caption: body.caption ?? undefined }
+    : { phone, message: body.message || "" };
+
+  const response = await fetch(`${baseUrl}/${endpoint}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const json = await response.json().catch(() => ({}));
+  return { response, json, phone, endpoint, payload };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const GRAPH = Deno.env.get("META_GRAPH_API_VERSION") || "v25.0";
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: corsHeaders });
-    const userClient = createClient(SUPABASE_URL, ANON, { global: { headers: { Authorization: authHeader } } });
-    const { data: { user } } = await userClient.auth.getUser();
-    if (!user) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: corsHeaders });
+    const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+
+    const user = await getAuthedUser(req);
+    if (!user) {
+      return new Response(JSON.stringify({ error: "unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const body = await req.json();
-    const { restaurant_id, to_phone, template_name } = body;
-    const language = body.language || "pt_BR";
-    const variables: string[] = body.variables || [];
-    const order_id: string | null = body.order_id || null;
+    const { restaurant_id, to_phone, template_name, variables = [], order_id = null, message, image_url = null, caption = null, message_type = "text", log_only = false, source_id = null, customer_name = null } = body;
 
-    if (!restaurant_id || !to_phone || !template_name) {
-      return new Response(JSON.stringify({ error: "missing fields" }), { status: 400, headers: corsHeaders });
-    }
-
-    const admin = createClient(SUPABASE_URL, SERVICE_KEY);
-    const { data: integ } = await admin.from("whatsapp_integrations")
-      .select("phone_number_id,access_token,restaurant_id")
-      .eq("restaurant_id", restaurant_id).maybeSingle();
-    if (!integ) return new Response(JSON.stringify({ error: "not_connected" }), { status: 400, headers: corsHeaders });
-
-    // Normaliza telefone para formato internacional sem + (Meta requer só dígitos)
-    const digits = String(to_phone).replace(/\D/g, "");
-    const fullPhone = digits.startsWith("55") ? digits : `55${digits}`;
-
-    const components = variables.length > 0 ? [{
-      type: "body",
-      parameters: variables.map((v) => ({ type: "text", text: String(v).slice(0, 1024) })),
-    }] : [];
-
-    const payload = {
-      messaging_product: "whatsapp",
-      to: fullPhone,
-      type: "template",
-      template: { name: template_name, language: { code: language }, components },
-    };
-
-    const res = await fetch(`https://graph.facebook.com/${GRAPH}/${integ.phone_number_id}/messages`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${integ.access_token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const json = await res.json();
-
-    if (!res.ok) {
-      await admin.from("whatsapp_messages_log").insert({
-        restaurant_id, to_phone: fullPhone, template_name, payload,
-        status: "failed", failed_at: new Date().toISOString(),
-        error_code: json?.error?.code?.toString() || null,
-        error_message: json?.error?.message || JSON.stringify(json),
-        order_id,
+    if (!restaurant_id || !to_phone) {
+      return new Response(JSON.stringify({ error: "missing fields" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
-      return new Response(JSON.stringify({ error: "meta_error", details: json }), { status: 400, headers: corsHeaders });
     }
 
-    const metaMessageId = json?.messages?.[0]?.id || null;
+    const { data: rest } = await admin.from("restaurants").select("id,owner_id").eq("id", restaurant_id).maybeSingle();
+    if (!rest || rest.owner_id !== user.id) {
+      return new Response(JSON.stringify({ error: "forbidden" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: integration } = await admin
+      .from("whatsapp_integrations")
+      .select("*")
+      .eq("restaurant_id", restaurant_id)
+      .maybeSingle();
+
+    if (!integration || integration.provider !== "zapi" || !integration.provider_instance_id || !integration.provider_token || !integration.provider_client_token) {
+      return new Response(JSON.stringify({ error: "not_connected", message: "Conecte a Z-API antes de enviar mensagens." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const finalMessage = typeof message === "string" && message.trim()
+      ? message.trim()
+      : (Array.isArray(variables) ? variables.join("\n") : "");
+
+    if (!image_url && !finalMessage && !log_only) {
+      return new Response(JSON.stringify({ error: "missing_message" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const sentAt = new Date().toISOString();
+    let providerMessageId: string | null = null;
+    let providerStatus = "queued";
+    let rawResponse: unknown = null;
+    let failure: { code?: string | null; message?: string | null } | null = null;
+
+    if (!log_only) {
+      const { response, json, phone } = await sendViaZApi(integration, {
+        to_phone,
+        message: finalMessage,
+        image_url,
+        caption,
+      });
+      rawResponse = json;
+
+      if (!response.ok) {
+        providerStatus = "failed";
+        failure = {
+          code: json?.error?.code?.toString?.() ?? null,
+          message: json?.error ?? json?.message ?? JSON.stringify(json),
+        };
+        await admin.from("whatsapp_messages_log").insert({
+          restaurant_id,
+          to_phone: phone,
+          template_name: template_name ?? null,
+          payload: body,
+          status: "failed",
+          provider_status: providerStatus,
+          direction: "outbound",
+          message_type: image_url ? "image" : message_type,
+          media_url: image_url,
+          caption,
+          raw_response: rawResponse,
+          failed_at: new Date().toISOString(),
+          error_code: failure.code,
+          error_message: failure.message,
+          order_id,
+        });
+        return new Response(JSON.stringify({ error: "zapi_error", details: json }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      providerMessageId = json?.messageId || json?.zaapId || json?.id || null;
+      providerStatus = "sent";
+    }
+
+    const normalizedPhone = normalizePhone(to_phone);
     await admin.from("whatsapp_messages_log").insert({
-      restaurant_id, to_phone: fullPhone, template_name, payload,
-      status: "sent", sent_at: new Date().toISOString(),
-      meta_message_id: metaMessageId, order_id,
+      restaurant_id,
+      to_phone: normalizedPhone,
+      template_name: template_name ?? null,
+      payload: body,
+      status: providerStatus,
+      provider_status: providerStatus,
+      provider_message_id: providerMessageId,
+      direction: "outbound",
+      message_type: image_url ? "image" : message_type,
+      media_url: image_url,
+      caption,
+      raw_response: rawResponse,
+      sent_at: sentAt,
+      order_id,
     });
 
-    return new Response(JSON.stringify({ success: true, meta_message_id: metaMessageId }), {
-      status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    await admin.from("customer_messages").insert({
+      restaurant_id,
+      customer_phone: normalizedPhone,
+      customer_name,
+      direction: "outbound",
+      message_text: image_url ? (caption || finalMessage || "Imagem enviada") : finalMessage,
+      message_type,
+      source_id,
+      status: providerStatus,
+    });
+
+    return new Response(JSON.stringify({ success: true, provider_message_id: providerMessageId, provider_status: providerStatus }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
     console.error(e);
-    return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: corsHeaders });
+    return new Response(JSON.stringify({ error: String(e) }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 });

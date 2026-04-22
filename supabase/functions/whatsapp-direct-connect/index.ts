@@ -1,7 +1,4 @@
-// Conecta o WhatsApp do restaurante usando token + IDs já obtidos manualmente
-// no painel da Meta (modo "BYO token"). Evita o fluxo OAuth/Embedded Signup.
-// Os 3 valores ficam em secrets:
-//   WHATSAPP_TEMP_ACCESS_TOKEN, WHATSAPP_WABA_ID, WHATSAPP_PHONE_NUMBER_ID
+// Conecta o WhatsApp do restaurante usando credenciais da Z-API salvas no backend.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -17,17 +14,6 @@ Deno.serve(async (req) => {
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
     const GRAPH_VERSION = Deno.env.get("META_GRAPH_API_VERSION") || "v25.0";
-
-    const ACCESS_TOKEN = Deno.env.get("WHATSAPP_TEMP_ACCESS_TOKEN");
-    const WABA_ID = Deno.env.get("WHATSAPP_WABA_ID");
-    const PHONE_NUMBER_ID = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
-
-    if (!ACCESS_TOKEN || !WABA_ID || !PHONE_NUMBER_ID) {
-      return new Response(JSON.stringify({
-        error: "missing_secrets",
-        message: "Defina WHATSAPP_TEMP_ACCESS_TOKEN, WHATSAPP_WABA_ID e WHATSAPP_PHONE_NUMBER_ID nos secrets.",
-      }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
 
     // Auth do usuário
     const authHeader = req.headers.get("Authorization");
@@ -68,34 +54,49 @@ Deno.serve(async (req) => {
       });
     }
 
-    // 1) Valida o token chamando Graph API e busca metadata do número
-    const phoneRes = await fetch(
-      `https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}?fields=display_phone_number,verified_name`,
-      { headers: { Authorization: `Bearer ${ACCESS_TOKEN}` } },
-    );
-    const phoneJson = await phoneRes.json();
-    if (!phoneRes.ok) {
-      console.error("Phone metadata fetch failed", phoneJson);
+    const instance_id = body.instance_id || null;
+    const client_token = body.client_token || null;
+    const token = body.token || null;
+    const connected_phone = body.connected_phone || null;
+    const country_code = body.country_code || null;
+    const area_code = body.area_code || null;
+    const local_number = body.local_number || null;
+    const qr_code_url = body.qr_code_url || null;
+    const qr_code_base64 = body.qr_code_base64 || null;
+    const connection_status = body.connection_status || (instance_id && client_token && token ? "connected" : "pending_qr");
+
+    if (!instance_id || !client_token || !token) {
       return new Response(JSON.stringify({
-        error: "invalid_token_or_phone_id",
-        details: phoneJson?.error?.message || phoneJson,
+        error: "missing_credentials",
+        message: "Informe instance_id, token e client_token da Z-API.",
       }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    // 2) Upsert da integração
     const { error: upsertErr } = await admin
       .from("whatsapp_integrations")
       .upsert({
         restaurant_id,
-        waba_id: WABA_ID,
-        phone_number_id: PHONE_NUMBER_ID,
-        access_token: ACCESS_TOKEN,
-        display_phone_number: phoneJson?.display_phone_number ?? null,
-        business_name: phoneJson?.verified_name ?? rest.name,
-        status: "connected",
+        provider: "zapi",
+        provider_instance_id: instance_id,
+        provider_client_token: client_token,
+        provider_token: token,
+        connected_phone,
+        country_code,
+        area_code,
+        local_number,
+        qr_code_url,
+        qr_code_base64,
+        display_phone_number: connected_phone,
+        business_name: rest.name,
+        connection_status,
+        status: connection_status === "connected" ? "connected" : "pending",
         last_error: null,
         connected_at: new Date().toISOString(),
         last_synced_at: new Date().toISOString(),
+        webhook_url: `${SUPABASE_URL}/functions/v1/whatsapp-webhook`,
+        phone_number_id: instance_id,
+        access_token: token,
+        waba_id: instance_id,
       }, { onConflict: "restaurant_id" });
 
     if (upsertErr) {
@@ -105,21 +106,12 @@ Deno.serve(async (req) => {
       });
     }
 
-    // 3) Inscreve o app no WABA (best-effort)
-    const subRes = await fetch(
-      `https://graph.facebook.com/${GRAPH_VERSION}/${WABA_ID}/subscribed_apps`,
-      { method: "POST", headers: { Authorization: `Bearer ${ACCESS_TOKEN}` } },
-    ).catch((e) => {
-      console.warn("subscribed_apps warning", e);
-      return null;
-    });
-    const subJson = subRes ? await subRes.json().catch(() => null) : null;
-
     return new Response(JSON.stringify({
       success: true,
-      display_phone_number: phoneJson?.display_phone_number,
-      business_name: phoneJson?.verified_name,
-      subscribed: subJson,
+      provider: "zapi",
+      instance_id,
+      connection_status,
+      connected_phone,
     }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);

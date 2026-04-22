@@ -1361,48 +1361,93 @@ export type Database = {
       whatsapp_integrations: {
         Row: {
           access_token: string
+          area_code: string | null
           business_name: string | null
           connected_at: string
+          connected_phone: string | null
+          connection_status: string
+          country_code: string | null
           created_at: string
           display_phone_number: string | null
           id: string
           last_error: string | null
+          last_status_at: string | null
           last_synced_at: string | null
+          local_number: string | null
+          metadata: Json
           phone_number_id: string
+          provider: string
+          provider_client_token: string | null
+          provider_instance_id: string | null
+          provider_token: string | null
+          qr_code_base64: string | null
+          qr_code_url: string | null
+          qr_expires_at: string | null
           restaurant_id: string
           status: string
           updated_at: string
           waba_id: string
+          webhook_url: string | null
         }
         Insert: {
           access_token: string
+          area_code?: string | null
           business_name?: string | null
           connected_at?: string
+          connected_phone?: string | null
+          connection_status?: string
+          country_code?: string | null
           created_at?: string
           display_phone_number?: string | null
           id?: string
           last_error?: string | null
+          last_status_at?: string | null
           last_synced_at?: string | null
+          local_number?: string | null
+          metadata?: Json
           phone_number_id: string
+          provider?: string
+          provider_client_token?: string | null
+          provider_instance_id?: string | null
+          provider_token?: string | null
+          qr_code_base64?: string | null
+          qr_code_url?: string | null
+          qr_expires_at?: string | null
           restaurant_id: string
           status?: string
           updated_at?: string
           waba_id: string
+          webhook_url?: string | null
         }
         Update: {
           access_token?: string
+          area_code?: string | null
           business_name?: string | null
           connected_at?: string
+          connected_phone?: string | null
+          connection_status?: string
+          country_code?: string | null
           created_at?: string
           display_phone_number?: string | null
           id?: string
           last_error?: string | null
+          last_status_at?: string | null
           last_synced_at?: string | null
+          local_number?: string | null
+          metadata?: Json
           phone_number_id?: string
+          provider?: string
+          provider_client_token?: string | null
+          provider_instance_id?: string | null
+          provider_token?: string | null
+          qr_code_base64?: string | null
+          qr_code_url?: string | null
+          qr_expires_at?: string | null
           restaurant_id?: string
           status?: string
           updated_at?: string
           waba_id?: string
+          webhook_url?: string | null
         }
         Relationships: [
           {
@@ -1416,15 +1461,22 @@ export type Database = {
       }
       whatsapp_messages_log: {
         Row: {
+          caption: string | null
           created_at: string
           delivered_at: string | null
+          direction: string
           error_code: string | null
           error_message: string | null
           failed_at: string | null
           id: string
+          media_url: string | null
+          message_type: string
           meta_message_id: string | null
           order_id: string | null
           payload: Json | null
+          provider_message_id: string | null
+          provider_status: string | null
+          raw_response: Json | null
           read_at: string | null
           restaurant_id: string
           sent_at: string | null
@@ -1433,15 +1485,22 @@ export type Database = {
           to_phone: string
         }
         Insert: {
+          caption?: string | null
           created_at?: string
           delivered_at?: string | null
+          direction?: string
           error_code?: string | null
           error_message?: string | null
           failed_at?: string | null
           id?: string
+          media_url?: string | null
+          message_type?: string
           meta_message_id?: string | null
           order_id?: string | null
           payload?: Json | null
+          provider_message_id?: string | null
+          provider_status?: string | null
+          raw_response?: Json | null
           read_at?: string | null
           restaurant_id: string
           sent_at?: string | null
@@ -1450,15 +1509,22 @@ export type Database = {
           to_phone: string
         }
         Update: {
+          caption?: string | null
           created_at?: string
           delivered_at?: string | null
+          direction?: string
           error_code?: string | null
           error_message?: string | null
           failed_at?: string | null
           id?: string
+          media_url?: string | null
+          message_type?: string
           meta_message_id?: string | null
           order_id?: string | null
           payload?: Json | null
+          provider_message_id?: string | null
+          provider_status?: string | null
+          raw_response?: Json | null
           read_at?: string | null
           restaurant_id?: string
           sent_at?: string | null
@@ -1488,8 +1554,12 @@ export type Database = {
           created_at: string
           id: string
           is_enabled: boolean
+          media_caption: string | null
+          media_url: string | null
+          message_template_text: string | null
           order_status: Database["public"]["Enums"]["order_status"]
           restaurant_id: string
+          send_media: boolean
           template_id: string | null
           updated_at: string
           variable_mapping: Json | null
@@ -1498,8 +1568,12 @@ export type Database = {
           created_at?: string
           id?: string
           is_enabled?: boolean
+          media_caption?: string | null
+          media_url?: string | null
+          message_template_text?: string | null
           order_status: Database["public"]["Enums"]["order_status"]
           restaurant_id: string
+          send_media?: boolean
           template_id?: string | null
           updated_at?: string
           variable_mapping?: Json | null
@@ -1508,8 +1582,12 @@ export type Database = {
           created_at?: string
           id?: string
           is_enabled?: boolean
+          media_caption?: string | null
+          media_url?: string | null
+          message_template_text?: string | null
           order_status?: Database["public"]["Enums"]["order_status"]
           restaurant_id?: string
+          send_media?: boolean
           template_id?: string | null
           updated_at?: string
           variable_mapping?: Json | null

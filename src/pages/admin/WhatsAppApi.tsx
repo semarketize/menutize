@@ -18,6 +18,7 @@ import {
   Unplug,
   MessageSquare,
   AlertCircle,
+  AlertTriangle,
   Copy,
   CheckCircle2,
   ShieldCheck,
@@ -132,6 +133,44 @@ export default function WhatsAppApi() {
     {
       title: "Vai cadastrar um número novo",
       description: "O assistente também permite cadastrar e validar um número novo para ativar automações, templates e conversas.",
+    },
+  ];
+
+  const complianceComparison = [
+    {
+      provider: "API oficial",
+      profile: "Mais segura para operação estável e escala",
+      banRisk: "Baixo",
+      compliance: "Alta",
+      ownership: "Número do próprio restaurante com vínculo oficial",
+      setup: "Mais burocrático no início",
+      recommendation: "Recomendado para produto e operação recorrente",
+      tone: "success" as const,
+    },
+    {
+      provider: "Z-API",
+      profile: "Mais rápida para começar, mas com risco estrutural",
+      banRisk: "Alto",
+      compliance: "Baixa",
+      ownership: "Também usa o número do restaurante, via sessão não-oficial",
+      setup: "Mais rápido e simples",
+      recommendation: "Só faz sentido como ponte temporária, assumindo risco",
+      tone: "warning" as const,
+    },
+  ];
+
+  const decisionSignals = [
+    {
+      title: "Se a prioridade é não correr risco de bloqueio",
+      description: "Continue no caminho oficial ou avalie um parceiro oficial para reduzir a fricção do onboarding.",
+      icon: ShieldCheck,
+      tone: "success",
+    },
+    {
+      title: "Se a prioridade é colocar no ar imediatamente",
+      description: "Z-API acelera o go-live, mas você precisa aceitar possível bloqueio, instabilidade e futura migração.",
+      icon: AlertTriangle,
+      tone: "warning",
     },
   ];
 
@@ -359,6 +398,82 @@ export default function WhatsAppApi() {
                      <p>
                        O artigo que você enviou reforça exatamente isso: coexistência depende de app aprovado e do fluxo completo de Embedded Signup, então a interface agora precisa orientar melhor essa etapa de vínculo final do número.
                      </p>
+                  </div>
+                </div>
+
+                <div className="rounded-md border border-border/60 bg-muted/20 p-5 text-sm">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-primary" />
+                    <p className="font-medium text-foreground">Risco e conformidade antes de migrar</p>
+                  </div>
+
+                  <div className="mt-4 space-y-3">
+                    {complianceComparison.map((item) => (
+                      <div key={item.provider} className="rounded-md border border-border/60 bg-background p-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-medium text-foreground">{item.provider}</p>
+                          <Badge
+                            className={cn(
+                              "border-transparent",
+                              item.tone === "success" && "bg-success text-success-foreground",
+                              item.tone === "warning" && "bg-warning text-foreground",
+                            )}
+                          >
+                            {item.tone === "success" ? "Mais aderente" : "Mais arriscada"}
+                          </Badge>
+                        </div>
+
+                        <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+                          <div>
+                            <p className="text-muted-foreground">Perfil</p>
+                            <p className="font-medium text-foreground">{item.profile}</p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Risco de banimento/bloqueio</p>
+                            <p className="font-medium text-foreground">{item.banRisk}</p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Conformidade com a Meta</p>
+                            <p className="font-medium text-foreground">{item.compliance}</p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Uso do número do restaurante</p>
+                            <p className="font-medium text-foreground">{item.ownership}</p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Dificuldade de setup</p>
+                            <p className="font-medium text-foreground">{item.setup}</p>
+                          </div>
+                          <div>
+                            <p className="text-muted-foreground">Leitura prática</p>
+                            <p className="font-medium text-foreground">{item.recommendation}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 grid gap-3">
+                    {decisionSignals.map((signal) => {
+                      const Icon = signal.icon;
+                      return (
+                        <div key={signal.title} className="rounded-md border border-border/60 bg-background p-4 text-xs">
+                          <div className="flex items-start gap-3">
+                            <Icon className={cn("mt-0.5 h-4 w-4", signal.tone === "success" ? "text-success" : "text-warning")} />
+                            <div>
+                              <p className="font-medium text-foreground">{signal.title}</p>
+                              <p className="mt-1 text-muted-foreground">{signal.description}</p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-4 rounded-md border border-border/60 bg-background p-4 text-xs text-muted-foreground">
+                    <p>
+                      <strong className="text-foreground">Resumo honesto:</strong> Z-API pode encurtar bastante o tempo de entrada, mas não elimina o risco operacional. Se a ideia é vender isso para vários restaurantes com previsibilidade, conformidade e menor chance de perder número, a rota oficial continua sendo a mais segura.
+                    </p>
                   </div>
                 </div>
 

@@ -18,6 +18,7 @@ import { AutomationsTab } from "@/components/admin/AutomationsTab";
 import { ConversationsTab } from "@/components/admin/ConversationsTab";
 import { RFVMatrix } from "@/components/admin/RFVMatrix";
 import { useCRM, CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
+import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { exportCustomersCSV } from "@/lib/export-customers";
 import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3, Zap, MessagesSquare } from "lucide-react";
 import { format } from "date-fns";
@@ -44,6 +45,7 @@ const segmentOptions: { value: CustomerSegment; label: string; icon: any }[] = [
 
 export default function CRM() {
   const crm = useCRM();
+  const { canSendMessages } = useWhatsAppIntegration();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [segment, setSegment] = useState<CustomerSegment>("all");
@@ -150,7 +152,7 @@ export default function CRM() {
             </Select>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button onClick={() => setShowCampaign(true)} disabled={filtered.length === 0}>
+                <Button onClick={() => setShowCampaign(true)} disabled={filtered.length === 0 || !canSendMessages}>
                   <Send className="h-4 w-4 mr-1" /> Criar Campanha
                 </Button>
               </TooltipTrigger>
@@ -213,7 +215,7 @@ export default function CRM() {
                               </Tooltip>
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={e => {
+                                  <Button size="icon" variant="ghost" className="h-7 w-7" disabled={!canSendMessages} onClick={e => {
                                     e.stopPropagation();
                                     const phone = c.phone.replace(/\D/g, "");
                                     const full = phone.startsWith("55") ? phone : `55${phone}`;
@@ -295,7 +297,7 @@ export default function CRM() {
                     {s.value === "vip" && "Top 10% por valor gasto"}
                     {s.value === "frequent" && "5 ou mais pedidos"}
                   </p>
-                  <Button size="sm" variant="outline" className="mt-3 w-full text-xs" onClick={e => {
+                    <Button size="sm" variant="outline" className="mt-3 w-full text-xs" disabled={!canSendMessages} onClick={e => {
                     e.stopPropagation();
                     setSegment(s.value);
                     setShowCampaign(true);

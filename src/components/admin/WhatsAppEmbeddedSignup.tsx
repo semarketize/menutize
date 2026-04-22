@@ -30,6 +30,7 @@ type PendingAuthResponse = {
 };
 
 let sdkLoadingPromise: Promise<void> | null = null;
+const META_COMPLETION_TIMEOUT_MS = 120000;
 
 function loadFacebookSdk(appId: string, graphVersion: string): Promise<void> {
   if (window.FB) return Promise.resolve();
@@ -202,12 +203,12 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
             if (flushConnectionIfReady()) return;
 
             clearMissingIdsTimeout();
-            setDiagnosticMessage("Login confirmado. Agora estamos aguardando a Meta devolver os dados do número selecionado para concluir a conexão.");
+            setDiagnosticMessage("Login confirmado. Agora conclua a seleção e a verificação do número na janela da Meta. Em alguns navegadores a Meta abre um popup; em outros, abre uma nova aba — isso é normal no fluxo oficial.");
             missingIdsTimeoutRef.current = window.setTimeout(() => {
               if (flushConnectionIfReady()) return;
-              setDiagnosticMessage("O login foi autorizado, mas a Meta não concluiu o retorno do número do WhatsApp. No popup, finalize a escolha da conta, do WhatsApp Business e do número até a tela final de conclusão.");
-              toast.error("Faltou concluir a seleção do número no popup da Meta.");
-            }, 4000);
+              setDiagnosticMessage("A autenticação foi autorizada, mas a Meta ainda não devolveu os dados finais do número. Volte para a janela/aba da Meta e finalize todo o assistente: escolher a empresa, selecionar ou cadastrar o número, validar o número e confirmar a conclusão.");
+              toast.error("Faltou concluir a seleção e confirmação do número na Meta.");
+            }, META_COMPLETION_TIMEOUT_MS);
             return;
           }
 
@@ -225,6 +226,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
         },
         {
           config_id: config.config_id,
+          display: "popup",
           response_type: "code",
           override_default_response_type: true,
           extras: { setup: {} },
@@ -271,6 +273,12 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
       {diagnosticMessage && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-left text-xs text-destructive">
           {diagnosticMessage}
+        </div>
+      )}
+
+      {!diagnosticMessage && !loading && (
+        <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-left text-xs text-muted-foreground">
+          Ao clicar, a Meta pode abrir um popup ou uma nova aba para o assistente oficial. A conexão só termina depois que o restaurante escolhe e confirma o número dele até a tela final.
         </div>
       )}
 

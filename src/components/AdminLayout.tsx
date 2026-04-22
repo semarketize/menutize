@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import LoadingScreen from "@/components/LoadingScreen";
+import { Onboarding } from "@/components/admin/Onboarding";
 
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, ChefHat, Menu as MenuIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -149,14 +150,23 @@ function AdminHeaderContent() {
 }
 
 export default function AdminLayout() {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, needsOnboarding, requiresPasswordSetup } = useAuth();
 
   if (loading) {
     return <LoadingScreen message="Carregando painel..." />;
   }
 
   if (!user) return <Navigate to="/auth" replace />;
+  if (requiresPasswordSetup) return <Navigate to="/reset-password?setup=1" replace />;
   if (!isAdmin) return <Navigate to="/" replace />;
+
+  if (needsOnboarding) {
+    return (
+      <main className="min-h-screen bg-background px-4 py-8 md:px-6 lg:px-8">
+        <Onboarding />
+      </main>
+    );
+  }
 
   return (
     <ThermalPrinterProvider>

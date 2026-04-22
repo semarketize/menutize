@@ -1,119 +1,156 @@
 
-Objetivo: transformar a conexão do WhatsApp em um onboarding realmente utilizável para o dono do restaurante, corrigindo o ponto em que hoje o login acontece mas a seleção/ativação do número não conclui, sem abandonar a API oficial.
+Objetivo: adaptar o módulo de WhatsApp para funcionar com Z-API usando o próprio número de cada restaurante, mantendo a base preparada para no futuro coexistir com outro provedor sem reescrever tudo.
 
-Diagnóstico confirmado
-- O problema atual não é mais o JSSDK.
-- O login com a Meta já acontece, mas o fluxo para antes da etapa que devolve os dados finais do número (`waba_id` e `phone_number_id`).
-- Hoje a interface já tenta “esperar o fim”, porém depende de um retorno muito específico do Embedded Signup e não trata bem os cenários em que:
-  - a Meta abre nova aba em vez de popup,
-  - o usuário para antes da confirmação final,
-  - o número existente entra em um caminho de onboarding/coexistência diferente,
-  - a Meta devolve estado intermediário em vez do payload final esperado.
-- Também existe um problema de produto: a tela explica demais tecnicamente e guia de menos operacionalmente.
+1. Modelo de integração preparado para múltiplos provedores
+- Evoluir a estrutura atual de `whatsapp_integrations` para suportar `provider`.
+- Definir `provider = 'zapi'` como caminho ativo agora, mas modelar os campos para futuro suporte a outro provedor.
+- Adicionar colunas específicas da Z-API, separando:
+  - identificação da instância
+  - client token
+  - token/secreto exigido pela API
+  - status de conexão
+  - telefone conectado
+  - país/DDI/DDD/número
+  - URL do QR Code / conexão pendente
+  - timestamps de última sincronização / último erro
+- Manter `whatsapp_messages_log` como trilha de auditoria, ajustando semântica para não depender de `meta_message_id`.
 
-Direção recomendada
-- Manter a API oficial.
-- Modelar a experiência no estilo Manychat/Kommo: mesma base oficial da Meta, mas com um fluxo guiado, estados claros, checklist prévio, validações e mensagens de progresso.
-- Não prometer “apenas popup”, porque isso não é garantido pelo navegador/Meta. O produto deve funcionar bem tanto em popup quanto em nova aba.
-- Tratar “coexistência” como cenário oficial suportado quando a Meta oferecer esse caminho para o número existente, sem depender de QR code.
+2. Novo fluxo de configuração no painel do restaurante
+- Substituir o onboarding atual da Meta em `src/pages/admin/WhatsAppApi.tsx` por um fluxo Z-API simples e operacional.
+- A tela do restaurante mostrará apenas:
+  - passo a passo
+  - status da conexão
+  - botão para iniciar conexão
+  - QR Code quando necessário
+  - telefone conectado
+  - webhook em “Configurações avançadas”
+  - configurações de automação por status
+- Não exibir IDs técnicos, tokens, nomes internos ou detalhes de implementação.
+- Como você pediu “só QR Code”, o fluxo será desenhado para priorizar leitura do QR; se a Z-API realmente exigir algum dado adicional inevitável, isso ficará escondido no backend e só será exposto ao superadmin quando indispensável.
 
-O que será implementado
+3. Backend Z-API para conexão e envio
+- Criar/ajustar funções backend para:
+  - iniciar conexão Z-API
+  - consultar status da instância
+  - obter/renovar QR Code
+  - desconectar instância
+  - enviar texto
+  - enviar imagem
+  - receber webhook de mensagens/eventos
+- Em todas as requisições da Z-API, incluir `Client-Token` como você pediu.
+- Validar autenticação do usuário no backend e garantir que cada restaurante só manipule sua própria integração.
 
-1. Reestruturar a jornada de conexão em etapas claras
-- Substituir o bloco atual por um onboarding com estados:
-  1. Preparar conta
-  2. Entrar com Facebook
-  3. Escolher/confirmar número
-  4. Conectar à plataforma
-  5. Sincronizar templates e conversas
-- Mostrar visualmente em qual etapa o usuário está.
-- Trocar textos genéricos por instruções operacionais curtas:
-  - “Escolha a empresa”
-  - “Selecione ou cadastre o número”
-  - “Conclua a verificação do número”
-  - “Só feche a janela após a confirmação final”
+4. Envio de texto para automações, campanhas e conversa manual
+- Substituir os `window.open(wa.me/...)` hoje usados em:
+  - `src/pages/admin/Orders.tsx`
+  - `src/components/admin/AutomationsTab.tsx`
+  - `src/components/admin/ConversationsTab.tsx`
+- Em vez de abrir WhatsApp Web, passar a enviar pela Z-API via backend.
+- Continuar registrando histórico em `customer_messages` e `whatsapp_messages_log`.
+- Preservar placeholders já existentes (`{nome}`, `{numero_pedido}`, `{status_pedido}`, etc.).
 
-2. Fortalecer o componente `WhatsAppEmbeddedSignup`
-- Revisar o listener do `postMessage` para suportar melhor estados intermediários e capturar mais contexto do assistente.
-- Persistir um estado de onboarding mais rico no frontend, em vez de depender apenas de:
-  - retorno do `FB.login`
-  - evento `FINISH`
-- Adicionar logs diagnósticos explícitos para:
-  - callback com `code`
-  - eventos de progresso/cancelamento/finalização
-  - ausência de `phone_number_id`
-  - ausência de `waba_id`
-- Diferenciar:
-  - login concluído
-  - onboarding do número em andamento
-  - número não selecionado
-  - número selecionado mas ainda não validado
-  - conexão concluída
+5. Envio de imagem com duas formas de uso
+- Implementar no painel duas opções para imagem:
+  - URL pública da imagem + caption
+  - upload de imagem + caption
+- Reaproveitar o padrão do `ImageUpload` com bucket público existente (`restaurant-assets`), gerando URL pública quando houver upload.
+- No backend, centralizar o envio de imagem pela Z-API usando:
+  - URL pública quando a origem for upload
+  - URL digitada manualmente quando o usuário preferir
+- Permitir isso tanto em mensagens manuais quanto em campanhas/automações que venham a suportar mídia.
 
-3. Melhorar o tratamento do caso “login feito, mas número não conectado”
-- Em vez de apenas exibir erro, mostrar uma tela de continuação orientada:
-  - “Sua conta foi autenticada, mas o número ainda não foi finalizado”
-  - ações sugeridas
-  - o que falta exatamente
-- Se a Meta não devolver os IDs finais, a interface deve explicar o bloqueio em linguagem de negócio, não técnica.
-- O objetivo é eliminar a sensação de “deu certo, mas não conectou e não sei por quê”.
+6. Cadastro do telefone no formato correto
+- Ajustar a UX para capturar telefone com:
+  - país (DDI)
+  - DDD
+  - número
+- Persistir o telefone normalizado em formato internacional.
+- Usar essa normalização em:
+  - conexão da instância
+  - campanhas
+  - automações
+  - mensagens manuais
+  - logs
 
-4. Adaptar a experiência para coexistência/número já existente
-- Deixar a UI preparada para dois cenários do restaurante:
-  - já tem número WhatsApp Business
-  - ainda vai cadastrar um número
-- Explicar dentro da tela que o número do próprio restaurante pode ser conectado pelo assistente oficial, inclusive quando a Meta levar por etapas adicionais.
-- Se a Meta exigir um fluxo diferente para número existente/coexistência, refletir isso na UX com textos e estado específicos, em vez de tratar tudo como falha genérica.
+7. Automações de status do pedido pela Z-API
+- Reaproveitar a configuração de `whatsapp_status_config` e a área de status no painel.
+- Trocar o comportamento atual de “sincronizar templates” por lógica compatível com Z-API:
+  - mensagens livres por status
+  - envio automático real pelo backend
+- Em `Orders.tsx`, quando o status mudar, o sistema deverá:
+  - montar a mensagem final
+  - enviar pela função Z-API
+  - registrar sucesso/erro em log
+  - opcionalmente refletir o resultado no histórico de conversas
 
-5. Revisar a troca de `code` no backend para cenários reais de onboarding
-- Endurecer a edge function `whatsapp-exchange-code` para retornar erros mais úteis quando:
-  - o `code` veio, mas o número não está pronto,
-  - o número escolhido ainda não devolveu metadata completa,
-  - a conta foi autenticada mas ainda não ficou apta para uso.
-- Salvar mensagens de erro legíveis em `last_error` para aparecerem no painel.
-- Se necessário, complementar a validação consultando metadados adicionais do número/WABA antes de marcar como `connected`.
+8. Campanhas/CRM pela Z-API
+- Manter a lógica de segmentação existente em `useCRM`.
+- Alterar a execução das campanhas/automações para disparar via backend, sem abrir abas.
+- Registrar por destinatário:
+  - tentativa
+  - sucesso
+  - falha
+  - mensagem enviada
+- Isso permitirá escala real de campanha e rastreio por restaurante.
 
-6. Ajustar a tela `/admin/whatsapp-api` para parecer produto, não painel técnico
-- Reduzir o destaque do bloco técnico e mover diagnóstico avançado para área colapsável.
-- Manter na área principal apenas:
-  - benefício,
-  - passos,
-  - status atual,
-  - próximo passo,
-  - sucesso real da conexão.
-- Mostrar claramente quando o número já está conectado e pronto para:
-  - automações,
-  - templates,
-  - conversas.
+9. Conversas e webhook
+- Adaptar o módulo de conversas para usar a Z-API como canal de saída real.
+- Planejar o webhook para:
+  - mensagens recebidas
+  - status de envio/entrega/leitura, se a Z-API expuser isso
+  - eventos de conexão/desconexão
+- Persistir mensagens inbound em `customer_messages` para alimentar a aba de conversas já existente.
 
-7. Confirmar o comportamento esperado de popup vs nova aba
-- Não tentar “forçar” uma promessa de popup único.
-- Tratar ambas as aberturas como oficiais e válidas.
-- Ajustar a copy para remover a expectativa errada de que abrir nova aba significa defeito.
-- O foco será continuidade do fluxo, não o tipo de janela.
+10. Área superadministrativa
+- Criar uma visão interna para superadmin com:
+  - provedor ativo por restaurante
+  - status das instâncias
+  - últimos erros
+  - QR pendente / conectado
+  - trilha técnica mínima
+- Manter essa parte invisível para o dono do restaurante.
+- A aba “Estratégia WhatsApp” pode ser atualizada depois para refletir que a operação ativa passou a usar Z-API, mas isso fica separado da experiência do cliente.
 
-8. Validar o pós-conexão completo
-- Depois da conexão bem-sucedida, a tela deve executar a sequência:
-  1. marcar integração como conectada,
-  2. exibir número e negócio conectados,
-  3. oferecer sincronização de templates,
-  4. confirmar que as automações usarão o número do restaurante,
-  5. preparar a base para o uso em conversas.
-- Isso alinha a funcionalidade com o objetivo real do produto: o restaurante conectar o próprio número e operar automações e atendimento por ele.
+11. Ajustes de compatibilidade e migração
+- Preservar o hook `useWhatsAppIntegration`, mas refatorá-lo para um formato neutro de provedor.
+- Remover do admin dependências conceituais da Meta como:
+  - Embedded Signup
+  - templates oficiais
+  - app/config ids
+  - sincronização da Meta
+- Manter a arquitetura preparada para uma futura opção de provedor, conforme você pediu.
 
-Arquivos principais
-- `src/components/admin/WhatsAppEmbeddedSignup.tsx`
+12. Validação final
+- Verificar o fluxo completo:
+  - conectar por QR
+  - salvar integração por restaurante
+  - disparar mensagem manual
+  - disparar mensagem de status
+  - disparar automação/campanha
+  - enviar imagem por URL
+  - enviar imagem por upload
+  - receber webhook e atualizar histórico
+
+Se eu implementar esse plano, os principais arquivos envolvidos devem ser:
 - `src/pages/admin/WhatsAppApi.tsx`
 - `src/hooks/useWhatsAppIntegration.ts`
-- `supabase/functions/whatsapp-exchange-code/index.ts`
+- `src/pages/admin/Orders.tsx`
+- `src/components/admin/AutomationsTab.tsx`
+- `src/components/admin/ConversationsTab.tsx`
+- `src/components/ImageUpload.tsx` ou um componente derivado para mídia do WhatsApp
+- novas funções backend em `supabase/functions/...`
+- nova migration em `supabase/migrations/...`
 
-Sem mudanças planejadas
-- Sem alteração no cliente gerado de backend
-- Sem troca para Z-API nesta rodada
-- Sem mudança de schema/RLS nesta primeira correção, a menos que a revisão do fluxo mostre necessidade real para armazenar estado intermediário do onboarding
-
-Resultado esperado
-- O restaurante entende exatamente como conectar o próprio número.
-- O fluxo deixa de parecer “login ok, mas conexão falhou sem motivo”.
-- A experiência fica no padrão recomendado para API oficial: guiada, previsível e clara.
-- Quando o número for realmente concluído no assistente da Meta, ele ficará conectado no painel para automações, templates e conversas.
+Detalhes técnicos
+- Banco:
+  - migrar `whatsapp_integrations` para modelo provider-aware
+  - possivelmente ajustar `whatsapp_messages_log` para IDs/status genéricos do provedor
+  - manter RLS por `restaurant_id`
+- Segurança:
+  - credenciais Z-API por restaurante ficam no backend, nunca expostas na UI do restaurante
+  - chamadas de envio e conexão feitas só via backend autenticado
+- Upload de imagem:
+  - usar o bucket público já existente
+  - armazenar somente a URL pública final para envio
+- Compatibilidade futura:
+  - `provider` e abstração no hook evitam retrabalho se depois você quiser oferecer “Z-API” e “oficial” lado a lado

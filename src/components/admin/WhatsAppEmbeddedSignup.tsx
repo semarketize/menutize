@@ -71,6 +71,10 @@ function uniqueSteps(steps: WhatsAppConnectionStep[]) {
   return Array.from(new Set(steps));
 }
 
+function ensureStep(step: WhatsAppConnectionStep): WhatsAppConnectionStep {
+  return step;
+}
+
 export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoaded, onStateChange }: Props) {
   const [config, setConfig] = useState<{ app_id: string; config_id: string; graph_version: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -272,7 +276,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
         }
 
         updateFlowState(hasWaba || hasPhone ? "awaiting_number" : "login_authorized", "number", {
-          completedSteps: uniqueSteps(["prepare", ...(pendingAuthRef.current?.code ? ["login"] : [])]),
+          completedSteps: uniqueSteps(["prepare", ...(pendingAuthRef.current?.code ? [ensureStep("login")] : [])]),
           helperMessage: hasWaba || hasPhone
             ? "A Meta já começou a preparar o número. Continue até a confirmação final no assistente oficial."
             : "Sua conta foi autenticada. Agora escolha ou cadastre o número do restaurante dentro do assistente oficial.",
@@ -332,7 +336,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
               receivedAt: Date.now(),
             };
             updateFlowState("login_authorized", "number", {
-              completedSteps: uniqueSteps(["prepare", "login"]),
+              completedSteps: uniqueSteps([ensureStep("prepare"), ensureStep("login")]),
               helperMessage: "Login confirmado. Agora escolha ou cadastre o número no assistente oficial da Meta e finalize a verificação.",
               diagnosticMessage: "Não feche a janela ou aba da Meta antes de concluir a seleção do número e a confirmação final.",
               hasCode: true,

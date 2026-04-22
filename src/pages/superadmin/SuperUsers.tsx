@@ -46,6 +46,24 @@ import {
   Loader2,
 } from "lucide-react";
 
+const getFunctionErrorMessage = (error: unknown, fallback: string) => {
+  if (error && typeof error === "object") {
+    const message = "message" in error && typeof error.message === "string" ? error.message : null;
+    const context = "context" in error && error.context && typeof error.context === "object"
+      ? error.context as { json?: { message?: string; error?: string } }
+      : null;
+
+    if (context?.json?.message) return context.json.message;
+    if (context?.json?.error) return context.json.error;
+    if (message?.includes("Failed to send a request to the Edge Function")) {
+      return "Não foi possível alcançar a função de usuários. Atualize a página e tente novamente.";
+    }
+    if (message) return message;
+  }
+
+  return fallback;
+};
+
 export default function SuperUsers() {
   const { data: users, isLoading } = useSuperUsers();
   const [search, setSearch] = useState("");
@@ -109,15 +127,21 @@ export default function SuperUsers() {
         body: { action: "create", email: newEmail, password: newPassword, full_name: newName },
       });
       if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      toast({ title: "Usuário criado com sucesso" });
+      if (data?.success === false || data?.error) {
+        throw new Error(data?.message || data?.error || "Não foi possível criar o usuário.");
+      }
+      toast({ title: data?.message || "Usuário criado com sucesso" });
       setCreateOpen(false);
       setNewEmail("");
       setNewPassword("");
       setNewName("");
       queryClient.invalidateQueries({ queryKey: ["super-users"] });
-    } catch (err: any) {
-      toast({ title: "Erro ao criar usuário", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({
+        title: "Erro ao criar usuário",
+        description: getFunctionErrorMessage(err, "Não foi possível criar o usuário."),
+        variant: "destructive",
+      });
     } finally {
       setCreating(false);
     }
@@ -134,8 +158,8 @@ export default function SuperUsers() {
       if (data?.error) throw new Error(data.error);
       toast({ title: isBanned ? "Usuário desbloqueado" : "Usuário bloqueado" });
       queryClient.invalidateQueries({ queryKey: ["super-users"] });
-    } catch (err: any) {
-      toast({ title: "Erro", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Erro", description: getFunctionErrorMessage(err, "Não foi possível concluir a ação."), variant: "destructive" });
     } finally {
       setActionLoading(null);
     }
@@ -154,8 +178,8 @@ export default function SuperUsers() {
       toast({ title: "Usuário excluído" });
       setDeleteTarget(null);
       queryClient.invalidateQueries({ queryKey: ["super-users"] });
-    } catch (err: any) {
-      toast({ title: "Erro ao excluir", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Erro ao excluir", description: getFunctionErrorMessage(err, "Não foi possível excluir o usuário."), variant: "destructive" });
     } finally {
       setDeleting(false);
     }

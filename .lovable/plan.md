@@ -1,78 +1,53 @@
 
-Objetivo: fazer as automações de WhatsApp de pedido realmente dispararem para o cliente quando houver criação de pedido e mudança de status, mesmo com a Z-API já conectada, removendo dependências indevidas do webhook e evitando que o envio dependa de telas paralelas do CRM.
+Objetivo: corrigir a inconsistência em `/admin/whatsapp-api` para que nenhum número apareça como “conectado” antes da conexão real pelo QR Code.
 
-1. Corrigir a lógica que hoje bloqueia o disparo automático
-- Ajustar `src/pages/admin/Orders.tsx` para não depender de `canUseAutomation` no envio de status.
-- Hoje o disparo automático só roda se `canUseAutomation = conectado + webhook_url`; isso bloqueia envio outbound mesmo quando a Z-API está conectada.
-- Trocar a condição para usar capacidade real de envio (`canSendMessages` / `isConnected`) e não readiness de inbound/webhook.
+1. Corrigir a origem do número falso
+- Ajustar `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` para parar de salvar `connected_phone` e `display_phone_number` com base no telefone digitado/configurado antes da sessão estar conectada.
+- Ao salvar credenciais da instância, manter esses campos como `null` até a confirmação real do provedor.
+- Isso evita que o registro da integração “pareça conectado” só porque já existe um número cadastrado.
 
-2. Garantir automação de status sem depender do módulo CRM
-- Extrair a busca/resolução da automação `status_update` para uma função utilitária compartilhada.
-- Se não existir automação ativa para `status_update`, usar fallback interno com templates padrão por status.
-- Assim o envio de “confirmado”, “preparando”, “pronto”, “saiu para entrega”, “entregue” e “cancelado” funciona mesmo que o restaurante nunca tenha aberto a tela de CRM.
-- Continuar respeitando template customizado quando existir automação cadastrada.
+2. Corrigir o contrato do backend para estados não conectados
+- Revisar `supabase/functions/whatsapp-direct-connect/index.ts` e `supabase/functions/whatsapp-connection-status/index.ts`.
+- Quando `connected = false`, o retorno não deve promover `integration.connected_phone` / `integration.display_phone_number` como se fossem número validado da sessão.
+- Regras:
+  - `connected_phone` e `display_phone_number` só devem ser preenchidos a partir de `device.phone`, `device.phoneNumber` ou `device.number` quando a instância estiver realmente conectada.
+  - Em estados `pending_qr`, `awaiting_sync`, `disconnected` e `error`, esses campos devem voltar `null` no payload de status.
+- Também atualizar o `updated_fields` gravado na integração para limpar números antigos quando a sessão ainda não estiver conectada.
 
-3. Implementar o disparo automático logo após criação do pedido
-- Revisar `src/pages/Checkout.tsx` para enviar a mensagem inicial de pedido recebido/criado após o insert do pedido ser confirmado.
-- Usar o template `post_order` (ou fallback equivalente) com placeholders reais do pedido.
-- Aplicar regra segura:
-  - só tentar enviar se houver `customer_phone`
-  - só em delivery/retirada, conforme o fluxo atual do sistema
-  - falha no WhatsApp não pode quebrar a criação do pedido nem o redirect do checkout
-- Registrar logs para que o pedido siga funcionando mesmo se o provedor rejeitar o envio.
+3. Corrigir a lógica da página admin
+- Ajustar `src/pages/admin/WhatsAppApi.tsx` para exibir “Número conectado” somente quando houver conexão real.
+- Em vez de confiar em qualquer fallback salvo no registro, usar uma regra explícita:
+  - se `isConnected`, mostrar número retornado pelo provedor
+  - se não estiver conectado, mostrar “Ainda não validado”
+- O card e a caixa de sucesso devem depender do estado de conexão, não apenas da existência de `display_phone_number`/`connected_phone`.
 
-4. Centralizar montagem das mensagens operacionais
-- Extrair para helper compartilhado a composição dos placeholders usados em pedidos:
-  - `{nome}`
-  - `{numero_pedido}`
-  - `{status_pedido}`
-  - `{itens_pedido}`
-  - `{valor_total}`
-  - `{endereco_entrega}`
-  - `{link_localizacao}`
-  - `{tempo_estimado}`
-  - `{link_rastreamento}`
-  - `{nome_restaurante}`
-  - `{telefone_restaurante}`
-  - `{ultimo_produto}`
-- Reutilizar esse helper tanto em `Checkout.tsx` quanto em `Orders.tsx` para evitar divergência entre mensagem de criação e mensagem de atualização.
+4. Alinhar o hook com esse comportamento
+- Atualizar `src/hooks/useWhatsAppIntegration.ts` para expor um campo derivado mais seguro, algo como:
+  - `validatedConnectedPhone`
+- Esse valor deve ser calculado somente quando `normalizedConnected` for verdadeiro.
+- A página admin e a visão de super admin passam a usar esse valor derivado, evitando repetir fallback inseguro no componente.
 
-5. Corrigir o contrato de “capacidade” no hook do WhatsApp
-- Ajustar `src/hooks/useWhatsAppIntegration.ts` para separar claramente:
-  - `canSendMessages`: sessão conectada
-  - `canUseAutomation`: automações operacionais outbound liberadas quando conectado
-  - `webhookReady`: apenas para inbound/histórico avançado
-- Remover o acoplamento atual onde automação outbound depende de `webhook_url`.
-- Se necessário, manter um estado separado para “chat bidirecional pronto”, sem bloquear automações de pedido.
+5. Limpar inconsistências já gravadas
+- Incluir um ajuste para que, quando o status vier como não conectado, a integração tenha `connected_phone` e `display_phone_number` limpos automaticamente.
+- Assim restaurantes que já ficaram com número “fantasma” param de exibir esse dado sem depender de edição manual.
 
-6. Melhorar observabilidade do fluxo de envio
-- Adicionar tratamento explícito de erro em `Orders.tsx` e `Checkout.tsx` com logs claros no console:
-  - pedido criado, envio tentado
-  - status alterado, envio tentado
-  - motivo da falha retornado por `invokeWhatsAppSend`
-- Preservar os registros em `whatsapp_messages_log` e `customer_messages` como fonte de auditoria.
-- Exibir mensagens de erro mais claras quando a sessão estiver desconectada ou quando faltar telefone do cliente.
+6. Ajustar a visão de Super Admin
+- Em `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`, o rótulo “Número conectado” também deve obedecer ao mesmo critério.
+- Se a instância não estiver conectada, mostrar “—” ou “Ainda não validado”, mesmo que exista número configurado no cadastro técnico.
 
-7. Refinar o comportamento funcional esperado
-- Cenário 1: cliente faz pedido → sistema cria pedido → envia mensagem inicial “pedido recebido/confirmado de recebimento”.
-- Cenário 2: admin muda status → sistema envia atualização correspondente.
-- Cenário 3: Z-API conectada, mas sem webhook → mensagens outbound continuam funcionando.
-- Cenário 4: automação customizada ausente → sistema usa template padrão do status.
-- Cenário 5: erro no envio → pedido e atualização de status continuam salvos normalmente.
+7. Resultado esperado
+- Antes de ler o QR: a tela mostra “Conectar”/“Aguardando QR”, sem número conectado.
+- Depois da leitura e conexão real: o número aparece normalmente.
+- Ao desconectar: o número some novamente da área de “Número conectado”.
+- Não haverá mais a falsa impressão de que já existe um WhatsApp ativo antes da validação pelo QR.
 
-8. Arquivos principais a ajustar
-- `src/pages/Checkout.tsx`
-- `src/pages/admin/Orders.tsx`
-- `src/hooks/useWhatsAppIntegration.ts`
-- `src/lib/whatsapp-templates.ts`
-- criar um helper compartilhado para payload/mensagem operacional de pedido (ex.: `src/lib/whatsapp-order-messages.ts`)
-
-9. Causa raiz identificada
-- O envio automático de status hoje está preso a `canUseAutomation`, que exige webhook pronto, embora envio outbound pela Z-API não dependa disso.
-- O envio “post_order” não está acoplado ao fechamento do checkout.
-- A automação default de `status_update` é semeada no fluxo do CRM, então o módulo de pedidos pode ficar sem automação ativa se o CRM nunca foi aberto.
-
-10. Resultado esperado
-- As mensagens de pedido recebido e mudanças de status passam a chegar no cliente de forma consistente.
-- O restaurante não precisa abrir o CRM para que automações operacionais básicas funcionem.
-- O WhatsApp conectado via Z-API passa a operar como canal transacional real do pedido, não apenas como módulo manual.
+Detalhes técnicos
+- Arquivos principais:
+  - `src/pages/admin/WhatsAppApi.tsx`
+  - `src/hooks/useWhatsAppIntegration.ts`
+  - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
+  - `supabase/functions/whatsapp-direct-connect/index.ts`
+  - `supabase/functions/whatsapp-connection-status/index.ts`
+- Regra central:
+  - número exibido = número confirmado pelo provedor
+  - número configurado manualmente ≠ número conectado

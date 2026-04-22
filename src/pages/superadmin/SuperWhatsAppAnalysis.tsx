@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AUTOMACOES_WHATSAPP_API_DOC } from "@/docs/automacoes-whatsapp-api";
 import { Separator } from "@/components/ui/separator";
+import { useAuth } from "@/contexts/AuthContext";
 
 const pricingAssumptions = {
   officialUtility: 0.05,
@@ -16,6 +17,7 @@ const pricingAssumptions = {
 };
 
 export default function SuperWhatsAppAnalysis() {
+  const { isSuperAdmin, loading } = useAuth();
   const [monthlyUtilityConversations, setMonthlyUtilityConversations] = useState("900");
   const [monthlyMarketingConversations, setMonthlyMarketingConversations] = useState("500");
 
@@ -78,6 +80,21 @@ export default function SuperWhatsAppAnalysis() {
       tone: "warning",
     },
   ];
+
+  if (!loading && !isSuperAdmin) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <Card>
+          <CardHeader>
+            <CardTitle>Acesso restrito</CardTitle>
+            <CardDescription>
+              Somente superadministradores podem visualizar a análise estratégica do WhatsApp.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

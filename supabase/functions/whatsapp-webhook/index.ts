@@ -14,6 +14,34 @@ async function hmacSha256(secret: string, body: string): Promise<string> {
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function resolveRestaurant(admin: ReturnType<typeof createClient>, payload: any) {
+  const instanceId = payload?.instanceId || payload?.instance_id || payload?.instance?.id || payload?.data?.instanceId;
+  if (instanceId) {
+    const { data } = await admin
+      .from("whatsapp_integrations")
+      .select("restaurant_id")
+      .eq("provider_instance_id", String(instanceId))
+      .maybeSingle();
+    if (data) return data.restaurant_id;
+  }
+
+  const phoneNumberId = payload?.phone_number_id || payload?.phoneNumberId || payload?.data?.phone_number_id || payload?.value?.metadata?.phone_number_id;
+  if (phoneNumberId) {
+    const { data } = await admin
+      .from("whatsapp_integrations")
+      .select("restaurant_id")
+      .eq("phone_number_id", String(phoneNumberId))
+      .maybeSingle();
+    return data?.restaurant_id || null;
+  }
+
+  return null;
+}
+
+function extractText(payload: any) {
+  return payload?.text?.message || payload?.text?.body || payload?.message || payload?.body || payload?.content || "";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -48,6 +76,44 @@ Deno.serve(async (req) => {
     }
 
     const data = JSON.parse(raw);
+
+    if (!data?.entry) {
+      const restaurantId = await resolveRestaurant(admin, data);
+      const providerMessageId = data?.messageId || data?.message_id || data?.id || data?.data?.id || null;
+      const status = data?.status || data?.messageStatus || data?.event || data?.type || null;
+      const fromPhone = data?.phone || data?.from || data?.data?.phone || data?.data?.from || null;
+      const text = extractText(data);
+      const fromMe = !!(data?.fromMe || data?.isFromMe || data?.data?.fromMe);
+
+      if (restaurantId && providerMessageId && status) {
+        const fields: Record<string, any> = {
+          provider_status: String(status),
+          status: String(status),
+        };
+        if (String(status).includes("deliver")) fields.delivered_at = new Date().toISOString();
+        if (String(status).includes("read")) fields.read_at = new Date().toISOString();
+        if (String(status).includes("fail") || String(status).includes("error")) {
+          fields.failed_at = new Date().toISOString();
+          fields.error_message = data?.error || data?.reason || data?.message || null;
+        }
+        await admin.from("whatsapp_messages_log").update(fields).eq("provider_message_id", providerMessageId);
+      }
+
+      if (restaurantId && fromPhone && text && !fromMe) {
+        await admin.from("customer_messages").insert({
+          restaurant_id: restaurantId,
+          customer_phone: String(fromPhone),
+          customer_name: data?.senderName || data?.pushName || data?.contact?.name || null,
+          direction: "inbound",
+          message_type: "whatsapp",
+          message_text: String(text),
+          status: "received",
+        });
+      }
+
+      return new Response("ok", { status: 200 });
+    }
+
     for (const entry of data.entry || []) {
       for (const change of entry.changes || []) {
         const value = change.value || {};

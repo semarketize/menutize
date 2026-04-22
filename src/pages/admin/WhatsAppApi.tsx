@@ -40,6 +40,7 @@ export default function WhatsAppApi() {
     disconnect,
     canSendMessages,
     canUseAutomation,
+    infoMessage,
     isConnected,
   } = useWhatsAppIntegration();
 
@@ -132,11 +133,19 @@ export default function WhatsAppApi() {
             </Alert>
           )}
 
-          {connectionStatus?.last_error && !isNotPrepared && (
+          {connectionStatus?.last_error && !isNotPrepared && !isConnected && (
             <Alert variant="destructive">
               <ShieldAlert className="h-4 w-4" />
               <AlertTitle>Falha ao consultar a conexão</AlertTitle>
               <AlertDescription>{connectionStatus.last_error}</AlertDescription>
+            </Alert>
+          )}
+
+          {infoMessage && isConnected && (
+            <Alert>
+              <Wifi className="h-4 w-4" />
+              <AlertTitle>Status confirmado</AlertTitle>
+              <AlertDescription>{infoMessage}</AlertDescription>
             </Alert>
           )}
 

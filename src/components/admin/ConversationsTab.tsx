@@ -17,6 +17,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
+import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import {
   MessageCircle, Search, Send, Megaphone, Zap, Ticket, User,
   ArrowLeft, Eye, CalendarIcon, Filter, X,
@@ -259,17 +260,16 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
     const customer = customers.find(c => c.phone === selectedPhone);
     const resolvedMsg = customer ? replaceVariables(newMessage, customer) : newMessage;
 
-    const { error } = await supabase.functions.invoke("whatsapp-send", {
-      body: {
+    try {
+      await invokeWhatsAppSend({
         restaurant_id: restaurantId,
         to_phone: selectedPhone,
         customer_name: customer?.name || null,
         message: resolvedMsg,
         message_type: "manual",
-      },
-    });
-    if (error) {
-      toast.error("Erro ao enviar mensagem");
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao enviar mensagem");
       return;
     }
 

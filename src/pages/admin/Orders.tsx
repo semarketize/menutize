@@ -28,6 +28,7 @@ import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import type { Tables } from "@/integrations/supabase/types";
 import { pickStatusMessageTemplate } from "@/lib/whatsapp-templates";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
+import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 
 type Order = Tables<"orders">;
 
@@ -492,16 +493,14 @@ export default function Orders() {
               .replace(/\{telefone_restaurante\}/g, restaurant.phone || "")
               .replace(/\{ultimo_produto\}/g, firstItemName);
 
-            await supabase.functions.invoke("whatsapp-send", {
-              body: {
-                restaurant_id: restaurant.id,
-                to_phone: updatedOrder.customer_phone,
-                customer_name: updatedOrder.customer_name,
-                message: msg,
-                message_type: "automation",
-                source_id: automation.id,
-                order_id: updatedOrder.id,
-              },
+            await invokeWhatsAppSend({
+              restaurant_id: restaurant.id,
+              to_phone: updatedOrder.customer_phone,
+              customer_name: updatedOrder.customer_name,
+              message: msg,
+              message_type: "automation",
+              source_id: automation.id,
+              order_id: updatedOrder.id,
             });
           }
         } catch (e) {

@@ -42,6 +42,35 @@ function extractText(payload: any) {
   return payload?.text?.message || payload?.text?.body || payload?.message || payload?.body || payload?.content || "";
 }
 
+function normalizePhone(value: unknown) {
+  return typeof value === "string" ? value.replace(/\D/g, "") || value : null;
+}
+
+async function logWebhookEvent(admin: ReturnType<typeof createClient>, params: {
+  restaurantId: string | null;
+  eventType: string;
+  direction?: string | null;
+  eventStatus?: string | null;
+  customerPhone?: string | null;
+  sourceInstanceId?: string | null;
+  payload: any;
+  payloadSummary?: string | null;
+}) {
+  if (!params.restaurantId) return;
+
+  await admin.from("whatsapp_webhook_events").insert({
+    restaurant_id: params.restaurantId,
+    provider: "zapi",
+    event_type: params.eventType,
+    direction: params.direction ?? null,
+    event_status: params.eventStatus ?? null,
+    customer_phone: params.customerPhone ?? null,
+    payload: params.payload ?? {},
+    payload_summary: params.payloadSummary ?? null,
+    source_instance_id: params.sourceInstanceId ?? null,
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -84,6 +113,18 @@ Deno.serve(async (req) => {
       const fromPhone = data?.phone || data?.from || data?.data?.phone || data?.data?.from || null;
       const text = extractText(data);
       const fromMe = !!(data?.fromMe || data?.isFromMe || data?.data?.fromMe);
+      const normalizedPhone = normalizePhone(fromPhone);
+
+      await logWebhookEvent(admin, {
+        restaurantId,
+        eventType: String(status || data?.type || "event"),
+        direction: fromMe ? "outbound" : (text ? "inbound" : null),
+        eventStatus: status ? String(status) : null,
+        customerPhone: normalizedPhone,
+        sourceInstanceId: data?.instanceId || data?.instance_id || data?.instance?.id || data?.data?.instanceId || null,
+        payload: data,
+        payloadSummary: text || data?.message || data?.error || data?.reason || null,
+      });
 
       if (restaurantId && providerMessageId && status) {
         const fields: Record<string, any> = {
@@ -102,7 +143,7 @@ Deno.serve(async (req) => {
       if (restaurantId && fromPhone && text && !fromMe) {
         await admin.from("customer_messages").insert({
           restaurant_id: restaurantId,
-          customer_phone: String(fromPhone),
+          customer_phone: normalizedPhone || String(fromPhone),
           customer_name: data?.senderName || data?.pushName || data?.contact?.name || null,
           direction: "inbound",
           message_type: "whatsapp",
@@ -121,6 +162,17 @@ Deno.serve(async (req) => {
         for (const st of value.statuses || []) {
           const fields: Record<string, any> = { status: st.status };
           const ts = st.timestamp ? new Date(parseInt(st.timestamp) * 1000).toISOString() : new Date().toISOString();
+          const restaurantId = await resolveRestaurant(admin, { phone_number_id: value?.metadata?.phone_number_id, instanceId: value?.metadata?.display_phone_number });
+          await logWebhookEvent(admin, {
+            restaurantId,
+            eventType: "status_update",
+            direction: "outbound",
+            eventStatus: st.status,
+            customerPhone: normalizePhone(st.recipient_id || st.id),
+            sourceInstanceId: value?.metadata?.phone_number_id || null,
+            payload: st,
+            payloadSummary: st.errors?.[0]?.message || st.status,
+          });
           if (st.status === "delivered") fields.delivered_at = ts;
           if (st.status === "read") fields.read_at = ts;
           if (st.status === "failed") {
@@ -138,9 +190,19 @@ Deno.serve(async (req) => {
           const { data: integ } = await admin.from("whatsapp_integrations")
             .select("restaurant_id").eq("phone_number_id", phoneNumberId).maybeSingle();
           if (!integ) continue;
+          await logWebhookEvent(admin, {
+            restaurantId: integ.restaurant_id,
+            eventType: "incoming_message",
+            direction: "inbound",
+            eventStatus: "received",
+            customerPhone: normalizePhone(msg.from),
+            sourceInstanceId: phoneNumberId,
+            payload: msg,
+            payloadSummary: msg.text?.body || null,
+          });
           await admin.from("customer_messages").insert({
             restaurant_id: integ.restaurant_id,
-            customer_phone: msg.from,
+            customer_phone: normalizePhone(msg.from) || msg.from,
             customer_name: value?.contacts?.[0]?.profile?.name || null,
             direction: "inbound",
             message_type: "whatsapp",

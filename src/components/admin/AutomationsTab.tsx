@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CRMCustomer } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
+import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { Zap, Plus, Play, Pencil, Trash2, MessageCircle, Loader2 } from "lucide-react";
 
 const triggerLabels: Record<string, string> = {
@@ -130,17 +131,14 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
           const discountLabel = coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : `R$ ${coupon.discount_value}`;
           msg += `\n\n🎁 Use o cupom ${coupon.code} e ganhe ${discountLabel} de desconto!`;
         }
-        const { error } = await supabase.functions.invoke("whatsapp-send", {
-          body: {
-            restaurant_id: restaurantId,
-            to_phone: c.phone,
-            customer_name: c.name,
-            message: msg,
-            message_type: "automation",
-            source_id: automation.id,
-          },
+        await invokeWhatsAppSend({
+          restaurant_id: restaurantId,
+          to_phone: c.phone,
+          customer_name: c.name,
+          message: msg,
+          message_type: "automation",
+          source_id: automation.id,
         });
-        if (error) throw error;
       }
 
       qc.invalidateQueries({ queryKey: ["crm-automations"] });

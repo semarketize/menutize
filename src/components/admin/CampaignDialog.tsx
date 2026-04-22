@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
+import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { MessageCircle, Send, Loader2, Eye, Ticket } from "lucide-react";
 
 const segmentLabels: Record<CustomerSegment, string> = {
@@ -138,17 +139,14 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
 
         for (const c of targetCustomers) {
           const msg = replaceVariables ? replaceVariables(finalTemplate, c) : finalTemplate.replace(/\{nome\}/g, c.name);
-          const { error: sendError } = await supabase.functions.invoke("whatsapp-send", {
-            body: {
-              restaurant_id: restaurantId,
-              to_phone: c.phone,
-              customer_name: c.name,
-              message: msg,
-              message_type: "campaign",
-              source_id: data.id,
-            },
+          await invokeWhatsAppSend({
+            restaurant_id: restaurantId,
+            to_phone: c.phone,
+            customer_name: c.name,
+            message: msg,
+            message_type: "campaign",
+            source_id: data.id,
           });
-          if (sendError) throw sendError;
         }
         toast({ title: "Campanha enviada com sucesso!" });
       } else {

@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "./useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { getWhatsAppFunctionErrorMessage, invokeWhatsAppSend } from "@/lib/whatsapp-send";
 
 type CustomerMessageRow = {
   id: string;
@@ -36,13 +37,18 @@ type WhatsAppLogRow = {
   created_at: string;
 };
 
-function getFunctionErrorMessage(data: any, fallback: string) {
-  if (typeof data?.message === "string" && data.message.trim()) return data.message;
-  if (typeof data?.details === "string" && data.details.trim()) return data.details;
-  if (typeof data?.error_description === "string" && data.error_description.trim()) return data.error_description;
-  if (typeof data?.error === "string" && data.error.trim()) return data.error;
-  return fallback;
-}
+type WhatsAppWebhookEventRow = {
+  id: string;
+  provider: string;
+  event_type: string;
+  direction: string | null;
+  event_status: string | null;
+  customer_phone: string | null;
+  payload: any;
+  payload_summary: string | null;
+  source_instance_id: string | null;
+  created_at: string;
+};
 
 export function useWhatsAppIntegration() {
   const { restaurant } = useRestaurant();
@@ -138,6 +144,21 @@ export function useWhatsAppIntegration() {
     },
   });
 
+  const webhookEvents = useQuery({
+    queryKey: ["whatsapp-webhook-events", restaurantId],
+    enabled: !!user && !loading && !!restaurantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("whatsapp_webhook_events")
+        .select("id, provider, event_type, direction, event_status, customer_phone, payload, payload_summary, source_instance_id, created_at")
+        .eq("restaurant_id", restaurantId!)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return (data || []) as WhatsAppWebhookEventRow[];
+    },
+  });
+
   const diagnostics = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.functions.invoke("whatsapp-instance-diagnostics", {
@@ -145,7 +166,7 @@ export function useWhatsAppIntegration() {
       });
       if (error) throw error;
       if ((data as any)?.error) {
-        throw new Error(getFunctionErrorMessage(data, "Não foi possível consultar o diagnóstico da instância."));
+        throw new Error(getWhatsAppFunctionErrorMessage(data, "Não foi possível consultar o diagnóstico da instância."));
       }
       return data as any;
     },
@@ -154,26 +175,20 @@ export function useWhatsAppIntegration() {
 
   const sendTestMessage = useMutation({
     mutationFn: async (vars: { to_phone: string; message: string; customer_name?: string | null }) => {
-      const { data, error } = await supabase.functions.invoke("whatsapp-send", {
-        body: {
-          restaurant_id: restaurantId,
-          to_phone: vars.to_phone,
-          customer_name: vars.customer_name ?? null,
-          message: vars.message,
-          message_type: "manual",
-          source_id: null,
-        },
+      return await invokeWhatsAppSend({
+        restaurant_id: restaurantId!,
+        to_phone: vars.to_phone,
+        customer_name: vars.customer_name ?? null,
+        message: vars.message,
+        message_type: "manual",
+        source_id: null,
       });
-      if (error) throw error;
-      if ((data as any)?.error) {
-        throw new Error(getFunctionErrorMessage(data, "Não foi possível enviar a mensagem de teste."));
-      }
-      return data as any;
     },
     onSuccess: async () => {
       toast.success("Mensagem de teste enviada.");
       await qc.invalidateQueries({ queryKey: ["whatsapp-conversations", restaurantId] });
       await qc.invalidateQueries({ queryKey: ["whatsapp-message-logs", restaurantId] });
+      await qc.invalidateQueries({ queryKey: ["whatsapp-webhook-events", restaurantId] });
     },
     onError: (error: any) => toast.error("Erro ao testar envio: " + (error?.message || "")),
   });
@@ -185,7 +200,7 @@ export function useWhatsAppIntegration() {
       });
       if (error) throw error;
       if ((data as any)?.error) {
-        throw new Error(getFunctionErrorMessage(data, "Não foi possível gerar o QR da Z-API."));
+        throw new Error(getWhatsAppFunctionErrorMessage(data, "Não foi possível gerar o QR da Z-API."));
       }
       return data;
     },
@@ -205,7 +220,7 @@ export function useWhatsAppIntegration() {
       });
       if (error) throw error;
       if ((data as any)?.error) {
-        throw new Error(getFunctionErrorMessage(data, "Não foi possível desconectar o WhatsApp."));
+        throw new Error(getWhatsAppFunctionErrorMessage(data, "Não foi possível desconectar o WhatsApp."));
       }
       return data;
     },
@@ -256,6 +271,9 @@ export function useWhatsAppIntegration() {
 
   const resolvedIntegration = connectionStatus.data?.integration ?? integration.data ?? null;
   const normalizedConnected = !!connectionStatus.data?.connected || connectionStatus.data?.connection_status === "connected";
+  const webhookReady = !!resolvedIntegration?.webhook_url;
+  const hasInboundEvents = (webhookEvents.data || []).some((event) => event.direction === "inbound") || (conversations.data || []).some((item) => item.direction === "inbound");
+  const latestWebhookEvent = (webhookEvents.data || [])[0] ?? null;
   const integrationConfigured = !!(
     resolvedIntegration?.provider_instance_id &&
     resolvedIntegration?.provider_client_token &&
@@ -273,6 +291,9 @@ export function useWhatsAppIntegration() {
     conversationsLoading: conversations.isLoading,
     messageLogs: messageLogs.data || [],
     messageLogsLoading: messageLogs.isLoading,
+    webhookEvents: webhookEvents.data || [],
+    webhookEventsLoading: webhookEvents.isLoading,
+    latestWebhookEvent,
     connectionStatus: connectionStatus.data ?? null,
     connectionStatusLoading: connectionStatus.isLoading,
     connectionStatusRefreshing: connectionStatus.isFetching,
@@ -284,7 +305,9 @@ export function useWhatsAppIntegration() {
     refreshConnectionStatus: connectionStatus.refetch,
     infoMessage: connectionStatus.data?.info_message ?? null,
     canSendMessages: normalizedConnected,
-    canUseAutomation: normalizedConnected,
+    canUseAutomation: normalizedConnected && webhookReady,
     isConnected: normalizedConnected,
+    webhookReady,
+    hasInboundEvents,
   };
 }

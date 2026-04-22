@@ -136,6 +136,11 @@ Deno.serve(async (req) => {
     let providerStatus = "queued";
     let rawResponse: unknown = null;
     let failure: { code?: string | null; message?: string | null } | null = null;
+    const messageOrigin = order_id
+      ? "order_status"
+      : source_id
+        ? (message_type || "automation")
+        : "manual";
 
     if (!log_only) {
       const { response, json, phone } = await sendViaZApi(integration, {
@@ -156,7 +161,7 @@ Deno.serve(async (req) => {
           restaurant_id,
           to_phone: phone,
           template_name: template_name ?? null,
-          payload: body,
+          payload: { ...body, origin: messageOrigin },
           status: "failed",
           provider_status: providerStatus,
           direction: "outbound",
@@ -184,7 +189,7 @@ Deno.serve(async (req) => {
       restaurant_id,
       to_phone: normalizedPhone,
       template_name: template_name ?? null,
-      payload: body,
+      payload: { ...body, origin: messageOrigin },
       status: providerStatus,
       provider_status: providerStatus,
       provider_message_id: providerMessageId,

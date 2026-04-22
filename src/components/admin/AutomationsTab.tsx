@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CRMCustomer } from "@/hooks/useCRM";
+import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { Zap, Plus, Play, Pencil, Trash2, MessageCircle, Loader2 } from "lucide-react";
 
 const triggerLabels: Record<string, string> = {
@@ -45,6 +46,7 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
   const [editing, setEditing] = useState<any>(null);
   const [executing, setExecuting] = useState<string | null>(null);
   const qc = useQueryClient();
+  const { canUseAutomation } = useWhatsAppIntegration();
 
   const handleToggle = async (id: string, active: boolean) => {
     const { error } = await supabase.from("campaign_automations").update({ is_active: active }).eq("id", id);
@@ -68,6 +70,10 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
   };
 
   const handleExecute = async (automation: any) => {
+    if (!canUseAutomation) {
+      toast.error("Conecte a Z-API antes de executar automações.");
+      return;
+    }
     const eligible = evaluateAutomation(automation);
     if (eligible.length === 0) {
       toast.info("Nenhum cliente elegível para esta automação no momento.");
@@ -113,8 +119,7 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
       // Update last_run_at
       await supabase.from("campaign_automations").update({ last_run_at: new Date().toISOString() }).eq("id", automation.id);
 
-      // Open WhatsApp for first 10
-      const batch = eligible.slice(0, 10);
+      const batch = eligible;
       const coupon = automation.coupon_id
         ? activeCoupons.find((c: any) => c.id === automation.coupon_id)
         : null;
@@ -125,22 +130,25 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
           const discountLabel = coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : `R$ ${coupon.discount_value}`;
           msg += `\n\n🎁 Use o cupom ${coupon.code} e ganhe ${discountLabel} de desconto!`;
         }
-        const phone = c.phone.replace(/\D/g, "");
-        const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
-        window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
-        logMessage?.({ phone: c.phone, name: c.name, text: msg, type: "automation", sourceId: automation.id });
-        await new Promise(r => setTimeout(r, 500));
+        const { error } = await supabase.functions.invoke("whatsapp-send", {
+          body: {
+            restaurant_id: restaurantId,
+            to_phone: c.phone,
+            customer_name: c.name,
+            message: msg,
+            message_type: "automation",
+            source_id: automation.id,
+          },
+        });
+        if (error) throw error;
+        await logMessage?.({ phone: c.phone, name: c.name, text: msg, type: "automation", sourceId: automation.id });
       }
 
       qc.invalidateQueries({ queryKey: ["crm-automations"] });
       qc.invalidateQueries({ queryKey: ["crm-campaigns"] });
       qc.invalidateQueries({ queryKey: ["crm-campaign-logs"] });
 
-      toast.success(
-        eligible.length > 10
-          ? `WhatsApp aberto para 10 de ${eligible.length} clientes elegíveis`
-          : `Automação executada para ${eligible.length} cliente(s)`
-      );
+      toast.success(`Automação executada para ${eligible.length} cliente(s)`);
     } catch (e: any) {
       toast.error(e.message || "Erro ao executar automação");
     } finally {
@@ -158,6 +166,12 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
           <Plus className="h-4 w-4 mr-1" /> Nova Automação
         </Button>
       </div>
+
+      {!canUseAutomation && (
+        <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
+          As automações ficam bloqueadas até a integração Z-API estar conectada.
+        </div>
+      )}
 
       {automations.length === 0 ? (
         <EmptyState
@@ -225,7 +239,7 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={!a.is_active || eligible.length === 0 || isExec}
+                          disabled={!canUseAutomation || !a.is_active || eligible.length === 0 || isExec}
                         onClick={() => handleExecute(a)}
                       >
                         {isExec ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}

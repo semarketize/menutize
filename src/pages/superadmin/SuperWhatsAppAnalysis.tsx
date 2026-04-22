@@ -208,8 +208,8 @@ export default function SuperWhatsAppAnalysis() {
         country_code: normalizeDigits(form.country_code) || "55",
         area_code: normalizeDigits(form.area_code) || null,
         local_number: normalizeDigits(form.local_number) || null,
-        connected_phone: normalizedPhone || resolvedIntegration?.connected_phone || null,
-        display_phone_number: normalizedPhone || resolvedIntegration?.display_phone_number || null,
+        connected_phone: null,
+        display_phone_number: null,
         business_name: selectedRestaurant?.name || resolvedIntegration?.business_name || null,
         access_token: form.token.trim(),
         phone_number_id: form.instance_id.trim(),
@@ -334,6 +334,13 @@ export default function SuperWhatsAppAnalysis() {
   ];
 
   const diagnosticMeta = instanceDiagnostics ? getDiagnosticConnectionMeta(instanceDiagnostics) : null;
+  const validatedConnectedPhone = currentStatus?.connected
+    ? currentStatus?.display_phone_number
+      || currentStatus?.connected_phone
+      || resolvedIntegration?.display_phone_number
+      || resolvedIntegration?.connected_phone
+      || null
+    : null;
 
   const copyValue = async (value?: string | null, label?: string) => {
     if (!value) {
@@ -487,7 +494,7 @@ export default function SuperWhatsAppAnalysis() {
               )}
 
               <div className="grid gap-3">
-                <StatusLine label="Número conectado" value={resolvedIntegration?.display_phone_number || resolvedIntegration?.connected_phone || "—"} />
+                <StatusLine label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
                 <StatusLine label="Provider" value={resolvedIntegration?.provider || "zapi"} />
                 <StatusLine label="Conectado em" value={formatDateTime(resolvedIntegration?.connected_at)} />
                 <StatusLine label="Último status" value={formatDateTime(resolvedIntegration?.last_status_at)} />
@@ -526,7 +533,7 @@ export default function SuperWhatsAppAnalysis() {
                 <StatusLine label="Slug" value={selectedRestaurant?.slug || "—"} />
                 <StatusLine label="Conexão atual" value={getStatusLabel(currentStatus, isConfigured)} />
                 <StatusLine label="Provider" value={resolvedIntegration?.provider || "zapi"} />
-                <StatusLine label="Número exibido" value={resolvedIntegration?.display_phone_number || "—"} />
+                <StatusLine label="Número exibido" value={validatedConnectedPhone || "Ainda não validado"} />
                 <StatusLine label="Webhook salvo" value={resolvedIntegration?.webhook_url || "Não configurado"} />
               </div>
             </div>
@@ -619,8 +626,8 @@ export default function SuperWhatsAppAnalysis() {
               <InfoBlock label="access_token" value={resolvedIntegration?.access_token} masked />
               <InfoBlock label="phone_number_id" value={resolvedIntegration?.phone_number_id} />
               <InfoBlock label="waba_id" value={resolvedIntegration?.waba_id} />
-              <InfoBlock label="connected_phone" value={resolvedIntegration?.connected_phone} />
-              <InfoBlock label="display_phone_number" value={resolvedIntegration?.display_phone_number} />
+              <InfoBlock label="connected_phone" value={validatedConnectedPhone} />
+              <InfoBlock label="display_phone_number" value={validatedConnectedPhone} />
               <InfoBlock label="connected_at" value={formatDateTime(resolvedIntegration?.connected_at)} />
               <InfoBlock label="last_status_at" value={formatDateTime(resolvedIntegration?.last_status_at)} />
               <InfoBlock label="last_synced_at" value={formatDateTime(resolvedIntegration?.last_synced_at)} />

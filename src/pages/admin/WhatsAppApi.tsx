@@ -52,14 +52,8 @@ export default function WhatsAppApi() {
     qrCodeSrc,
     canGenerateQr,
     connectionError,
+    validatedConnectedPhone,
   } = useWhatsAppIntegration();
-
-  const connectedPhone = connectionStatus?.device?.phone
-    || connectionStatus?.device?.phoneNumber
-    || connectionStatus?.device?.number
-    || integration?.display_phone_number
-    || integration?.connected_phone
-    || null;
 
   const onboardingState = useMemo<OnboardingState>(() => {
     if (connectionState === "error") return "error";
@@ -206,8 +200,8 @@ export default function WhatsAppApi() {
                 />
                 <StatusCard
                   label="Número conectado"
-                  value={connectedPhone || "Ainda não validado"}
-                  hint={connectedPhone ? "Retornado pela sessão" : "Só aparece depois da conexão"}
+                  value={validatedConnectedPhone || "Ainda não validado"}
+                  hint={validatedConnectedPhone ? "Validado pelo provedor" : "Só aparece depois da conexão"}
                 />
                 <StatusCard
                   label="Última atualização"
@@ -277,7 +271,7 @@ export default function WhatsAppApi() {
 
                 <div className="rounded-md border border-border bg-background p-4">
                   <p className="text-xs text-muted-foreground">Número validado</p>
-                  <p className="mt-1 text-base font-semibold text-foreground">{connectedPhone || "Conectado"}</p>
+                  <p className="mt-1 text-base font-semibold text-foreground">{validatedConnectedPhone || "Conectado"}</p>
                   <p className="mt-2 text-xs text-muted-foreground">
                     Conectado em {formatDateTime(connectionStatus?.integration?.connected_at || integration?.connected_at)}
                   </p>

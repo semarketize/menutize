@@ -72,6 +72,32 @@ Deno.serve(async (req) => {
       }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    const zapiHeaders = { "Client-Token": client_token };
+    const zapiBaseUrl = `https://api.z-api.io/instances/${instance_id}/token/${token}`;
+
+    const statusResponse = await fetch(`${zapiBaseUrl}/status`, { headers: zapiHeaders });
+    const statusJson = await statusResponse.json().catch(() => ({}));
+    const statusConnected = statusResponse.ok ? !!statusJson?.connected : false;
+    const statusSmartphoneConnected = statusResponse.ok ? !!statusJson?.smartphoneConnected : false;
+
+    let resolvedQrCodeBase64 = qr_code_base64;
+    let resolvedQrCodeUrl = qr_code_url;
+    let resolvedConnectionStatus = connection_status;
+
+    if (!statusConnected) {
+      const qrResponse = await fetch(`${zapiBaseUrl}/qr-code/image`, { headers: zapiHeaders });
+      if (qrResponse.ok) {
+        const rawQr = (await qrResponse.text()).trim().replace(/^"|"$/g, "");
+        resolvedQrCodeBase64 = rawQr.startsWith("data:image") ? rawQr : `data:image/png;base64,${rawQr}`;
+        resolvedQrCodeUrl = null;
+      }
+      resolvedConnectionStatus = statusSmartphoneConnected ? "awaiting_sync" : "pending_qr";
+    } else {
+      resolvedQrCodeBase64 = null;
+      resolvedQrCodeUrl = null;
+      resolvedConnectionStatus = "connected";
+    }
+
     const { error: upsertErr } = await admin
       .from("whatsapp_integrations")
       .upsert({
@@ -84,15 +110,16 @@ Deno.serve(async (req) => {
         country_code,
         area_code,
         local_number,
-        qr_code_url,
-        qr_code_base64,
+        qr_code_url: resolvedQrCodeUrl,
+        qr_code_base64: resolvedQrCodeBase64,
         display_phone_number: connected_phone,
         business_name: rest.name,
-        connection_status,
-        status: connection_status === "connected" ? "connected" : "pending",
-        last_error: null,
+        connection_status: resolvedConnectionStatus,
+        status: resolvedConnectionStatus === "connected" ? "connected" : "pending",
+        last_error: statusJson?.error || null,
         connected_at: new Date().toISOString(),
         last_synced_at: new Date().toISOString(),
+        last_status_at: new Date().toISOString(),
         webhook_url: `${SUPABASE_URL}/functions/v1/whatsapp-webhook`,
         phone_number_id: instance_id,
         access_token: token,
@@ -110,8 +137,11 @@ Deno.serve(async (req) => {
       success: true,
       provider: "zapi",
       instance_id,
-      connection_status,
+      connection_status: resolvedConnectionStatus,
       connected_phone,
+      connected: statusConnected,
+      smartphone_connected: statusSmartphoneConnected,
+      qr_code_base64: resolvedQrCodeBase64,
     }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);

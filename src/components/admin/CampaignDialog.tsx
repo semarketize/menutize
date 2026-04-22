@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
+import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { MessageCircle, Send, Loader2, Eye, Ticket } from "lucide-react";
 
 const segmentLabels: Record<CustomerSegment, string> = {
@@ -65,6 +66,7 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
   const [selectedCouponId, setSelectedCouponId] = useState("");
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { canSendMessages } = useWhatsAppIntegration();
 
   const couponsQuery = useQuery({
     queryKey: ["campaign-coupons", restaurantId],
@@ -94,6 +96,10 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
     : template;
 
   const handleSave = async (andSend: boolean) => {
+    if (andSend && !canSendMessages) {
+      toast({ title: "Conecte a Z-API para enviar campanhas", variant: "destructive" });
+      return;
+    }
     if (!name.trim()) {
       toast({ title: "Nome da campanha é obrigatório", variant: "destructive" });
       return;
@@ -130,24 +136,21 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
         }));
         await supabase.from("customer_campaign_logs").insert(logs);
 
-        const batch = targetCustomers.slice(0, 10);
-        for (const c of batch) {
+        for (const c of targetCustomers) {
           const msg = replaceVariables ? replaceVariables(finalTemplate, c) : finalTemplate.replace(/\{nome\}/g, c.name);
-          const phone = c.phone.replace(/\D/g, "");
-          const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
-          window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
-          logMessage?.({ phone: c.phone, name: c.name, text: msg, type: "campaign", sourceId: data.id });
-          await new Promise(r => setTimeout(r, 500));
-        }
-
-        if (targetCustomers.length > 10) {
-          toast({
-            title: `Campanha enviada!`,
-            description: `WhatsApp aberto para os primeiros 10 clientes. Total: ${targetCustomers.length} registrados.`,
+          const { error: sendError } = await supabase.functions.invoke("whatsapp-send", {
+            body: {
+              restaurant_id: restaurantId,
+              to_phone: c.phone,
+              customer_name: c.name,
+              message: msg,
+              message_type: "campaign",
+              source_id: data.id,
+            },
           });
-        } else {
-          toast({ title: "Campanha enviada com sucesso!" });
+          if (sendError) throw sendError;
         }
+        toast({ title: "Campanha enviada com sucesso!" });
       } else {
         toast({ title: "Campanha salva como rascunho" });
       }
@@ -255,7 +258,7 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
           <Button variant="secondary" onClick={() => handleSave(false)} disabled={saving}>
             Salvar Rascunho
           </Button>
-          <Button onClick={() => handleSave(true)} disabled={saving || sending}>
+          <Button onClick={() => handleSave(true)} disabled={saving || sending || !canSendMessages}>
             {sending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <MessageCircle className="h-4 w-4 mr-1" />}
             Enviar via WhatsApp
           </Button>

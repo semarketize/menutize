@@ -46,6 +46,22 @@ export function useWhatsAppIntegration() {
     },
   });
 
+  const connectionStatus = useQuery({
+    queryKey: ["whatsapp-connection-status", restaurantId],
+    enabled: !!user && !loading && !!restaurantId,
+    refetchInterval: (query) => {
+      const state = query.state.data as any;
+      return state?.connected ? 15000 : 5000;
+    },
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-connection-status", {
+        body: { restaurant_id: restaurantId },
+      });
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const templates = useQuery({
     queryKey: ["whatsapp-templates", restaurantId],
     enabled: !!user && !loading && !!restaurantId,
@@ -75,6 +91,9 @@ export function useWhatsAppIntegration() {
 
   const syncTemplates = useMutation({
     mutationFn: async () => {
+      if (!connectionStatus.data?.connected) {
+        throw new Error("Conecte a Z-API antes de liberar automações e envios.");
+      }
       const { data, error } = await supabase.functions.invoke("whatsapp-sync-templates", {
         body: { restaurant_id: restaurantId },
       });
@@ -88,6 +107,7 @@ export function useWhatsAppIntegration() {
       toast.success(`${data?.synced ?? 0} templates sincronizados`);
       await qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] });
       await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
+      await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
     },
     onError: (error: any) => toast.error("Erro ao sincronizar: " + (error?.message || "")),
   });
@@ -130,7 +150,27 @@ export function useWhatsAppIntegration() {
       toast.success("WhatsApp desconectado");
       await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
       await qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] });
+      await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
     },
+  });
+
+  const generateQr = useMutation({
+    mutationFn: async (vars: { instance_id: string; client_token: string; token: string; connected_phone?: string | null; country_code?: string | null; area_code?: string | null; local_number?: string | null }) => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-direct-connect", {
+        body: { restaurant_id: restaurantId, ...vars },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) {
+        throw new Error(getFunctionErrorMessage(data, "Não foi possível gerar o QR da Z-API."));
+      }
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("QR da Z-API atualizado.");
+      await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
+      await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
+    },
+    onError: (error: any) => toast.error("Erro ao gerar QR: " + (error?.message || "")),
   });
 
   const upsertStatusConfig = useMutation({
@@ -170,7 +210,7 @@ export function useWhatsAppIntegration() {
   });
 
   return {
-    integration: integration.data,
+    integration: connectionStatus.data?.integration ?? integration.data,
     integrationLoading: integration.isLoading,
     publicConfig: publicConfig.data ?? null,
     publicConfigLoading: publicConfig.isLoading,
@@ -178,10 +218,17 @@ export function useWhatsAppIntegration() {
     templates: templates.data || [],
     templatesLoading: templates.isLoading,
     statusConfig: statusConfig.data || [],
+    connectionStatus: connectionStatus.data ?? null,
+    connectionStatusLoading: connectionStatus.isLoading,
+    connectionStatusRefreshing: connectionStatus.isFetching,
     exchangeCode,
+    generateQr,
     disconnect,
     syncTemplates,
     upsertStatusConfig,
-    isConnected: !!integration.data && integration.data.status === "connected",
+    refreshConnectionStatus: connectionStatus.refetch,
+    canSendMessages: !!connectionStatus.data?.can_send_messages,
+    canUseAutomation: !!connectionStatus.data?.can_use_automation,
+    isConnected: !!connectionStatus.data?.connected,
   };
 }

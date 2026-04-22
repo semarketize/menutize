@@ -152,6 +152,7 @@ export function useWhatsAppIntegration() {
   });
 
   const resolvedIntegration = connectionStatus.data?.integration ?? integration.data ?? null;
+  const normalizedConnected = !!connectionStatus.data?.connected || connectionStatus.data?.connection_status === "connected";
   const integrationConfigured = !!(
     resolvedIntegration?.provider_instance_id &&
     resolvedIntegration?.provider_client_token &&
@@ -172,8 +173,9 @@ export function useWhatsAppIntegration() {
     disconnect,
     upsertStatusConfig,
     refreshConnectionStatus: connectionStatus.refetch,
-    canSendMessages: !!connectionStatus.data?.can_send_messages,
-    canUseAutomation: !!connectionStatus.data?.can_use_automation,
-    isConnected: !!connectionStatus.data?.connected,
+    infoMessage: connectionStatus.data?.info_message ?? null,
+    canSendMessages: normalizedConnected,
+    canUseAutomation: normalizedConnected,
+    isConnected: normalizedConnected,
   };
 }

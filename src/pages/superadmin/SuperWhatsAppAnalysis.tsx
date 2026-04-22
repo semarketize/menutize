@@ -59,6 +59,23 @@ function isInvalidCredentialValue(value: string) {
   return !trimmed || looksLikeUrl(trimmed) || trimmed.includes("/instances/") || trimmed.includes("/send-text");
 }
 
+function getDiagnosticConnectionMeta(instanceDiagnostics: any) {
+  const status = instanceDiagnostics?.status ?? {};
+  const device = instanceDiagnostics?.device ?? {};
+
+  const connected = !!status?.connected;
+  const smartphoneConnected = !!status?.smartphoneConnected;
+  const sessionActive = !!(
+    device?.connected ||
+    device?.isConnected ||
+    device?.session ||
+    device?.sessionActive ||
+    device?.phoneConnected
+  );
+
+  return { connected, smartphoneConnected, sessionActive };
+}
+
 export default function SuperWhatsAppAnalysis() {
   const { isSuperAdmin, loading } = useAuth();
   const { data: restaurants, isLoading: restaurantsLoading } = useSuperRestaurants();
@@ -440,11 +457,19 @@ export default function SuperWhatsAppAnalysis() {
                 </Alert>
               )}
 
-              {currentStatus?.last_error && (
+              {currentStatus?.last_error && !currentStatus?.connected && (
                 <Alert variant="destructive">
                   <AlertTriangle className="h-4 w-4" />
                   <AlertTitle>Último erro da instância</AlertTitle>
                   <AlertDescription>{currentStatus.last_error}</AlertDescription>
+                </Alert>
+              )}
+
+              {currentStatus?.info_message && currentStatus?.connected && (
+                <Alert>
+                  <CheckCircle2 className="h-4 w-4" />
+                  <AlertTitle>Status confirmado</AlertTitle>
+                  <AlertDescription>{currentStatus.info_message}</AlertDescription>
                 </Alert>
               )}
 
@@ -504,6 +529,31 @@ export default function SuperWhatsAppAnalysis() {
                       <div className="flex items-center gap-2 font-medium text-foreground">
                         <CheckCheck className="h-4 w-4 text-primary" /> Diagnóstico técnico da instância
                       </div>
+
+                      {(() => {
+                        const diagnosticMeta = getDiagnosticConnectionMeta(instanceDiagnostics);
+                        const diagnosticInfoMessage = currentStatus?.connected && typeof instanceDiagnostics?.status?.error === "string"
+                          ? instanceDiagnostics.status.error
+                          : null;
+
+                        return (
+                          <>
+                            <div className="grid gap-3 md:grid-cols-3">
+                              <MetricCard label="Conectado" value={diagnosticMeta.connected ? "Sim" : "Não"} success={diagnosticMeta.connected} />
+                              <MetricCard label="Celular conectado" value={diagnosticMeta.smartphoneConnected ? "Sim" : "Não"} success={diagnosticMeta.smartphoneConnected} />
+                              <MetricCard label="Sessão ativa" value={diagnosticMeta.sessionActive ? "Sim" : "Não"} success={diagnosticMeta.sessionActive} />
+                            </div>
+
+                            {diagnosticInfoMessage && (
+                              <Alert>
+                                <CheckCircle2 className="h-4 w-4" />
+                                <AlertTitle>Observação técnica</AlertTitle>
+                                <AlertDescription>{diagnosticInfoMessage}</AlertDescription>
+                              </Alert>
+                            )}
+                          </>
+                        );
+                      })()}
 
                       <div className="grid gap-3 md:grid-cols-2">
                         <div className="rounded-md border border-border/60 bg-background p-3">

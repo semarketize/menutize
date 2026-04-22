@@ -108,8 +108,7 @@ Deno.serve(async (req) => {
 
     const finalMessage = typeof message === "string" && message.trim()
       ? message.trim()
-      : (Array.isArray(variables) ? variables.join("
-") : "");
+      : (Array.isArray(variables) ? variables.join("\n") : "");
 
     if (!image_url && !finalMessage && !log_only) {
       return new Response(JSON.stringify({ error: "missing_message" }), {

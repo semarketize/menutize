@@ -579,8 +579,7 @@ export default function SuperWhatsAppAnalysis() {
           </CardHeader>
           <Separator />
           <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
-            {AUTOMACOES_WHATSAPP_API_DOC.split("
-").slice(0, 24).map((line, index) => (
+            {AUTOMACOES_WHATSAPP_API_DOC.split("\n").slice(0, 24).map((line, index) => (
               line.trim() ? <p key={index}>{line.replace(/^#+\s*/, "")}</p> : <div key={index} className="h-1" />
             ))}
           </CardContent>

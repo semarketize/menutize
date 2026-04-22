@@ -5,6 +5,17 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
 async function getAuthUser(req: Request) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -28,6 +39,58 @@ async function canManageRestaurant(admin: ReturnType<typeof createClient>, userI
   return !!restaurant && (restaurant.owner_id === userId || !!isSuperAdmin);
 }
 
+async function fetchJsonSafe(response: Response) {
+  return await response.json().catch(() => null);
+}
+
+function extractProviderMessage(payload: any, fallback: string) {
+  if (typeof payload?.message === "string" && payload.message.trim()) return payload.message;
+  if (typeof payload?.error === "string" && payload.error.trim()) return payload.error;
+  if (typeof payload?.details === "string" && payload.details.trim()) return payload.details;
+  return fallback;
+}
+
+async function fetchZApiStatus(integration: any) {
+  const baseUrl = `https://api.z-api.io/instances/${integration.provider_instance_id}/token/${integration.provider_token}`;
+  const headers = { "Client-Token": integration.provider_client_token, "Content-Type": "application/json" };
+
+  const [statusResponse, deviceResponse] = await Promise.all([
+    fetch(`${baseUrl}/status`, { headers }),
+    fetch(`${baseUrl}/device`, { headers }),
+  ]);
+
+  const statusJson = await fetchJsonSafe(statusResponse);
+  const deviceJson = await fetchJsonSafe(deviceResponse);
+
+  if (!statusResponse.ok) {
+    return {
+      ok: false,
+      error: extractProviderMessage(statusJson, "Não foi possível consultar o status atual da instância."),
+      status_code: statusResponse.status,
+      status_payload: statusJson,
+      device_payload: deviceJson,
+    };
+  }
+
+  const connected = !!statusJson?.connected;
+  const smartphoneConnected = !!statusJson?.smartphoneConnected;
+  const connectionStatus = connected ? "connected" : smartphoneConnected ? "awaiting_sync" : "pending_qr";
+  const connectedPhone = connected
+    ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || null
+    : null;
+
+  return {
+    ok: true,
+    connected,
+    smartphone_connected: smartphoneConnected,
+    connection_status: connectionStatus,
+    connected_phone: connectedPhone,
+    display_phone_number: connectedPhone,
+    status_payload: statusJson,
+    device_payload: deviceJson,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -38,54 +101,166 @@ Deno.serve(async (req) => {
     const user = await getAuthUser(req);
 
     if (!user) {
-      return new Response(JSON.stringify({ error: "unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "unauthorized" }, 401);
     }
 
     const { restaurant_id } = await req.json().catch(() => ({}));
     if (!restaurant_id) {
-      return new Response(JSON.stringify({ error: "restaurant_id required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "restaurant_id required" }, 400);
     }
 
     const allowed = await canManageRestaurant(admin, user.id, restaurant_id);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "forbidden" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      return jsonResponse({ error: "forbidden" }, 403);
+    }
+
+    const { data: integration } = await admin
+      .from("whatsapp_integrations")
+      .select("*")
+      .eq("restaurant_id", restaurant_id)
+      .maybeSingle();
+
+    if (!integration?.provider_instance_id || !integration?.provider_token || !integration?.provider_client_token) {
+      return jsonResponse({
+        error: "not_configured",
+        message: "A instância ainda não possui credenciais válidas para desconexão.",
+      }, 400);
+    }
+
+    const baseUrl = `https://api.z-api.io/instances/${integration.provider_instance_id}/token/${integration.provider_token}`;
+    const headers = { "Client-Token": integration.provider_client_token, "Content-Type": "application/json" };
+
+    console.info("[whatsapp-disconnect] provider_disconnect_attempt", {
+      restaurant_id,
+      instance_id: integration.provider_instance_id,
+      endpoint: `${baseUrl}/disconnect`,
+    });
+
+    const disconnectResponse = await fetch(`${baseUrl}/disconnect`, { method: "GET", headers });
+    const disconnectPayload = await fetchJsonSafe(disconnectResponse);
+
+    console.info("[whatsapp-disconnect] provider_disconnect_response", {
+      restaurant_id,
+      instance_id: integration.provider_instance_id,
+      status: disconnectResponse.status,
+      response: disconnectPayload,
+    });
+
+    if (!disconnectResponse.ok) {
+      const message = extractProviderMessage(disconnectPayload, "O provedor recusou a desconexão da instância.");
+
+      await admin.from("whatsapp_integrations").update({
+        connection_status: "error",
+        status: "error",
+        last_error: message,
+        last_status_at: nowIso(),
+        last_synced_at: nowIso(),
+      }).eq("restaurant_id", restaurant_id);
+
+      return jsonResponse({
+        error: "provider_disconnect_failed",
+        message,
+        success: false,
+        provider_disconnected: false,
+        connected: true,
+        connection_status: integration.connection_status || "connected",
+        last_error: message,
+        info_message: null,
+      }, 502);
+    }
+
+    let confirmedStatus = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      confirmedStatus = await fetchZApiStatus(integration);
+      console.info("[whatsapp-disconnect] provider_status_check", {
+        restaurant_id,
+        instance_id: integration.provider_instance_id,
+        attempt: attempt + 1,
+        connected: confirmedStatus?.connected,
+        connection_status: confirmedStatus?.connection_status,
+        error: confirmedStatus?.error,
       });
+
+      if (!confirmedStatus.ok || !confirmedStatus.connected) break;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+
+    if (!confirmedStatus?.ok) {
+      const message = confirmedStatus?.error || "Não foi possível confirmar o novo status da instância após a desconexão.";
+
+      await admin.from("whatsapp_integrations").update({
+        connection_status: "error",
+        status: "error",
+        last_error: message,
+        last_status_at: nowIso(),
+        last_synced_at: nowIso(),
+      }).eq("restaurant_id", restaurant_id);
+
+      return jsonResponse({
+        error: "provider_status_check_failed",
+        message,
+        success: false,
+        provider_disconnected: false,
+        connected: true,
+        connection_status: integration.connection_status || "connected",
+        last_error: message,
+        info_message: null,
+      }, 502);
+    }
+
+    if (confirmedStatus.connected) {
+      const message = "A instância ainda aparece como conectada no provedor. Tente novamente em alguns segundos.";
+
+      await admin.from("whatsapp_integrations").update({
+        connection_status: confirmedStatus.connection_status,
+        status: confirmedStatus.connected ? "connected" : "pending",
+        connected_phone: confirmedStatus.connected_phone,
+        display_phone_number: confirmedStatus.display_phone_number,
+        last_error: message,
+        last_status_at: nowIso(),
+        last_synced_at: nowIso(),
+      }).eq("restaurant_id", restaurant_id);
+
+      return jsonResponse({
+        error: "provider_disconnect_failed",
+        message,
+        success: false,
+        provider_disconnected: false,
+        connected: true,
+        connection_status: confirmedStatus.connection_status,
+        last_error: message,
+        info_message: null,
+      }, 409);
     }
 
     const { error } = await admin.from("whatsapp_integrations").update({
-      connection_status: "disconnected",
+      connection_status: confirmedStatus.connection_status,
       status: "disconnected",
       qr_code_url: null,
       qr_code_base64: null,
       qr_expires_at: null,
       connected_phone: null,
+      display_phone_number: null,
+      connected_at: null,
       last_error: null,
-      last_status_at: new Date().toISOString(),
+      last_status_at: nowIso(),
+      last_synced_at: nowIso(),
     }).eq("restaurant_id", restaurant_id);
 
     if (error) {
-      return new Response(JSON.stringify({ error: "db_error", message: error.message }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "db_error", message: error.message }, 500);
     }
 
-    return new Response(JSON.stringify({ success: true }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse({
+      success: true,
+      provider_disconnected: true,
+      connected: false,
+      connection_status: confirmedStatus.connection_status,
+      last_error: null,
+      info_message: "Sessão desconectada com sucesso na Z-API.",
+    }, 200);
   } catch (e) {
-    return new Response(JSON.stringify({ error: String(e) }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("[whatsapp-disconnect] internal", e);
+    return jsonResponse({ error: "internal", message: String(e) }, 500);
   }
 });

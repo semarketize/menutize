@@ -21,6 +21,7 @@ declare global {
 interface Props {
   onConnected: (vars: { code: string; waba_id: string; phone_number_id: string }) => void;
   isConnecting?: boolean;
+  onConfigLoaded?: (config: { app_id: string; config_id: string; graph_version: string; origin: string }) => void;
 }
 
 let sdkLoadingPromise: Promise<void> | null = null;
@@ -52,7 +53,7 @@ function loadFacebookSdk(appId: string, graphVersion: string): Promise<void> {
   return sdkLoadingPromise;
 }
 
-export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
+export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoaded }: Props) {
   const [config, setConfig] = useState<{ app_id: string; config_id: string; graph_version: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
@@ -74,6 +75,12 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
           app_id: data.app_id,
           config_id: data.config_id,
           graph_version: data.graph_version || "v25.0",
+        });
+        onConfigLoaded?.({
+          app_id: data.app_id,
+          config_id: data.config_id,
+          graph_version: data.graph_version || "v25.0",
+          origin: window.location.origin,
         });
         console.info("[WhatsApp Embedded Signup] Config carregada", {
           origin: window.location.origin,
@@ -149,11 +156,12 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting }: Props) {
           });
         } else {
           if (response?.status === "unknown") {
+            setDiagnosticMessage("O popup foi fechado ou a conexão foi cancelada antes da conclusão do fluxo.");
             toast.info("Conexão cancelada");
             return;
           }
 
-          setDiagnosticMessage("A Meta recusou a abertura do fluxo. Verifique os domínios permitidos no JavaScript SDK e se o config_id é do tipo WhatsApp Embedded Signup.");
+          setDiagnosticMessage(`A Meta recusou a abertura do fluxo para o app ${config.app_id}. Verifique se esse mesmo app possui o Login com o SDK do JavaScript ativo, os domínios liberados e se o config_id ${config.config_id} foi criado como WhatsApp Embedded Signup.`);
           toast.error("A Meta recusou esta configuração do Embedded Signup.");
         }
       },

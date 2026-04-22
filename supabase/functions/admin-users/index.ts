@@ -1,21 +1,55 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const ALLOWED_ORIGINS = [
+const ALLOWED_EXACT_ORIGINS = new Set([
   "https://tasty-tables-now.lovable.app",
   "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app",
   "http://localhost:8080",
+  "http://localhost:3000",
+  "http://127.0.0.1:8080",
+  "http://127.0.0.1:3000",
+]);
+
+const ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/[a-z0-9-]+\.lovable\.app$/i,
+  /^https:\/\/[a-z0-9-]+\.lovableproject\.com$/i,
+  /^https:\/\/[a-z0-9-]+--[a-f0-9-]+\.lovable\.app$/i,
 ];
 
+type ApiResponse = {
+  success: boolean;
+  error?: string;
+  message?: string;
+  users?: unknown[];
+  total?: number;
+  user?: { id: string; email: string | null };
+};
+
+function getAllowedOrigin(origin: string | null) {
+  if (!origin) return null;
+  if (ALLOWED_EXACT_ORIGINS.has(origin)) return origin;
+  return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin)) ? origin : null;
+}
+
 function getCorsHeaders(req: Request) {
-  const origin = req.headers.get("Origin") || "";
-  const headers: Record<string, string> = {
+  const allowedOrigin = getAllowedOrigin(req.headers.get("Origin"));
+
+  return {
+    ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
     "Access-Control-Allow-Headers":
       "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Vary": "Origin",
   };
-  if (ALLOWED_ORIGINS.includes(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-  }
-  return headers;
+}
+
+function json(req: Request, status: number, payload: ApiResponse) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      ...getCorsHeaders(req),
+      "Content-Type": "application/json",
+    },
+  });
 }
 
 async function verifySuperAdmin(authHeader: string) {
@@ -25,17 +59,31 @@ async function verifySuperAdmin(authHeader: string) {
     { global: { headers: { Authorization: authHeader } } }
   );
 
-  const token = authHeader.replace("Bearer ", "");
+  const token = authHeader.replace("Bearer ", "").trim();
+  if (!token) {
+    return { userId: null, error: "Sessão inválida", status: 401 };
+  }
+
   const { data: claimsData, error: claimsError } = await anonClient.auth.getClaims(token);
-  if (claimsError || !claimsData?.claims) return null;
+  if (claimsError || !claimsData?.claims?.sub) {
+    return { userId: null, error: "Sessão expirada ou inválida", status: 401 };
+  }
 
   const userId = claimsData.claims.sub;
-  const { data: hasRole } = await anonClient.rpc("has_role", {
+  const { data: hasRole, error: roleError } = await anonClient.rpc("has_role", {
     _user_id: userId,
     _role: "super_admin",
   });
 
-  return hasRole ? userId : null;
+  if (roleError) {
+    return { userId: null, error: "Não foi possível validar as permissões", status: 500 };
+  }
+
+  if (!hasRole) {
+    return { userId: null, error: "Acesso permitido apenas para super admins", status: 403 };
+  }
+
+  return { userId, error: null, status: 200 };
 }
 
 function getServiceClient() {
@@ -45,40 +93,69 @@ function getServiceClient() {
   );
 }
 
-Deno.serve(async (req) => {
-  const corsHeaders = getCorsHeaders(req);
+function parseInteger(value: string | null, fallback: number) {
+  const parsed = Number.parseInt(value || "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
+function normalizeCreateError(message: string) {
+  const lower = message.toLowerCase();
+
+  if (lower.includes("already registered") || lower.includes("already been registered") || lower.includes("already exists")) {
+    return { error: "email_already_exists", message: "Já existe um usuário com esse email." };
+  }
+
+  if (lower.includes("password") && (lower.includes("weak") || lower.includes("6"))) {
+    return { error: "invalid_password", message: "A senha precisa ter pelo menos 6 caracteres." };
+  }
+
+  return { error: "create_user_failed", message: "Não foi possível criar o usuário agora." };
+}
+
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { status: 204, headers: getCorsHeaders(req) });
   }
 
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader?.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      return json(req, 401, {
+        success: false,
+        error: "unauthorized",
+        message: "Sessão não encontrada. Faça login novamente.",
       });
     }
 
-    const callerId = await verifySuperAdmin(authHeader);
-    if (!callerId) {
-      return new Response(JSON.stringify({ error: "Forbidden" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+    const auth = await verifySuperAdmin(authHeader);
+    if (!auth.userId) {
+      return json(req, auth.status, {
+        success: false,
+        error: auth.status === 403 ? "forbidden" : "unauthorized",
+        message: auth.error || "Acesso negado.",
       });
     }
 
+    const callerId = auth.userId;
     const serviceClient = getServiceClient();
 
     if (req.method === "GET") {
       const url = new URL(req.url);
-      const page = parseInt(url.searchParams.get("page") || "1");
-      const perPage = parseInt(url.searchParams.get("per_page") || "50");
+      const page = parseInteger(url.searchParams.get("page"), 1);
+      const perPage = Math.min(parseInteger(url.searchParams.get("per_page"), 50), 200);
 
-      const { data: usersData, error: usersError } =
-        await serviceClient.auth.admin.listUsers({ page, perPage });
-      if (usersError) throw usersError;
+      const { data: usersData, error: usersError } = await serviceClient.auth.admin.listUsers({
+        page,
+        perPage,
+      });
+
+      if (usersError) {
+        return json(req, 500, {
+          success: false,
+          error: "list_users_failed",
+          message: "Não foi possível carregar os usuários.",
+        });
+      }
 
       const users = usersData.users.map((u) => ({
         id: u.id,
@@ -89,123 +166,178 @@ Deno.serve(async (req) => {
         banned_until: u.banned_until || null,
       }));
 
-      return new Response(
-        JSON.stringify({ users, total: usersData.total }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    if (req.method === "POST") {
-      const body = await req.json();
-      const action = body.action;
-
-      if (action === "create") {
-        const { email, password, full_name } = body;
-        if (!email || !password) {
-          return new Response(JSON.stringify({ error: "Email e senha são obrigatórios" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        const { data: newUser, error: createError } = await serviceClient.auth.admin.createUser({
-          email,
-          password,
-          email_confirm: true,
-          user_metadata: { full_name: full_name || "" },
-        });
-        if (createError) throw createError;
-
-        return new Response(
-          JSON.stringify({ success: true, user: { id: newUser.user.id, email: newUser.user.email } }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      if (action === "ban") {
-        const { user_id } = body;
-        if (!user_id) {
-          return new Response(JSON.stringify({ error: "user_id é obrigatório" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-        if (user_id === callerId) {
-          return new Response(JSON.stringify({ error: "Você não pode bloquear a si mesmo" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        const { error: banError } = await serviceClient.auth.admin.updateUserById(user_id, {
-          ban_duration: "876000h",
-        });
-        if (banError) throw banError;
-
-        return new Response(
-          JSON.stringify({ success: true }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      if (action === "unban") {
-        const { user_id } = body;
-        if (!user_id) {
-          return new Response(JSON.stringify({ error: "user_id é obrigatório" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        const { error: unbanError } = await serviceClient.auth.admin.updateUserById(user_id, {
-          ban_duration: "none",
-        });
-        if (unbanError) throw unbanError;
-
-        return new Response(
-          JSON.stringify({ success: true }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      if (action === "delete") {
-        const { user_id } = body;
-        if (!user_id) {
-          return new Response(JSON.stringify({ error: "user_id é obrigatório" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-        if (user_id === callerId) {
-          return new Response(JSON.stringify({ error: "Você não pode excluir a si mesmo" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
-
-        const { error: deleteError } = await serviceClient.auth.admin.deleteUser(user_id);
-        if (deleteError) throw deleteError;
-
-        return new Response(
-          JSON.stringify({ success: true }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      return new Response(JSON.stringify({ error: "Ação inválida" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      return json(req, 200, {
+        success: true,
+        users,
+        total: usersData.total,
       });
     }
 
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    if (req.method !== "POST") {
+      return json(req, 405, {
+        success: false,
+        error: "method_not_allowed",
+        message: "Método não permitido.",
+      });
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      body = await req.json();
+    } catch {
+      return json(req, 400, {
+        success: false,
+        error: "invalid_json",
+        message: "Corpo da requisição inválido.",
+      });
+    }
+
+    const action = typeof body.action === "string" ? body.action : null;
+    if (!action) {
+      return json(req, 400, {
+        success: false,
+        error: "invalid_action",
+        message: "A ação informada é obrigatória.",
+      });
+    }
+
+    if (action === "create") {
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const password = typeof body.password === "string" ? body.password : "";
+      const fullName = typeof body.full_name === "string" ? body.full_name.trim() : "";
+
+      if (!email || !password) {
+        return json(req, 400, {
+          success: false,
+          error: "missing_required_fields",
+          message: "Email e senha são obrigatórios.",
+        });
+      }
+
+      if (!email.includes("@")) {
+        return json(req, 400, {
+          success: false,
+          error: "invalid_email",
+          message: "Informe um email válido.",
+        });
+      }
+
+      if (password.length < 6) {
+        return json(req, 400, {
+          success: false,
+          error: "invalid_password",
+          message: "A senha precisa ter pelo menos 6 caracteres.",
+        });
+      }
+
+      const { data: newUser, error: createError } = await serviceClient.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName },
+      });
+
+      if (createError) {
+        const normalized = normalizeCreateError(createError.message || "");
+        return json(req, 400, {
+          success: false,
+          error: normalized.error,
+          message: normalized.message,
+        });
+      }
+
+      return json(req, 200, {
+        success: true,
+        message: "Usuário criado com sucesso.",
+        user: { id: newUser.user.id, email: newUser.user.email ?? null },
+      });
+    }
+
+    const userId = typeof body.user_id === "string" ? body.user_id : "";
+    if (!userId) {
+      return json(req, 400, {
+        success: false,
+        error: "missing_user_id",
+        message: "user_id é obrigatório.",
+      });
+    }
+
+    if ((action === "ban" || action === "delete") && userId === callerId) {
+      return json(req, 400, {
+        success: false,
+        error: "self_action_not_allowed",
+        message: action === "ban"
+          ? "Você não pode bloquear a si mesmo."
+          : "Você não pode excluir a si mesmo.",
+      });
+    }
+
+    if (action === "ban") {
+      const { error } = await serviceClient.auth.admin.updateUserById(userId, {
+        ban_duration: "876000h",
+      });
+
+      if (error) {
+        return json(req, 400, {
+          success: false,
+          error: "ban_failed",
+          message: "Não foi possível bloquear o usuário.",
+        });
+      }
+
+      return json(req, 200, {
+        success: true,
+        message: "Usuário bloqueado com sucesso.",
+      });
+    }
+
+    if (action === "unban") {
+      const { error } = await serviceClient.auth.admin.updateUserById(userId, {
+        ban_duration: "none",
+      });
+
+      if (error) {
+        return json(req, 400, {
+          success: false,
+          error: "unban_failed",
+          message: "Não foi possível desbloquear o usuário.",
+        });
+      }
+
+      return json(req, 200, {
+        success: true,
+        message: "Usuário desbloqueado com sucesso.",
+      });
+    }
+
+    if (action === "delete") {
+      const { error } = await serviceClient.auth.admin.deleteUser(userId);
+
+      if (error) {
+        return json(req, 400, {
+          success: false,
+          error: "delete_failed",
+          message: "Não foi possível excluir o usuário.",
+        });
+      }
+
+      return json(req, 200, {
+        success: true,
+        message: "Usuário excluído com sucesso.",
+      });
+    }
+
+    return json(req, 400, {
+      success: false,
+      error: "invalid_action",
+      message: "Ação inválida.",
     });
   } catch (error) {
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } }
-    );
+    const message = error instanceof Error ? error.message : "Erro interno inesperado.";
+    return json(req, 500, {
+      success: false,
+      error: "internal_error",
+      message,
+    });
   }
 });

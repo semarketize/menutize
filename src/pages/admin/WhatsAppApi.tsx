@@ -56,32 +56,17 @@ const STEP_LABELS: Record<WhatsAppConnectionStep, string> = {
 };
 
 export default function WhatsAppApi() {
-  const [embeddedConfig, setEmbeddedConfig] = useState<{ app_id: string; config_id: string; graph_version: string; origin: string } | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [monthlyUtilityConversations, setMonthlyUtilityConversations] = useState("900");
+  const [monthlyMarketingConversations, setMonthlyMarketingConversations] = useState("500");
   const [signupState, setSignupState] = useState<WhatsAppEmbeddedSignupState>(() => createInitialWhatsAppSignupState());
   const {
-    publicConfig, publicConfigLoading, publicConfigError,
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
     exchangeCode, disconnect, syncTemplates, upsertStatusConfig,
     isConnected,
   } = useWhatsAppIntegration();
-
-  const currentOrigin = typeof window !== "undefined" ? window.location.origin : "";
-  const expectedPreviewOrigin = "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app";
-  const expectedPublishedOrigin = "https://tasty-tables-now.lovable.app";
-  const isEditorOrigin = currentOrigin.includes("lovableproject.com");
-  const environmentLabel = useMemo(() => {
-    if (currentOrigin.includes("id-preview--")) return "Preview";
-    if (currentOrigin.includes("lovable.app")) return "Publicado";
-    if (isEditorOrigin) return "Editor";
-    return "Personalizado";
-  }, [currentOrigin, isEditorOrigin]);
-  const recommendedOrigins = useMemo(() => {
-    const defaults = [expectedPreviewOrigin, expectedPublishedOrigin];
-    return isEditorOrigin ? [...defaults, currentOrigin] : defaults;
-  }, [currentOrigin, isEditorOrigin]);
 
   const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/whatsapp-webhook`;
 
@@ -136,25 +121,89 @@ export default function WhatsAppApi() {
     },
   ];
 
+  const utilityConversations = Number(monthlyUtilityConversations) || 0;
+  const marketingConversations = Number(monthlyMarketingConversations) || 0;
+
+  const pricingAssumptions = {
+    officialUtility: 0.05,
+    officialMarketing: 0.4,
+    twilioUtility: 0.09,
+    twilioMarketing: 0.46,
+    zapiPlan: 99.99,
+  };
+
+  const simulationRows = [
+    {
+      provider: "API oficial",
+      tone: "success" as const,
+      riskLabel: "Baixo risco estrutural",
+      complianceLabel: "Operação dentro da política oficial",
+      setupLabel: "Mais lenta no começo",
+      monthlyEstimate:
+        utilityConversations * pricingAssumptions.officialUtility +
+        marketingConversations * pricingAssumptions.officialMarketing,
+      pricingNote: "Cobrança por conversa; valores aqui são referência conservadora para Brasil e podem variar por categoria e janela.",
+      riskReality:
+        "Se a conta estiver regular e os templates forem aprovados, o risco de banimento por usar o canal em si é baixo. O que ainda pode acontecer é bloqueio de qualidade ou limitação por reclamação, volume ruim ou conteúdo inadequado.",
+      ownership: "Sim, usando o número do próprio restaurante com vínculo oficial.",
+    },
+    {
+      provider: "Twilio",
+      tone: "default" as const,
+      riskLabel: "Baixo risco estrutural",
+      complianceLabel: "Oficial, com intermediação",
+      setupLabel: "Média",
+      monthlyEstimate:
+        utilityConversations * pricingAssumptions.twilioUtility +
+        marketingConversations * pricingAssumptions.twilioMarketing,
+      pricingNote: "Normalmente soma taxa do provedor + custo oficial da conversa; a vantagem é reduzir parte da complexidade de implantação.",
+      riskReality:
+        "O risco operacional fica próximo ao oficial porque continua sendo trilho aprovado. A diferença é custo maior e dependência do provedor para suporte, billing e algumas regras do canal.",
+      ownership: "Sim, em geral com número do restaurante, dependendo do onboarding aprovado no provedor.",
+    },
+    {
+      provider: "Z-API",
+      tone: "warning" as const,
+      riskLabel: "Risco moderado a alto",
+      complianceLabel: "Fora da política oficial",
+      setupLabel: "Rápida",
+      monthlyEstimate: pricingAssumptions.zapiPlan,
+      pricingNote: "Em geral cobra assinatura fixa por número/conexão. O barato pode sair caro se houver bloqueio, queda de sessão ou necessidade de trocar número.",
+      riskReality:
+        "Na prática, pode funcionar e muita operação usa no curto prazo. Mas o risco real não é teórico: existe chance de desconexão, exigência de novo pareamento, bloqueio temporário e até perda do número, principalmente se houver volume, automação promocional agressiva ou padrão de uso incomum.",
+      ownership: "Sim, com o número do restaurante, mas via sessão não oficial.",
+    },
+  ];
+
   const complianceComparison = [
     {
       provider: "API oficial",
       profile: "Mais segura para operação estável e escala",
-      banRisk: "Baixo",
+      banRisk: "Baixo, desde que a operação siga qualidade, opt-in e template aprovado",
       compliance: "Alta",
       ownership: "Número do próprio restaurante com vínculo oficial",
       setup: "Mais burocrático no início",
-      recommendation: "Recomendado para produto e operação recorrente",
+      recommendation: "Melhor rota para produto recorrente e menor chance de perder canal",
       tone: "success" as const,
     },
     {
+      provider: "Twilio",
+      profile: "Oficial com onboarding mais comercial e menos peso técnico próprio",
+      banRisk: "Baixo, próximo ao oficial",
+      compliance: "Alta",
+      ownership: "Em geral usa o número do próprio restaurante",
+      setup: "Intermediário",
+      recommendation: "Boa ponte se você quiser manter conformidade sem assumir toda a complexidade agora",
+      tone: "default" as const,
+    },
+    {
       provider: "Z-API",
-      profile: "Mais rápida para começar, mas com risco estrutural",
-      banRisk: "Alto",
+      profile: "Mais rápida para começar, mas com risco estrutural real",
+      banRisk: "Moderado a alto, dependendo do volume e do padrão de uso",
       compliance: "Baixa",
       ownership: "Também usa o número do restaurante, via sessão não-oficial",
       setup: "Mais rápido e simples",
-      recommendation: "Só faz sentido como ponte temporária, assumindo risco",
+      recommendation: "Faz sentido só como ponte consciente e temporária, aceitando possível retrabalho",
       tone: "warning" as const,
     },
   ];

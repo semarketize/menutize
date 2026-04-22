@@ -1,195 +1,109 @@
 
-Objetivo: repaginar o módulo de WhatsApp para um modelo SaaS de revenda, onde cada restaurante usa sua própria instância Z-API com UX simples no painel admin, enquanto o Super Admin acompanha tecnicamente todas as conexões sem misturar dados cadastrais com dados reais da sessão.
+Objetivo: reescrever o fluxo de geração e exibição do QR do WhatsApp para que exista um contrato único e confiável entre backend e frontend, eliminando de vez o retorno malformado e qualquer dependência de “normalização gambiarra” no componente.
 
-1. Corrigir a arquitetura conceitual do produto
-- Separar explicitamente dois papéis:
-  - Admin do restaurante: usa o WhatsApp como ferramenta operacional dele
-  - Super Admin: gerencia a frota de instâncias e monitora saúde técnica
-- Remover da experiência do restaurante qualquer dependência visual do “telefone cadastrado do restaurante” como se fosse o número conectado do WhatsApp.
-- Tratar a conexão do WhatsApp como uma sessão da instância, não como um atributo do cadastro do restaurante.
+1. Corrigir a causa raiz no backend
+- Reescrever `supabase/functions/whatsapp-direct-connect/index.ts` e `supabase/functions/whatsapp-connection-status/index.ts` para padronizar o QR antes de responder.
+- Criar uma rotina única de parsing do retorno da Z-API que aceite:
+  - base64 puro
+  - data URI completa
+  - JSON com `value`
+  - JSON aninhado/stringificado
+- O backend deve sempre devolver estes campos em formato canônico:
+  - `qr_code_base64_raw`: somente base64 limpo
+  - `qr_code_data_url`: `data:image/png;base64,...`
+  - `connection_status`
+  - `connected`
+  - `smartphone_connected`
+  - `last_error`
+- Parar de salvar no banco payloads híbridos como:
+  - `data:image/png;base64,{"value":"data:image/png;base64,..."}`
+- Salvar apenas o valor canônico já saneado.
 
-2. Definir uma única fonte de verdade para conexão e webhook
-- Padronizar o backend para usar um único critério de conexão real:
-  - `/status` da Z-API
-  - `/device` da Z-API
-  - eventos recebidos via webhook
-- Corrigir a divergência do webhook:
-  - o webhook exibido no sistema deve vir sempre da mesma fonte canônica
-  - parar de comparar “URL salva na integração” com “URL calculada separadamente” de forma que gere falso pendente
-- Tratar webhook como configuração da plataforma/frota, não como algo manual do dono do restaurante toda hora.
+2. Unificar a lógica de QR em uma função compartilhada
+- Extrair a lógica de limpeza/normalização para helper reutilizável entre as duas edge functions.
+- Regras da função:
+  - remover aspas externas
+  - detectar JSON stringificado
+  - extrair `value`, `data` ou `qr_code_base64`
+  - remover prefixo `data:image...` quando necessário
+  - validar se sobrou base64 real
+  - remontar uma única data URL válida
+- Quando a Z-API não devolver imagem válida, retornar erro explícito de geração em vez de “sucesso sem QR”.
 
-3. Redesenhar totalmente `/admin/whatsapp-api` para o dono do restaurante
-- Transformar a tela em um “WhatsApp do restaurante”, não em painel técnico.
-- Nova hierarquia de UX:
-  - Cabeçalho com status visual claro
-  - Estado principal: Conectar / Conectado / Aguardando QR / Desconectado
-  - Área central com QR quando necessário
-  - Após conexão, foco em Conversas, Envios e Automações
-- Esconder detalhes técnicos avançados atrás de uma seção secundária tipo “Diagnóstico”, sem poluir a operação diária.
-
-4. Novo fluxo visual do restaurante
-- Estados principais da tela:
-  - Sem instância preparada
-  - Instância pronta para conectar
-  - QR disponível para leitura
-  - Conectando
-  - Conectado com sucesso
-  - Instância com erro
-- Em “conectado”, mostrar:
-  - número realmente retornado pela sessão
-  - horário da conexão
-  - confirmação visual forte de sucesso
-  - botão de desconectar
-- Em “não conectado”, mostrar apenas o necessário:
-  - QR
-  - instrução curta
-  - botão atualizar status
-- Remover da área principal qualquer bloco que gere confusão entre número do cadastro e número da sessão.
-
-5. Organizar a experiência como um WhatsApp interno de verdade
-- Manter as abas operacionais, mas reorganizadas por prioridade do usuário:
-  - Conversas
-  - Enviar mensagem
-  - Automações
-  - Conexão
-  - Diagnóstico
-- A aba Conversas passa a ser o centro do módulo.
-- A aba Conexão deve virar onboarding simples, não checklist técnico excessivo.
-- A aba Diagnóstico fica apenas como apoio, com linguagem mais clara.
-
-6. Corrigir a modelagem visual dos números
-- Exibir no admin apenas estes conceitos:
-  - Número conectado agora
-  - Status da sessão
-  - Última atualização
-- Se necessário, o “telefone do restaurante” fica somente em Configurações do restaurante, nunca como protagonista no WhatsApp.
-- No Super Admin, pode continuar existindo visão comparativa entre:
-  - telefone cadastrado
-  - número conectado pela instância
-  - mas isso não deve aparecer misturado no painel operacional do dono.
-
-7. Ajustar o fluxo de provisioning entre Super Admin e restaurante
-- Super Admin:
-  - vê todas as instâncias/restaurantes
-  - vê quem está conectado ou não
-  - vê eventos, falhas e credenciais
-  - pode preparar ou revisar a integração de cada restaurante
-- Restaurante:
-  - só vê sua própria experiência de uso
-  - conecta via QR
-  - conversa com clientes
-  - acompanha envios
-  - usa automações
-- Se a estratégia for instância pré-criada pelo Super Admin:
-  - o admin do restaurante não precisa ver tokens
-  - só recebe QR e feedback de conexão
-- Se a estratégia for self-service completo:
-  - deixar credenciais em um bloco avançado separado, nunca no fluxo principal
-
-8. Revisar o comportamento de webhook por instância
-- O endpoint de webhook é único da plataforma, mas os eventos precisam ser resolvidos por `provider_instance_id`.
-- Ajustar a UI para refletir isso corretamente:
-  - não dizer que “o webhook do restaurante está pendente” se a URL global já é a correta
-  - o que importa é:
-    - URL canônica configurada na Z-API
-    - eventos dessa instância chegando
-- No admin do restaurante, trocar “Webhook pendente” por mensagens orientadas ao resultado:
-  - “Aguardando primeiro evento”
-  - “Mensagens recebidas ativas”
-  - “Status de entrega ativo”
-
-9. Melhorar o agrupamento de histórico por número/instância
-- Organizar conversas e logs sempre pelo contexto do restaurante atual.
-- Garantir que tudo exibido na tela do restaurante venha apenas da instância vinculada a ele.
-- No Super Admin, permitir visão consolidada por restaurante/instância para auditoria global.
-- Evitar qualquer leitura de campos salvos manualmente que simulem conexão real sem confirmação da Z-API.
-
-10. Ajustar backend para remover ambiguidade de dados
-- Revisar:
-  - `whatsapp-config`
-  - `whatsapp-connection-status`
-  - `whatsapp-direct-connect`
-  - `whatsapp-instance-diagnostics`
-  - `whatsapp-webhook`
-- Principais correções:
-  - webhook canônico único
-  - conexão baseada em `/status` e `/device`
-  - `connected_phone` atualizado apenas a partir do provedor
-  - não usar número administrativo salvo como prova de conexão
-  - status operacional baseado em evento real + sessão real
-- Se necessário, incluir campos de apoio para separar:
-  - dados provisionados
-  - dados efetivamente validados pela sessão
-
-11. Repaginar o Super Admin com visão de operação em escala
-- Reforçar o Super Admin como painel da frota:
-  - restaurantes conectados
-  - restaurantes aguardando QR
-  - falhas de sessão
-  - último evento por instância
-  - webhook funcionando por instância
-- Deixar credenciais e detalhes técnicos apenas nessa camada.
-- Melhorar UX/UI do Super Admin para leitura rápida:
-  - cards de saúde
-  - tabela por restaurante
-  - filtros por status
-  - ações rápidas de validar, gerar QR, desconectar, copiar webhook
-
-12. Ajustar os hooks para refletirem o novo contrato de UX
-- Evoluir `useWhatsAppIntegration` para expor estados de produto mais claros:
-  - `isReadyForQr`
-  - `isWaitingQrRead`
+3. Tornar o contrato do frontend simples e resiliente
+- Atualizar `src/hooks/useWhatsAppIntegration.ts` para consumir primeiro `qr_code_data_url` e só usar fallback do registro salvo se existir.
+- Expor estados claros:
+  - `canGenerateQr`
+  - `hasQrCode`
+  - `qrCodeSrc`
+  - `isWaitingQr`
   - `isConnected`
-  - `hasLiveInbound`
-  - `hasDeliveryTracking`
-  - `connectedDisplayPhone`
-  - `lastConnectionAt`
-- Parar de usar `crm.restaurant.phone` como referência operacional do WhatsApp.
-- Separar dados de:
-  - cadastro do restaurante
-  - integração provisionada
-  - sessão conectada
+  - `connectionError`
+- Invalidar/refetch do status logo após gerar QR e continuar polling enquanto o estado for `pending_qr` ou `awaiting_sync`.
 
-13. Resultado esperado após a implementação
-- Para o dono do restaurante:
-  - entra no WhatsApp
-  - escaneia o QR
-  - vê confirmação clara de conexão
-  - começa a mandar mensagens
-  - acompanha conversas e histórico
-  - usa automações sem confusão
-- Para o Super Admin:
-  - acompanha todas as instâncias
-  - monitora saúde da frota
-  - audita eventos e credenciais
-- Para o produto:
-  - experiência SaaS pronta para revenda
-  - sem mistura entre telefone cadastrado e sessão conectada
-  - sem falso “webhook pendente”
-  - com UX profissional, limpa e orientada a operação real
+4. Simplificar a página `/admin/whatsapp-api`
+- Reescrever `src/pages/admin/WhatsAppApi.tsx` para depender do novo contrato do hook, não de parsing manual complexo na tela.
+- Fluxo visual:
+  - Conectar: botão “Gerar QR”
+  - Aguardando QR: imagem do QR + instruções + atualizar status
+  - Conectado: sucesso + número conectado + botão desconectar
+  - Erro: mensagem clara + ação para gerar novo QR
+- A imagem deve usar somente `qrCodeSrc` validado pelo hook.
+- Remover a lógica atual que tenta corrigir payloads quebrados no JSX.
 
-Arquivos principais a ajustar
-- `src/pages/admin/WhatsAppApi.tsx`
-- `src/components/admin/ConversationsTab.tsx`
-- `src/hooks/useWhatsAppIntegration.ts`
-- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
-- `src/hooks/useSuperAdmin.ts`
-- `supabase/functions/whatsapp-config/index.ts`
-- `supabase/functions/whatsapp-connection-status/index.ts`
+5. Garantir sincronização com o banco
+- Ao gerar QR:
+  - atualizar `qr_code_base64` com valor limpo
+  - limpar `last_error`
+  - atualizar `qr_expires_at`
+  - manter `connection_status = pending_qr` ou `awaiting_sync`
+- Ao conectar:
+  - limpar QR salvo
+  - preencher `connected_phone` apenas com dados do provedor
+  - marcar `connection_status = connected`
+
+6. Melhorar observabilidade para depuração definitiva
+- Padronizar respostas de erro nas edge functions com códigos claros:
+  - `not_configured`
+  - `status_error`
+  - `qr_invalid_payload`
+  - `qr_generation_failed`
+  - `forbidden`
+- Adicionar logs úteis nas edge functions para registrar:
+  - formato recebido da Z-API
+  - se o parser conseguiu extrair base64
+  - tamanho do base64 final
+  - motivo exato da falha
+
+7. Ajustar a visão do Super Admin para o mesmo contrato
+- Atualizar `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` para usar o mesmo `qr_code_data_url` canônico.
+- Assim o técnico e o dono do restaurante enxergam exatamente o mesmo QR e o mesmo estado.
+
+8. Verificação final
+- Validar no preview:
+  - clicar em “Gerar QR”
+  - confirmar que a resposta do backend já traz `qr_code_data_url` válida
+  - confirmar que a tela entra em `Aguardando QR`
+  - confirmar que a imagem renderiza sem parsing adicional
+- Validar também:
+  - refetch automático do status
+  - troca para `Conectado` após leitura
+  - botão de desconectar
+  - estado de erro quando a Z-API devolver payload inválido
+
+Arquivos principais
 - `supabase/functions/whatsapp-direct-connect/index.ts`
-- `supabase/functions/whatsapp-instance-diagnostics/index.ts`
-- `supabase/functions/whatsapp-webhook/index.ts`
+- `supabase/functions/whatsapp-connection-status/index.ts`
+- `src/hooks/useWhatsAppIntegration.ts`
+- `src/pages/admin/WhatsAppApi.tsx`
+- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
 
-Detalhes técnicos
-- Hoje há dois problemas centrais no código:
-  1. o painel admin ainda usa o telefone do restaurante (`crm.restaurant.phone`) como referência visual relevante no WhatsApp
-  2. o webhook mostrado e o webhook salvo não funcionam como uma fonte única de verdade, o que gera status confuso
-- A correção deve tratar o webhook como infraestrutura compartilhada da plataforma e a sessão do WhatsApp como entidade operacional por instância.
-- A UI do restaurante deve ser orientada a uso; a UI do Super Admin deve ser orientada a monitoramento técnico.
+Problema identificado
+- O backend está devolvendo `qr_code_base64` malformado, misturando prefixo `data:image/png;base64,` com JSON aninhado.
+- O frontend tenta “consertar” isso tarde demais.
+- A correção definitiva é padronizar o QR na origem e fazer a UI consumir apenas dados válidos.
 
-Fases de entrega
-1. Corrigir contrato de dados e estados de conexão.
-2. Repaginar o painel admin para fluxo simples de conexão e uso.
-3. Reorganizar conversas, envios e automações como WhatsApp operacional.
-4. Refinar o Super Admin como gestão da frota de instâncias.
-5. Ajustar mensagens, feedbacks visuais e diagnóstico final.
+Resultado esperado
+- Ao clicar em “Gerar QR”, o QR aparece imediatamente e consistentemente.
+- O restaurante vê apenas estados claros de onboarding.
+- O sistema deixa de depender de normalização frágil no componente.

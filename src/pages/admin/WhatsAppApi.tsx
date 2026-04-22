@@ -224,16 +224,8 @@ export default function WhatsAppApi() {
                       <div className="font-mono text-sm font-semibold text-foreground">{integration.display_phone_number || "—"}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted-foreground">Negócio</div>
+                      <div className="text-xs text-muted-foreground">Conta comercial</div>
                       <div className="text-sm font-semibold text-foreground">{integration.business_name || "—"}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs text-muted-foreground">WABA ID</div>
-                      <div className="break-all font-mono text-xs text-foreground">{integration.waba_id}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs text-muted-foreground">Phone Number ID</div>
-                      <div className="break-all font-mono text-xs text-foreground">{integration.phone_number_id}</div>
                     </div>
                   </div>
 
@@ -345,113 +337,11 @@ export default function WhatsAppApi() {
                 </div>
 
                 <div className="rounded-md border border-border/60 bg-muted/20 p-5 text-sm">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-primary" />
-                    <p className="font-medium text-foreground">Comparativo real de risco, conformidade e custo</p>
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Sem alarmismo: se tudo for feito certo, o oficial e o Twilio tendem a operar com risco baixo; a Z-API pode funcionar bem no curto prazo, mas continua com risco estrutural maior porque roda fora da trilha oficial.
-                  </p>
-
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <Label className="text-xs">Conversas utility/mês</Label>
-                      <Input
-                        value={monthlyUtilityConversations}
-                        onChange={(e) => setMonthlyUtilityConversations(e.target.value.replace(/\D/g, ""))}
-                        inputMode="numeric"
-                        className="mt-1"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs">Conversas marketing/mês</Label>
-                      <Input
-                        value={monthlyMarketingConversations}
-                        onChange={(e) => setMonthlyMarketingConversations(e.target.value.replace(/\D/g, ""))}
-                        inputMode="numeric"
-                        className="mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-4 space-y-3">
-                    {simulationRows.map((item) => (
-                      <div key={item.provider} className="rounded-md border border-border/60 bg-background p-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-medium text-foreground">{item.provider}</p>
-                          <Badge
-                            className={cn(
-                              "border-transparent",
-                              item.tone === "success" && "bg-success text-success-foreground",
-                              item.tone === "warning" && "bg-warning text-foreground",
-                              item.tone === "default" && "bg-secondary text-secondary-foreground",
-                            )}
-                          >
-                            {item.riskLabel}
-                          </Badge>
-                        </div>
-
-                        <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
-                          <div>
-                            <p className="text-muted-foreground">Conformidade</p>
-                            <p className="font-medium text-foreground">{item.complianceLabel}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Setup</p>
-                            <p className="font-medium text-foreground">{item.setupLabel}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Uso do número do restaurante</p>
-                            <p className="font-medium text-foreground">{item.ownership}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Estimativa mensal</p>
-                            <p className="font-medium text-foreground">~ R$ {item.monthlyEstimate.toFixed(2).replace(".", ",")}</p>
-                          </div>
-                          <div className="sm:col-span-2">
-                            <p className="text-muted-foreground">Risco real</p>
-                            <p className="font-medium text-foreground">{item.riskReality}</p>
-                          </div>
-                          <div className="sm:col-span-2">
-                            <p className="text-muted-foreground">Preço</p>
-                            <p className="font-medium text-foreground">{item.pricingNote}</p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 grid gap-3">
-                    {decisionSignals.map((signal) => {
-                      const Icon = signal.icon;
-                      return (
-                        <div key={signal.title} className="rounded-md border border-border/60 bg-background p-4 text-xs">
-                          <div className="flex items-start gap-3">
-                            <Icon className={cn("mt-0.5 h-4 w-4", signal.tone === "success" ? "text-success" : "text-warning")} />
-                            <div>
-                              <p className="font-medium text-foreground">{signal.title}</p>
-                              <p className="mt-1 text-muted-foreground">{signal.description}</p>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-4 rounded-md border border-border/60 bg-background p-4 text-xs text-muted-foreground">
-                    <p>
-                      <strong className="text-foreground">Resumo honesto:</strong> se você precisa decidir hoje, a Twilio entra como meio-termo oficial com menos atrito operacional próprio e custo maior. A Z-API entrega velocidade, mas o risco real de sessão cair, reconectar ou sofrer bloqueio continua existindo mesmo com boa prática.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="rounded-md border border-border/60 bg-muted/20 p-5 text-sm">
-                  <p className="font-medium text-foreground">Como ler essa simulação</p>
-                  <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-                    <li><strong>API oficial:</strong> melhor quando a prioridade é previsibilidade e menor chance de perder o canal.</li>
-                    <li><strong>Twilio:</strong> mantém trilha oficial, mas normalmente adiciona custo do provedor sobre o canal.</li>
-                    <li><strong>Z-API:</strong> o valor mensal parece simples, mas não embute custo de risco, suporte, troca de número ou interrupção operacional.</li>
-                    <li>Os valores servem para decisão comparativa e podem ser refinados depois com o volume real por restaurante.</li>
+                  <p className="font-medium text-foreground">O que fazer se travar no meio</p>
+                  <ul className="mt-3 list-disc space-y-2 pl-4 text-xs text-muted-foreground">
+                    <li>Se o login foi aceito, volte para a janela da Meta e conclua a seleção do número até a confirmação final.</li>
+                    <li>Se o número já está em uso no WhatsApp Business, finalize também a etapa de coexistência antes de fechar o assistente.</li>
+                    <li>Se fechar a janela antes da confirmação final, basta clicar no botão novamente e recomeçar do ponto guiado.</li>
                   </ul>
                 </div>
               </div>

@@ -27,7 +27,7 @@ const ORDER_STATUSES = [
 export default function WhatsAppApi() {
   const [embeddedConfig, setEmbeddedConfig] = useState<{ app_id: string; config_id: string; graph_version: string; origin: string } | null>(null);
   const {
-    publicConfig, publicConfigLoading,
+    publicConfig, publicConfigLoading, publicConfigError,
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
@@ -36,11 +36,19 @@ export default function WhatsAppApi() {
   } = useWhatsAppIntegration();
 
   const currentOrigin = typeof window !== "undefined" ? window.location.origin : "";
+  const expectedPreviewOrigin = "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app";
+  const expectedPublishedOrigin = "https://tasty-tables-now.lovable.app";
+  const isEditorOrigin = currentOrigin.includes("lovableproject.com");
   const environmentLabel = useMemo(() => {
     if (currentOrigin.includes("id-preview--")) return "Preview";
     if (currentOrigin.includes("lovable.app")) return "Publicado";
+    if (isEditorOrigin) return "Editor";
     return "Personalizado";
-  }, [currentOrigin]);
+  }, [currentOrigin, isEditorOrigin]);
+  const recommendedOrigins = useMemo(() => {
+    const defaults = [expectedPreviewOrigin, expectedPublishedOrigin];
+    return isEditorOrigin ? [...defaults, currentOrigin] : defaults;
+  }, [currentOrigin, isEditorOrigin]);
 
   const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/whatsapp-webhook`;
 
@@ -117,6 +125,12 @@ export default function WhatsAppApi() {
                   <div className="flex items-center gap-2 text-sm font-medium">
                     <ShieldCheck className="h-4 w-4 text-primary" /> Diagnóstico da configuração carregada
                   </div>
+                  {isEditorOrigin && (
+                    <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-foreground space-y-1">
+                      <p className="font-medium">O teste atual está no domínio interno do editor.</p>
+                      <p>Se <span className="font-mono break-all">{currentOrigin}</span> não estiver liberado na Meta, o erro de JSSDK continua aparecendo mesmo com App ID e Config ID corretos.</p>
+                    </div>
+                  )}
                   <div className="grid gap-3 md:grid-cols-2 text-xs">
                     <div>
                       <div className="text-muted-foreground">Ambiente</div>
@@ -143,16 +157,28 @@ export default function WhatsAppApi() {
                       <div className="font-medium">{exchangeCode.isPending ? "Trocando code..." : exchangeCode.isError ? "Falhou" : exchangeCode.isSuccess ? "Concluído" : "Aguardando"}</div>
                     </div>
                   </div>
+                  {publicConfigError && (
+                    <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+                      Falha ao carregar configuração pública: {publicConfigError}
+                    </div>
+                  )}
                   <div className="rounded-lg border border-border/60 bg-background/70 p-3 text-xs text-muted-foreground space-y-1">
                     <p>Se o App ID aqui não for o mesmo app configurado na Meta, o popup sempre vai falhar com erro de JSSDK.</p>
                     <p>Hoje o runtime precisa apontar exatamente para o app onde o <span className="font-mono">config_id</span> foi criado e onde os domínios desta tela foram liberados.</p>
+                    <p>O sinal novo aqui é que o domínio realmente usado no teste pode ser diferente do preview/publicado esperado.</p>
                   </div>
                 </div>
 
                 <div className="rounded-lg border bg-muted/30 p-3 text-left text-xs text-muted-foreground space-y-1">
                   <p><strong>Checklist Meta:</strong> habilite Client OAuth Login, Web OAuth Login e Login with the JavaScript SDK.</p>
-                  <p><strong>Allowed domains:</strong> use apenas a origem, como <code className="bg-background px-1 rounded">https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app</code> e <code className="bg-background px-1 rounded">https://tasty-tables-now.lovable.app</code>.</p>
+                  <p><strong>Allowed domains:</strong> cadastre cada origem abaixo exatamente como aparece, sem barra final:</p>
+                  <ul className="list-disc pl-4 space-y-1">
+                    {recommendedOrigins.map((origin) => (
+                      <li key={origin}><code className="bg-background px-1 rounded break-all">{origin}</code></li>
+                    ))}
+                  </ul>
                   <p><strong>Configuração:</strong> o <code className="bg-background px-1 rounded">config_id</code> precisa ser do tipo <code className="bg-background px-1 rounded">WhatsApp Embedded Signup</code>.</p>
+                  <p><strong>Graph API:</strong> o runtime está carregando <code className="bg-background px-1 rounded">{publicConfig?.graph_version || "—"}</code>; se quiser padronizar em <code className="bg-background px-1 rounded">v25.0</code>, atualize apenas o secret correspondente.</p>
                 </div>
 
                 <div className="flex items-center justify-center gap-2 text-[11px] text-muted-foreground pt-1">

@@ -144,6 +144,7 @@ export function useWhatsAppIntegration() {
     integrationLoading: integration.isLoading,
     publicConfig: publicConfig.data ?? null,
     publicConfigLoading: publicConfig.isLoading,
+    publicConfigError: publicConfig.error ? String(publicConfig.error) : null,
     templates: templates.data || [],
     templatesLoading: templates.isLoading,
     statusConfig: statusConfig.data || [],

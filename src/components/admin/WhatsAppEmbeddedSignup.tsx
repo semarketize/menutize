@@ -59,6 +59,8 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
   const [opening, setOpening] = useState(false);
   const [diagnosticMessage, setDiagnosticMessage] = useState<string | null>(null);
   const sessionDataRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
+  const currentOrigin = typeof window !== "undefined" ? window.location.origin : "";
+  const isEditorOrigin = currentOrigin.includes("lovableproject.com");
 
   // Busca app_id + config_id da edge function pública
   useEffect(() => {
@@ -134,44 +136,58 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
     setOpening(true);
     sessionDataRef.current = {};
 
-    window.FB.login(
-      (response: any) => {
-        setOpening(false);
-        console.info("[WhatsApp Embedded Signup] Resposta do FB.login", {
-          origin: window.location.origin,
-          status: response?.status,
-          hasCode: Boolean(response?.authResponse?.code),
-        });
-        if (response?.authResponse?.code) {
-          const { waba_id, phone_number_id } = sessionDataRef.current;
-          if (!waba_id || !phone_number_id) {
-            setDiagnosticMessage("A Meta autenticou o login, mas não retornou os IDs do WhatsApp. Revise a configuração Embedded Signup e conclua todos os passos do popup.");
-            toast.error("Não recebemos os IDs do WhatsApp. Tente novamente e finalize todos os passos do popup.");
+    try {
+      window.FB.login(
+        (response: any) => {
+          setOpening(false);
+          console.info("[WhatsApp Embedded Signup] Resposta do FB.login", {
+            origin: window.location.origin,
+            status: response?.status,
+            hasCode: Boolean(response?.authResponse?.code),
+          });
+          if (response?.authResponse?.code) {
+            const { waba_id, phone_number_id } = sessionDataRef.current;
+            if (!waba_id || !phone_number_id) {
+              setDiagnosticMessage("A Meta autenticou o login, mas não retornou os IDs do WhatsApp. Revise a configuração Embedded Signup e conclua todos os passos do popup.");
+              toast.error("Não recebemos os IDs do WhatsApp. Tente novamente e finalize todos os passos do popup.");
+              return;
+            }
+            onConnected({
+              code: response.authResponse.code,
+              waba_id,
+              phone_number_id,
+            });
             return;
           }
-          onConnected({
-            code: response.authResponse.code,
-            waba_id,
-            phone_number_id,
-          });
-        } else {
+
           if (response?.status === "unknown") {
             setDiagnosticMessage("O popup foi fechado ou a conexão foi cancelada antes da conclusão do fluxo.");
             toast.info("Conexão cancelada");
             return;
           }
 
-          setDiagnosticMessage(`A Meta recusou a abertura do fluxo para o app ${config.app_id}. Verifique se esse mesmo app possui o Login com o SDK do JavaScript ativo, os domínios liberados e se o config_id ${config.config_id} foi criado como WhatsApp Embedded Signup.`);
+          const originHint = isEditorOrigin
+            ? `O teste atual está rodando dentro do editor em ${currentOrigin}; esse domínio também precisa estar liberado na Meta ou o fluxo deve ser testado pelo link publicado/preview compartilhável.`
+            : `Garanta que o domínio ${currentOrigin} esteja liberado exatamente como aparece no navegador.`;
+          setDiagnosticMessage(`A Meta recusou a abertura do fluxo para o app ${config.app_id}. ${originHint} Confira também se o config_id ${config.config_id} foi criado como WhatsApp Embedded Signup e no mesmo app do JSSDK.`);
           toast.error("A Meta recusou esta configuração do Embedded Signup.");
-        }
-      },
-      {
-        config_id: config.config_id,
-        response_type: "code",
-        override_default_response_type: true,
-        extras: { setup: {} },
-      },
-    );
+        },
+        {
+          config_id: config.config_id,
+          response_type: "code",
+          override_default_response_type: true,
+          extras: { setup: {} },
+        },
+      );
+    } catch (error: any) {
+      setOpening(false);
+      const message = error?.message || "Erro desconhecido ao abrir o popup da Meta.";
+      const originHint = isEditorOrigin
+        ? `O domínio atual do editor é ${currentOrigin}. Se ele não estiver liberado no app da Meta, o JSSDK falha antes mesmo do login abrir.`
+        : `Confirme que o domínio ${currentOrigin} está exatamente cadastrado nos domínios permitidos do SDK.`;
+      setDiagnosticMessage(`${message} ${originHint}`);
+      toast.error("Falha ao abrir o popup da Meta.");
+    }
   };
 
   return (
@@ -204,6 +220,12 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
       {diagnosticMessage && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-left text-xs text-destructive">
           {diagnosticMessage}
+        </div>
+      )}
+
+      {isEditorOrigin && !diagnosticMessage && (
+        <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-left text-xs text-foreground">
+          Este teste está rodando dentro do editor em <span className="font-mono break-all">{currentOrigin}</span>. Se esse domínio não estiver liberado na Meta, o popup pode falhar mesmo com o app e o config_id corretos.
         </div>
       )}
     </div>

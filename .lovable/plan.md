@@ -1,130 +1,79 @@
 
-Objetivo: reorganizar a integração do WhatsApp para ficar segura e operacional, separando claramente o que é configuração interna do que é uso do dono do restaurante.
+Objetivo: corrigir o falso erro da Z-API quando a instância já está conectada, para o painel não exibir falha vermelha indevida e refletir corretamente o estado real da conexão.
 
-1. Corrigir a separação de responsabilidades entre admin e superadmin
-- Remover do painel `/admin/whatsapp-api` todos os campos técnicos hoje expostos:
-  - Instance ID
-  - Client-Token
-  - Token da instância
-  - dados técnicos de conexão
-  - textos de “configuração avançada” que só fazem sentido internamente
-- Manter esses dados apenas em uma área superadministrativa.
-- Garantir que o dono do restaurante veja somente:
-  - status da conexão
-  - botão de iniciar conexão
-  - QR Code quando houver
-  - instruções simples de escaneamento
-  - aviso de conectado / não conectado
-  - bloqueio/liberação de automações e envio conforme status
+1. Normalizar a leitura do status da Z-API no backend
+- Ajustar `supabase/functions/whatsapp-direct-connect/index.ts` e `supabase/functions/whatsapp-connection-status/index.ts`.
+- Regra nova:
+  - se `statusResponse.ok === true` e `statusJson.connected === true`, considerar a instância conectada mesmo que o payload venha com `error` ou mensagem residual como “You are already connected.”
+  - nesse caso, limpar `last_error` e manter `connection_status = "connected"`.
+- Evitar persistir erro técnico residual quando a conexão está saudável.
 
-2. Reestruturar o fluxo funcional correto
-- Ajustar o comportamento para este fluxo:
-  1. Superadmin cadastra previamente a instância Z-API do restaurante no sistema.
-  2. O sistema salva isso no backend.
-  3. No painel do restaurante, o cliente não digita credenciais.
-  4. O cliente apenas clica em “Conectar WhatsApp” ou “Gerar QR”.
-  5. O sistema busca o QR usando as credenciais já salvas.
-  6. O cliente escaneia com o próprio número do restaurante.
-  7. O status atualiza ao vivo.
-  8. Só após status “connected” o sistema libera conversa manual, campanhas e automações.
-- Esse passa a ser o fluxo oficial da integração.
+2. Corrigir a lógica de “Gerar QR”
+- No `whatsapp-direct-connect`, quando a instância já estiver conectada:
+  - não tentar fluxo de QR
+  - retornar resposta explícita de sucesso com algo como:
+    - `connected: true`
+    - `connection_status: "connected"`
+    - `message: "Instância já está conectada."`
+- Isso evita transformar um estado normal em erro operacional.
 
-3. Criar a área interna de configuração no superadmin
-- Criar ou adaptar uma tela no superadmin para gerenciamento técnico por restaurante.
-- Essa tela deve permitir ao superadmin:
-  - selecionar o restaurante
-  - cadastrar/editar as credenciais Z-API daquele restaurante
-  - ver status técnico da instância
-  - regenerar QR internamente quando necessário
-  - ver últimos erros de conexão
-- A área “Estratégia WhatsApp” continua sendo interna, mas a configuração operacional deve ficar em uma seção clara de gestão da integração, não misturada com o painel do cliente.
+3. Separar “mensagem informativa” de “erro real”
+- Hoje o sistema usa `last_error` para qualquer texto retornado pela API.
+- Ajustar para diferenciar:
+  - erro real: credenciais inválidas, instância inexistente, token incorreto, falha HTTP da API
+  - mensagem informativa: instância já conectada, QR desnecessário, sessão ativa
+- Só gravar em `last_error` quando for realmente uma falha.
 
-4. Ajustar o backend para trabalhar com credenciais já salvas
-- Refatorar `whatsapp-direct-connect` para aceitar o modo principal baseado em credenciais já persistidas no backend.
-- O painel admin não deve mais ser obrigado a enviar `instance_id`, `client_token` e `token` no clique de gerar QR.
-- O backend deve:
-  - localizar a integração do restaurante
-  - validar se as credenciais existem
-  - chamar a Z-API com `Client-Token`
-  - retornar QR/status para o painel admin sem expor segredos
-- Se as credenciais ainda não estiverem cadastradas pelo superadmin, o painel admin deve mostrar um aviso simples:
-  - “A integração ainda não foi preparada pela equipe”
-  - sem detalhes técnicos
+4. Corrigir o painel superadmin
+- Ajustar `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` para:
+  - não mostrar o alerta vermelho “Último erro da instância” quando `currentStatus.connected === true`
+  - mostrar, no máximo, um aviso neutro/informativo se a API disser que a instância já está conectada
+  - priorizar o estado visual “Conectado” sobre qualquer texto residual da API
+- Manter o card técnico, mas sem passar sensação de falha quando está tudo certo.
 
-5. Melhorar a UX do painel admin
-- Reescrever `src/pages/admin/WhatsAppApi.tsx` para virar uma tela simples e não técnica.
-- Estrutura sugerida:
-  - card de status da integração
-  - botão “Gerar QR” / “Atualizar status”
-  - área do QR
-  - instruções em linguagem simples
-  - mensagem clara quando a integração ainda não estiver preparada
-  - seção de automação por status visível apenas quando fizer sentido
-- Remover textos que sugerem que o cliente precisa entender instância, token, webhook ou arquitetura da API.
+5. Corrigir a tela admin do restaurante
+- Ajustar `src/pages/admin/WhatsAppApi.tsx` com a mesma regra:
+  - se `connected === true`, esconder alerta destrutivo baseado em `last_error`
+  - manter liberados envio manual e automações
+- Assim o restaurante não verá um erro falso mesmo com a integração operacional.
 
-6. Bloqueios de segurança e operação
-- Manter o bloqueio já existente para envio manual, campanhas e automações enquanto `connected = false`.
-- Fortalecer esse bloqueio também na UX:
-  - botões desabilitados
-  - aviso simples explicando que o WhatsApp precisa estar conectado
-- Garantir que o backend continue validando conexão antes de enviar, para não depender só da interface.
+6. Melhorar o diagnóstico técnico
+- Ajustar a exibição do resultado de `whatsapp-instance-diagnostics` em `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`:
+  - destacar claramente:
+    - conectado: sim/não
+    - smartphone conectado: sim/não
+    - sessão ativa
+  - se o JSON vier com `error` junto de `connected: true`, tratar isso visualmente como observação técnica, não como falha crítica
+- O objetivo é tornar o diagnóstico confiável para suporte.
 
-7. Revisar a permissão da rota admin de WhatsApp
-- Verificar se `/admin/whatsapp-api` deve continuar acessível para admin comum.
-- Se continuar, ela deve ser apenas uma tela de uso/conexão via QR, sem dados internos.
-- Se você preferir uma separação ainda mais rígida, a página admin pode virar só uma tela resumida de status, deixando configuração e manutenção exclusivamente no superadmin.
+7. Revisar o mapeamento de status no hook
+- Revisar `src/hooks/useWhatsAppIntegration.ts` para garantir que:
+  - `canSendMessages`
+  - `canUseAutomation`
+  - `isConnected`
+  dependam do `connected` normalizado e não de `last_error`.
+- Isso evita bloqueios indevidos por mensagens residuais da Z-API.
 
-8. Corrigir a inconsistência de comunicação da integração
-- Hoje o hook e a UI ainda carregam conceitos antigos como:
-  - `publicConfig`
-  - `exchangeCode`
-  - “templates sincronizados”
-  - referências herdadas do fluxo antigo
-- Limpar esses resíduos para o produto não parecer “meio pronto”.
-- Deixar o texto do painel coerente com o modelo real da Z-API:
-  - conexão por QR
-  - credenciais preparadas internamente
-  - cliente só escaneia
-  - envio liberado apenas quando conectado
+8. Cenários para validar após a correção
+- Instância conectada + retorno com texto “already connected”:
+  - deve aparecer como conectada, sem erro vermelho
+- Instância desconectada:
+  - deve permitir gerar QR normalmente
+- Credenciais erradas:
+  - deve aparecer erro real
+- Instância não configurada:
+  - deve aparecer estado “não preparada”
+- Conectada no superadmin:
+  - painel admin do restaurante deve liberar envio e automações
 
-9. Tratar o caso “nada configurado ainda”
-- Implementar estado inicial explícito quando nenhum dado Z-API tiver sido cadastrado.
-- Em vez de mostrar campos técnicos vazios, o painel deve mostrar algo como:
-  - “Integração ainda não configurada”
-  - “Assim que a equipe preparar a conexão, você poderá gerar o QR aqui”
-- Isso evita sensação de erro e evita exposição de arquitetura interna.
-
-10. Validar a experiência ponta a ponta
-- Conferir os cenários:
-  - restaurante sem integração preparada
-  - restaurante com credenciais cadastradas e aguardando QR
-  - QR gerado
-  - QR escaneado
-  - status conectado
-  - status com erro
-  - desconexão
-  - bloqueio de envio antes da conexão
-  - liberação completa após conexão
-
-Arquivos principais a ajustar
-- `src/pages/admin/WhatsAppApi.tsx`
-- `src/hooks/useWhatsAppIntegration.ts`
-- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` ou nova tela superadmin específica para configuração operacional
-- `src/App.tsx` para rotas superadmin, se for criada nova página
+Arquivos a ajustar
 - `supabase/functions/whatsapp-direct-connect/index.ts`
 - `supabase/functions/whatsapp-connection-status/index.ts`
-- possivelmente `supabase/functions/whatsapp-disconnect/index.ts`
-- possivelmente migration se faltar campo para diferenciar “integração preparada pelo superadmin” vs “não configurada”
+- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
+- `src/pages/admin/WhatsAppApi.tsx`
+- `src/hooks/useWhatsAppIntegration.ts`
 
-Decisão funcional proposta
-- Você não vai cadastrar uma vez “para todos”.
-- O correto é cadastrar uma instância Z-API por restaurante no backend, porque cada restaurante usa o próprio número.
-- Depois disso, o cliente daquele restaurante não precisa preencher Instance ID, Client-Token nem Token.
-- O cliente só acessa a tela simplificada e escaneia o QR do próprio número quando necessário.
-
-Resultado esperado após a implementação
-- Superadmin configura a integração técnica.
-- Dono do restaurante nunca vê segredos nem campos internos.
-- Dono do restaurante só vê o fluxo operacional: gerar QR, escanear, aguardar conectar.
-- O sistema só libera mensagens e automações quando a conexão estiver ativa.
-- A experiência fica organizada, segura e compatível com o uso real da Z-API.
+Resultado esperado
+- Se os 3 dados estiverem corretos e a instância estiver conectada, o sistema vai parar de mostrar erro falso.
+- O painel passará a mostrar “conectado” de forma consistente.
+- Só erros reais continuarão aparecendo como falha.

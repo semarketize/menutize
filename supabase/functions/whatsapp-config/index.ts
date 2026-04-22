@@ -42,9 +42,18 @@ Deno.serve(async (req) => {
       .eq("owner_id", user.id)
       .maybeSingle();
 
+    const webhookUrl = `https://${Deno.env.get("SUPABASE_URL")?.replace("https://", "").replace(".supabase.co", "")}.supabase.co/functions/v1/whatsapp-webhook`;
+
     return new Response(JSON.stringify({
       provider: "zapi",
-      webhook_url: `https://${Deno.env.get("SUPABASE_URL")?.replace("https://", "").replace(".supabase.co", "")}.supabase.co/functions/v1/whatsapp-webhook`,
+      webhook_url: webhookUrl,
+      setup_steps: [
+        "Confirme Instance ID, Token e Client-Token no painel técnico.",
+        "Cadastre a webhook_url no painel da Z-API.",
+        "Gere o QR Code e escaneie com o celular do restaurante.",
+        "Faça um teste de envio e uma resposta real para validar os eventos.",
+      ],
+      webhook_status_hint: "Depois de cadastrar a URL na Z-API, faça um teste real para confirmar que eventos estão chegando.",
       restaurant_id: restaurant?.id ?? null,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

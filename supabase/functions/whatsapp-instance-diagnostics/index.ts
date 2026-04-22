@@ -109,6 +109,13 @@ Deno.serve(async (req) => {
     const statusConnected = !!statusData?.connected;
     const smartphoneConnected = !!statusData?.smartphoneConnected;
     const resolvedPhone = deviceData?.phone || deviceData?.phoneNumber || deviceData?.number || integration.connected_phone || integration.display_phone_number || null;
+    const { data: lastEvent } = await admin
+      .from("whatsapp_webhook_events")
+      .select("event_type, event_status, payload_summary, created_at")
+      .eq("restaurant_id", restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
     return new Response(JSON.stringify({
       success: true,
@@ -128,6 +135,7 @@ Deno.serve(async (req) => {
         connected_phone: integration.connected_phone,
         display_phone_number: integration.display_phone_number,
       },
+      last_event: lastEvent,
     }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

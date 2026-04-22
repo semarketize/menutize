@@ -195,7 +195,7 @@ Deno.serve(async (req) => {
       instance_id: integration.provider_instance_id,
       message: responseMessage,
       connection_status: resolvedConnectionStatus,
-      connected_phone: integration.connected_phone,
+      connected_phone: statusConnected ? (deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration.connected_phone) : integration.connected_phone,
       connected: statusConnected,
       smartphone_connected: statusSmartphoneConnected,
       phone_source: statusConnected ? "zapi_device" : "integration_record",

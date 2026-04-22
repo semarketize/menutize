@@ -332,6 +332,14 @@ export default function WhatsAppApi() {
         </Alert>
       )}
 
+      {disconnect.isError && disconnect.error instanceof Error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Falha ao desconectar</AlertTitle>
+          <AlertDescription>{disconnect.error.message}</AlertDescription>
+        </Alert>
+      )}
+
       {!integrationConfigured && !busy && (
         <Alert>
           <WifiOff className="h-4 w-4" />

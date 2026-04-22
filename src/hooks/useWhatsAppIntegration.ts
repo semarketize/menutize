@@ -237,6 +237,7 @@ export function useWhatsAppIntegration() {
         qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] }),
         qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] }),
       ]);
+      await connectionStatus.refetch();
     },
     onError: (error: any) => toast.error("Erro ao desconectar: " + (error?.message || "")),
   });

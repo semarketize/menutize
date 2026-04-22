@@ -241,7 +241,7 @@ Deno.serve(async (req) => {
       qr_expires_at: null,
       connected_phone: null,
       display_phone_number: null,
-      connected_at: null,
+      connected_at: integration.connected_at,
       last_error: null,
       last_status_at: nowIso(),
       last_synced_at: nowIso(),

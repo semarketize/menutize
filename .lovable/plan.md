@@ -1,66 +1,82 @@
 
-Objetivo: encerrar a investigação do Embedded Signup e corrigir a causa real do erro “A opção JSSDK não está ativada”, priorizando o que está quebrando hoje antes de considerar trocar para Z-API.
+Objetivo: fechar a causa real do erro do Embedded Signup e remover a ambiguidade entre configuração da Meta, runtime do app e URL de preview/publicação.
 
-Diagnóstico confirmado
-- O app que o frontend está usando em runtime não é o mesmo app que você configurou no painel da Meta.
-- Pelas evidências atuais:
-  - No painel da Meta anexado por você, a configuração está no app ID `836703908824082`.
-  - No runtime do projeto, a chamada `whatsapp-config` está retornando `app_id = 4382828092045838` e `config_id = 2484293558722988`.
-  - O popup de erro do Facebook também mostra `app_id=4382828092045838`.
-- Isso explica o erro: o JSSDK pode estar ativado no app `8367...`, mas quem está tentando abrir o login é o app `4382...`.
+Resposta curta sobre o `META_WHATSAPP_CONFIG_ID`
+- Sim: é exatamente nessa tela da sua imagem.
+- Caminho: Meta Developers → seu app → Facebook Login for Business → Configurações → “Todas as configurações”.
+- O valor correto é o campo “Identificação da configuração”.
+- Pela imagem anexada, o `config_id` mostrado é `2484293558722988`.
+
+Diagnóstico atual
+- O erro “A opção JSSDK não está ativada” não é causado pela Graph API v25.0. Esse erro acontece antes das chamadas da Graph API, ainda na abertura do login do SDK do Facebook.
+- O ponto mais provável continua sendo divergência entre:
+  1. o app Meta onde o JSSDK foi ativado,
+  2. o `config_id` criado nesse app,
+  3. os secrets carregados pelo backend,
+  4. e o domínio exato usado no preview/publicação.
+- Seu print confirma que o `config_id` existe no app certo.
+- O próximo risco forte é domínio/origem cadastrado de forma diferente do runtime real, ou app/configuração ainda misturados com o outro projeto da Vitrine Digital.
 
 O que será feito
-1. Alinhar a configuração do backend com o app correto da Meta
-- Atualizar os secrets usados pela função `whatsapp-config` para que `META_APP_ID` e `META_WHATSAPP_CONFIG_ID` pertençam ao mesmo app da Meta.
-- Corrigir o valor do `META_APP_ID` para o app onde:
-  - o `config_id` foi criado;
-  - o “Login com o SDK do JavaScript” está ativado;
-  - os domínios permitidos foram cadastrados.
-- Validar também se o `META_APP_SECRET` pertence a esse mesmo app, para não quebrar a troca do `code` depois.
+1. Confirmar a origem exata usada pelo runtime
+- Validar na interface qual é o `origin` real do ambiente:
+  - Preview: `https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app`
+  - Publicado: `https://tasty-tables-now.lovable.app`
+- Comparar caractere por caractere com o que está cadastrado na Meta.
+- Corrigir qualquer diferença de hífen, barra final, subdomínio ou UUID.
 
-2. Endurecer a checagem no código para impedir esse tipo de divergência silenciosa
-- Ajustar o fluxo para exibir, na própria tela `/admin/whatsapp-api`, um bloco de diagnóstico com:
-  - `origin` atual
-  - `app_id` em uso
-  - `config_id` em uso
-  - ambiente atual (preview/publicado)
-- Deixar explícito quando há inconsistência entre configuração carregada e configuração esperada, para evitar nova depuração “no escuro”.
+2. Confirmar alinhamento total entre App ID e Config ID
+- Verificar se o `META_APP_ID`, `META_APP_SECRET` e `META_WHATSAPP_CONFIG_ID` pertencem ao mesmo app Meta.
+- Se houver resquício do app da Vitrine Digital, substituir tudo para apontar só para um app oficial desta integração.
+- Garantir que o `config_id` `2484293558722988` esteja vinculado exatamente ao app cujo JSSDK está ativo.
 
-3. Melhorar a UX de erro do Embedded Signup
-- Refinar `src/components/admin/WhatsAppEmbeddedSignup.tsx` para distinguir claramente:
-  - erro de app/configuração Meta;
-  - cancelamento do usuário;
-  - falta de `waba_id`/`phone_number_id`;
-  - erro posterior na troca do `code`.
-- Manter logs diagnósticos sem expor token.
+3. Endurecer o diagnóstico no app
+- Exibir na tela `/admin/whatsapp-api` um painel claro com:
+  - origin atual,
+  - App ID em runtime,
+  - Config ID em runtime,
+  - Graph version em runtime,
+  - ambiente atual (preview/publicado).
+- Adicionar mensagem explícita quando houver incompatibilidade entre app/configuração/domínio.
+- Isso evita novas tentativas “no escuro”.
 
-4. Validar preview e publicado separadamente
-- Testar a conexão com o app corrigido nos dois ambientes:
-  - Preview URL
-  - Published URL
-- Se o publicado funcionar e o preview continuar falhando, tratar o preview como discrepância de ambiente de desenvolvimento e não mexer novamente no fluxo OAuth.
+4. Revisar a configuração Meta com foco no que realmente afeta esse erro
+- Confirmar no mesmo app:
+  - Client OAuth Login = Sim
+  - Web OAuth Login = Sim
+  - Login with the JavaScript SDK = Sim
+  - Use Strict Mode for Redirect URIs = Sim
+- Confirmar os domínios permitidos do SDK com a origem exata.
+- Confirmar os redirect URIs válidos com a rota correta usada no fluxo.
+- Se houver dúvida sobre legado/conflito, recriar uma nova configuração limpa de WhatsApp Embedded Signup no mesmo app e usar o novo `config_id`.
 
-5. Fechar a validação end-to-end
-- Confirmar a sequência completa:
-  1. abrir popup da Meta sem erro de JSSDK;
-  2. escolher conta/Business/telefone;
-  3. receber `code`, `waba_id` e `phone_number_id`;
-  4. executar `whatsapp-exchange-code`;
-  5. salvar a integração;
-  6. exibir status “Conectado”.
+5. Remover possibilidade de conflito com outro app/projeto
+- Revisar se o app Meta atual está servindo múltiplos projetos.
+- Se isso estiver confundindo domínios/configurações, separar a integração em um único app Meta para este produto.
+- Manter apenas os domínios realmente necessários para este projeto, ou pelo menos validar que o app usado em runtime é o mesmo da tela configurada.
 
-Arquivos e áreas afetadas
-- `supabase/functions/whatsapp-config/index.ts` — manter a função, mas validar os secrets corretos por trás dela
-- `supabase/functions/whatsapp-exchange-code/index.ts` — conferir coerência entre `APP_ID`, `APP_SECRET` e o app real da Meta
-- `src/components/admin/WhatsAppEmbeddedSignup.tsx` — melhorar diagnóstico e mensagens
-- `src/pages/admin/WhatsAppApi.tsx` — adicionar painel de diagnóstico visível para suporte
+6. Validar o fluxo completo depois do alinhamento
+- Testar em preview e em publicado.
+- Confirmar a sequência:
+  1. abre popup sem erro de JSSDK;
+  2. usuário escolhe conta/empresa/número;
+  3. frontend recebe `code`, `waba_id` e `phone_number_id`;
+  4. backend troca o `code`;
+  5. integração é salva;
+  6. tela mostra “Conectado”.
 
-Sem mudanças necessárias
-- Sem alteração de banco de dados
-- Sem mudança de schema ou RLS
-- Sem trocar a arquitetura para Z-API neste momento, porque já existe uma causa concreta identificada para o erro atual
+Detalhes técnicos
+- Arquivos principais:
+  - `src/pages/admin/WhatsAppApi.tsx`
+  - `src/components/admin/WhatsAppEmbeddedSignup.tsx`
+  - `src/hooks/useWhatsAppIntegration.ts`
+  - `supabase/functions/whatsapp-config/index.ts`
+  - `supabase/functions/whatsapp-exchange-code/index.ts`
+- Sem mudança de banco ou RLS.
+- A Graph API pode permanecer em `v25.0`; isso não explica o erro atual de JSSDK.
+- O principal é garantir consistência absoluta entre App ID, Config ID e domínio.
 
 Resultado esperado
-- O botão “Conectar com Facebook” passará a abrir o Embedded Signup com o app Meta correto.
-- O restaurante conseguirá selecionar o número do WhatsApp Business e concluir a conexão direto pelo painel.
-- Caso reste algum problema, ele ficará diagnosticável na interface com os IDs reais em uso, sem depender só de prints externos.
+- O `META_WHATSAPP_CONFIG_ID` ficará confirmado no lugar certo da Meta.
+- O app passará a usar um único app Meta coerente, sem conflito com outro projeto.
+- O botão “Conectar com Facebook” abrirá o Embedded Signup corretamente para o dono do restaurante concluir a conexão do número.

@@ -194,11 +194,6 @@ export default function SuperWhatsAppAnalysis() {
         throw new Error("O Client-Token deve ser somente o token da Z-API, não a URL da API ou endpoint de envio.");
       }
 
-      const normalizedPhone = [form.country_code, form.area_code, form.local_number]
-        .map((part) => normalizeDigits(part))
-        .filter(Boolean)
-        .join("");
-
       const payload = {
         restaurant_id: selectedRestaurantId,
         provider: "zapi",

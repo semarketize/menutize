@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BadgeDollarSign,
+  CheckCheck,
   CheckCircle2,
   QrCode,
   RefreshCw,
@@ -57,6 +58,7 @@ export default function SuperWhatsAppAnalysis() {
   const [monthlyMarketingConversations, setMonthlyMarketingConversations] = useState("500");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>("");
   const [form, setForm] = useState(defaultForm);
+  const [instanceDiagnostics, setInstanceDiagnostics] = useState<any | null>(null);
 
   const integrationsQuery = useQuery({
     queryKey: ["super-whatsapp-integrations"],
@@ -112,6 +114,10 @@ export default function SuperWhatsAppAnalysis() {
       local_number: selectedIntegration?.local_number || "",
     });
   }, [selectedIntegration, selectedRestaurantId]);
+
+  useEffect(() => {
+    setInstanceDiagnostics(null);
+  }, [selectedRestaurantId]);
 
   const saveConfig = useMutation({
     mutationFn: async () => {
@@ -199,6 +205,25 @@ export default function SuperWhatsAppAnalysis() {
       await queryClient.invalidateQueries({ queryKey: ["super-whatsapp-connection-status", selectedRestaurantId] });
     },
     onError: (error: any) => toast.error(error?.message || "Não foi possível desconectar a sessão."),
+  });
+
+  const validateInstance = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-instance-diagnostics", {
+        body: { restaurant_id: selectedRestaurantId },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).message || (data as any).error);
+      return data;
+    },
+    onSuccess: (data) => {
+      setInstanceDiagnostics(data);
+      toast.success("Diagnóstico técnico atualizado.");
+    },
+    onError: (error: any) => {
+      setInstanceDiagnostics(null);
+      toast.error(error?.message || "Não foi possível validar a instância.");
+    },
   });
 
   const utilityConversations = Number(monthlyUtilityConversations) || 0;

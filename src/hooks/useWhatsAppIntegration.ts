@@ -4,6 +4,38 @@ import { useRestaurant } from "./useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
+type CustomerMessageRow = {
+  id: string;
+  customer_phone: string;
+  customer_name: string | null;
+  direction: string;
+  message_text: string;
+  message_type: string;
+  source_id: string | null;
+  status: string;
+  created_at: string;
+};
+
+type WhatsAppLogRow = {
+  id: string;
+  to_phone: string;
+  status: string;
+  provider_status: string | null;
+  direction: string;
+  message_type: string;
+  template_name: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  provider_message_id: string | null;
+  payload: any;
+  raw_response: any;
+  sent_at: string | null;
+  delivered_at: string | null;
+  read_at: string | null;
+  failed_at: string | null;
+  created_at: string;
+};
+
 function getFunctionErrorMessage(data: any, fallback: string) {
   if (typeof data?.message === "string" && data.message.trim()) return data.message;
   if (typeof data?.details === "string" && data.details.trim()) return data.details;
@@ -76,6 +108,76 @@ export function useWhatsAppIntegration() {
     },
   });
 
+  const conversations = useQuery({
+    queryKey: ["whatsapp-conversations", restaurantId],
+    enabled: !!user && !loading && !!restaurantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_messages")
+        .select("id, customer_phone, customer_name, direction, message_text, message_type, source_id, status, created_at")
+        .eq("restaurant_id", restaurantId!)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      return (data || []) as CustomerMessageRow[];
+    },
+  });
+
+  const messageLogs = useQuery({
+    queryKey: ["whatsapp-message-logs", restaurantId],
+    enabled: !!user && !loading && !!restaurantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("whatsapp_messages_log")
+        .select("id, to_phone, status, provider_status, direction, message_type, template_name, error_code, error_message, provider_message_id, payload, raw_response, sent_at, delivered_at, read_at, failed_at, created_at")
+        .eq("restaurant_id", restaurantId!)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      return (data || []) as WhatsAppLogRow[];
+    },
+  });
+
+  const diagnostics = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-instance-diagnostics", {
+        body: { restaurant_id: restaurantId },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) {
+        throw new Error(getFunctionErrorMessage(data, "Não foi possível consultar o diagnóstico da instância."));
+      }
+      return data as any;
+    },
+    onError: (error: any) => toast.error("Erro ao validar instância: " + (error?.message || "")),
+  });
+
+  const sendTestMessage = useMutation({
+    mutationFn: async (vars: { to_phone: string; message: string; customer_name?: string | null }) => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+        body: {
+          restaurant_id: restaurantId,
+          to_phone: vars.to_phone,
+          customer_name: vars.customer_name ?? null,
+          message: vars.message,
+          message_type: "manual",
+          source_id: null,
+        },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) {
+        throw new Error(getFunctionErrorMessage(data, "Não foi possível enviar a mensagem de teste."));
+      }
+      return data as any;
+    },
+    onSuccess: async () => {
+      toast.success("Mensagem de teste enviada.");
+      await qc.invalidateQueries({ queryKey: ["whatsapp-conversations", restaurantId] });
+      await qc.invalidateQueries({ queryKey: ["whatsapp-message-logs", restaurantId] });
+    },
+    onError: (error: any) => toast.error("Erro ao testar envio: " + (error?.message || "")),
+  });
+
   const generateQr = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.functions.invoke("whatsapp-direct-connect", {
@@ -91,6 +193,7 @@ export function useWhatsAppIntegration() {
       toast.success(data?.connection_status === "connected" ? "WhatsApp conectado." : "QR atualizado para leitura.");
       await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
       await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
+      await qc.invalidateQueries({ queryKey: ["whatsapp-message-logs", restaurantId] });
     },
     onError: (error: any) => toast.error("Erro ao gerar QR: " + (error?.message || "")),
   });
@@ -166,11 +269,17 @@ export function useWhatsAppIntegration() {
     templates: templates.data || [],
     templatesLoading: templates.isLoading,
     statusConfig: statusConfig.data || [],
+    conversations: conversations.data || [],
+    conversationsLoading: conversations.isLoading,
+    messageLogs: messageLogs.data || [],
+    messageLogsLoading: messageLogs.isLoading,
     connectionStatus: connectionStatus.data ?? null,
     connectionStatusLoading: connectionStatus.isLoading,
     connectionStatusRefreshing: connectionStatus.isFetching,
     generateQr,
     disconnect,
+    diagnostics,
+    sendTestMessage,
     upsertStatusConfig,
     refreshConnectionStatus: connectionStatus.refetch,
     infoMessage: connectionStatus.data?.info_message ?? null,

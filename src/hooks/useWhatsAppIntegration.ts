@@ -10,6 +10,20 @@ export function useWhatsAppIntegration() {
   const qc = useQueryClient();
   const restaurantId = restaurant?.id;
 
+  const publicConfig = useQuery({
+    queryKey: ["whatsapp-public-config"],
+    enabled: !!user && !loading,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-config", { body: {} });
+      if (error) throw error;
+      return {
+        app_id: data?.app_id || "",
+        config_id: data?.config_id || "",
+        graph_version: data?.graph_version || "v25.0",
+      };
+    },
+  });
+
   const integration = useQuery({
     queryKey: ["whatsapp-integration", restaurantId],
     enabled: !!user && !loading && !!restaurantId,
@@ -128,6 +142,8 @@ export function useWhatsAppIntegration() {
   return {
     integration: integration.data,
     integrationLoading: integration.isLoading,
+    publicConfig: publicConfig.data ?? null,
+    publicConfigLoading: publicConfig.isLoading,
     templates: templates.data || [],
     templatesLoading: templates.isLoading,
     statusConfig: statusConfig.data || [],

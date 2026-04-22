@@ -4,6 +4,7 @@ import { useRestaurant } from "./useRestaurant";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { getWhatsAppFunctionErrorMessage, invokeWhatsAppSend } from "@/lib/whatsapp-send";
+import { buildWhatsAppQrDataUrl } from "@/lib/whatsapp-qr";
 
 type CustomerMessageRow = {
   id: string;
@@ -50,6 +51,13 @@ type WhatsAppWebhookEventRow = {
   created_at: string;
 };
 
+function getPollingInterval(state: any) {
+  if (state?.connection_status === "not_configured") return 30000;
+  if (state?.connected) return 15000;
+  if (state?.connection_status === "pending_qr" || state?.connection_status === "awaiting_sync") return 5000;
+  return 10000;
+}
+
 export function useWhatsAppIntegration() {
   const { restaurant } = useRestaurant();
   const { user, loading } = useAuth();
@@ -73,11 +81,7 @@ export function useWhatsAppIntegration() {
   const connectionStatus = useQuery({
     queryKey: ["whatsapp-connection-status", restaurantId],
     enabled: !!user && !loading && !!restaurantId,
-    refetchInterval: (query) => {
-      const state = query.state.data as any;
-      if (state?.connection_status === "not_configured") return 30000;
-      return state?.connected ? 15000 : 5000;
-    },
+    refetchInterval: (query) => getPollingInterval(query.state.data),
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("whatsapp-connection-status", {
         body: { restaurant_id: restaurantId },
@@ -206,9 +210,11 @@ export function useWhatsAppIntegration() {
     },
     onSuccess: async (data: any) => {
       toast.success(data?.connection_status === "connected" ? "WhatsApp conectado." : "QR atualizado para leitura.");
-      await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
-      await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
-      await qc.invalidateQueries({ queryKey: ["whatsapp-message-logs", restaurantId] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] }),
+        qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] }),
+        qc.invalidateQueries({ queryKey: ["whatsapp-message-logs", restaurantId] }),
+      ]);
     },
     onError: (error: any) => toast.error("Erro ao gerar QR: " + (error?.message || "")),
   });
@@ -226,9 +232,11 @@ export function useWhatsAppIntegration() {
     },
     onSuccess: async () => {
       toast.success("WhatsApp desconectado");
-      await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
-      await qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] });
-      await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] }),
+        qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] }),
+        qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] }),
+      ]);
     },
     onError: (error: any) => toast.error("Erro ao desconectar: " + (error?.message || "")),
   });
@@ -271,6 +279,13 @@ export function useWhatsAppIntegration() {
 
   const resolvedIntegration = connectionStatus.data?.integration ?? integration.data ?? null;
   const normalizedConnected = !!connectionStatus.data?.connected || connectionStatus.data?.connection_status === "connected";
+  const connectionState = connectionStatus.data?.connection_status ?? resolvedIntegration?.connection_status ?? "not_configured";
+  const qrCodeSrc =
+    connectionStatus.data?.qr_code_data_url
+    || buildWhatsAppQrDataUrl(connectionStatus.data?.qr_code_base64_raw)
+    || buildWhatsAppQrDataUrl(connectionStatus.data?.qr_code_base64)
+    || buildWhatsAppQrDataUrl(resolvedIntegration?.qr_code_base64)
+    || null;
   const webhookReady = !!resolvedIntegration?.webhook_url;
   const hasInboundEvents = (webhookEvents.data || []).some((event) => event.direction === "inbound") || (conversations.data || []).some((item) => item.direction === "inbound");
   const latestWebhookEvent = (webhookEvents.data || [])[0] ?? null;
@@ -279,6 +294,10 @@ export function useWhatsAppIntegration() {
     resolvedIntegration?.provider_client_token &&
     resolvedIntegration?.provider_token
   );
+  const isWaitingQr = connectionState === "pending_qr" || connectionState === "awaiting_sync";
+  const connectionError = connectionStatus.data?.last_error ?? resolvedIntegration?.last_error ?? null;
+  const hasQrCode = !!qrCodeSrc;
+  const canGenerateQr = integrationConfigured && !generateQr.isPending && !disconnect.isPending && !normalizedConnected;
 
   return {
     integration: resolvedIntegration,
@@ -295,6 +314,7 @@ export function useWhatsAppIntegration() {
     webhookEventsLoading: webhookEvents.isLoading,
     latestWebhookEvent,
     connectionStatus: connectionStatus.data ?? null,
+    connectionState,
     connectionStatusLoading: connectionStatus.isLoading,
     connectionStatusRefreshing: connectionStatus.isFetching,
     generateQr,
@@ -307,6 +327,11 @@ export function useWhatsAppIntegration() {
     canSendMessages: normalizedConnected,
     canUseAutomation: normalizedConnected && webhookReady,
     isConnected: normalizedConnected,
+    isWaitingQr,
+    hasQrCode,
+    canGenerateQr,
+    qrCodeSrc,
+    connectionError,
     webhookReady,
     hasInboundEvents,
   };

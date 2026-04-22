@@ -5,6 +5,19 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const BASE64_PATTERN = /^[A-Za-z0-9+/=\r\n\s_-]+$/;
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
 async function getAuthUser(req: Request) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -15,7 +28,10 @@ async function getAuthUser(req: Request) {
     global: { headers: { Authorization: authHeader } },
   });
 
-  const { data: { user } } = await userClient.auth.getUser();
+  const {
+    data: { user },
+  } = await userClient.auth.getUser();
+
   return user ?? null;
 }
 
@@ -28,6 +44,69 @@ async function canManageRestaurant(admin: ReturnType<typeof createClient>, userI
   return !!restaurant && (restaurant.owner_id === userId || !!isSuperAdmin);
 }
 
+function unwrapQrCandidate(input: unknown, depth = 0): string | null {
+  if (depth > 8 || input == null) return null;
+
+  if (typeof input === "string") {
+    const trimmed = input.trim().replace(/^"+|"+$/g, "");
+    if (!trimmed) return null;
+
+    if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+      try {
+        return unwrapQrCandidate(JSON.parse(trimmed), depth + 1);
+      } catch {
+        return trimmed;
+      }
+    }
+
+    return trimmed;
+  }
+
+  if (Array.isArray(input)) {
+    for (const item of input) {
+      const extracted = unwrapQrCandidate(item, depth + 1);
+      if (extracted) return extracted;
+    }
+    return null;
+  }
+
+  if (typeof input === "object") {
+    const record = input as Record<string, unknown>;
+    const priorityKeys = ["qr_code_data_url", "qr_code_base64", "value", "data", "image", "qr", "base64"];
+
+    for (const key of priorityKeys) {
+      const extracted = unwrapQrCandidate(record[key], depth + 1);
+      if (extracted) return extracted;
+    }
+
+    for (const value of Object.values(record)) {
+      const extracted = unwrapQrCandidate(value, depth + 1);
+      if (extracted) return extracted;
+    }
+  }
+
+  return null;
+}
+
+function normalizeQrPayload(input: unknown) {
+  const extracted = unwrapQrCandidate(input);
+  if (!extracted) return null;
+
+  let cleaned = extracted;
+  const dataUriMatch = cleaned.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/i);
+  if (dataUriMatch?.[1]) {
+    cleaned = dataUriMatch[1];
+  }
+
+  cleaned = cleaned.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  if (cleaned.length < 100 || !BASE64_PATTERN.test(cleaned)) return null;
+
+  return {
+    qr_code_base64_raw: cleaned,
+    qr_code_data_url: `data:image/png;base64,${cleaned}`,
+  };
+}
+
 async function fetchZApiStatus(integration: any) {
   if (!integration?.provider_instance_id || !integration?.provider_token || !integration?.provider_client_token) {
     return {
@@ -35,6 +114,8 @@ async function fetchZApiStatus(integration: any) {
       connection_status: "not_configured",
       smartphone_connected: false,
       qr_code_base64: null,
+      qr_code_base64_raw: null,
+      qr_code_data_url: null,
       qr_code_url: null,
       last_error: null,
       updated_fields: null,
@@ -48,60 +129,73 @@ async function fetchZApiStatus(integration: any) {
     fetch(`${baseUrl}/status`, { headers }),
     fetch(`${baseUrl}/device`, { headers }),
   ]);
+
   const statusJson = await statusResponse.json().catch(() => ({}));
   const deviceJson = await deviceResponse.json().catch(() => ({}));
-  const statusMessage = typeof statusJson?.message === "string"
-    ? statusJson.message
-    : typeof statusJson?.error === "string"
-      ? statusJson.error
-      : null;
+  const statusMessage =
+    typeof statusJson?.message === "string"
+      ? statusJson.message
+      : typeof statusJson?.error === "string"
+        ? statusJson.error
+        : null;
+
   if (!statusResponse.ok) {
+    const message = statusMessage || "Não foi possível consultar o status da instância.";
+    console.error("[whatsapp-connection-status] status_error", {
+      restaurantId: integration.restaurant_id,
+      provider_instance_id: integration.provider_instance_id,
+      message,
+    });
+
     return {
       connected: false,
       connection_status: "error",
       smartphone_connected: false,
       qr_code_base64: integration?.qr_code_base64 || null,
+      qr_code_base64_raw: integration?.qr_code_base64 || null,
+      qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
       qr_code_url: integration?.qr_code_url || null,
-        last_error: statusMessage || "Não foi possível consultar o status da instância.",
+      last_error: message,
+      info_message: null,
       updated_fields: {
         connection_status: "error",
         status: "error",
-          last_error: statusMessage || "Não foi possível consultar o status da instância.",
-        last_status_at: new Date().toISOString(),
+        last_error: message,
+        last_status_at: nowIso(),
+        last_synced_at: nowIso(),
       },
     };
   }
 
   const connected = !!statusJson?.connected;
   const smartphoneConnected = !!statusJson?.smartphoneConnected;
-  const connectionStatus = connected
-    ? "connected"
-    : (smartphoneConnected ? "awaiting_sync" : "pending_qr");
+  const connectionStatus = connected ? "connected" : smartphoneConnected ? "awaiting_sync" : "pending_qr";
 
   let qrCodeBase64 = integration?.qr_code_base64 || null;
+  let qrCodeDataUrl = qrCodeBase64 ? `data:image/png;base64,${qrCodeBase64}` : null;
   let qrCodeUrl = integration?.qr_code_url || null;
   let qrExpiresAt = integration?.qr_expires_at || null;
   let resolvedLastError: string | null = null;
-  const infoMessage = connected && /already connected/i.test(statusMessage || "")
-    ? statusMessage
-    : null;
+  const infoMessage = connected && /already connected/i.test(statusMessage || "") ? statusMessage : null;
 
   if (!connected) {
     const qrResponse = await fetch(`${baseUrl}/qr-code/image`, { headers });
-    if (qrResponse.ok) {
-      const rawQr = await qrResponse.text();
-      const qrPayload = rawQr.trim().replace(/^"|"$/g, "");
-      qrCodeBase64 = qrPayload.startsWith("data:image") ? qrPayload : `data:image/png;base64,${qrPayload}`;
-      qrCodeUrl = null;
-      qrExpiresAt = new Date(Date.now() + 60 * 1000).toISOString();
-    } else {
+    if (!qrResponse.ok) {
       const qrJson = await qrResponse.json().catch(() => ({}));
       resolvedLastError = qrJson?.error || qrJson?.message || "Não foi possível gerar o QR Code da instância.";
+      console.error("[whatsapp-connection-status] qr_generation_failed", {
+        restaurantId: integration.restaurant_id,
+        provider_instance_id: integration.provider_instance_id,
+        message: resolvedLastError,
+      });
+
       return {
         connected: false,
         connection_status: "error",
         smartphone_connected: false,
         qr_code_base64: integration?.qr_code_base64 || null,
+        qr_code_base64_raw: integration?.qr_code_base64 || null,
+        qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
         qr_code_url: integration?.qr_code_url || null,
         last_error: resolvedLastError,
         info_message: null,
@@ -109,12 +203,51 @@ async function fetchZApiStatus(integration: any) {
           connection_status: "error",
           status: "error",
           last_error: resolvedLastError,
-          last_status_at: new Date().toISOString(),
+          last_status_at: nowIso(),
+          last_synced_at: nowIso(),
         },
       };
     }
+
+    const rawQrPayload = await qrResponse.text();
+    const normalizedQr = normalizeQrPayload(rawQrPayload);
+    console.info("[whatsapp-connection-status] qr_payload_received", {
+      restaurantId: integration.restaurant_id,
+      provider_instance_id: integration.provider_instance_id,
+      parsed: !!normalizedQr,
+      raw_preview: rawQrPayload.slice(0, 120),
+      qr_length: normalizedQr?.qr_code_base64_raw.length ?? 0,
+    });
+
+    if (!normalizedQr) {
+      resolvedLastError = "O provedor retornou um QR inválido para esta instância.";
+      return {
+        connected: false,
+        connection_status: "error",
+        smartphone_connected: false,
+        qr_code_base64: integration?.qr_code_base64 || null,
+        qr_code_base64_raw: integration?.qr_code_base64 || null,
+        qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
+        qr_code_url: integration?.qr_code_url || null,
+        last_error: resolvedLastError,
+        info_message: null,
+        updated_fields: {
+          connection_status: "error",
+          status: "error",
+          last_error: resolvedLastError,
+          last_status_at: nowIso(),
+          last_synced_at: nowIso(),
+        },
+      };
+    }
+
+    qrCodeBase64 = normalizedQr.qr_code_base64_raw;
+    qrCodeDataUrl = normalizedQr.qr_code_data_url;
+    qrCodeUrl = null;
+    qrExpiresAt = new Date(Date.now() + 60 * 1000).toISOString();
   } else {
     qrCodeBase64 = null;
+    qrCodeDataUrl = null;
     qrCodeUrl = null;
     qrExpiresAt = null;
   }
@@ -126,15 +259,15 @@ async function fetchZApiStatus(integration: any) {
     qr_code_url: qrCodeUrl,
     qr_expires_at: qrExpiresAt,
     last_error: resolvedLastError,
-    last_status_at: new Date().toISOString(),
-    connected_at: connected ? new Date().toISOString() : integration?.connected_at,
+    last_status_at: nowIso(),
+    connected_at: connected ? nowIso() : integration?.connected_at,
     connected_phone: connected
-      ? (deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.connected_phone || null)
+      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.connected_phone || null
       : integration?.connected_phone,
     display_phone_number: connected
-      ? (deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.display_phone_number || null)
+      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.display_phone_number || null
       : integration?.display_phone_number,
-    last_synced_at: new Date().toISOString(),
+    last_synced_at: nowIso(),
   };
 
   return {
@@ -142,6 +275,8 @@ async function fetchZApiStatus(integration: any) {
     connection_status: connectionStatus,
     smartphone_connected: smartphoneConnected,
     qr_code_base64: qrCodeBase64,
+    qr_code_base64_raw: qrCodeBase64,
+    qr_code_data_url: qrCodeDataUrl,
     qr_code_url: qrCodeUrl,
     last_error: resolvedLastError,
     info_message: infoMessage,
@@ -162,27 +297,18 @@ Deno.serve(async (req) => {
 
     const user = await getAuthUser(req);
     if (!user) {
-      return new Response(JSON.stringify({ error: "unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "unauthorized" }, 401);
     }
 
     const body = await req.json().catch(() => ({}));
-    const restaurantId = body.restaurant_id as string | undefined;
+    const restaurantId = typeof body.restaurant_id === "string" ? body.restaurant_id : undefined;
     if (!restaurantId) {
-      return new Response(JSON.stringify({ error: "restaurant_id required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "restaurant_id required" }, 400);
     }
 
     const allowed = await canManageRestaurant(admin, user.id, restaurantId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "forbidden" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "forbidden" }, 403);
     }
 
     const { data: integration } = await admin
@@ -192,15 +318,16 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (!integration || !integration.provider_instance_id || !integration.provider_client_token || !integration.provider_token) {
-      return new Response(JSON.stringify({
+      return jsonResponse({
         connected: false,
         connection_status: "not_configured",
+        smartphone_connected: false,
+        qr_code_base64: null,
+        qr_code_base64_raw: null,
+        qr_code_data_url: null,
         can_send_messages: false,
         can_use_automation: false,
         integration: integration ?? null,
-      }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -218,11 +345,13 @@ Deno.serve(async (req) => {
       ...(statusPayload.updated_fields || {}),
     };
 
-    return new Response(JSON.stringify({
+    return jsonResponse({
       connected: statusPayload.connected,
       connection_status: statusPayload.connection_status,
       smartphone_connected: statusPayload.smartphone_connected,
       qr_code_base64: statusPayload.qr_code_base64,
+      qr_code_base64_raw: statusPayload.qr_code_base64_raw,
+      qr_code_data_url: statusPayload.qr_code_data_url,
       qr_code_url: statusPayload.qr_code_url,
       last_error: statusPayload.last_error,
       info_message: statusPayload.info_message ?? null,
@@ -232,15 +361,9 @@ Deno.serve(async (req) => {
       can_send_messages: statusPayload.connected,
       can_use_automation: statusPayload.connected,
       integration: mergedIntegration,
-    }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
-    console.error(error);
-    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "internal" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("[whatsapp-connection-status] internal", error);
+    return jsonResponse({ error: error instanceof Error ? error.message : "internal" }, 500);
   }
 });

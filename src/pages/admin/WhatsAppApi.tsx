@@ -32,67 +32,6 @@ function formatDateTime(value?: string | null) {
   }
 }
 
-function cleanBase64(base64String: string) {
-  let cleaned = base64String.trim().replace(/^"+|"+$/g, "");
-
-  if (cleaned.startsWith("data:")) {
-    const commaIndex = cleaned.indexOf(",");
-    if (commaIndex >= 0) {
-      cleaned = cleaned.slice(commaIndex + 1);
-    }
-  }
-
-  return cleaned.replace(/\s/g, "");
-}
-
-function normalizeQrCode(value?: string | null) {
-  if (!value) return null;
-
-  const unwrapQrValue = (input: string): string | null => {
-    const trimmed = input.trim().replace(/^"+|"+$/g, "");
-
-    if (!trimmed) return null;
-
-    if (trimmed.includes('{"value":') || trimmed.includes('{"qr_code_base64":')) {
-      const jsonStart = trimmed.indexOf("{");
-      if (jsonStart >= 0) {
-        return unwrapQrValue(trimmed.slice(jsonStart));
-      }
-    }
-
-    if (trimmed.startsWith("{")) {
-      try {
-        const parsed = JSON.parse(trimmed) as {
-          value?: string;
-          qr_code_base64?: string;
-          data?: string;
-        };
-
-        const nestedValue = parsed?.qr_code_base64 || parsed?.value || parsed?.data;
-        return typeof nestedValue === "string" ? unwrapQrValue(nestedValue) : null;
-      } catch {
-        return null;
-      }
-    }
-
-    if (trimmed.includes("data:image")) {
-      const dataUriIndex = trimmed.indexOf("data:image");
-      const dataUri = trimmed.slice(dataUriIndex);
-      const base64 = cleanBase64(dataUri);
-      return base64 ? `data:image/png;base64,${base64}` : null;
-    }
-
-    const base64 = cleanBase64(trimmed);
-    return base64 ? `data:image/png;base64,${base64}` : null;
-  };
-
-  try {
-    return unwrapQrValue(value);
-  } catch {
-    return null;
-  }
-}
-
 type OnboardingState = "connect" | "waiting_qr" | "connected" | "error";
 
 export default function WhatsAppApi() {
@@ -101,6 +40,7 @@ export default function WhatsAppApi() {
     integrationLoading,
     integrationConfigured,
     connectionStatus,
+    connectionState,
     connectionStatusLoading,
     connectionStatusRefreshing,
     refreshConnectionStatus,
@@ -108,9 +48,12 @@ export default function WhatsAppApi() {
     disconnect,
     infoMessage,
     isConnected,
+    isWaitingQr,
+    qrCodeSrc,
+    canGenerateQr,
+    connectionError,
   } = useWhatsAppIntegration();
 
-  const qrCode = normalizeQrCode(connectionStatus?.qr_code_base64 || integration?.qr_code_base64 || null);
   const connectedPhone = connectionStatus?.device?.phone
     || connectionStatus?.device?.phoneNumber
     || connectionStatus?.device?.number
@@ -119,13 +62,11 @@ export default function WhatsAppApi() {
     || null;
 
   const onboardingState = useMemo<OnboardingState>(() => {
-    if (connectionStatus?.connection_status === "error") return "error";
-    if (isConnected || connectionStatus?.connection_status === "connected") return "connected";
-    if (qrCode || connectionStatus?.connection_status === "pending_qr" || connectionStatus?.connection_status === "awaiting_sync") {
-      return "waiting_qr";
-    }
+    if (connectionState === "error") return "error";
+    if (isConnected) return "connected";
+    if (isWaitingQr || qrCodeSrc) return "waiting_qr";
     return "connect";
-  }, [connectionStatus?.connection_status, isConnected, qrCode]);
+  }, [connectionState, isConnected, isWaitingQr, qrCodeSrc]);
 
   const stateMeta = {
     connect: {
@@ -137,7 +78,7 @@ export default function WhatsAppApi() {
       icon: QrCode,
     },
     waiting_qr: {
-      badge: "Aguardando QR",
+      badge: connectionState === "awaiting_sync" ? "Aguardando sincronização" : "Aguardando QR",
       title: "Escaneie o QR Code com o WhatsApp do restaurante",
       description: "Assim que o celular concluir a leitura e a sessão sincronizar, o painel mudará automaticamente para conectado.",
       icon: Smartphone,
@@ -151,7 +92,7 @@ export default function WhatsAppApi() {
     error: {
       badge: "Erro",
       title: "Houve um problema na conexão",
-      description: "Atualize o status ou gere um novo QR para restabelecer a sessão do restaurante.",
+      description: "Gere um novo QR para solicitar uma nova leitura e restabelecer a sessão do restaurante.",
       icon: AlertCircle,
     },
   } satisfies Record<OnboardingState, { badge: string; title: string; description: string; icon: typeof QrCode }>;
@@ -225,13 +166,13 @@ export default function WhatsAppApi() {
                   Atualizar status
                 </Button>
 
-                {onboardingState !== "connected" && (
+                {!isConnected && (
                   <Button
                     onClick={() => generateQr.mutate()}
-                    disabled={generateQr.isPending || !integrationConfigured}
+                    disabled={!canGenerateQr}
                   >
                     {generateQr.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
-                    {qrCode ? "Gerar novo QR" : "Gerar QR"}
+                    {qrCodeSrc ? "Gerar novo QR" : "Gerar QR"}
                   </Button>
                 )}
 
@@ -342,10 +283,10 @@ export default function WhatsAppApi() {
                   </p>
                 </div>
               </div>
-            ) : qrCode ? (
+            ) : qrCodeSrc ? (
               <div className="space-y-4">
                 <div className="mx-auto w-full max-w-[320px] rounded-md border border-border bg-background p-4">
-                  <img src={qrCode} alt="QR Code para conectar o WhatsApp do restaurante" className="h-full w-full" />
+                  <img src={qrCodeSrc} alt="QR Code para conectar o WhatsApp do restaurante" className="h-full w-full" />
                 </div>
                 <div className="rounded-md border border-border bg-muted/10 p-4">
                   <p className="text-sm font-medium text-foreground">Como conectar</p>
@@ -369,7 +310,7 @@ export default function WhatsAppApi() {
                 <div className="mt-5 flex justify-center">
                   <Button
                     onClick={() => generateQr.mutate()}
-                    disabled={generateQr.isPending || !integrationConfigured}
+                    disabled={!canGenerateQr}
                   >
                     {generateQr.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
                     Gerar QR
@@ -381,11 +322,11 @@ export default function WhatsAppApi() {
         </Card>
       </section>
 
-      {connectionStatus?.last_error && onboardingState === "error" && (
+      {connectionError && onboardingState === "error" && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>Erro na conexão</AlertTitle>
-          <AlertDescription>{connectionStatus.last_error}</AlertDescription>
+          <AlertDescription>{connectionError}</AlertDescription>
         </Alert>
       )}
 

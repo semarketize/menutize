@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { buildWhatsAppQrDataUrl } from "@/lib/whatsapp-qr";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -181,7 +182,7 @@ export default function SuperWhatsAppAnalysis() {
     resolvedIntegration?.provider_client_token &&
     resolvedIntegration?.provider_token
   );
-  const qrCode = currentStatus?.qr_code_base64 || resolvedIntegration?.qr_code_base64 || null;
+  const qrCode = currentStatus?.qr_code_data_url || buildWhatsAppQrDataUrl(currentStatus?.qr_code_base64_raw) || buildWhatsAppQrDataUrl(currentStatus?.qr_code_base64) || buildWhatsAppQrDataUrl(resolvedIntegration?.qr_code_base64) || null;
 
   const saveConfig = useMutation({
     mutationFn: async () => {

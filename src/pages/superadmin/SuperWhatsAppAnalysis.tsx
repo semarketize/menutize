@@ -272,6 +272,7 @@ export default function SuperWhatsAppAnalysis() {
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-operations"] }),
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-connection-status", selectedRestaurantId] }),
       ]);
+      await statusQuery.refetch();
     },
     onError: (error: any) => toast.error(error?.message || "Não foi possível desconectar a sessão."),
   });
@@ -465,6 +466,14 @@ export default function SuperWhatsAppAnalysis() {
                   <CheckCircle2 className="h-4 w-4" />
                   <AlertTitle>Status confirmado</AlertTitle>
                   <AlertDescription>{currentStatus.info_message}</AlertDescription>
+                </Alert>
+              )}
+
+              {disconnect.isError && disconnect.error instanceof Error && (
+                <Alert variant="destructive">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertTitle>Falha ao desconectar</AlertTitle>
+                  <AlertDescription>{disconnect.error.message}</AlertDescription>
                 </Alert>
               )}
             </div>

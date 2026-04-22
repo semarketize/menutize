@@ -79,6 +79,7 @@ export default function ResetPassword() {
           : undefined,
       });
       if (error) throw error;
+      await supabase.auth.refreshSession();
       setSuccess(true);
       toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
       navigate(isSetupFlow ? "/admin" : "/auth", { replace: true });

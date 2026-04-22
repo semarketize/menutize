@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
       return json(req, 200, {
         success: true,
         message: "Usuário criado com sucesso.",
-        user: { id: newUser.user.id, email: newUser.user.email },
+        user: { id: newUser.user.id, email: newUser.user.email ?? null },
       });
     }
 

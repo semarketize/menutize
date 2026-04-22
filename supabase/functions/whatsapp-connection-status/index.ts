@@ -44,8 +44,12 @@ async function fetchZApiStatus(integration: any) {
   const baseUrl = `https://api.z-api.io/instances/${integration.provider_instance_id}/token/${integration.provider_token}`;
   const headers = { "Client-Token": integration.provider_client_token };
 
-  const statusResponse = await fetch(`${baseUrl}/status`, { headers });
+  const [statusResponse, deviceResponse] = await Promise.all([
+    fetch(`${baseUrl}/status`, { headers }),
+    fetch(`${baseUrl}/device`, { headers }),
+  ]);
   const statusJson = await statusResponse.json().catch(() => ({}));
+  const deviceJson = await deviceResponse.json().catch(() => ({}));
   const statusMessage = typeof statusJson?.message === "string"
     ? statusJson.message
     : typeof statusJson?.error === "string"
@@ -124,6 +128,13 @@ async function fetchZApiStatus(integration: any) {
     last_error: resolvedLastError,
     last_status_at: new Date().toISOString(),
     connected_at: connected ? new Date().toISOString() : integration?.connected_at,
+    connected_phone: connected
+      ? (deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.connected_phone || null)
+      : integration?.connected_phone,
+    display_phone_number: connected
+      ? (deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.display_phone_number || null)
+      : integration?.display_phone_number,
+    last_synced_at: new Date().toISOString(),
   };
 
   return {
@@ -134,6 +145,9 @@ async function fetchZApiStatus(integration: any) {
     qr_code_url: qrCodeUrl,
     last_error: resolvedLastError,
     info_message: infoMessage,
+    webhook_configured: !!integration?.webhook_url,
+    device: deviceJson,
+    phone_source: connected ? "zapi_device" : "integration_record",
     updated_fields: updatedFields,
   };
 }
@@ -212,6 +226,9 @@ Deno.serve(async (req) => {
       qr_code_url: statusPayload.qr_code_url,
       last_error: statusPayload.last_error,
       info_message: statusPayload.info_message ?? null,
+      webhook_configured: statusPayload.webhook_configured,
+      device: statusPayload.device,
+      phone_source: statusPayload.phone_source,
       can_send_messages: statusPayload.connected,
       can_use_automation: statusPayload.connected,
       integration: mergedIntegration,

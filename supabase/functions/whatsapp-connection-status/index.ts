@@ -19,15 +19,24 @@ async function getAuthUser(req: Request) {
   return user ?? null;
 }
 
+async function canManageRestaurant(admin: ReturnType<typeof createClient>, userId: string, restaurantId: string) {
+  const [{ data: restaurant }, { data: isSuperAdmin }] = await Promise.all([
+    admin.from("restaurants").select("id, owner_id").eq("id", restaurantId).maybeSingle(),
+    admin.rpc("has_role", { _user_id: userId, _role: "super_admin" }),
+  ]);
+
+  return !!restaurant && (restaurant.owner_id === userId || !!isSuperAdmin);
+}
+
 async function fetchZApiStatus(integration: any) {
   if (!integration?.provider_instance_id || !integration?.provider_token || !integration?.provider_client_token) {
     return {
       connected: false,
-      connection_status: integration?.connection_status || "disconnected",
+      connection_status: "not_configured",
       smartphone_connected: false,
-      qr_code_base64: integration?.qr_code_base64 || null,
-      qr_code_url: integration?.qr_code_url || null,
-      last_error: integration?.last_error || null,
+      qr_code_base64: null,
+      qr_code_url: null,
+      last_error: null,
       updated_fields: null,
     };
   }
@@ -126,13 +135,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data: restaurant } = await admin
-      .from("restaurants")
-      .select("id, owner_id")
-      .eq("id", restaurantId)
-      .maybeSingle();
-
-    if (!restaurant || restaurant.owner_id !== user.id) {
+    const allowed = await canManageRestaurant(admin, user.id, restaurantId);
+    if (!allowed) {
       return new Response(JSON.stringify({ error: "forbidden" }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -145,13 +149,13 @@ Deno.serve(async (req) => {
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
 
-    if (!integration) {
+    if (!integration || !integration.provider_instance_id || !integration.provider_client_token || !integration.provider_token) {
       return new Response(JSON.stringify({
         connected: false,
         connection_status: "not_configured",
         can_send_messages: false,
         can_use_automation: false,
-        integration: null,
+        integration: integration ?? null,
       }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -258,6 +258,9 @@ export default function SuperUsers() {
                       {u.roles.length === 0 && (
                         <Badge variant="outline">user</Badge>
                       )}
+                      {u.requires_password_setup && (
+                        <Badge variant="secondary">primeiro acesso</Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       {isBanned ? (
@@ -346,7 +349,9 @@ export default function SuperUsers() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Criar Novo Usuário</DialogTitle>
-            <DialogDescription>Preencha os dados para criar um novo usuário no sistema.</DialogDescription>
+            <DialogDescription>
+              A conta será criada com acesso ao painel, senha temporária e fluxo obrigatório de primeiro acesso para definir a senha definitiva e configurar o restaurante.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">

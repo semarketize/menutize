@@ -18,7 +18,7 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const { user, isAdmin, isSuperAdmin, loading, signIn } = useAuth();
+  const { user, isAdmin, isSuperAdmin, needsOnboarding, requiresPasswordSetup, loading, signIn } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -26,12 +26,16 @@ export default function Auth() {
     if (loading) return;
     if (user && isSuperAdmin) {
       navigate("/superadmin", { replace: true });
+    } else if (user && isAdmin && requiresPasswordSetup) {
+      navigate("/reset-password?setup=1", { replace: true });
     } else if (user && isAdmin) {
+      navigate("/admin", { replace: true });
+    } else if (user && needsOnboarding) {
       navigate("/admin", { replace: true });
     } else if (user) {
       navigate("/", { replace: true });
     }
-  }, [user, isAdmin, isSuperAdmin, loading, navigate]);
+  }, [user, isAdmin, isSuperAdmin, needsOnboarding, requiresPasswordSetup, loading, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

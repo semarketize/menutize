@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,9 +18,18 @@ export default function ResetPassword() {
   const [isRecovery, setIsRecovery] = useState(false);
   const [checking, setChecking] = useState(true);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { user } = useAuth();
   const { toast } = useToast();
+  const isSetupFlow = searchParams.get("setup") === "1";
 
   useEffect(() => {
+    if (isSetupFlow) {
+      setIsRecovery(!!user);
+      setChecking(false);
+      return;
+    }
+
     // Check hash immediately for type=recovery (synchronous, no race)
     const hash = window.location.hash;
     if (hash.includes("type=recovery") || hash.includes("access_token")) {
@@ -42,7 +52,7 @@ export default function ResetPassword() {
       subscription.unsubscribe();
       clearTimeout(timer);
     };
-  }, []);
+  }, [isSetupFlow, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,11 +69,20 @@ export default function ResetPassword() {
 
     setSubmitting(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
+      const { error } = await supabase.auth.updateUser({
+        password,
+        data: isSetupFlow
+          ? {
+              ...(user?.user_metadata || {}),
+              requires_password_setup: false,
+            }
+          : undefined,
+      });
       if (error) throw error;
+      await supabase.auth.refreshSession();
       setSuccess(true);
       toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
-      navigate("/auth", { replace: true });
+      navigate(isSetupFlow ? "/admin" : "/auth", { replace: true });
     } catch (error: any) {
       toast({ title: "Erro ao redefinir senha", description: error.message, variant: "destructive" });
     } finally {
@@ -87,12 +106,14 @@ export default function ResetPassword() {
             <img src={logo} alt="Menutize" className="h-12 mx-auto mb-4" />
             <CardTitle className="text-xl text-foreground">Link inválido ou expirado</CardTitle>
             <CardDescription>
-              O link de recuperação pode ter expirado. Solicite um novo link na página de login.
+               {isSetupFlow
+                 ? "Faça login novamente para concluir a definição da sua senha inicial."
+                 : "O link de recuperação pode ter expirado. Solicite um novo link na página de login."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button className="w-full" onClick={() => navigate("/auth", { replace: true })}>
-              Voltar ao login
+             <Button className="w-full" onClick={() => navigate("/auth", { replace: true })}>
+               Voltar ao login
             </Button>
           </CardContent>
         </Card>
@@ -108,15 +129,21 @@ export default function ResetPassword() {
           {success ? (
             <>
               <CheckCircle2 className="h-16 w-16 text-primary mx-auto mb-4" />
-              <CardTitle className="text-2xl font-bold text-foreground">Senha redefinida!</CardTitle>
+               <CardTitle className="text-2xl font-bold text-foreground">Senha atualizada!</CardTitle>
               <CardDescription>
-                Sua senha foi atualizada com sucesso. Você será redirecionado para o login...
+                 {isSetupFlow
+                   ? "Sua senha definitiva foi salva. Você será levado para a configuração inicial do painel."
+                   : "Sua senha foi atualizada com sucesso. Você será redirecionado para o login..."}
               </CardDescription>
             </>
           ) : (
             <>
-              <CardTitle className="text-2xl font-bold text-foreground">Redefinir senha</CardTitle>
-              <CardDescription>Digite sua nova senha abaixo</CardDescription>
+               <CardTitle className="text-2xl font-bold text-foreground">
+                 {isSetupFlow ? "Defina sua senha" : "Redefinir senha"}
+               </CardTitle>
+               <CardDescription>
+                 {isSetupFlow ? "Antes de entrar no painel, crie sua senha definitiva." : "Digite sua nova senha abaixo"}
+               </CardDescription>
             </>
           )}
         </CardHeader>

@@ -238,6 +238,7 @@ export function useSuperUsers() {
         created_at: string;
         last_sign_in_at: string | null;
         banned_until: string | null;
+        requires_password_setup?: boolean;
       }> = [];
       try {
         const { data, error } = await supabase.functions.invoke("admin-users", {
@@ -264,6 +265,7 @@ export function useSuperUsers() {
         email: authMap.get(p.user_id)?.email || null,
         last_sign_in_at: authMap.get(p.user_id)?.last_sign_in_at || null,
         banned_until: authMap.get(p.user_id)?.banned_until || null,
+        requires_password_setup: authMap.get(p.user_id)?.requires_password_setup || false,
       }));
     },
   });

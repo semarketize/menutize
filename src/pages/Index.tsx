@@ -5,8 +5,16 @@ import logo from "@/assets/logo-menutize.png";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function Index() {
-  const { user, isAdmin, loading } = useAuth();
-  const target = !loading && user && isAdmin ? "/admin" : "/auth";
+  const { user, isAdmin, isSuperAdmin, requiresPasswordSetup, loading } = useAuth();
+  const target = !loading && user
+    ? isSuperAdmin
+      ? "/superadmin"
+      : isAdmin
+        ? requiresPasswordSetup
+          ? "/reset-password?setup=1"
+          : "/admin"
+        : "/auth"
+    : "/auth";
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4">

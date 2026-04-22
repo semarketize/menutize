@@ -8,7 +8,7 @@ import { generateSlug } from "@/lib/slug";
 export type Restaurant = Tables<"restaurants">;
 
 export function useRestaurant() {
-  const { user, loading } = useAuth();
+  const { user, loading, isAdmin, refreshAccessState } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -24,7 +24,7 @@ export function useRestaurant() {
       if (error) throw error;
       return data;
     },
-    enabled: !!user && !loading,
+    enabled: !!user && !loading && isAdmin,
   });
 
   const upsertMutation = useMutation({
@@ -63,6 +63,7 @@ export function useRestaurant() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["restaurant"] });
+      refreshAccessState();
       toast({ title: "Restaurante salvo com sucesso!" });
     },
     onError: (error) => {

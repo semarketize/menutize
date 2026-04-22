@@ -44,6 +44,14 @@ export const STATUS_MESSAGE_TEMPLATES: Record<string, string> = {
     "Em instantes te avisamos. 🙌",
 };
 
+export const POST_ORDER_DEFAULT_TEMPLATE =
+  "Olá {nome}! ✅ Recebemos seu pedido *#{numero_pedido}* com sucesso!\n\n" +
+  "📋 *Itens:*\n{itens_pedido}\n\n" +
+  "💰 *Total:* {valor_total}{endereco_entrega}\n\n" +
+  "⏱️ *Tempo estimado:* {tempo_estimado}\n" +
+  "🔗 Acompanhe seu pedido: {link_rastreamento}\n\n" +
+  "Se precisar de algo, estamos por aqui. 😊";
+
 // Template "fallback" usado quando o admin abre o dialog de automação status_update.
 // Mostra todas as variáveis para o admin entender o que pode personalizar.
 export const STATUS_UPDATE_DEFAULT_TEMPLATE =
@@ -66,4 +74,17 @@ export function pickStatusMessageTemplate(
     return trimmed;
   }
   return STATUS_MESSAGE_TEMPLATES[status] || STATUS_UPDATE_DEFAULT_TEMPLATE;
+}
+
+export function pickOrderAutomationTemplate(
+  triggerType: "post_order" | "status_update",
+  status: string,
+  customTemplate: string | null | undefined,
+): string {
+  if (triggerType === "post_order") {
+    const trimmed = (customTemplate || "").trim();
+    return trimmed || POST_ORDER_DEFAULT_TEMPLATE;
+  }
+
+  return pickStatusMessageTemplate(status, customTemplate);
 }

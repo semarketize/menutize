@@ -21,21 +21,6 @@ export default function SuperWhatsAppAnalysis() {
   const [monthlyUtilityConversations, setMonthlyUtilityConversations] = useState("900");
   const [monthlyMarketingConversations, setMonthlyMarketingConversations] = useState("500");
 
-  if (!loading && !isSuperAdmin) {
-    return (
-      <div className="mx-auto max-w-xl">
-        <Card>
-          <CardHeader>
-            <CardTitle>Acesso restrito</CardTitle>
-            <CardDescription>
-              Somente superadministradores podem visualizar a análise estratégica do WhatsApp.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
-    );
-  }
-
   const utilityConversations = Number(monthlyUtilityConversations) || 0;
   const marketingConversations = Number(monthlyMarketingConversations) || 0;
 
@@ -95,6 +80,21 @@ export default function SuperWhatsAppAnalysis() {
       tone: "warning",
     },
   ];
+
+  if (!loading && !isSuperAdmin) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <Card>
+          <CardHeader>
+            <CardTitle>Acesso restrito</CardTitle>
+            <CardDescription>
+              Somente superadministradores podem visualizar a análise estratégica do WhatsApp.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

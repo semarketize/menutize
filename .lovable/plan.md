@@ -1,109 +1,78 @@
 
-Objetivo: reescrever o fluxo de geração e exibição do QR do WhatsApp para que exista um contrato único e confiável entre backend e frontend, eliminando de vez o retorno malformado e qualquer dependência de “normalização gambiarra” no componente.
+Objetivo: fazer as automações de WhatsApp de pedido realmente dispararem para o cliente quando houver criação de pedido e mudança de status, mesmo com a Z-API já conectada, removendo dependências indevidas do webhook e evitando que o envio dependa de telas paralelas do CRM.
 
-1. Corrigir a causa raiz no backend
-- Reescrever `supabase/functions/whatsapp-direct-connect/index.ts` e `supabase/functions/whatsapp-connection-status/index.ts` para padronizar o QR antes de responder.
-- Criar uma rotina única de parsing do retorno da Z-API que aceite:
-  - base64 puro
-  - data URI completa
-  - JSON com `value`
-  - JSON aninhado/stringificado
-- O backend deve sempre devolver estes campos em formato canônico:
-  - `qr_code_base64_raw`: somente base64 limpo
-  - `qr_code_data_url`: `data:image/png;base64,...`
-  - `connection_status`
-  - `connected`
-  - `smartphone_connected`
-  - `last_error`
-- Parar de salvar no banco payloads híbridos como:
-  - `data:image/png;base64,{"value":"data:image/png;base64,..."}`
-- Salvar apenas o valor canônico já saneado.
+1. Corrigir a lógica que hoje bloqueia o disparo automático
+- Ajustar `src/pages/admin/Orders.tsx` para não depender de `canUseAutomation` no envio de status.
+- Hoje o disparo automático só roda se `canUseAutomation = conectado + webhook_url`; isso bloqueia envio outbound mesmo quando a Z-API está conectada.
+- Trocar a condição para usar capacidade real de envio (`canSendMessages` / `isConnected`) e não readiness de inbound/webhook.
 
-2. Unificar a lógica de QR em uma função compartilhada
-- Extrair a lógica de limpeza/normalização para helper reutilizável entre as duas edge functions.
-- Regras da função:
-  - remover aspas externas
-  - detectar JSON stringificado
-  - extrair `value`, `data` ou `qr_code_base64`
-  - remover prefixo `data:image...` quando necessário
-  - validar se sobrou base64 real
-  - remontar uma única data URL válida
-- Quando a Z-API não devolver imagem válida, retornar erro explícito de geração em vez de “sucesso sem QR”.
+2. Garantir automação de status sem depender do módulo CRM
+- Extrair a busca/resolução da automação `status_update` para uma função utilitária compartilhada.
+- Se não existir automação ativa para `status_update`, usar fallback interno com templates padrão por status.
+- Assim o envio de “confirmado”, “preparando”, “pronto”, “saiu para entrega”, “entregue” e “cancelado” funciona mesmo que o restaurante nunca tenha aberto a tela de CRM.
+- Continuar respeitando template customizado quando existir automação cadastrada.
 
-3. Tornar o contrato do frontend simples e resiliente
-- Atualizar `src/hooks/useWhatsAppIntegration.ts` para consumir primeiro `qr_code_data_url` e só usar fallback do registro salvo se existir.
-- Expor estados claros:
-  - `canGenerateQr`
-  - `hasQrCode`
-  - `qrCodeSrc`
-  - `isWaitingQr`
-  - `isConnected`
-  - `connectionError`
-- Invalidar/refetch do status logo após gerar QR e continuar polling enquanto o estado for `pending_qr` ou `awaiting_sync`.
+3. Implementar o disparo automático logo após criação do pedido
+- Revisar `src/pages/Checkout.tsx` para enviar a mensagem inicial de pedido recebido/criado após o insert do pedido ser confirmado.
+- Usar o template `post_order` (ou fallback equivalente) com placeholders reais do pedido.
+- Aplicar regra segura:
+  - só tentar enviar se houver `customer_phone`
+  - só em delivery/retirada, conforme o fluxo atual do sistema
+  - falha no WhatsApp não pode quebrar a criação do pedido nem o redirect do checkout
+- Registrar logs para que o pedido siga funcionando mesmo se o provedor rejeitar o envio.
 
-4. Simplificar a página `/admin/whatsapp-api`
-- Reescrever `src/pages/admin/WhatsAppApi.tsx` para depender do novo contrato do hook, não de parsing manual complexo na tela.
-- Fluxo visual:
-  - Conectar: botão “Gerar QR”
-  - Aguardando QR: imagem do QR + instruções + atualizar status
-  - Conectado: sucesso + número conectado + botão desconectar
-  - Erro: mensagem clara + ação para gerar novo QR
-- A imagem deve usar somente `qrCodeSrc` validado pelo hook.
-- Remover a lógica atual que tenta corrigir payloads quebrados no JSX.
+4. Centralizar montagem das mensagens operacionais
+- Extrair para helper compartilhado a composição dos placeholders usados em pedidos:
+  - `{nome}`
+  - `{numero_pedido}`
+  - `{status_pedido}`
+  - `{itens_pedido}`
+  - `{valor_total}`
+  - `{endereco_entrega}`
+  - `{link_localizacao}`
+  - `{tempo_estimado}`
+  - `{link_rastreamento}`
+  - `{nome_restaurante}`
+  - `{telefone_restaurante}`
+  - `{ultimo_produto}`
+- Reutilizar esse helper tanto em `Checkout.tsx` quanto em `Orders.tsx` para evitar divergência entre mensagem de criação e mensagem de atualização.
 
-5. Garantir sincronização com o banco
-- Ao gerar QR:
-  - atualizar `qr_code_base64` com valor limpo
-  - limpar `last_error`
-  - atualizar `qr_expires_at`
-  - manter `connection_status = pending_qr` ou `awaiting_sync`
-- Ao conectar:
-  - limpar QR salvo
-  - preencher `connected_phone` apenas com dados do provedor
-  - marcar `connection_status = connected`
+5. Corrigir o contrato de “capacidade” no hook do WhatsApp
+- Ajustar `src/hooks/useWhatsAppIntegration.ts` para separar claramente:
+  - `canSendMessages`: sessão conectada
+  - `canUseAutomation`: automações operacionais outbound liberadas quando conectado
+  - `webhookReady`: apenas para inbound/histórico avançado
+- Remover o acoplamento atual onde automação outbound depende de `webhook_url`.
+- Se necessário, manter um estado separado para “chat bidirecional pronto”, sem bloquear automações de pedido.
 
-6. Melhorar observabilidade para depuração definitiva
-- Padronizar respostas de erro nas edge functions com códigos claros:
-  - `not_configured`
-  - `status_error`
-  - `qr_invalid_payload`
-  - `qr_generation_failed`
-  - `forbidden`
-- Adicionar logs úteis nas edge functions para registrar:
-  - formato recebido da Z-API
-  - se o parser conseguiu extrair base64
-  - tamanho do base64 final
-  - motivo exato da falha
+6. Melhorar observabilidade do fluxo de envio
+- Adicionar tratamento explícito de erro em `Orders.tsx` e `Checkout.tsx` com logs claros no console:
+  - pedido criado, envio tentado
+  - status alterado, envio tentado
+  - motivo da falha retornado por `invokeWhatsAppSend`
+- Preservar os registros em `whatsapp_messages_log` e `customer_messages` como fonte de auditoria.
+- Exibir mensagens de erro mais claras quando a sessão estiver desconectada ou quando faltar telefone do cliente.
 
-7. Ajustar a visão do Super Admin para o mesmo contrato
-- Atualizar `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` para usar o mesmo `qr_code_data_url` canônico.
-- Assim o técnico e o dono do restaurante enxergam exatamente o mesmo QR e o mesmo estado.
+7. Refinar o comportamento funcional esperado
+- Cenário 1: cliente faz pedido → sistema cria pedido → envia mensagem inicial “pedido recebido/confirmado de recebimento”.
+- Cenário 2: admin muda status → sistema envia atualização correspondente.
+- Cenário 3: Z-API conectada, mas sem webhook → mensagens outbound continuam funcionando.
+- Cenário 4: automação customizada ausente → sistema usa template padrão do status.
+- Cenário 5: erro no envio → pedido e atualização de status continuam salvos normalmente.
 
-8. Verificação final
-- Validar no preview:
-  - clicar em “Gerar QR”
-  - confirmar que a resposta do backend já traz `qr_code_data_url` válida
-  - confirmar que a tela entra em `Aguardando QR`
-  - confirmar que a imagem renderiza sem parsing adicional
-- Validar também:
-  - refetch automático do status
-  - troca para `Conectado` após leitura
-  - botão de desconectar
-  - estado de erro quando a Z-API devolver payload inválido
-
-Arquivos principais
-- `supabase/functions/whatsapp-direct-connect/index.ts`
-- `supabase/functions/whatsapp-connection-status/index.ts`
+8. Arquivos principais a ajustar
+- `src/pages/Checkout.tsx`
+- `src/pages/admin/Orders.tsx`
 - `src/hooks/useWhatsAppIntegration.ts`
-- `src/pages/admin/WhatsAppApi.tsx`
-- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
+- `src/lib/whatsapp-templates.ts`
+- criar um helper compartilhado para payload/mensagem operacional de pedido (ex.: `src/lib/whatsapp-order-messages.ts`)
 
-Problema identificado
-- O backend está devolvendo `qr_code_base64` malformado, misturando prefixo `data:image/png;base64,` com JSON aninhado.
-- O frontend tenta “consertar” isso tarde demais.
-- A correção definitiva é padronizar o QR na origem e fazer a UI consumir apenas dados válidos.
+9. Causa raiz identificada
+- O envio automático de status hoje está preso a `canUseAutomation`, que exige webhook pronto, embora envio outbound pela Z-API não dependa disso.
+- O envio “post_order” não está acoplado ao fechamento do checkout.
+- A automação default de `status_update` é semeada no fluxo do CRM, então o módulo de pedidos pode ficar sem automação ativa se o CRM nunca foi aberto.
 
-Resultado esperado
-- Ao clicar em “Gerar QR”, o QR aparece imediatamente e consistentemente.
-- O restaurante vê apenas estados claros de onboarding.
-- O sistema deixa de depender de normalização frágil no componente.
+10. Resultado esperado
+- As mensagens de pedido recebido e mudanças de status passam a chegar no cliente de forma consistente.
+- O restaurante não precisa abrir o CRM para que automações operacionais básicas funcionem.
+- O WhatsApp conectado via Z-API passa a operar como canal transacional real do pedido, não apenas como módulo manual.

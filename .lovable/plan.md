@@ -1,156 +1,130 @@
 
-Objetivo: adaptar o módulo de WhatsApp para funcionar com Z-API usando o próprio número de cada restaurante, mantendo a base preparada para no futuro coexistir com outro provedor sem reescrever tudo.
+Objetivo: reorganizar a integração do WhatsApp para ficar segura e operacional, separando claramente o que é configuração interna do que é uso do dono do restaurante.
 
-1. Modelo de integração preparado para múltiplos provedores
-- Evoluir a estrutura atual de `whatsapp_integrations` para suportar `provider`.
-- Definir `provider = 'zapi'` como caminho ativo agora, mas modelar os campos para futuro suporte a outro provedor.
-- Adicionar colunas específicas da Z-API, separando:
-  - identificação da instância
-  - client token
-  - token/secreto exigido pela API
-  - status de conexão
-  - telefone conectado
-  - país/DDI/DDD/número
-  - URL do QR Code / conexão pendente
-  - timestamps de última sincronização / último erro
-- Manter `whatsapp_messages_log` como trilha de auditoria, ajustando semântica para não depender de `meta_message_id`.
-
-2. Novo fluxo de configuração no painel do restaurante
-- Substituir o onboarding atual da Meta em `src/pages/admin/WhatsAppApi.tsx` por um fluxo Z-API simples e operacional.
-- A tela do restaurante mostrará apenas:
-  - passo a passo
+1. Corrigir a separação de responsabilidades entre admin e superadmin
+- Remover do painel `/admin/whatsapp-api` todos os campos técnicos hoje expostos:
+  - Instance ID
+  - Client-Token
+  - Token da instância
+  - dados técnicos de conexão
+  - textos de “configuração avançada” que só fazem sentido internamente
+- Manter esses dados apenas em uma área superadministrativa.
+- Garantir que o dono do restaurante veja somente:
   - status da conexão
-  - botão para iniciar conexão
-  - QR Code quando necessário
-  - telefone conectado
-  - webhook em “Configurações avançadas”
-  - configurações de automação por status
-- Não exibir IDs técnicos, tokens, nomes internos ou detalhes de implementação.
-- Como você pediu “só QR Code”, o fluxo será desenhado para priorizar leitura do QR; se a Z-API realmente exigir algum dado adicional inevitável, isso ficará escondido no backend e só será exposto ao superadmin quando indispensável.
+  - botão de iniciar conexão
+  - QR Code quando houver
+  - instruções simples de escaneamento
+  - aviso de conectado / não conectado
+  - bloqueio/liberação de automações e envio conforme status
 
-3. Backend Z-API para conexão e envio
-- Criar/ajustar funções backend para:
-  - iniciar conexão Z-API
-  - consultar status da instância
-  - obter/renovar QR Code
-  - desconectar instância
-  - enviar texto
-  - enviar imagem
-  - receber webhook de mensagens/eventos
-- Em todas as requisições da Z-API, incluir `Client-Token` como você pediu.
-- Validar autenticação do usuário no backend e garantir que cada restaurante só manipule sua própria integração.
+2. Reestruturar o fluxo funcional correto
+- Ajustar o comportamento para este fluxo:
+  1. Superadmin cadastra previamente a instância Z-API do restaurante no sistema.
+  2. O sistema salva isso no backend.
+  3. No painel do restaurante, o cliente não digita credenciais.
+  4. O cliente apenas clica em “Conectar WhatsApp” ou “Gerar QR”.
+  5. O sistema busca o QR usando as credenciais já salvas.
+  6. O cliente escaneia com o próprio número do restaurante.
+  7. O status atualiza ao vivo.
+  8. Só após status “connected” o sistema libera conversa manual, campanhas e automações.
+- Esse passa a ser o fluxo oficial da integração.
 
-4. Envio de texto para automações, campanhas e conversa manual
-- Substituir os `window.open(wa.me/...)` hoje usados em:
-  - `src/pages/admin/Orders.tsx`
-  - `src/components/admin/AutomationsTab.tsx`
-  - `src/components/admin/ConversationsTab.tsx`
-- Em vez de abrir WhatsApp Web, passar a enviar pela Z-API via backend.
-- Continuar registrando histórico em `customer_messages` e `whatsapp_messages_log`.
-- Preservar placeholders já existentes (`{nome}`, `{numero_pedido}`, `{status_pedido}`, etc.).
+3. Criar a área interna de configuração no superadmin
+- Criar ou adaptar uma tela no superadmin para gerenciamento técnico por restaurante.
+- Essa tela deve permitir ao superadmin:
+  - selecionar o restaurante
+  - cadastrar/editar as credenciais Z-API daquele restaurante
+  - ver status técnico da instância
+  - regenerar QR internamente quando necessário
+  - ver últimos erros de conexão
+- A área “Estratégia WhatsApp” continua sendo interna, mas a configuração operacional deve ficar em uma seção clara de gestão da integração, não misturada com o painel do cliente.
 
-5. Envio de imagem com duas formas de uso
-- Implementar no painel duas opções para imagem:
-  - URL pública da imagem + caption
-  - upload de imagem + caption
-- Reaproveitar o padrão do `ImageUpload` com bucket público existente (`restaurant-assets`), gerando URL pública quando houver upload.
-- No backend, centralizar o envio de imagem pela Z-API usando:
-  - URL pública quando a origem for upload
-  - URL digitada manualmente quando o usuário preferir
-- Permitir isso tanto em mensagens manuais quanto em campanhas/automações que venham a suportar mídia.
+4. Ajustar o backend para trabalhar com credenciais já salvas
+- Refatorar `whatsapp-direct-connect` para aceitar o modo principal baseado em credenciais já persistidas no backend.
+- O painel admin não deve mais ser obrigado a enviar `instance_id`, `client_token` e `token` no clique de gerar QR.
+- O backend deve:
+  - localizar a integração do restaurante
+  - validar se as credenciais existem
+  - chamar a Z-API com `Client-Token`
+  - retornar QR/status para o painel admin sem expor segredos
+- Se as credenciais ainda não estiverem cadastradas pelo superadmin, o painel admin deve mostrar um aviso simples:
+  - “A integração ainda não foi preparada pela equipe”
+  - sem detalhes técnicos
 
-6. Cadastro do telefone no formato correto
-- Ajustar a UX para capturar telefone com:
-  - país (DDI)
-  - DDD
-  - número
-- Persistir o telefone normalizado em formato internacional.
-- Usar essa normalização em:
-  - conexão da instância
-  - campanhas
-  - automações
-  - mensagens manuais
-  - logs
+5. Melhorar a UX do painel admin
+- Reescrever `src/pages/admin/WhatsAppApi.tsx` para virar uma tela simples e não técnica.
+- Estrutura sugerida:
+  - card de status da integração
+  - botão “Gerar QR” / “Atualizar status”
+  - área do QR
+  - instruções em linguagem simples
+  - mensagem clara quando a integração ainda não estiver preparada
+  - seção de automação por status visível apenas quando fizer sentido
+- Remover textos que sugerem que o cliente precisa entender instância, token, webhook ou arquitetura da API.
 
-7. Automações de status do pedido pela Z-API
-- Reaproveitar a configuração de `whatsapp_status_config` e a área de status no painel.
-- Trocar o comportamento atual de “sincronizar templates” por lógica compatível com Z-API:
-  - mensagens livres por status
-  - envio automático real pelo backend
-- Em `Orders.tsx`, quando o status mudar, o sistema deverá:
-  - montar a mensagem final
-  - enviar pela função Z-API
-  - registrar sucesso/erro em log
-  - opcionalmente refletir o resultado no histórico de conversas
+6. Bloqueios de segurança e operação
+- Manter o bloqueio já existente para envio manual, campanhas e automações enquanto `connected = false`.
+- Fortalecer esse bloqueio também na UX:
+  - botões desabilitados
+  - aviso simples explicando que o WhatsApp precisa estar conectado
+- Garantir que o backend continue validando conexão antes de enviar, para não depender só da interface.
 
-8. Campanhas/CRM pela Z-API
-- Manter a lógica de segmentação existente em `useCRM`.
-- Alterar a execução das campanhas/automações para disparar via backend, sem abrir abas.
-- Registrar por destinatário:
-  - tentativa
-  - sucesso
-  - falha
-  - mensagem enviada
-- Isso permitirá escala real de campanha e rastreio por restaurante.
+7. Revisar a permissão da rota admin de WhatsApp
+- Verificar se `/admin/whatsapp-api` deve continuar acessível para admin comum.
+- Se continuar, ela deve ser apenas uma tela de uso/conexão via QR, sem dados internos.
+- Se você preferir uma separação ainda mais rígida, a página admin pode virar só uma tela resumida de status, deixando configuração e manutenção exclusivamente no superadmin.
 
-9. Conversas e webhook
-- Adaptar o módulo de conversas para usar a Z-API como canal de saída real.
-- Planejar o webhook para:
-  - mensagens recebidas
-  - status de envio/entrega/leitura, se a Z-API expuser isso
-  - eventos de conexão/desconexão
-- Persistir mensagens inbound em `customer_messages` para alimentar a aba de conversas já existente.
+8. Corrigir a inconsistência de comunicação da integração
+- Hoje o hook e a UI ainda carregam conceitos antigos como:
+  - `publicConfig`
+  - `exchangeCode`
+  - “templates sincronizados”
+  - referências herdadas do fluxo antigo
+- Limpar esses resíduos para o produto não parecer “meio pronto”.
+- Deixar o texto do painel coerente com o modelo real da Z-API:
+  - conexão por QR
+  - credenciais preparadas internamente
+  - cliente só escaneia
+  - envio liberado apenas quando conectado
 
-10. Área superadministrativa
-- Criar uma visão interna para superadmin com:
-  - provedor ativo por restaurante
-  - status das instâncias
-  - últimos erros
-  - QR pendente / conectado
-  - trilha técnica mínima
-- Manter essa parte invisível para o dono do restaurante.
-- A aba “Estratégia WhatsApp” pode ser atualizada depois para refletir que a operação ativa passou a usar Z-API, mas isso fica separado da experiência do cliente.
+9. Tratar o caso “nada configurado ainda”
+- Implementar estado inicial explícito quando nenhum dado Z-API tiver sido cadastrado.
+- Em vez de mostrar campos técnicos vazios, o painel deve mostrar algo como:
+  - “Integração ainda não configurada”
+  - “Assim que a equipe preparar a conexão, você poderá gerar o QR aqui”
+- Isso evita sensação de erro e evita exposição de arquitetura interna.
 
-11. Ajustes de compatibilidade e migração
-- Preservar o hook `useWhatsAppIntegration`, mas refatorá-lo para um formato neutro de provedor.
-- Remover do admin dependências conceituais da Meta como:
-  - Embedded Signup
-  - templates oficiais
-  - app/config ids
-  - sincronização da Meta
-- Manter a arquitetura preparada para uma futura opção de provedor, conforme você pediu.
+10. Validar a experiência ponta a ponta
+- Conferir os cenários:
+  - restaurante sem integração preparada
+  - restaurante com credenciais cadastradas e aguardando QR
+  - QR gerado
+  - QR escaneado
+  - status conectado
+  - status com erro
+  - desconexão
+  - bloqueio de envio antes da conexão
+  - liberação completa após conexão
 
-12. Validação final
-- Verificar o fluxo completo:
-  - conectar por QR
-  - salvar integração por restaurante
-  - disparar mensagem manual
-  - disparar mensagem de status
-  - disparar automação/campanha
-  - enviar imagem por URL
-  - enviar imagem por upload
-  - receber webhook e atualizar histórico
-
-Se eu implementar esse plano, os principais arquivos envolvidos devem ser:
+Arquivos principais a ajustar
 - `src/pages/admin/WhatsAppApi.tsx`
 - `src/hooks/useWhatsAppIntegration.ts`
-- `src/pages/admin/Orders.tsx`
-- `src/components/admin/AutomationsTab.tsx`
-- `src/components/admin/ConversationsTab.tsx`
-- `src/components/ImageUpload.tsx` ou um componente derivado para mídia do WhatsApp
-- novas funções backend em `supabase/functions/...`
-- nova migration em `supabase/migrations/...`
+- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` ou nova tela superadmin específica para configuração operacional
+- `src/App.tsx` para rotas superadmin, se for criada nova página
+- `supabase/functions/whatsapp-direct-connect/index.ts`
+- `supabase/functions/whatsapp-connection-status/index.ts`
+- possivelmente `supabase/functions/whatsapp-disconnect/index.ts`
+- possivelmente migration se faltar campo para diferenciar “integração preparada pelo superadmin” vs “não configurada”
 
-Detalhes técnicos
-- Banco:
-  - migrar `whatsapp_integrations` para modelo provider-aware
-  - possivelmente ajustar `whatsapp_messages_log` para IDs/status genéricos do provedor
-  - manter RLS por `restaurant_id`
-- Segurança:
-  - credenciais Z-API por restaurante ficam no backend, nunca expostas na UI do restaurante
-  - chamadas de envio e conexão feitas só via backend autenticado
-- Upload de imagem:
-  - usar o bucket público já existente
-  - armazenar somente a URL pública final para envio
-- Compatibilidade futura:
-  - `provider` e abstração no hook evitam retrabalho se depois você quiser oferecer “Z-API” e “oficial” lado a lado
+Decisão funcional proposta
+- Você não vai cadastrar uma vez “para todos”.
+- O correto é cadastrar uma instância Z-API por restaurante no backend, porque cada restaurante usa o próprio número.
+- Depois disso, o cliente daquele restaurante não precisa preencher Instance ID, Client-Token nem Token.
+- O cliente só acessa a tela simplificada e escaneia o QR do próprio número quando necessário.
+
+Resultado esperado após a implementação
+- Superadmin configura a integração técnica.
+- Dono do restaurante nunca vê segredos nem campos internos.
+- Dono do restaurante só vê o fluxo operacional: gerar QR, escanear, aguardar conectar.
+- O sistema só libera mensagens e automações quando a conexão estiver ativa.
+- A experiência fica organizada, segura e compatível com o uso real da Z-API.

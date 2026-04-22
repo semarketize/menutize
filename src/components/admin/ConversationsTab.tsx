@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import {
   MessageCircle, Search, Send, Megaphone, Zap, Ticket, User,
   ArrowLeft, Eye, CalendarIcon, Filter, X,
@@ -85,6 +86,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
   const chatEndRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const qc = useQueryClient();
+  const { canSendMessages, connectionStatusLoading } = useWhatsAppIntegration();
 
   // Initialize notification sound
   useEffect(() => {
@@ -248,33 +250,31 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
   }, [selectedMessages.length]);
 
   const handleSendMessage = async () => {
+    if (!canSendMessages) {
+      toast.error("Conecte a Z-API para liberar o envio manual.");
+      return;
+    }
     if (!newMessage.trim() || !selectedPhone) return;
     const customer = customers.find(c => c.phone === selectedPhone);
     const resolvedMsg = customer ? replaceVariables(newMessage, customer) : newMessage;
 
-    // Save to DB
-    const { error } = await supabase.from("customer_messages").insert({
-      restaurant_id: restaurantId,
-      customer_phone: selectedPhone,
-      customer_name: customer?.name || null,
-      direction: "outbound",
-      message_text: resolvedMsg,
-      message_type: "manual",
-      status: "sent",
+    const { error } = await supabase.functions.invoke("whatsapp-send", {
+      body: {
+        restaurant_id: restaurantId,
+        to_phone: selectedPhone,
+        customer_name: customer?.name || null,
+        message: resolvedMsg,
+        message_type: "manual",
+      },
     });
     if (error) {
-      toast.error("Erro ao registrar mensagem");
+      toast.error("Erro ao enviar mensagem");
       return;
     }
 
-    // Open WhatsApp
-    const phone = selectedPhone.replace(/\D/g, "");
-    const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
-    window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(resolvedMsg)}`, "_blank");
-
     qc.invalidateQueries({ queryKey: ["crm-messages"] });
     setNewMessage("");
-    toast.success("Mensagem enviada e registrada");
+    toast.success("Mensagem enviada");
   };
 
   // Group messages by date
@@ -521,6 +521,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
                 <Textarea
                   value={newMessage}
                   onChange={e => setNewMessage(e.target.value)}
+                  disabled={!canSendMessages || connectionStatusLoading}
                   placeholder="Digite uma mensagem..."
                   className="min-h-[40px] max-h-[120px] text-sm resize-none"
                   rows={1}
@@ -534,12 +535,15 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
                 <Button
                   size="icon"
                   className="h-10 w-10 shrink-0"
-                  disabled={!newMessage.trim()}
+                  disabled={!newMessage.trim() || !canSendMessages || connectionStatusLoading}
                   onClick={handleSendMessage}
                 >
                   <Send className="h-4 w-4" />
                 </Button>
               </div>
+              {!canSendMessages && (
+                <p className="text-xs text-muted-foreground">Envio manual bloqueado até a integração Z-API ficar conectada.</p>
+              )}
             </div>
           </>
         ) : (

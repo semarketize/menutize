@@ -34,32 +34,6 @@ type Order = Tables<"orders">;
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
-function buildOrderDetailsForMessage(order: Order): { itemsText: string; totalText: string; addressText: string; locationLink: string } {
-  const items = (order.items as any[]) || [];
-  const itemsText = items.map((item: any) => `• ${item.quantity}x ${item.name}${item.selectedOptions ? " (" + Object.values(item.selectedOptions).flat().map((o: any) => typeof o === "string" ? o : o?.name || "").filter(Boolean).join(", ") + ")" : ""} — ${fmt(item.price * item.quantity)}`).join("\n");
-  const totalText = fmt(Number(order.total_amount));
-
-  let addressText = "";
-  if (order.order_type === "delivery") {
-    const parts = [order.delivery_street, order.delivery_number, order.delivery_complement, order.delivery_neighborhood].filter(Boolean);
-    if (parts.length > 0) {
-      addressText = `\n🏠 *Entrega:* ${parts.join(", ")}`;
-      if (order.delivery_cep) addressText += ` — CEP ${order.delivery_cep}`;
-    } else if (order.delivery_address) {
-      addressText = `\n🏠 *Entrega:* ${order.delivery_address}`;
-    }
-  }
-
-  // Google Maps link from address
-  let locationLink = "";
-  if (order.order_type === "delivery") {
-    const addr = [order.delivery_street, order.delivery_number, order.delivery_neighborhood, order.delivery_cep].filter(Boolean).join(", ");
-    if (addr) locationLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
-  }
-
-  return { itemsText, totalText, addressText, locationLink };
-}
-
 const withTimeout = <T,>(promise: Promise<T>, ms = 10000): Promise<T> =>
   Promise.race([
     promise,

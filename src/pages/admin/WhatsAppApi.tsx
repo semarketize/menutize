@@ -56,32 +56,17 @@ const STEP_LABELS: Record<WhatsAppConnectionStep, string> = {
 };
 
 export default function WhatsAppApi() {
-  const [embeddedConfig, setEmbeddedConfig] = useState<{ app_id: string; config_id: string; graph_version: string; origin: string } | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [monthlyUtilityConversations, setMonthlyUtilityConversations] = useState("900");
+  const [monthlyMarketingConversations, setMonthlyMarketingConversations] = useState("500");
   const [signupState, setSignupState] = useState<WhatsAppEmbeddedSignupState>(() => createInitialWhatsAppSignupState());
   const {
-    publicConfig, publicConfigLoading, publicConfigError,
     integration, integrationLoading,
     templates, templatesLoading,
     statusConfig,
     exchangeCode, disconnect, syncTemplates, upsertStatusConfig,
     isConnected,
   } = useWhatsAppIntegration();
-
-  const currentOrigin = typeof window !== "undefined" ? window.location.origin : "";
-  const expectedPreviewOrigin = "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app";
-  const expectedPublishedOrigin = "https://tasty-tables-now.lovable.app";
-  const isEditorOrigin = currentOrigin.includes("lovableproject.com");
-  const environmentLabel = useMemo(() => {
-    if (currentOrigin.includes("id-preview--")) return "Preview";
-    if (currentOrigin.includes("lovable.app")) return "Publicado";
-    if (isEditorOrigin) return "Editor";
-    return "Personalizado";
-  }, [currentOrigin, isEditorOrigin]);
-  const recommendedOrigins = useMemo(() => {
-    const defaults = [expectedPreviewOrigin, expectedPublishedOrigin];
-    return isEditorOrigin ? [...defaults, currentOrigin] : defaults;
-  }, [currentOrigin, isEditorOrigin]);
 
   const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/whatsapp-webhook`;
 
@@ -136,25 +121,89 @@ export default function WhatsAppApi() {
     },
   ];
 
+  const utilityConversations = Number(monthlyUtilityConversations) || 0;
+  const marketingConversations = Number(monthlyMarketingConversations) || 0;
+
+  const pricingAssumptions = {
+    officialUtility: 0.05,
+    officialMarketing: 0.4,
+    twilioUtility: 0.09,
+    twilioMarketing: 0.46,
+    zapiPlan: 99.99,
+  };
+
+  const simulationRows = [
+    {
+      provider: "API oficial",
+      tone: "success" as const,
+      riskLabel: "Baixo risco estrutural",
+      complianceLabel: "Operação dentro da política oficial",
+      setupLabel: "Mais lenta no começo",
+      monthlyEstimate:
+        utilityConversations * pricingAssumptions.officialUtility +
+        marketingConversations * pricingAssumptions.officialMarketing,
+      pricingNote: "Cobrança por conversa; valores aqui são referência conservadora para Brasil e podem variar por categoria e janela.",
+      riskReality:
+        "Se a conta estiver regular e os templates forem aprovados, o risco de banimento por usar o canal em si é baixo. O que ainda pode acontecer é bloqueio de qualidade ou limitação por reclamação, volume ruim ou conteúdo inadequado.",
+      ownership: "Sim, usando o número do próprio restaurante com vínculo oficial.",
+    },
+    {
+      provider: "Twilio",
+      tone: "default" as const,
+      riskLabel: "Baixo risco estrutural",
+      complianceLabel: "Oficial, com intermediação",
+      setupLabel: "Média",
+      monthlyEstimate:
+        utilityConversations * pricingAssumptions.twilioUtility +
+        marketingConversations * pricingAssumptions.twilioMarketing,
+      pricingNote: "Normalmente soma taxa do provedor + custo oficial da conversa; a vantagem é reduzir parte da complexidade de implantação.",
+      riskReality:
+        "O risco operacional fica próximo ao oficial porque continua sendo trilho aprovado. A diferença é custo maior e dependência do provedor para suporte, billing e algumas regras do canal.",
+      ownership: "Sim, em geral com número do restaurante, dependendo do onboarding aprovado no provedor.",
+    },
+    {
+      provider: "Z-API",
+      tone: "warning" as const,
+      riskLabel: "Risco moderado a alto",
+      complianceLabel: "Fora da política oficial",
+      setupLabel: "Rápida",
+      monthlyEstimate: pricingAssumptions.zapiPlan,
+      pricingNote: "Em geral cobra assinatura fixa por número/conexão. O barato pode sair caro se houver bloqueio, queda de sessão ou necessidade de trocar número.",
+      riskReality:
+        "Na prática, pode funcionar e muita operação usa no curto prazo. Mas o risco real não é teórico: existe chance de desconexão, exigência de novo pareamento, bloqueio temporário e até perda do número, principalmente se houver volume, automação promocional agressiva ou padrão de uso incomum.",
+      ownership: "Sim, com o número do restaurante, mas via sessão não oficial.",
+    },
+  ];
+
   const complianceComparison = [
     {
       provider: "API oficial",
       profile: "Mais segura para operação estável e escala",
-      banRisk: "Baixo",
+      banRisk: "Baixo, desde que a operação siga qualidade, opt-in e template aprovado",
       compliance: "Alta",
       ownership: "Número do próprio restaurante com vínculo oficial",
       setup: "Mais burocrático no início",
-      recommendation: "Recomendado para produto e operação recorrente",
+      recommendation: "Melhor rota para produto recorrente e menor chance de perder canal",
       tone: "success" as const,
     },
     {
+      provider: "Twilio",
+      profile: "Oficial com onboarding mais comercial e menos peso técnico próprio",
+      banRisk: "Baixo, próximo ao oficial",
+      compliance: "Alta",
+      ownership: "Em geral usa o número do próprio restaurante",
+      setup: "Intermediário",
+      recommendation: "Boa ponte se você quiser manter conformidade sem assumir toda a complexidade agora",
+      tone: "default" as const,
+    },
+    {
       provider: "Z-API",
-      profile: "Mais rápida para começar, mas com risco estrutural",
-      banRisk: "Alto",
+      profile: "Mais rápida para começar, mas com risco estrutural real",
+      banRisk: "Moderado a alto, dependendo do volume e do padrão de uso",
       compliance: "Baixa",
       ownership: "Também usa o número do restaurante, via sessão não-oficial",
       setup: "Mais rápido e simples",
-      recommendation: "Só faz sentido como ponte temporária, assumindo risco",
+      recommendation: "Faz sentido só como ponte consciente e temporária, aceitando possível retrabalho",
       tone: "warning" as const,
     },
   ];
@@ -353,7 +402,6 @@ export default function WhatsAppApi() {
                 <WhatsAppEmbeddedSignup
                   isConnecting={exchangeCode.isPending || syncTemplates.isPending}
                   onConnected={(vars) => exchangeCode.mutate(vars)}
-                  onConfigLoaded={setEmbeddedConfig}
                   onStateChange={setSignupState}
                 />
 
@@ -404,11 +452,35 @@ export default function WhatsAppApi() {
                 <div className="rounded-md border border-border/60 bg-muted/20 p-5 text-sm">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-primary" />
-                    <p className="font-medium text-foreground">Risco e conformidade antes de migrar</p>
+                    <p className="font-medium text-foreground">Comparativo real de risco, conformidade e custo</p>
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Sem alarmismo: se tudo for feito certo, o oficial e o Twilio tendem a operar com risco baixo; a Z-API pode funcionar bem no curto prazo, mas continua com risco estrutural maior porque roda fora da trilha oficial.
+                  </p>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label className="text-xs">Conversas utility/mês</Label>
+                      <Input
+                        value={monthlyUtilityConversations}
+                        onChange={(e) => setMonthlyUtilityConversations(e.target.value.replace(/\D/g, ""))}
+                        inputMode="numeric"
+                        className="mt-1"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Conversas marketing/mês</Label>
+                      <Input
+                        value={monthlyMarketingConversations}
+                        onChange={(e) => setMonthlyMarketingConversations(e.target.value.replace(/\D/g, ""))}
+                        inputMode="numeric"
+                        className="mt-1"
+                      />
+                    </div>
                   </div>
 
                   <div className="mt-4 space-y-3">
-                    {complianceComparison.map((item) => (
+                    {simulationRows.map((item) => (
                       <div key={item.provider} className="rounded-md border border-border/60 bg-background p-4">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-medium text-foreground">{item.provider}</p>
@@ -417,36 +489,37 @@ export default function WhatsAppApi() {
                               "border-transparent",
                               item.tone === "success" && "bg-success text-success-foreground",
                               item.tone === "warning" && "bg-warning text-foreground",
+                              item.tone === "default" && "bg-secondary text-secondary-foreground",
                             )}
                           >
-                            {item.tone === "success" ? "Mais aderente" : "Mais arriscada"}
+                            {item.riskLabel}
                           </Badge>
                         </div>
 
                         <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
                           <div>
-                            <p className="text-muted-foreground">Perfil</p>
-                            <p className="font-medium text-foreground">{item.profile}</p>
+                            <p className="text-muted-foreground">Conformidade</p>
+                            <p className="font-medium text-foreground">{item.complianceLabel}</p>
                           </div>
                           <div>
-                            <p className="text-muted-foreground">Risco de banimento/bloqueio</p>
-                            <p className="font-medium text-foreground">{item.banRisk}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Conformidade com a Meta</p>
-                            <p className="font-medium text-foreground">{item.compliance}</p>
+                            <p className="text-muted-foreground">Setup</p>
+                            <p className="font-medium text-foreground">{item.setupLabel}</p>
                           </div>
                           <div>
                             <p className="text-muted-foreground">Uso do número do restaurante</p>
                             <p className="font-medium text-foreground">{item.ownership}</p>
                           </div>
                           <div>
-                            <p className="text-muted-foreground">Dificuldade de setup</p>
-                            <p className="font-medium text-foreground">{item.setup}</p>
+                            <p className="text-muted-foreground">Estimativa mensal</p>
+                            <p className="font-medium text-foreground">~ R$ {item.monthlyEstimate.toFixed(2).replace(".", ",")}</p>
                           </div>
-                          <div>
-                            <p className="text-muted-foreground">Leitura prática</p>
-                            <p className="font-medium text-foreground">{item.recommendation}</p>
+                          <div className="sm:col-span-2">
+                            <p className="text-muted-foreground">Risco real</p>
+                            <p className="font-medium text-foreground">{item.riskReality}</p>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <p className="text-muted-foreground">Preço</p>
+                            <p className="font-medium text-foreground">{item.pricingNote}</p>
                           </div>
                         </div>
                       </div>
@@ -472,18 +545,18 @@ export default function WhatsAppApi() {
 
                   <div className="mt-4 rounded-md border border-border/60 bg-background p-4 text-xs text-muted-foreground">
                     <p>
-                      <strong className="text-foreground">Resumo honesto:</strong> Z-API pode encurtar bastante o tempo de entrada, mas não elimina o risco operacional. Se a ideia é vender isso para vários restaurantes com previsibilidade, conformidade e menor chance de perder número, a rota oficial continua sendo a mais segura.
+                      <strong className="text-foreground">Resumo honesto:</strong> se você precisa decidir hoje, a Twilio entra como meio-termo oficial com menos atrito operacional próprio e custo maior. A Z-API entrega velocidade, mas o risco real de sessão cair, reconectar ou sofrer bloqueio continua existindo mesmo com boa prática.
                     </p>
                   </div>
                 </div>
 
                 <div className="rounded-md border border-border/60 bg-muted/20 p-5 text-sm">
-                  <p className="font-medium text-foreground">Quanto custa</p>
+                  <p className="font-medium text-foreground">Como ler essa simulação</p>
                   <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-                    <li><strong>Grátis:</strong> 1.000 conversas iniciadas pelo cliente por mês</li>
-                    <li><strong>Utility:</strong> notificações de pedido costumam ser cobradas em torno de R$ 0,05 por conversa</li>
-                    <li><strong>Marketing:</strong> mensagens promocionais costumam custar em torno de R$ 0,40 por conversa</li>
-                    <li>A cobrança é feita direto pela Meta na conta do próprio restaurante</li>
+                    <li><strong>API oficial:</strong> melhor quando a prioridade é previsibilidade e menor chance de perder o canal.</li>
+                    <li><strong>Twilio:</strong> mantém trilha oficial, mas normalmente adiciona custo do provedor sobre o canal.</li>
+                    <li><strong>Z-API:</strong> o valor mensal parece simples, mas não embute custo de risco, suporte, troca de número ou interrupção operacional.</li>
+                    <li>Os valores servem para decisão comparativa e podem ser refinados depois com o volume real por restaurante.</li>
                   </ul>
                 </div>
               </div>
@@ -494,69 +567,18 @@ export default function WhatsAppApi() {
             <div className="rounded-md border border-border/60 bg-muted/20 p-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <p className="text-sm font-medium text-foreground">Diagnóstico avançado e checklist da Meta</p>
-                  <p className="text-xs text-muted-foreground">Use esta área quando precisar conferir domínio, config_id, webhook e o estado técnico da conexão.</p>
+                  <p className="text-sm font-medium text-foreground">Configurações avançadas</p>
+                  <p className="text-xs text-muted-foreground">Deixe isso recolhido na rotina. Aqui fica apenas o webhook para configuração avançada.</p>
                 </div>
                 <CollapsibleTrigger asChild>
                   <Button variant="outline" size="sm">
-                    {advancedOpen ? "Ocultar detalhes" : "Ver detalhes técnicos"}
+                    {advancedOpen ? "Ocultar avançado" : "Ver configurações avançadas"}
                     <ChevronDown className={cn("ml-2 h-4 w-4 transition-transform", advancedOpen && "rotate-180")} />
                   </Button>
                 </CollapsibleTrigger>
               </div>
 
               <CollapsibleContent className="space-y-4 pt-4">
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 text-xs">
-                  <div className="rounded-md border border-border/60 bg-background p-3">
-                    <div className="text-muted-foreground">Ambiente</div>
-                    <div className="font-medium text-foreground">{environmentLabel}</div>
-                  </div>
-                  <div className="rounded-md border border-border/60 bg-background p-3">
-                    <div className="text-muted-foreground">Origin atual</div>
-                    <div className="break-all font-mono text-foreground">{embeddedConfig?.origin || currentOrigin || "—"}</div>
-                  </div>
-                  <div className="rounded-md border border-border/60 bg-background p-3">
-                    <div className="text-muted-foreground">App ID em runtime</div>
-                    <div className="break-all font-mono text-foreground">{publicConfigLoading ? "Carregando..." : publicConfig?.app_id || "—"}</div>
-                  </div>
-                  <div className="rounded-md border border-border/60 bg-background p-3">
-                    <div className="text-muted-foreground">Config ID em runtime</div>
-                    <div className="break-all font-mono text-foreground">{publicConfigLoading ? "Carregando..." : publicConfig?.config_id || "—"}</div>
-                  </div>
-                  <div className="rounded-md border border-border/60 bg-background p-3">
-                    <div className="text-muted-foreground">Graph API</div>
-                    <div className="font-mono text-foreground">{publicConfigLoading ? "Carregando..." : publicConfig?.graph_version || "—"}</div>
-                  </div>
-                  <div className="rounded-md border border-border/60 bg-background p-3">
-                    <div className="text-muted-foreground">Estado do onboarding</div>
-                    <div className="font-medium text-foreground">{signupState.lastMetaEvent || signupState.status}</div>
-                  </div>
-                </div>
-
-                {publicConfigError && (
-                  <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-                    Falha ao carregar configuração pública: {publicConfigError}
-                  </div>
-                )}
-
-                {isEditorOrigin && (
-                  <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
-                    O teste atual está no domínio interno do editor. Se <span className="font-mono break-all">{currentOrigin}</span> não estiver liberado na Meta, o erro de JSSDK pode reaparecer mesmo com App ID e Config ID corretos.
-                  </div>
-                )}
-
-                <div className="rounded-md border border-border/60 bg-background p-4 text-xs text-muted-foreground space-y-2">
-                  <p><strong>Checklist Meta:</strong> habilite Client OAuth Login, Web OAuth Login e Login with the JavaScript SDK.</p>
-                  <p><strong>Allowed domains:</strong> cadastre cada origem abaixo exatamente como aparece, sem barra final:</p>
-                  <ul className="list-disc space-y-1 pl-4">
-                    {recommendedOrigins.map((origin) => (
-                      <li key={origin}><code className="rounded bg-muted px-1 py-0.5 break-all">{origin}</code></li>
-                    ))}
-                  </ul>
-                  <p><strong>Configuração:</strong> o <code className="rounded bg-muted px-1 py-0.5">config_id</code> precisa ser do tipo <code className="rounded bg-muted px-1 py-0.5">WhatsApp Embedded Signup</code>.</p>
-                  <p><strong>Importante:</strong> o restaurante precisa concluir o assistente oficial até a confirmação do número. Se parar no meio, o login acontece mas a conexão não fecha.</p>
-                </div>
-
                 <div className="rounded-md border border-border/60 bg-background p-4 text-xs space-y-3">
                   <p className="font-medium text-foreground">Webhook (avançado)</p>
                   <div>

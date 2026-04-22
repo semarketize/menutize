@@ -123,7 +123,7 @@ export default function WhatsAppApi() {
                     },
                     {
                       title: "2. Escolher o número",
-                      description: "No popup da Meta, ele seleciona ou cadastra o número do próprio negócio e autoriza o uso na plataforma.",
+                      description: "No assistente oficial da Meta, ele seleciona ou cadastra o número do próprio negócio, faz a verificação e autoriza o uso na plataforma.",
                     },
                     {
                       title: "3. Ativar e usar",
@@ -147,7 +147,13 @@ export default function WhatsAppApi() {
                   <p className="font-medium text-foreground">Como isso funciona na prática</p>
                   <p>O restaurante conecta o <strong>próprio número de WhatsApp Business</strong> dentro do popup oficial da Meta. Não precisa criar app novo e não é um QR code como nas APIs não-oficiais.</p>
                   <p>Na API oficial, o fluxo correto é: escolher a conta da empresa, selecionar ou cadastrar o número do negócio, concluir a autorização e só então a plataforma recebe o <span className="font-mono">WABA ID</span> e o <span className="font-mono">Phone Number ID</span> para ativar automações e conversas.</p>
-                  <p>Se o popup parar antes da etapa final, o login acontece, mas a conexão não é concluída — que é exatamente o erro que você acabou vendo.</p>
+                  <p>Se a Meta abrir uma nova aba em vez de popup, isso ainda faz parte do fluxo oficial. O importante é concluir o assistente até o fim; se parar antes da etapa final, o login acontece, mas a conexão não é concluída.</p>
+                </div>
+
+                <div className="rounded-lg border bg-muted/30 p-4 text-left text-xs text-muted-foreground space-y-2">
+                  <p className="font-medium text-foreground">Forma correta e recomendada</p>
+                  <p>A forma recomendada pela API oficial é exatamente o <strong>Embedded Signup da Meta</strong>. Ferramentas como Manychat e Kommo simplificam a experiência com uma interface mais guiada, mas o onboarding oficial continua sendo esse: autenticar, selecionar a empresa e conectar/verificar o número dentro da experiência da Meta.</p>
+                  <p>Ou seja: para deixar isso intuitivo, o caminho não é trocar o método de conexão, e sim <strong>guiar melhor o dono do restaurante</strong> durante esse assistente oficial e só mostrar sucesso quando o número realmente voltar conectado.</p>
                 </div>
 
                 <div className="rounded-lg border bg-muted/30 p-4 text-left space-y-3">

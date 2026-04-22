@@ -52,6 +52,7 @@ interface Props {
   customers: CRMCustomer[];
   replaceVariables: (template: string, customer: CRMCustomer) => string;
   onUnreadChange?: (count: number) => void;
+  embedded?: boolean;
 }
 
 interface Message {
@@ -75,7 +76,7 @@ interface Conversation {
   lastType: string;
 }
 
-export function ConversationsTab({ restaurantId, customers, replaceVariables, onUnreadChange }: Props) {
+export function ConversationsTab({ restaurantId, customers, replaceVariables, onUnreadChange, embedded = false }: Props) {
   const [search, setSearch] = useState("");
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
@@ -307,7 +308,10 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
   }
 
   return (
-    <div className="flex h-[calc(100vh-280px)] min-h-[500px] border rounded-lg overflow-hidden bg-background">
+    <div className={cn(
+      "flex min-h-[500px] overflow-hidden rounded-lg border bg-background",
+      embedded ? "h-[680px]" : "h-[calc(100vh-280px)]",
+    )}>
       {/* Conversation List */}
       <div className={`w-full md:w-80 lg:w-96 border-r flex flex-col shrink-0 ${selectedPhone ? "hidden md:flex" : "flex"}`}>
         <div className="p-3 border-b space-y-2">

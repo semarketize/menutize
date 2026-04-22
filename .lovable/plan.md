@@ -1,79 +1,66 @@
 
-Objetivo: corrigir a quebra de build da tela `/admin/whatsapp-api` e alinhar o fluxo de Embedded Signup com a implementação oficial da Meta para eliminar o erro persistente do JSSDK.
+Objetivo: encerrar a investigação do Embedded Signup e corrigir a causa real do erro “A opção JSSDK não está ativada”, priorizando o que está quebrando hoje antes de considerar trocar para Z-API.
 
-1. Limpar a página `src/pages/admin/WhatsAppApi.tsx`
-- Remover qualquer trecho legado de conexão manual que ainda referencie `directConnect`, `handleConnect`, `code`, `setCode`, `wabaId`, `setWabaId`, `phoneId`, `setPhoneId`, `Plug` e `ExternalLink`.
-- Manter apenas o fluxo atual com `<WhatsAppEmbeddedSignup isConnecting={exchangeCode.isPending} onConnected={(vars) => exchangeCode.mutate(vars)} />`.
-- Ajustar imports para conter somente os ícones e componentes realmente usados.
-- Se ainda existir UI antiga parcialmente mesclada, consolidar a página para o estado já compatível com o componente novo.
+Diagnóstico confirmado
+- O app que o frontend está usando em runtime não é o mesmo app que você configurou no painel da Meta.
+- Pelas evidências atuais:
+  - No painel da Meta anexado por você, a configuração está no app ID `836703908824082`.
+  - No runtime do projeto, a chamada `whatsapp-config` está retornando `app_id = 4382828092045838` e `config_id = 2484293558722988`.
+  - O popup de erro do Facebook também mostra `app_id=4382828092045838`.
+- Isso explica o erro: o JSSDK pode estar ativado no app `8367...`, mas quem está tentando abrir o login é o app `4382...`.
 
-2. Padronizar `src/components/admin/WhatsAppEmbeddedSignup.tsx` com o exemplo oficial da Meta
-- Inicializar o SDK com o formato oficial:
-  - `appId`
-  - `autoLogAppEvents: true`
-  - `xfbml: true`
-  - `version`
-- Simplificar a chamada `FB.login` para o payload documentado:
-  - `config_id`
-  - `response_type: "code"`
-  - `override_default_response_type: true`
-  - `extras: { setup: {} }`
-- Remover parâmetros extras não documentados (`featureType`, `sessionInfoVersion`) para evitar incompatibilidade.
-- Trocar a validação de origem do `postMessage` para `event.origin.endsWith("facebook.com")`, como na documentação.
-- Melhorar o tratamento de erro quando o popup não retorna `code`, quando faltam `waba_id`/`phone_number_id`, ou quando o usuário cancela.
+O que será feito
+1. Alinhar a configuração do backend com o app correto da Meta
+- Atualizar os secrets usados pela função `whatsapp-config` para que `META_APP_ID` e `META_WHATSAPP_CONFIG_ID` pertençam ao mesmo app da Meta.
+- Corrigir o valor do `META_APP_ID` para o app onde:
+  - o `config_id` foi criado;
+  - o “Login com o SDK do JavaScript” está ativado;
+  - os domínios permitidos foram cadastrados.
+- Validar também se o `META_APP_SECRET` pertence a esse mesmo app, para não quebrar a troca do `code` depois.
 
-3. Tornar o erro diagnosticável no frontend
-- Exibir feedback claro quando o SDK estiver carregado mas a Meta recusar a abertura do fluxo.
-- Adicionar logs diagnósticos temporários do tipo:
-  - origem atual da página
-  - `app_id`
-  - `config_id`
-  - retorno bruto do `FB.login` sem expor tokens
-- Mostrar um aviso na tela quando o problema for claramente de configuração externa, em vez de parecer erro interno do app.
+2. Endurecer a checagem no código para impedir esse tipo de divergência silenciosa
+- Ajustar o fluxo para exibir, na própria tela `/admin/whatsapp-api`, um bloco de diagnóstico com:
+  - `origin` atual
+  - `app_id` em uso
+  - `config_id` em uso
+  - ambiente atual (preview/publicado)
+- Deixar explícito quando há inconsistência entre configuração carregada e configuração esperada, para evitar nova depuração “no escuro”.
 
-4. Ajustar a checagem da configuração externa exigida pela Meta
-- Validar o app em `Facebook Login for Business > Settings > Client OAuth settings` com todos estes toggles em `Yes`:
-  - Client OAuth login
-  - Web OAuth login
-  - Enforce HTTPS
-  - Embedded Browser OAuth Login
-  - Use Strict Mode for Redirect URIs
-  - Login with the JavaScript SDK
-- Corrigir `Allowed domains for the JavaScript SDK` para usar origem/domínio, não rota com `/admin/whatsapp-api`.
-  Exemplo:
-  - `https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app`
-  - `https://tasty-tables-now.lovable.app`
-- Manter `Valid OAuth Redirect URIs` com as URLs exatas usadas no fluxo, incluindo preview e produção.
-- Confirmar que o `config_id` foi criado em `Facebook Login for Business > Configurations` com a variação `WhatsApp Embedded Signup` e não em outro tipo de configuração.
-- Se necessário, recriar a configuração a partir do template oficial “WhatsApp Embedded Signup Configuration With 60 Expiration Token”.
+3. Melhorar a UX de erro do Embedded Signup
+- Refinar `src/components/admin/WhatsAppEmbeddedSignup.tsx` para distinguir claramente:
+  - erro de app/configuração Meta;
+  - cancelamento do usuário;
+  - falta de `waba_id`/`phone_number_id`;
+  - erro posterior na troca do `code`.
+- Manter logs diagnósticos sem expor token.
 
-5. Reduzir ambiguidade entre código e backend
-- Revisar `src/hooks/useWhatsAppIntegration.ts` e decidir um único caminho:
-  - ou manter `directConnect` apenas como utilitário não usado,
-  - ou removê-lo do retorno do hook para evitar confusão futura.
-- Não são necessárias mudanças de schema nem de RLS para este ajuste.
-- `supabase/functions/whatsapp-config/index.ts` e `supabase/config.toml` já estão coerentes com uma função pública; apenas confirmar que continuam inalterados.
+4. Validar preview e publicado separadamente
+- Testar a conexão com o app corrigido nos dois ambientes:
+  - Preview URL
+  - Published URL
+- Se o publicado funcionar e o preview continuar falhando, tratar o preview como discrepância de ambiente de desenvolvimento e não mexer novamente no fluxo OAuth.
 
-6. Validação final
-- Recompilar para confirmar que os erros TypeScript da página desapareceram.
-- Testar o botão em:
-  - preview
-  - URL publicada
-- Confirmar o fluxo completo:
-  1. abrir popup da Meta
-  2. concluir seleção da conta/número
-  3. receber `code`, `waba_id` e `phone_number_id`
-  4. executar `whatsapp-exchange-code`
-  5. exibir badge “Conectado”
+5. Fechar a validação end-to-end
+- Confirmar a sequência completa:
+  1. abrir popup da Meta sem erro de JSSDK;
+  2. escolher conta/Business/telefone;
+  3. receber `code`, `waba_id` e `phone_number_id`;
+  4. executar `whatsapp-exchange-code`;
+  5. salvar a integração;
+  6. exibir status “Conectado”.
 
-Detalhes técnicos
-- Arquivos principais:
-  - `src/pages/admin/WhatsAppApi.tsx`
-  - `src/components/admin/WhatsAppEmbeddedSignup.tsx`
-  - `src/hooks/useWhatsAppIntegration.ts`
-- Sem mudanças em banco de dados.
-- Sem mudanças no cliente gerado de backend.
-- O foco é:
-  - limpeza de código legado que está quebrando o build
-  - aderência estrita ao fluxo oficial da Meta
-  - diagnóstico claro do erro externo do JSSDK
+Arquivos e áreas afetadas
+- `supabase/functions/whatsapp-config/index.ts` — manter a função, mas validar os secrets corretos por trás dela
+- `supabase/functions/whatsapp-exchange-code/index.ts` — conferir coerência entre `APP_ID`, `APP_SECRET` e o app real da Meta
+- `src/components/admin/WhatsAppEmbeddedSignup.tsx` — melhorar diagnóstico e mensagens
+- `src/pages/admin/WhatsAppApi.tsx` — adicionar painel de diagnóstico visível para suporte
+
+Sem mudanças necessárias
+- Sem alteração de banco de dados
+- Sem mudança de schema ou RLS
+- Sem trocar a arquitetura para Z-API neste momento, porque já existe uma causa concreta identificada para o erro atual
+
+Resultado esperado
+- O botão “Conectar com Facebook” passará a abrir o Embedded Signup com o app Meta correto.
+- O restaurante conseguirá selecionar o número do WhatsApp Business e concluir a conexão direto pelo painel.
+- Caso reste algum problema, ele ficará diagnosticável na interface com os IDs reais em uso, sem depender só de prints externos.

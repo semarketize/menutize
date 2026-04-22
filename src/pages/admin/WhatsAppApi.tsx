@@ -304,6 +304,16 @@ export default function WhatsAppApi() {
                 <p className="mt-2 text-sm text-muted-foreground">
                   Clique em <strong className="text-foreground">Gerar QR</strong> para iniciar a conexão do número do restaurante.
                 </p>
+
+                <div className="mt-5 flex justify-center">
+                  <Button
+                    onClick={() => generateQr.mutate()}
+                    disabled={generateQr.isPending || !integrationConfigured}
+                  >
+                    {generateQr.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
+                    Gerar QR
+                  </Button>
+                </div>
               </div>
             )}
           </CardContent>

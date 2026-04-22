@@ -215,11 +215,13 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
         if (payload?.type !== "WA_EMBEDDED_SIGNUP") return;
 
         const eventName = String(payload?.event || "UNKNOWN");
+        const isFinishEvent = eventName === "FINISH" || eventName === "FINISH_GRANT_ONLY_API_ACCESS";
         const wabaId = payload?.data?.waba_id || payload?.data?.wabaId || payload?.sessionInfo?.waba_id || payload?.sessionInfo?.wabaId;
         const phoneNumberId =
           payload?.data?.phone_number_id ||
           payload?.data?.phoneNumberId ||
           payload?.data?.phone_number_id_list?.[0] ||
+          payload?.data?.phone_number?.id ||
           payload?.sessionInfo?.phone_number_id ||
           payload?.sessionInfo?.phoneNumberId;
 
@@ -241,7 +243,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
         const hasWaba = Boolean(sessionDataRef.current.waba_id);
         const hasPhone = Boolean(sessionDataRef.current.phone_number_id);
 
-        if (eventName === "FINISH") {
+        if (isFinishEvent) {
           updateFlowState(hasWaba && hasPhone ? "number_selected" : "awaiting_number", "number", {
             completedSteps: uniqueSteps([
               ensureStep("prepare"),
@@ -249,11 +251,13 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
               ...(hasWaba && hasPhone ? [ensureStep("number")] : []),
             ]),
             helperMessage: hasWaba && hasPhone
-              ? "Número selecionado. Agora estamos finalizando a conexão com a plataforma."
+              ? eventName === "FINISH_GRANT_ONLY_API_ACCESS"
+                ? "Coexistência concluída na Meta. Agora estamos finalizando o vínculo oficial do número com a plataforma."
+                : "Número selecionado. Agora estamos finalizando a conexão com a plataforma."
               : "A autenticação foi concluída, mas a Meta ainda não devolveu os dados finais do número.",
             diagnosticMessage: hasWaba && hasPhone
               ? null
-              : "Volte para a janela ou aba da Meta e finalize a etapa em que o número é escolhido, verificado e confirmado.",
+              : "Volte para a janela ou aba da Meta e finalize a etapa em que o número é escolhido, verificado e confirmado. Em coexistência, confirme também o vínculo do número que já está no WhatsApp Business.",
             lastMetaEvent: eventName,
             hasWabaId: hasWaba,
             hasPhoneNumberId: hasPhone,
@@ -283,7 +287,7 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
           completedSteps: uniqueSteps(["prepare", ...(pendingAuthRef.current?.code ? [ensureStep("login")] : [])]),
           helperMessage: hasWaba || hasPhone
             ? "A Meta já começou a preparar o número. Continue até a confirmação final no assistente oficial."
-            : "Sua conta foi autenticada. Agora escolha ou cadastre o número do restaurante dentro do assistente oficial.",
+            : "Sua conta foi autenticada. Agora escolha ou cadastre o número do restaurante dentro do assistente oficial. Se for coexistência, siga até o vínculo final do número que já está no WhatsApp Business.",
           diagnosticMessage: null,
           lastMetaEvent: eventName,
           hasWabaId: hasWaba,

@@ -150,10 +150,13 @@ Deno.serve(async (req) => {
 
     const resolvedPhone: PhoneMetadata | null = matchedPhone || (phoneRes.ok ? phoneJson : null);
     const phoneReady = Boolean(resolvedPhone?.display_phone_number);
+    const isCoexistenceFlow = tokenJson?.granular_scopes?.some?.((scope: { scope?: string }) => scope?.scope === "whatsapp_business_messaging") || false;
 
     if (!wabaPhonesRes.ok || !phoneReady) {
       const message = !phoneReady
-        ? "A conta foi autenticada, mas a Meta ainda não finalizou a seleção ou a verificação do número. Volte para o assistente oficial e conclua a etapa do número até a confirmação final."
+        ? isCoexistenceFlow
+          ? "A conta foi autenticada, mas a Meta ainda não finalizou o vínculo do número em coexistência. Volte para o assistente oficial e conclua a seleção, a verificação e a confirmação final do número que já está no WhatsApp Business."
+          : "A conta foi autenticada, mas a Meta ainda não finalizou a seleção ou a verificação do número. Volte para o assistente oficial e conclua a etapa do número até a confirmação final."
         : "Não foi possível confirmar o número selecionado dentro da conta do WhatsApp Business.";
 
       const upsertError = await upsertIntegrationState(
@@ -172,6 +175,7 @@ Deno.serve(async (req) => {
       }
 
       console.warn("Phone number not ready", {
+        isCoexistenceFlow,
         phoneJson,
         wabaPhonesJson,
       });
@@ -180,6 +184,7 @@ Deno.serve(async (req) => {
         error: "phone_number_not_ready",
         message,
         details: {
+          is_coexistence_flow: isCoexistenceFlow,
           phone_lookup: phoneJson,
           waba_phone_numbers: wabaPhonesJson,
         },

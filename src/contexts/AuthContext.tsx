@@ -7,6 +7,9 @@ interface AuthContextType {
   user: User | null;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  hasRestaurant: boolean;
+  needsOnboarding: boolean;
+  requiresPasswordSetup: boolean;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName: string) => Promise<void>;
@@ -22,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [hasRestaurant, setHasRestaurant] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authInitialized, setAuthInitialized] = useState(false);
   const roleUserIdRef = useRef<string | null>(null);
@@ -30,6 +34,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(newSession);
     setUser(newSession?.user ?? null);
   }, []);
+
+  const requiresPasswordSetup = !!user?.user_metadata?.requires_password_setup;
+  const needsOnboarding = !!user && isAdmin && !hasRestaurant;
 
   useEffect(() => {
     let isMounted = true;
@@ -71,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         roleUserIdRef.current = null;
         setIsAdmin(false);
         setIsSuperAdmin(false);
+        setHasRestaurant(false);
         setLoading(false);
         return;
       }
@@ -87,13 +95,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (cancelled) return;
 
-        setIsAdmin(!!adminRes.data);
-        setIsSuperAdmin(!!superRes.data);
+        const nextIsAdmin = !!adminRes.data;
+        const nextIsSuperAdmin = !!superRes.data;
+
+        setIsAdmin(nextIsAdmin);
+        setIsSuperAdmin(nextIsSuperAdmin);
+
+        if (nextIsAdmin) {
+          const { data: restaurant, error: restaurantError } = await supabase
+            .from("restaurants")
+            .select("id")
+            .eq("owner_id", currentUserId)
+            .maybeSingle();
+
+          if (cancelled) return;
+
+          if (restaurantError) {
+            setHasRestaurant(false);
+          } else {
+            setHasRestaurant(!!restaurant?.id);
+          }
+        } else {
+          setHasRestaurant(false);
+        }
       } catch {
         if (cancelled) return;
 
         setIsAdmin(false);
         setIsSuperAdmin(false);
+        setHasRestaurant(false);
       } finally {
         if (cancelled) return;
 
@@ -128,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, isAdmin, isSuperAdmin, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, user, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

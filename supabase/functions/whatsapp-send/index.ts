@@ -13,12 +13,12 @@ function normalizePhone(input: string) {
 }
 
 async function getAuthedUser(req: Request) {
-  const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-  const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return null;
 
-  const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+  const userClient = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authHeader } },
   });
 
@@ -45,16 +45,16 @@ async function sendViaZApi(integration: any, body: { to_phone: string; message?:
     body: JSON.stringify(payload),
   });
   const json = await response.json().catch(() => ({}));
-  return { response, json, phone, endpoint, payload };
+  return { response, json, phone };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-    const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const admin = createClient(supabaseUrl, serviceKey);
 
     const user = await getAuthedUser(req);
     if (!user) {
@@ -74,8 +74,12 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data: rest } = await admin.from("restaurants").select("id,owner_id").eq("id", restaurant_id).maybeSingle();
-    if (!rest || rest.owner_id !== user.id) {
+    const [{ data: rest }, { data: isSuperAdmin }] = await Promise.all([
+      admin.from("restaurants").select("id,owner_id").eq("id", restaurant_id).maybeSingle(),
+      admin.rpc("has_role", { _user_id: user.id, _role: "super_admin" }),
+    ]);
+
+    if (!rest || (rest.owner_id !== user.id && !isSuperAdmin)) {
       return new Response(JSON.stringify({ error: "forbidden" }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -89,7 +93,14 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (!integration || integration.provider !== "zapi" || !integration.provider_instance_id || !integration.provider_token || !integration.provider_client_token) {
-      return new Response(JSON.stringify({ error: "not_connected", message: "Conecte a Z-API antes de enviar mensagens." }), {
+      return new Response(JSON.stringify({ error: "not_connected", message: "A integração ainda não foi preparada pela equipe." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (integration.connection_status !== "connected" || integration.status !== "connected") {
+      return new Response(JSON.stringify({ error: "not_connected", message: "Conecte o WhatsApp antes de enviar mensagens." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

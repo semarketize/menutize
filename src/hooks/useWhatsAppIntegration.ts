@@ -18,20 +18,6 @@ export function useWhatsAppIntegration() {
   const qc = useQueryClient();
   const restaurantId = restaurant?.id;
 
-  const publicConfig = useQuery({
-    queryKey: ["whatsapp-public-config"],
-    enabled: !!user && !loading,
-    queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("whatsapp-config", { body: {} });
-      if (error) throw error;
-      return {
-        app_id: data?.app_id || "",
-        config_id: data?.config_id || "",
-        graph_version: data?.graph_version || "v25.0",
-      };
-    },
-  });
-
   const integration = useQuery({
     queryKey: ["whatsapp-integration", restaurantId],
     enabled: !!user && !loading && !!restaurantId,
@@ -51,6 +37,7 @@ export function useWhatsAppIntegration() {
     enabled: !!user && !loading && !!restaurantId,
     refetchInterval: (query) => {
       const state = query.state.data as any;
+      if (state?.connection_status === "not_configured") return 30000;
       return state?.connected ? 15000 : 5000;
     },
     queryFn: async () => {
@@ -89,53 +76,23 @@ export function useWhatsAppIntegration() {
     },
   });
 
-  const syncTemplates = useMutation({
+  const generateQr = useMutation({
     mutationFn: async () => {
-      if (!connectionStatus.data?.connected) {
-        throw new Error("Conecte a Z-API antes de liberar automações e envios.");
-      }
-      const { data, error } = await supabase.functions.invoke("whatsapp-sync-templates", {
+      const { data, error } = await supabase.functions.invoke("whatsapp-direct-connect", {
         body: { restaurant_id: restaurantId },
       });
       if (error) throw error;
       if ((data as any)?.error) {
-        throw new Error(getFunctionErrorMessage(data, "Falha ao sincronizar templates."));
+        throw new Error(getFunctionErrorMessage(data, "Não foi possível gerar o QR da Z-API."));
       }
       return data;
     },
     onSuccess: async (data: any) => {
-      toast.success(`${data?.synced ?? 0} templates sincronizados`);
-      await qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] });
+      toast.success(data?.connection_status === "connected" ? "WhatsApp conectado." : "QR atualizado para leitura.");
       await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
       await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
     },
-    onError: (error: any) => toast.error("Erro ao sincronizar: " + (error?.message || "")),
-  });
-
-  const exchangeCode = useMutation({
-    mutationFn: async (vars: { code: string; waba_id: string; phone_number_id: string }) => {
-      const { data, error } = await supabase.functions.invoke("whatsapp-exchange-code", {
-        body: { restaurant_id: restaurantId, ...vars },
-      });
-      if (error) throw error;
-      if ((data as any)?.error) {
-        throw new Error(getFunctionErrorMessage(data, "Não foi possível concluir a conexão do número."));
-      }
-      return data;
-    },
-    onSuccess: async () => {
-      toast.success("WhatsApp conectado!");
-      await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
-      try {
-        await syncTemplates.mutateAsync();
-      } catch {
-        toast.warning("O número foi conectado, mas a sincronização inicial dos templates precisará ser feita novamente.");
-      }
-    },
-    onError: (error: any) => {
-      toast.error("Falha ao conectar: " + (error?.message || "tente novamente"));
-      qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
-    },
+    onError: (error: any) => toast.error("Erro ao gerar QR: " + (error?.message || "")),
   });
 
   const disconnect = useMutation({
@@ -144,6 +101,9 @@ export function useWhatsAppIntegration() {
         body: { restaurant_id: restaurantId },
       });
       if (error) throw error;
+      if ((data as any)?.error) {
+        throw new Error(getFunctionErrorMessage(data, "Não foi possível desconectar o WhatsApp."));
+      }
       return data;
     },
     onSuccess: async () => {
@@ -152,25 +112,7 @@ export function useWhatsAppIntegration() {
       await qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] });
       await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
     },
-  });
-
-  const generateQr = useMutation({
-    mutationFn: async (vars: { instance_id: string; client_token: string; token: string; connected_phone?: string | null; country_code?: string | null; area_code?: string | null; local_number?: string | null }) => {
-      const { data, error } = await supabase.functions.invoke("whatsapp-direct-connect", {
-        body: { restaurant_id: restaurantId, ...vars },
-      });
-      if (error) throw error;
-      if ((data as any)?.error) {
-        throw new Error(getFunctionErrorMessage(data, "Não foi possível gerar o QR da Z-API."));
-      }
-      return data;
-    },
-    onSuccess: async () => {
-      toast.success("QR da Z-API atualizado.");
-      await qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] });
-      await qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] });
-    },
-    onError: (error: any) => toast.error("Erro ao gerar QR: " + (error?.message || "")),
+    onError: (error: any) => toast.error("Erro ao desconectar: " + (error?.message || "")),
   });
 
   const upsertStatusConfig = useMutation({
@@ -209,22 +151,25 @@ export function useWhatsAppIntegration() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["whatsapp-status-config", restaurantId] }),
   });
 
+  const resolvedIntegration = connectionStatus.data?.integration ?? integration.data ?? null;
+  const integrationConfigured = !!(
+    resolvedIntegration?.provider_instance_id &&
+    resolvedIntegration?.provider_client_token &&
+    resolvedIntegration?.provider_token
+  );
+
   return {
-    integration: connectionStatus.data?.integration ?? integration.data,
+    integration: resolvedIntegration,
     integrationLoading: integration.isLoading,
-    publicConfig: publicConfig.data ?? null,
-    publicConfigLoading: publicConfig.isLoading,
-    publicConfigError: publicConfig.error ? String(publicConfig.error) : null,
+    integrationConfigured,
     templates: templates.data || [],
     templatesLoading: templates.isLoading,
     statusConfig: statusConfig.data || [],
     connectionStatus: connectionStatus.data ?? null,
     connectionStatusLoading: connectionStatus.isLoading,
     connectionStatusRefreshing: connectionStatus.isFetching,
-    exchangeCode,
     generateQr,
     disconnect,
-    syncTemplates,
     upsertStatusConfig,
     refreshConnectionStatus: connectionStatus.refetch,
     canSendMessages: !!connectionStatus.data?.can_send_messages,

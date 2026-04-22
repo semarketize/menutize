@@ -325,7 +325,7 @@ export function useWhatsAppIntegration() {
     refreshConnectionStatus: connectionStatus.refetch,
     infoMessage: connectionStatus.data?.info_message ?? null,
     canSendMessages: normalizedConnected,
-    canUseAutomation: normalizedConnected && webhookReady,
+    canUseAutomation: normalizedConnected,
     isConnected: normalizedConnected,
     isWaitingQr,
     hasQrCode,

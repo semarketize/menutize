@@ -798,7 +798,7 @@ export default function SuperWhatsAppAnalysis() {
                       <TableCell>{integration.provider || "zapi"}</TableCell>
                       <TableCell><Badge variant={integration.configured ? "default" : "secondary"}>{integration.configured ? "Sim" : "Não"}</Badge></TableCell>
                       <TableCell><Badge variant={integration.connection_status === "connected" ? "default" : "secondary"}>{integration.connection_status || "—"}</Badge></TableCell>
-                      <TableCell>{integration.display_phone_number || integration.connected_phone || "—"}</TableCell>
+                      <TableCell>{integration.connection_status === "connected" ? integration.display_phone_number || integration.connected_phone || "—" : "Ainda não validado"}</TableCell>
                       <TableCell>{formatDateTime(integration.last_status_at)}</TableCell>
                       <TableCell>{formatDateTime(integration.last_synced_at)}</TableCell>
                       <TableCell className="max-w-[220px] whitespace-normal text-sm text-muted-foreground">{integration.last_error || "—"}</TableCell>

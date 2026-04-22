@@ -1,95 +1,115 @@
 
-Objetivo: fazer a criação de usuário no painel de Super Admin voltar a funcionar de forma confiável, corrigindo o erro de chamada da Edge Function e endurecendo o contrato de autenticação/CORS do fluxo.
+Objetivo: corrigir o fluxo de usuários criados pelo Super Admin para que eles consigam entrar no painel corretamente, definir a própria senha no primeiro acesso e seguir para o onboarding do restaurante, sem cair na home nem ficar presos no pisca-pisca entre rotas.
 
-1. Corrigir a causa raiz da falha da Edge Function
-- Ajustar `supabase/functions/admin-users/index.ts` porque o erro reportado no front é “Failed to send a request to the Edge Function”, o que indica falha antes mesmo do backend responder normalmente.
-- Hoje a função usa uma allowlist rígida de origens:
-  - `https://tasty-tables-now.lovable.app`
-  - `https://id-preview--...lovable.app`
-  - `http://localhost:8080`
-- O preview atual está rodando em domínio `*.lovableproject.com`, que não está na lista, então a chamada do navegador pode falhar por CORS.
-- Reescrever o CORS para aceitar corretamente os domínios ativos do projeto e incluir os headers em todas as respostas, inclusive erros e preflight.
+1. Corrigir a causa raiz do bloqueio de acesso
+- Hoje o usuário criado pelo Super Admin entra autenticado, mas não recebe automaticamente o contexto necessário para usar o painel:
+  - não fica com role operacional compatível com `/admin`
+  - não tem restaurante associado
+  - o app usa `isAdmin` + `restaurants.owner_id = auth.uid()` para liberar quase todo o admin
+- Isso faz o login “dar certo”, mas o usuário ser redirecionado para `/` e o botão “Painel Admin” não conseguir avançar.
 
-2. Padronizar CORS do jeito mais seguro e estável
-- Substituir a implementação manual frágil por um contrato consistente na função:
-  - tratar `OPTIONS` explicitamente
-  - devolver `Access-Control-Allow-Origin` para os domínios válidos do ambiente atual
-  - garantir `Access-Control-Allow-Headers` compatível com o `supabase.functions.invoke()`
-- Se o projeto continuar usando allowlist, incluir também:
-  - domínio preview atual `*.lovableproject.com`
-  - possíveis variantes de preview/publicação realmente usadas no projeto
-- Alternativa preferencial: centralizar um helper de CORS no próprio arquivo da função para evitar divergência entre sucesso/erro.
+2. Ajustar o provisioning do usuário criado pelo Super Admin
+- Atualizar `supabase/functions/admin-users/index.ts` para que a ação `create` prepare corretamente o novo acesso.
+- Como você definiu o comportamento desejado:
+  - criar a conta
+  - permitir que a pessoa escolha a senha definitiva
+  - depois levar para o onboarding do sistema/restaurante
+- O fluxo de criação deve passar a:
+  - criar o usuário com email
+  - garantir que o perfil exista
+  - atribuir role `admin` no `user_roles`
+  - marcar o usuário como “precisa concluir onboarding / primeira senha” via metadado seguro no próprio auth user ou campo derivado já disponível no fluxo
+- Não criar restaurante automaticamente, para respeitar seu requisito.
 
-3. Endurecer autenticação e validação da função
-- Manter o padrão de dois clients:
-  - client com contexto do usuário para validar sessão/role
-  - client service role para operações administrativas
-- Melhorar `verifySuperAdmin()` para retornar erro claro quando:
-  - header `Authorization` estiver ausente
-  - token não puder ser validado
-  - usuário não tiver role `super_admin`
-- Validar body do `POST` antes de executar a ação:
-  - `action`
-  - `email`
-  - `password`
-  - `full_name`
-  - `user_id`
-- Isso evita 500 genérico quando o problema for payload inválido.
+3. Implementar fluxo de primeiro acesso
+- Ajustar o login/redirect no frontend para distinguir:
+  - admin com restaurante já configurado → vai para `/admin`
+  - admin sem restaurante → vai para onboarding/configuração inicial
+  - usuário sem papel administrativo → continua fora do painel
+- O ponto ideal é centralizar essa regra no `AuthContext` + rotas protegidas, para evitar decisões diferentes em cada página.
 
-4. Melhorar robustez da ação de criação de usuário
-- Revisar o bloco `action === "create"` em `supabase/functions/admin-users/index.ts`.
-- Garantir resposta semântica para cenários comuns:
-  - email já existe
-  - senha inválida
-  - erro de configuração do backend
-  - erro inesperado do provider de autenticação
-- Retornar payload claro como:
-  - `success`
-  - `error`
-  - `message`
-- Assim o frontend deixa de exibir erro genérico de transporte quando houver erro funcional real.
+4. Corrigir a decisão de redirecionamento da home e do login
+- Atualizar `src/pages/Auth.tsx` e `src/pages/Index.tsx`.
+- Hoje:
+  - `Auth.tsx` manda para `/admin` só se `isAdmin === true`
+  - `Index.tsx` só aponta o botão para `/admin` quando `user && isAdmin`
+- Depois da correção, a navegação deve considerar também “admin em onboarding”.
+- Resultado esperado:
+  - se o usuário já é admin, o botão “Painel Admin” nunca deve mandar de volta para `/auth`
+  - se falta restaurante, deve abrir o fluxo de onboarding em vez da home pública
 
-5. Melhorar feedback do frontend no Super Admin
-- Ajustar `src/pages/superadmin/SuperUsers.tsx` para tratar melhor respostas da função:
-  - diferenciar erro de rede/CORS de erro de negócio
-  - mostrar mensagem legível para “email já cadastrado”, “sem permissão”, “sessão expirada” etc.
-- Após sucesso:
-  - fechar modal
-  - limpar campos
-  - invalidar `["super-users"]`
-- Em falha:
-  - preservar os dados digitados
-  - manter loading consistente
-  - exibir mensagem retornada pela função quando disponível
+5. Corrigir a proteção do layout admin para o caso “admin sem restaurante”
+- `src/components/AdminLayout.tsx` hoje protege apenas por `user` + `isAdmin`.
+- Isso precisa continuar, mas com tratamento explícito para:
+  - admin sem restaurante cadastrado
+  - admin em primeira configuração
+- Em vez de deixar a UI falhar silenciosamente ou parecer “sem acesso”, o layout deve carregar o onboarding/Configurações iniciais como estado válido do painel.
 
-6. Corrigir o warning secundário do modal em `/superadmin/users`
-- Há um warning no console: “Function components cannot be given refs” envolvendo `DialogFooter`.
-- Revisar `src/pages/superadmin/SuperUsers.tsx` e o uso dos componentes de `Dialog`/`AlertDialog` para identificar se algum componente customizado está sendo passado onde o Radix espera elemento com ref.
-- Isso não parece ser a causa direta da falha da Edge Function, mas vale corrigir no mesmo fluxo porque afeta a estabilidade da tela de usuários.
+6. Ajustar os hooks dependentes de restaurante
+- `src/hooks/useRestaurant.ts` hoje busca restaurante por `owner_id = user.id` e retorna `null` quando não existe.
+- Isso é esperado para o primeiro acesso, mas hoje o restante da UI não trata esse caso como jornada oficial.
+- O plano é padronizar:
+  - `restaurant = null` + `isAdmin = true` = estado de onboarding
+  - queries protegidas continuam habilitadas apenas com auth pronta
+  - componentes como `AdminSidebar` e cabeçalho devem suportar ausência temporária de restaurante sem quebrar a navegação
 
-7. Verificação após implementação
-- Testar criação de usuário pelo painel `/superadmin/users`.
+7. Implementar definição de senha definitiva
+- Adicionar um fluxo claro de “primeiro acesso / definir senha”.
+- Como você quer que a senha criada pelo Super Admin seja temporária, o usuário precisa ser levado a redefinir a própria senha logo no início.
+- Implementação proposta:
+  - ao criar usuário pelo Super Admin, disparar fluxo de recuperação/definição de senha ou marcar necessidade de troca no primeiro login
+  - no frontend, interceptar esse estado e enviar o usuário para a tela adequada antes do uso normal do painel
+- Isso evita que a senha temporária vire senha permanente.
+
+8. Garantir compatibilidade com o onboarding existente
+- Reaproveitar `src/components/admin/Onboarding.tsx` e o fluxo já usado em `Restaurant.tsx`.
+- Em vez de criar uma segunda experiência, usar o onboarding já existente como primeiro passo do admin sem restaurante.
+- Assim, depois que o restaurante for salvo:
+  - o `owner_id` fica associado ao usuário logado
+  - o painel passa a funcionar naturalmente
+  - o usuário deixa o estado de onboarding
+
+9. Revisar o contrato do Super Admin ao criar usuários
+- Ajustar `src/pages/superadmin/SuperUsers.tsx` para deixar claro no cadastro o que acontece:
+  - conta criada
+  - acesso administrativo liberado
+  - primeira entrada exigirá definição de senha/continuação da configuração
+- Também vale melhorar o feedback de sucesso para não parecer que o usuário já está “100% pronto” sem passar pelo onboarding.
+
+10. Corrigir o sintoma visual de “pisca a autenticação”
+- Esse pisca provavelmente vem da combinação:
+  - usuário autenticado
+  - `isAdmin`/roles carregando
+  - rota `/admin` redirecionando para `/`
+  - botão da home apontando novamente para `/auth`
+- A correção é estabilizar a decisão de rota com base em:
+  - auth inicializada
+  - roles resolvidas
+  - estado de onboarding/restaurante
+- Isso elimina o loop visual e deixa o destino determinístico.
+
+11. Verificação após implementação
+- Criar novo usuário pelo Super Admin.
+- Fazer login com esse usuário.
 - Confirmar que:
-  - a chamada para `admin-users` sai do navegador sem erro de transporte
-  - a função responde 200/4xx com JSON válido
-  - o toast mostra sucesso ou mensagem funcional correta
-  - a lista de usuários é atualizada após criação
-- Revalidar também ações já existentes da mesma função:
-  - listar usuários
-  - bloquear/desbloquear
-  - excluir
-- Isso é importante porque todas dependem do mesmo contrato de CORS/autenticação.
+  - não cai mais na home pública como destino final indevido
+  - “Painel Admin” abre corretamente
+  - se não houver restaurante, o usuário entra no onboarding
+  - o onboarding salva o restaurante com `owner_id = auth.uid()`
+  - depois disso o painel admin completo funciona
+  - o fluxo de senha definitiva fica claro e utilizável
 
-8. Arquivos principais a ajustar
-- `supabase/functions/admin-users/index.ts`
-- `src/pages/superadmin/SuperUsers.tsx`
-
-9. Problema identificado
-- O sintoma atual não aponta para falha de lógica de criação em si, e sim para falha de chamada da Edge Function.
-- A causa mais provável é CORS/origem não autorizada, porque a função `admin-users` só aceita alguns domínios antigos, enquanto o preview atual usa `lovableproject.com`.
-- Como resultado, o navegador bloqueia a requisição e o frontend recebe “Failed to send a request to the Edge Function”.
-
-10. Resultado esperado
-- O Super Admin conseguirá criar usuários normalmente pelo painel.
-- A função `admin-users` ficará compatível com preview e produção.
-- Erros futuros deixarão de aparecer como falha genérica da Edge Function e passarão a ser mostrados de forma clara e acionável.
+Detalhes técnicos
+- Arquivos principais:
+  - `supabase/functions/admin-users/index.ts`
+  - `src/contexts/AuthContext.tsx`
+  - `src/pages/Auth.tsx`
+  - `src/pages/Index.tsx`
+  - `src/components/AdminLayout.tsx`
+  - `src/hooks/useRestaurant.ts`
+  - `src/components/admin/Onboarding.tsx`
+  - possivelmente `src/pages/admin/Dashboard.tsx` se o onboarding for exibido ali
+- Regra central:
+  - usuário criado pelo Super Admin para operar restaurante deve nascer com role `admin`
+  - admin sem restaurante não é erro: é onboarding pendente
+  - senha temporária não deve ser o estado final da conta

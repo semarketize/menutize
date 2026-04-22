@@ -181,15 +181,28 @@ Deno.serve(async (req) => {
       });
     }
 
-    let body: Record<string, unknown>;
-    try {
-      body = await req.json();
-    } catch {
-      return json(req, 400, {
-        success: false,
-        error: "invalid_json",
-        message: "Corpo da requisição inválido.",
-      });
+    const rawBody = await req.text();
+    let body: Record<string, unknown> = {};
+
+    if (rawBody.trim()) {
+      try {
+        const parsed = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return json(req, 400, {
+            success: false,
+            error: "invalid_json",
+            message: "Corpo da requisição inválido.",
+          });
+        }
+
+        body = parsed as Record<string, unknown>;
+      } catch {
+        return json(req, 400, {
+          success: false,
+          error: "invalid_json",
+          message: "Corpo da requisição inválido.",
+        });
+      }
     }
 
     const action = typeof body.action === "string" ? body.action : null;

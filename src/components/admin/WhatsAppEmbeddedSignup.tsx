@@ -243,7 +243,11 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
 
         if (eventName === "FINISH") {
           updateFlowState(hasWaba && hasPhone ? "number_selected" : "awaiting_number", "number", {
-            completedSteps: uniqueSteps(["prepare", "login", ...(hasWaba && hasPhone ? ["number"] : [])]),
+            completedSteps: uniqueSteps([
+              ensureStep("prepare"),
+              ensureStep("login"),
+              ...(hasWaba && hasPhone ? [ensureStep("number")] : []),
+            ]),
             helperMessage: hasWaba && hasPhone
               ? "Número selecionado. Agora estamos finalizando a conexão com a plataforma."
               : "A autenticação foi concluída, mas a Meta ainda não devolveu os dados finais do número.",

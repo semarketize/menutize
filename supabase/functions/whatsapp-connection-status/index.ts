@@ -252,6 +252,10 @@ async function fetchZApiStatus(integration: any) {
     qrExpiresAt = null;
   }
 
+  const resolvedConnectedPhone = connected
+    ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || null
+    : null;
+
   const updatedFields = {
     connection_status: connectionStatus,
     status: connected ? "connected" : "pending",
@@ -261,12 +265,8 @@ async function fetchZApiStatus(integration: any) {
     last_error: resolvedLastError,
     last_status_at: nowIso(),
     connected_at: connected ? nowIso() : integration?.connected_at,
-    connected_phone: connected
-      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.connected_phone || null
-      : integration?.connected_phone,
-    display_phone_number: connected
-      ? deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration?.display_phone_number || null
-      : integration?.display_phone_number,
+    connected_phone: resolvedConnectedPhone,
+    display_phone_number: resolvedConnectedPhone,
     last_synced_at: nowIso(),
   };
 
@@ -282,7 +282,9 @@ async function fetchZApiStatus(integration: any) {
     info_message: infoMessage,
     webhook_configured: !!integration?.webhook_url,
     device: deviceJson,
-    phone_source: connected ? "zapi_device" : "integration_record",
+    phone_source: connected ? "zapi_device" : null,
+    connected_phone: resolvedConnectedPhone,
+    display_phone_number: resolvedConnectedPhone,
     updated_fields: updatedFields,
   };
 }

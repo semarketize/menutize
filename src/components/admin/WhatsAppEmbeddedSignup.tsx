@@ -24,6 +24,11 @@ interface Props {
   onConfigLoaded?: (config: { app_id: string; config_id: string; graph_version: string; origin: string }) => void;
 }
 
+type PendingAuthResponse = {
+  code: string;
+  receivedAt: number;
+};
+
 let sdkLoadingPromise: Promise<void> | null = null;
 
 function loadFacebookSdk(appId: string, graphVersion: string): Promise<void> {
@@ -59,8 +64,40 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
   const [opening, setOpening] = useState(false);
   const [diagnosticMessage, setDiagnosticMessage] = useState<string | null>(null);
   const sessionDataRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});
+  const pendingAuthRef = useRef<PendingAuthResponse | null>(null);
+  const missingIdsTimeoutRef = useRef<number | null>(null);
   const currentOrigin = typeof window !== "undefined" ? window.location.origin : "";
   const isEditorOrigin = currentOrigin.includes("lovableproject.com");
+
+  const clearMissingIdsTimeout = () => {
+    if (missingIdsTimeoutRef.current) {
+      window.clearTimeout(missingIdsTimeoutRef.current);
+      missingIdsTimeoutRef.current = null;
+    }
+  };
+
+  const flushConnectionIfReady = () => {
+    const pending = pendingAuthRef.current;
+    const { waba_id, phone_number_id } = sessionDataRef.current;
+
+    if (!pending?.code || !waba_id || !phone_number_id) return false;
+
+    clearMissingIdsTimeout();
+    pendingAuthRef.current = null;
+    setDiagnosticMessage(null);
+    console.info("[WhatsApp Embedded Signup] Dados completos recebidos", {
+      origin: window.location.origin,
+      hasCode: true,
+      hasWabaId: Boolean(waba_id),
+      hasPhoneNumberId: Boolean(phone_number_id),
+    });
+    onConnected({
+      code: pending.code,
+      waba_id,
+      phone_number_id,
+    });
+    return true;
+  };
 
   // Busca app_id + config_id da edge function pública
   useEffect(() => {
@@ -110,21 +147,33 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
       try {
         const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
         if (payload?.type !== "WA_EMBEDDED_SIGNUP") return;
+        console.info("[WhatsApp Embedded Signup] postMessage recebido", {
+          origin: event.origin,
+          event: payload?.event,
+          hasWabaId: Boolean(payload?.data?.waba_id),
+          hasPhoneNumberId: Boolean(payload?.data?.phone_number_id),
+        });
         if (payload?.event === "FINISH" && payload?.data) {
           sessionDataRef.current = {
             waba_id: payload.data.waba_id,
             phone_number_id: payload.data.phone_number_id,
           };
+          flushConnectionIfReady();
         }
         if (payload?.event === "CANCEL") {
           sessionDataRef.current = {};
+          pendingAuthRef.current = null;
+          clearMissingIdsTimeout();
         }
       } catch {
         // não-JSON, ignora
       }
     };
     window.addEventListener("message", handler);
-    return () => window.removeEventListener("message", handler);
+    return () => {
+      clearMissingIdsTimeout();
+      window.removeEventListener("message", handler);
+    };
   }, []);
 
   const handleClick = () => {
@@ -146,17 +195,19 @@ export function WhatsAppEmbeddedSignup({ onConnected, isConnecting, onConfigLoad
             hasCode: Boolean(response?.authResponse?.code),
           });
           if (response?.authResponse?.code) {
-            const { waba_id, phone_number_id } = sessionDataRef.current;
-            if (!waba_id || !phone_number_id) {
-              setDiagnosticMessage("A Meta autenticou o login, mas não retornou os IDs do WhatsApp. Revise a configuração Embedded Signup e conclua todos os passos do popup.");
-              toast.error("Não recebemos os IDs do WhatsApp. Tente novamente e finalize todos os passos do popup.");
-              return;
-            }
-            onConnected({
+            pendingAuthRef.current = {
               code: response.authResponse.code,
-              waba_id,
-              phone_number_id,
-            });
+              receivedAt: Date.now(),
+            };
+            if (flushConnectionIfReady()) return;
+
+            clearMissingIdsTimeout();
+            setDiagnosticMessage("Login confirmado. Agora estamos aguardando a Meta devolver os dados do número selecionado para concluir a conexão.");
+            missingIdsTimeoutRef.current = window.setTimeout(() => {
+              if (flushConnectionIfReady()) return;
+              setDiagnosticMessage("O login foi autorizado, mas a Meta não concluiu o retorno do número do WhatsApp. No popup, finalize a escolha da conta, do WhatsApp Business e do número até a tela final de conclusão.");
+              toast.error("Faltou concluir a seleção do número no popup da Meta.");
+            }, 4000);
             return;
           }
 

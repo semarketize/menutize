@@ -284,7 +284,7 @@ export default function WhatsAppApi() {
                   <div className="mb-4 space-y-1">
                     <p className="text-base font-medium text-foreground">Como o restaurante conecta o próprio número</p>
                     <p className="text-sm text-muted-foreground">
-                      Sem QR code e sem token manual: o dono entra no assistente oficial, escolhe o número do restaurante e confirma a ativação até a etapa final.
+                      Sem QR code e sem token manual: o dono entra no assistente oficial, escolhe o número do restaurante e confirma a ativação até a etapa final. Para números já ativos no WhatsApp Business, o caminho recomendado é a coexistência oficial.
                     </p>
                   </div>
 
@@ -296,7 +296,7 @@ export default function WhatsAppApi() {
                       },
                       {
                         title: "2. Escolher o número",
-                        description: "Selecione um número existente ou cadastre um novo e finalize a verificação no assistente oficial.",
+                         description: "Selecione um número existente ou cadastre um novo e finalize a verificação no assistente oficial. Em coexistência, conclua também a etapa final de vínculo do número.",
                       },
                       {
                         title: "3. Ativar automações",
@@ -325,7 +325,7 @@ export default function WhatsAppApi() {
                   <p className="text-sm text-muted-foreground">{nextAction}</p>
                   {(signupState.hasCode && !signupState.hasPhoneNumberId) && (
                     <div className="mt-3 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
-                      A conta já foi autenticada, mas o número ainda não foi concluído. Volte para a janela ou aba da Meta, escolha o número do restaurante e siga até a confirmação final.
+                      A conta já foi autenticada, mas o número ainda não foi concluído. Volte para a janela ou aba da Meta, escolha o número do restaurante e siga até a confirmação final. Se esse número já estiver no WhatsApp Business, complete também a etapa de coexistência antes de fechar.
                     </div>
                   )}
                 </div>
@@ -348,14 +348,17 @@ export default function WhatsAppApi() {
                   <p className="font-medium text-foreground">Forma correta e recomendada</p>
                   <div className="mt-3 space-y-2 text-xs text-muted-foreground">
                     <p>
-                      Ferramentas como Manychat e Kommo também se apoiam no onboarding oficial da Meta. O diferencial delas é a condução visual do processo, não um tipo diferente de conexão.
+                       Ferramentas como Manychat e Kommo também se apoiam no onboarding oficial da Meta. O diferencial delas é a condução visual do processo, não um tipo diferente de conexão.
                     </p>
                     <p>
-                      Por isso, a forma recomendada aqui é manter a API oficial e guiar melhor a jornada: autenticar, escolher a empresa, selecionar ou cadastrar o número e só mostrar sucesso quando a Meta realmente devolver o canal pronto.
+                       Por isso, a forma recomendada aqui é manter a API oficial e guiar melhor a jornada: autenticar, escolher a empresa, selecionar ou cadastrar o número e só mostrar sucesso quando a Meta realmente devolver o canal pronto. Para número já em uso, o cenário correto é coexistência oficial.
                     </p>
                     <p>
                       A Meta pode abrir popup ou nova aba. Isso não muda o fluxo correto — o importante é seguir até a tela final e não interromper o assistente antes da confirmação do número.
                     </p>
+                     <p>
+                       O artigo que você enviou reforça exatamente isso: coexistência depende de app aprovado e do fluxo completo de Embedded Signup, então a interface agora precisa orientar melhor essa etapa de vínculo final do número.
+                     </p>
                   </div>
                 </div>
 

@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF } from "@/lib/masks";
 import { CheckoutScarcityTimer } from "@/components/menu/CheckoutScarcityTimer";
 import { UpsellSuggestions } from "@/components/menu/UpsellSuggestions";
+import { invokeWhatsAppOrderNotify } from "@/lib/whatsapp-send";
 
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -130,7 +131,7 @@ export default function Checkout() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants")
-        .select("delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config")
+        .select("name, slug, phone, delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config, delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max")
         .eq("id", restaurantId!)
         .maybeSingle();
       if (error) throw error;
@@ -456,6 +457,42 @@ export default function Checkout() {
         .single();
 
       if (error) throw error;
+
+      if ((isDelivery || isPickup) && values.customer_phone) {
+        console.info("[WhatsApp][post_order] tentando enviar confirmação inicial", {
+          orderId: data.id,
+          restaurantId,
+          orderType: orderData.order_type,
+        });
+
+        invokeWhatsAppOrderNotify({
+          restaurant_id: restaurantId!,
+          order_id: data.id,
+          trigger_type: "post_order",
+        }).then((result) => {
+          if (result?.skipped) {
+            console.warn("[WhatsApp][post_order] envio ignorado", {
+              orderId: data.id,
+              reason: result.reason,
+            });
+            return;
+          }
+
+          console.info("[WhatsApp][post_order] confirmação enviada", {
+            orderId: data.id,
+            providerStatus: result?.provider_status,
+          });
+        }).catch((notifyError) => {
+          console.error("[WhatsApp][post_order] falha ao enviar confirmação", {
+            orderId: data.id,
+            error: notifyError,
+          });
+        });
+      } else if (isDelivery || isPickup) {
+        console.warn("[WhatsApp][post_order] pedido sem telefone; envio ignorado", {
+          orderId: data.id,
+        });
+      }
 
       // Save customer data to localStorage for future auto-fill
       try {

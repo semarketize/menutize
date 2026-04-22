@@ -81,6 +81,11 @@ export default function WhatsAppApi() {
     conversationsLoading,
     messageLogs,
     messageLogsLoading,
+    webhookEvents,
+    webhookEventsLoading,
+    webhookReady,
+    hasInboundEvents,
+    latestWebhookEvent,
     canSendMessages,
     canUseAutomation,
     infoMessage,
@@ -139,10 +144,20 @@ export default function WhatsAppApi() {
       source: log.template_name || log.message_type,
     }));
 
-    return [...messageEvents, ...logEvents]
+    const webhookRows = (webhookEvents || []).slice(0, 30).map((event) => ({
+      id: `webhook-${event.id}`,
+      created_at: event.created_at,
+      type: "Webhook",
+      phone: event.customer_phone || "—",
+      status: event.event_status || event.event_type,
+      preview: event.payload_summary || payloadPreview(event.payload),
+      source: event.provider,
+    }));
+
+    return [...messageEvents, ...logEvents, ...webhookRows]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, 20);
-  }, [conversations, messageLogs]);
+  }, [conversations, messageLogs, webhookEvents]);
 
   const setupChecklist = [
     { label: "Salvar Instance ID", done: !!integration?.provider_instance_id },
@@ -152,9 +167,9 @@ export default function WhatsAppApi() {
     { label: "Gerar QR Code", done: !!(connectionStatus?.qr_code_base64 || integration?.qr_code_base64) || isConnected },
     { label: "Escanear com o celular", done: !!connectionStatus?.smartphone_connected || isConnected },
     { label: "Confirmar instância conectada", done: isConnected },
-    { label: "Configurar webhook", done: !!integration?.webhook_url },
+    { label: "Configurar webhook", done: webhookReady },
     { label: "Testar envio", done: !!messageLogs?.length },
-    { label: "Receber eventos", done: !!(conversations || []).some((item) => item.direction === "inbound") },
+    { label: "Receber eventos", done: hasInboundEvents || !!latestWebhookEvent },
   ];
 
   const qrCode = connectionStatus?.qr_code_base64 || integration?.qr_code_base64 || null;
@@ -238,8 +253,8 @@ export default function WhatsAppApi() {
             </div>
             <div className="rounded-md border border-border bg-muted/20 p-4">
               <p className="text-xs text-muted-foreground">Webhook</p>
-              <p className="mt-1 text-sm font-medium text-foreground">{integration?.webhook_url ? "Configurado" : "Pendente"}</p>
-              <p className="mt-1 text-[11px] text-muted-foreground">{integration?.webhook_url || webhookConfig.data?.webhook_url || "Sem URL disponível"}</p>
+                      <p className="mt-1 text-sm font-medium text-foreground">{webhookReady ? "Configurado" : "Pendente"}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">{integration?.webhook_url || webhookConfig.data?.webhook_url || "Sem URL disponível"}</p>
             </div>
           </CardContent>
         </Card>
@@ -298,9 +313,9 @@ export default function WhatsAppApi() {
               <CardContent className="grid gap-3 md:grid-cols-2">
                 {[
                   { title: "Envio manual", enabled: canSendMessages, text: canSendMessages ? "Mensagens já podem ser enviadas pela tela de conversas." : "Bloqueado até a instância conectar de verdade." },
-                  { title: "Automações", enabled: canUseAutomation, text: canUseAutomation ? "Notificações automáticas já podem disparar." : "As automações continuam bloqueadas." },
+                  { title: "Automações", enabled: canUseAutomation, text: canUseAutomation ? "Notificações automáticas já podem disparar com rastreio completo." : "As automações ficam bloqueadas até conexão real + webhook pronto." },
                   { title: "Histórico", enabled: (conversations || []).length > 0, text: (conversations || []).length > 0 ? "O histórico já está aparecendo no painel." : "Ainda não há mensagens registradas." },
-                  { title: "Recebimento de eventos", enabled: !!integration?.webhook_url, text: !!integration?.webhook_url ? "Webhook salvo para atualizar histórico e status." : "Sem webhook salvo, o chat fica incompleto." },
+                  { title: "Recebimento de eventos", enabled: webhookReady && (!!latestWebhookEvent || hasInboundEvents), text: webhookReady ? ((!!latestWebhookEvent || hasInboundEvents) ? "Eventos já estão chegando ao sistema." : "Webhook salvo, aguardando primeiro retorno do provedor.") : "Sem webhook salvo, o chat fica incompleto." },
                 ].map((item) => (
                   <div key={item.title} className="rounded-md border border-border bg-muted/20 p-4">
                     <div className="flex items-center justify-between gap-3">
@@ -396,7 +411,7 @@ export default function WhatsAppApi() {
                   </div>
                 ))}
 
-                {!integration?.webhook_url && (
+                {!webhookReady && (
                   <Alert>
                     <Webhook className="h-4 w-4" />
                     <AlertTitle>Webhook ainda não configurado</AlertTitle>
@@ -447,8 +462,11 @@ export default function WhatsAppApi() {
                   {sendTestMessage.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                   Enviar mensagem de teste
                 </Button>
-                {!canSendMessages && (
-                  <p className="text-xs text-muted-foreground">O teste só fica disponível depois que a Z-API confirmar a conexão.</p>
+                 {!canSendMessages && (
+                   <p className="text-xs text-muted-foreground">O teste só fica disponível depois que a Z-API confirmar a conexão.</p>
+                 )}
+                 {isConnected && !webhookReady && (
+                   <p className="text-xs text-muted-foreground">Você já pode testar envio manual, mas as automações seguem bloqueadas até o webhook ficar pronto.</p>
                 )}
               </CardContent>
             </Card>
@@ -521,19 +539,19 @@ export default function WhatsAppApi() {
                   </div>
                   <div className="rounded-md border border-border bg-background p-3 text-center">
                     <p className="text-xs text-muted-foreground">Webhook</p>
-                    <p className="mt-1 text-sm font-medium text-foreground">{integration?.webhook_url ? "Salvo" : "Faltando"}</p>
+                     <p className="mt-1 text-sm font-medium text-foreground">{webhookReady ? "Salvo" : "Faltando"}</p>
                   </div>
                   <div className="rounded-md border border-border bg-background p-3 text-center">
                     <p className="text-xs text-muted-foreground">Eventos</p>
-                    <p className="mt-1 text-sm font-medium text-foreground">{recentEvents.length > 0 ? "Chegando" : "Sem retorno"}</p>
+                     <p className="mt-1 text-sm font-medium text-foreground">{!!latestWebhookEvent || hasInboundEvents ? "Chegando" : "Sem retorno"}</p>
                   </div>
                 </div>
 
                 <Alert>
                   <Webhook className="h-4 w-4" />
                   <AlertTitle>Como configurar no provedor</AlertTitle>
-                  <AlertDescription>
-                    Cadastre a URL acima no painel da Z-API. Sem isso, o histórico de mensagens recebidas e os status de entrega não ficam confiáveis aqui no sistema.
+                   <AlertDescription>
+                     Cadastre a URL acima no painel da Z-API e confirme o retorno do primeiro evento. Sem isso, o histórico de mensagens recebidas e os status de entrega não ficam confiáveis aqui no sistema.
                   </AlertDescription>
                 </Alert>
               </CardContent>
@@ -574,6 +592,32 @@ export default function WhatsAppApi() {
                       device: diagnosticsData?.device || connectionStatus?.device || null,
                     }, null, 2)}
                   </pre>
+                </div>
+
+                <div className="rounded-md border border-border bg-background p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-sm font-medium text-foreground">
+                    <span>Últimos webhooks recebidos</span>
+                    {webhookEventsLoading && <span className="text-xs text-muted-foreground">Carregando…</span>}
+                  </div>
+                  <div className="space-y-2">
+                    {(webhookEvents || []).slice(0, 6).map((event) => (
+                      <div key={event.id} className="rounded-md border border-border bg-muted/20 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Badge variant="outline">{event.event_type}</Badge>
+                            <span className="text-xs text-muted-foreground">{event.customer_phone || "Sem telefone"}</span>
+                          </div>
+                          <span className="text-xs text-muted-foreground">{formatDateTime(event.created_at)}</span>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">{event.payload_summary || payloadPreview(event.payload)}</p>
+                      </div>
+                    ))}
+                    {!webhookEventsLoading && !(webhookEvents || []).length && (
+                      <div className="rounded-md border border-dashed border-border bg-muted/10 p-4 text-xs text-muted-foreground">
+                        Nenhum webhook recebido ainda. Depois de configurar a URL no provedor, faça um teste de envio e uma resposta real para validar o retorno.
+                      </div>
+                    )}
+                  </div>
                 </div>
               </CardContent>
             </Card>

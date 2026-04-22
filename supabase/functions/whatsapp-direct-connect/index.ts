@@ -84,8 +84,12 @@ Deno.serve(async (req) => {
     const zapiHeaders = { "Client-Token": integration.provider_client_token };
     const zapiBaseUrl = `https://api.z-api.io/instances/${integration.provider_instance_id}/token/${integration.provider_token}`;
 
-    const statusResponse = await fetch(`${zapiBaseUrl}/status`, { headers: zapiHeaders });
+    const [statusResponse, deviceResponse] = await Promise.all([
+      fetch(`${zapiBaseUrl}/status`, { headers: zapiHeaders }),
+      fetch(`${zapiBaseUrl}/device`, { headers: zapiHeaders }),
+    ]);
     const statusJson = await statusResponse.json().catch(() => ({}));
+    const deviceJson = await deviceResponse.json().catch(() => ({}));
     const statusMessage = typeof statusJson?.message === "string"
       ? statusJson.message
       : typeof statusJson?.error === "string"
@@ -170,6 +174,8 @@ Deno.serve(async (req) => {
         connection_status: resolvedConnectionStatus,
         status: resolvedConnectionStatus === "connected" ? "connected" : "pending",
         last_error: resolvedLastError,
+        connected_phone: statusConnected ? (deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration.connected_phone) : integration.connected_phone,
+        display_phone_number: statusConnected ? (deviceJson?.phone || deviceJson?.phoneNumber || deviceJson?.number || integration.display_phone_number) : integration.display_phone_number,
         connected_at: resolvedConnectionStatus === "connected" ? new Date().toISOString() : integration.connected_at,
         last_synced_at: new Date().toISOString(),
         last_status_at: new Date().toISOString(),
@@ -192,6 +198,8 @@ Deno.serve(async (req) => {
       connected_phone: integration.connected_phone,
       connected: statusConnected,
       smartphone_connected: statusSmartphoneConnected,
+      phone_source: statusConnected ? "zapi_device" : "integration_record",
+      device: deviceJson,
       qr_code_base64: resolvedQrCodeBase64,
       qr_expires_at: qrExpiresAt,
     }), {

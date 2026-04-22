@@ -251,6 +251,7 @@ export default function CRM() {
               customers={crm.customers}
               replaceVariables={crm.replaceVariables}
               onUnreadChange={setUnreadMessages}
+              embedded={false}
             />
           )}
         </TabsContent>

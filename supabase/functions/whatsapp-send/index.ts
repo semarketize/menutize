@@ -99,7 +99,21 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (integration.connection_status !== "connected" || integration.status !== "connected") {
+    const statusCheck = await fetch(`https://api.z-api.io/instances/${integration.provider_instance_id}/token/${integration.provider_token}/status`, {
+      headers: { "Client-Token": integration.provider_client_token },
+    });
+    const statusJson = await statusCheck.json().catch(() => ({}));
+    const connected = !!statusJson?.connected;
+    const smartphoneConnected = !!statusJson?.smartphoneConnected;
+
+    await admin.from("whatsapp_integrations").update({
+      connection_status: connected ? "connected" : (smartphoneConnected ? "awaiting_sync" : "pending_qr"),
+      status: connected ? "connected" : "pending",
+      last_status_at: new Date().toISOString(),
+      last_error: statusCheck.ok ? null : (statusJson?.error || statusJson?.message || "Não foi possível validar a conexão antes do envio."),
+    }).eq("restaurant_id", restaurant_id);
+
+    if (!statusCheck.ok || !connected) {
       return new Response(JSON.stringify({ error: "not_connected", message: "Conecte o WhatsApp antes de enviar mensagens." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

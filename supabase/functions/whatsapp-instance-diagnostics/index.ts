@@ -106,6 +106,10 @@ Deno.serve(async (req) => {
       });
     }
 
+    const statusConnected = !!statusData?.connected;
+    const smartphoneConnected = !!statusData?.smartphoneConnected;
+    const resolvedPhone = deviceData?.phone || deviceData?.phoneNumber || deviceData?.number || integration.connected_phone || integration.display_phone_number || null;
+
     return new Response(JSON.stringify({
       success: true,
       provider: integration.provider,
@@ -113,6 +117,10 @@ Deno.serve(async (req) => {
       instance_id: integration.provider_instance_id,
       status_ok: statusResponse.ok,
       device_ok: deviceResponse.ok,
+      connected: statusConnected,
+      smartphone_connected: smartphoneConnected,
+      resolved_phone: resolvedPhone,
+      phone_source: deviceResponse.ok && resolvedPhone ? "zapi_device" : "integration_record",
       status: statusData,
       device: deviceData,
       integration: {

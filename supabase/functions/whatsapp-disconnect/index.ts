@@ -27,7 +27,18 @@ Deno.serve(async (req) => {
     const { data: rest } = await admin.from("restaurants").select("owner_id").eq("id", restaurant_id).maybeSingle();
     if (!rest || rest.owner_id !== user.id) return new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: corsHeaders });
 
-    await admin.from("whatsapp_integrations").delete().eq("restaurant_id", restaurant_id);
+    await admin.from("whatsapp_integrations").update({
+      provider: "zapi",
+      connection_status: "disconnected",
+      status: "disconnected",
+      qr_code_url: null,
+      qr_code_base64: null,
+      provider_instance_id: null,
+      provider_client_token: null,
+      provider_token: null,
+      connected_phone: null,
+      last_error: null,
+    }).eq("restaurant_id", restaurant_id);
     return new Response(JSON.stringify({ success: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: corsHeaders });

@@ -11,6 +11,7 @@ interface AuthContextType {
   needsOnboarding: boolean;
   requiresPasswordSetup: boolean;
   loading: boolean;
+  refreshAccessState: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [hasRestaurant, setHasRestaurant] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authInitialized, setAuthInitialized] = useState(false);
+  const [accessVersion, setAccessVersion] = useState(0);
   const roleUserIdRef = useRef<string | null>(null);
 
   const handleSession = useCallback((newSession: Session | null) => {
@@ -37,6 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const requiresPasswordSetup = !!user?.user_metadata?.requires_password_setup;
   const needsOnboarding = !!user && isAdmin && !hasRestaurant;
+  const refreshAccessState = useCallback(() => {
+    setAccessVersion((current) => current + 1);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -137,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [authInitialized, user?.id]);
+  }, [accessVersion, authInitialized, user?.id]);
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -158,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, user, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading, refreshAccessState, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

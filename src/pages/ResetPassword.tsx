@@ -19,7 +19,7 @@ export default function ResetPassword() {
   const [checking, setChecking] = useState(true);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, requiresPasswordSetup } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
   const isSetupFlow = searchParams.get("setup") === "1";
 

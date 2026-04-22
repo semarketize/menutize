@@ -34,7 +34,9 @@ const menuItems = [
 export function SuperAdminSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-  const { signOut } = useAuth();
+  const { signOut, isSuperAdmin, loading } = useAuth();
+
+  const visibleMenuItems = menuItems.filter((item) => item.url !== "/superadmin/whatsapp-strategy" || (!loading && isSuperAdmin));
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border bg-sidebar">
@@ -50,7 +52,7 @@ export function SuperAdminSidebar() {
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {menuItems.map((item) => (
+              {visibleMenuItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild>
                     <NavLink

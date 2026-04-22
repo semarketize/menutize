@@ -83,7 +83,7 @@ const menuGroups = [
 ];
 
 export function AdminSidebar() {
-  const { signOut, isSuperAdmin, user } = useAuth();
+  const { signOut, isSuperAdmin, loading, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
   const { restaurant } = useRestaurant();
 
@@ -203,7 +203,7 @@ export function AdminSidebar() {
           <Separator className="bg-sidebar-border/60" />
         </div>
         <SidebarMenu className="space-y-0.5 px-2 pb-3">
-          {isSuperAdmin && (
+          {!loading && isSuperAdmin && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
                 <NavLink to="/superadmin" className="sidebar-item-glow hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">

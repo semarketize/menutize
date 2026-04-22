@@ -41,6 +41,7 @@ const SuperRestaurants = lazy(() => import("./pages/superadmin/SuperRestaurants"
 const SuperUsers = lazy(() => import("./pages/superadmin/SuperUsers"));
 const SuperOrders = lazy(() => import("./pages/superadmin/SuperOrders"));
 const SuperDocs = lazy(() => import("./pages/superadmin/SuperDocs"));
+const SuperWhatsAppAnalysis = lazy(() => import("./pages/superadmin/SuperWhatsAppAnalysis"));
 const MenuLayout = lazy(() => import("./pages/MenuLayout"));
 const PublicMenu = lazy(() => import("./pages/PublicMenu"));
 const Checkout = lazy(() => import("./pages/Checkout"));
@@ -138,6 +139,7 @@ const App = () => (
                 <Route path="restaurants" element={<SuperRestaurants />} />
                 <Route path="users" element={<SuperUsers />} />
                 <Route path="orders" element={<SuperOrders />} />
+                <Route path="whatsapp-strategy" element={<SuperWhatsAppAnalysis />} />
                 <Route path="docs" element={<SuperDocs />} />
                 <Route path="profile" element={<Profile />} />
               </Route>

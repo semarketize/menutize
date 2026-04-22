@@ -51,7 +51,7 @@ const DOCS: Doc[] = [
     id: "automacoes-whatsapp-api",
     title: "Automações via WhatsApp Cloud API",
     description:
-      "Migração das automações de CRM (hoje wa.me manuais) para a API oficial da Meta, com fila, tracking de entrega e chat bidirecional. Roadmap em 4 fases.",
+      "Roadmap técnico da automação oficial via WhatsApp, separado da análise estratégica de risco, custo e conformidade.",
     category: "Automações",
     status: "planejamento",
     updatedAt: "2026-04-17",

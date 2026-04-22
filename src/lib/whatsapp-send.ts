@@ -39,3 +39,25 @@ export async function invokeWhatsAppSend(payload: WhatsAppSendPayload) {
     connected?: boolean;
   };
 }
+
+export async function invokeWhatsAppOrderNotify(payload: {
+  restaurant_id: string;
+  order_id: string;
+  trigger_type: "post_order" | "status_update";
+}) {
+  const { data, error } = await supabase.functions.invoke("whatsapp-order-notify", {
+    body: payload,
+  });
+
+  if (error) throw error;
+  if ((data as any)?.error) {
+    throw new Error(getWhatsAppFunctionErrorMessage(data, "Não foi possível enviar a notificação do pedido."));
+  }
+
+  return data as {
+    success?: boolean;
+    skipped?: boolean;
+    reason?: string;
+    provider_status?: string;
+  };
+}

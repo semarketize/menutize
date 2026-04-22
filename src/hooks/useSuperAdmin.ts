@@ -240,7 +240,10 @@ export function useSuperUsers() {
         banned_until: string | null;
       }> = [];
       try {
-        const { data } = await supabase.functions.invoke("admin-users");
+        const { data, error } = await supabase.functions.invoke("admin-users", {
+          method: "GET",
+        });
+        if (error) throw error;
         authUsers = data?.users || [];
       } catch {
         // Edge function may not be ready yet

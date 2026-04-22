@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BadgeDollarSign,
+  CheckCheck,
   CheckCircle2,
   QrCode,
   RefreshCw,
@@ -57,6 +58,7 @@ export default function SuperWhatsAppAnalysis() {
   const [monthlyMarketingConversations, setMonthlyMarketingConversations] = useState("500");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>("");
   const [form, setForm] = useState(defaultForm);
+  const [instanceDiagnostics, setInstanceDiagnostics] = useState<any | null>(null);
 
   const integrationsQuery = useQuery({
     queryKey: ["super-whatsapp-integrations"],
@@ -112,6 +114,10 @@ export default function SuperWhatsAppAnalysis() {
       local_number: selectedIntegration?.local_number || "",
     });
   }, [selectedIntegration, selectedRestaurantId]);
+
+  useEffect(() => {
+    setInstanceDiagnostics(null);
+  }, [selectedRestaurantId]);
 
   const saveConfig = useMutation({
     mutationFn: async () => {
@@ -199,6 +205,25 @@ export default function SuperWhatsAppAnalysis() {
       await queryClient.invalidateQueries({ queryKey: ["super-whatsapp-connection-status", selectedRestaurantId] });
     },
     onError: (error: any) => toast.error(error?.message || "Não foi possível desconectar a sessão."),
+  });
+
+  const validateInstance = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-instance-diagnostics", {
+        body: { restaurant_id: selectedRestaurantId },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).message || (data as any).error);
+      return data;
+    },
+    onSuccess: (data) => {
+      setInstanceDiagnostics(data);
+      toast.success("Diagnóstico técnico atualizado.");
+    },
+    onError: (error: any) => {
+      setInstanceDiagnostics(null);
+      toast.error(error?.message || "Não foi possível validar a instância.");
+    },
   });
 
   const utilityConversations = Number(monthlyUtilityConversations) || 0;
@@ -381,6 +406,10 @@ export default function SuperWhatsAppAnalysis() {
                   <RefreshCw className={`mr-2 h-4 w-4 ${statusQuery.isFetching ? "animate-spin" : ""}`} />
                   Atualizar status
                 </Button>
+                <Button variant="outline" onClick={() => validateInstance.mutate()} disabled={validateInstance.isPending || !isConfigured}>
+                  <CheckCheck className={`mr-2 h-4 w-4 ${validateInstance.isPending ? "animate-pulse" : ""}`} />
+                  Validar instância
+                </Button>
                 <Button variant="destructive" onClick={() => disconnect.mutate()} disabled={disconnect.isPending || !isConfigured}>
                   <Unplug className="mr-2 h-4 w-4" /> Desconectar sessão
                 </Button>
@@ -453,6 +482,30 @@ export default function SuperWhatsAppAnalysis() {
                         A conexão está ativa e o painel do restaurante já pode operar o WhatsApp com o próprio número.
                       </AlertDescription>
                     </Alert>
+                  )}
+
+                  {instanceDiagnostics && (
+                    <div className="space-y-3 rounded-md border border-border/60 bg-muted/20 p-4 text-sm">
+                      <div className="flex items-center gap-2 font-medium text-foreground">
+                        <CheckCheck className="h-4 w-4 text-primary" /> Diagnóstico técnico da instância
+                      </div>
+
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="rounded-md border border-border/60 bg-background p-3">
+                          <p className="text-xs text-muted-foreground">Status da instância</p>
+                          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs text-foreground">
+                            {JSON.stringify(instanceDiagnostics.status, null, 2)}
+                          </pre>
+                        </div>
+
+                        <div className="rounded-md border border-border/60 bg-background p-3">
+                          <p className="text-xs text-muted-foreground">Dados do celular</p>
+                          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs text-foreground">
+                            {JSON.stringify(instanceDiagnostics.device, null, 2)}
+                          </pre>
+                        </div>
+                      </div>
+                    </div>
                   )}
                 </CardContent>
               </Card>

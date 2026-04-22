@@ -32,6 +32,20 @@ function formatDateTime(value?: string | null) {
   }
 }
 
+function normalizeQrCode(value?: string | null) {
+  if (!value) return null;
+
+  const trimmed = value.trim();
+  if (trimmed.startsWith("data:image")) return trimmed;
+
+  try {
+    const parsed = JSON.parse(trimmed) as { value?: string };
+    return typeof parsed?.value === "string" ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+
 type OnboardingState = "connect" | "waiting_qr" | "connected" | "error";
 
 export default function WhatsAppApi() {
@@ -49,7 +63,7 @@ export default function WhatsAppApi() {
     isConnected,
   } = useWhatsAppIntegration();
 
-  const qrCode = connectionStatus?.qr_code_base64 || integration?.qr_code_base64 || null;
+  const qrCode = normalizeQrCode(connectionStatus?.qr_code_base64 || integration?.qr_code_base64 || null);
   const connectedPhone = connectionStatus?.device?.phone
     || connectionStatus?.device?.phoneNumber
     || connectionStatus?.device?.number

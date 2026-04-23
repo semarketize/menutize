@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BadgeCheck,
   BarChart3,
   ClipboardList,
   FileText,
@@ -59,6 +60,7 @@ const menuGroups: Array<{ label: string; items: SuperMenuItem[] }> = [
       { title: "Restaurantes", url: "/superadmin/restaurants", icon: Store },
       { title: "Pedidos globais", url: "/superadmin/orders", icon: ClipboardList },
       { title: "Usuários e acessos", url: "/superadmin/users", icon: Users },
+      { title: "Ativações de pagamento", url: "/superadmin/payment-activations", icon: BadgeCheck, superOnly: true },
       { title: "WhatsApp API", url: "/superadmin/whatsapp-strategy", icon: WhatsAppIcon, superOnly: true },
     ],
   },

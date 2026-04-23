@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
+import { ActivationPendingCard } from "@/components/admin/payments/ActivationPendingCard";
 import { FeesTable, PAGARME_FEES } from "@/components/admin/payments/FeesTable";
 import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
 import { RefundPolicyFAQ } from "@/components/admin/payments/RefundPolicyFAQ";
@@ -45,21 +46,24 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
     enabled: !!restaurantId,
     queryFn: async () => {
       const client = supabase as any;
-      const [settingsRes, recipientRes] = await Promise.all([
+      const [settingsRes, recipientRes, activationRes] = await Promise.all([
         client.from("restaurant_payment_settings").select("*").eq("restaurant_id", restaurantId).maybeSingle(),
         client.from("restaurant_payment_recipients").select("*").eq("restaurant_id", restaurantId).maybeSingle(),
+        client.from("payment_activation_requests").select("*").eq("restaurant_id", restaurantId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (settingsRes.error) throw settingsRes.error;
       if (recipientRes.error && recipientRes.error.code !== "PGRST116") throw recipientRes.error;
       return {
         settings: settingsRes.data,
         recipient: recipientRes.data,
+        activation: activationRes?.data ?? null,
       };
     },
   });
 
   const settings = data?.settings;
   const recipient = data?.recipient;
+  const activation = data?.activation;
 
   const summary = useMemo(() => {
     const pct = Number(settings?.platform_fee_percentage ?? 0);
@@ -144,6 +148,14 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
         platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
       />
+      {activation && activation.status !== "linked" && (
+        <ActivationPendingCard
+          status={activation.status}
+          rejectionReason={activation.rejection_reason}
+          notesAdmin={activation.notes_admin}
+          createdAt={activation.created_at}
+        />
+      )}
       <Card>
         <CardHeader>
           <div className="flex items-start justify-between gap-3">

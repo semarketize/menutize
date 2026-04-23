@@ -5,11 +5,13 @@ import { Step2Documents, type Step2Values } from "./Step2Documents";
 import { Step3BankAccount, type Step3Values } from "./Step3BankAccount";
 import { Step4ReviewFees } from "./Step4ReviewFees";
 import { LinkExistingRecipient } from "./LinkExistingRecipient";
+import { RequestActivationWizard } from "./RequestActivationWizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, FileCheck2, Landmark, Link2, Receipt, Sparkles } from "lucide-react";
+import { Building2, FileCheck2, Landmark, Link2, Receipt, Sparkles, BadgeCheck, AlertTriangle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface Props {
   open: boolean;
@@ -29,7 +31,7 @@ const STEPS = [
 export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, platformPct, platformFixed }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [mode, setMode] = useState<"choose" | "new" | "link">("choose");
+  const [mode, setMode] = useState<"choose" | "request" | "new" | "link">("choose");
   const [step, setStep] = useState(1);
   const [step1, setStep1] = useState<Step1Values | null>(null);
   const [step2, setStep2] = useState<Step2Values | null>(null);
@@ -99,7 +101,22 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
         {mode === "choose" && (
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">Como você quer ativar o pagamento online?</p>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setMode("request")}
+                className="text-left rounded-lg border-2 border-primary bg-primary/5 p-4 hover:bg-primary/10 transition-colors"
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <BadgeCheck className="h-5 w-5 text-primary" />
+                  <span className="font-medium">Solicitar ativação</span>
+                  <span className="ml-auto text-[10px] uppercase tracking-wide bg-primary text-primary-foreground rounded px-1.5 py-0.5">Recomendado</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Preencha seus dados e nossa equipe valida e ativa em até 1 dia útil.
+                  Mais seguro e estável — evita recusas por validação.
+                </p>
+              </button>
               <button
                 type="button"
                 onClick={() => setMode("new")}
@@ -107,11 +124,11 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
               >
                 <div className="flex items-center gap-2 mb-2">
                   <Sparkles className="h-5 w-5 text-primary" />
-                  <span className="font-medium">Criar nova conta</span>
+                  <span className="font-medium">Cadastro automático</span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Cadastro white-label completo. Análise da Pagar.me leva até 1 dia útil.
-                  Recomendado se você ainda não tem conta na Pagar.me/Stone.
+                  Caminho avançado — sujeito a recusa por validação.
+                  Em caso de erro, use a solicitação manual.
                 </p>
               </button>
               <button
@@ -125,7 +142,7 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Vincule sua conta existente em segundos usando o Recipient ID
-                  (<code>rp_…</code>) — sem refazer KYC.
+                  (<code>rp_…</code>). Caso não saiba onde encontrar, fale com o suporte.
                 </p>
               </button>
             </div>
@@ -133,6 +150,14 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
               <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
             </div>
           </div>
+        )}
+
+        {mode === "request" && (
+          <RequestActivationWizard
+            restaurantId={restaurantId}
+            onBack={() => setMode("choose")}
+            onSent={close}
+          />
         )}
 
         {mode === "link" && (
@@ -147,6 +172,13 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
 
         {mode === "new" && (
           <>
+            <Alert variant="default" className="border-amber-500/30 bg-amber-500/10">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <AlertDescription className="text-xs">
+                <strong>Modo avançado.</strong> Esse caminho tenta criar a conta direto na Pagar.me e pode ser recusado se algum dado divergir do exigido.
+                Se possível, prefira <button type="button" className="underline font-medium" onClick={() => setMode("request")}>Solicitar ativação</button>.
+              </AlertDescription>
+            </Alert>
             <ol className="flex items-center justify-between gap-2 border-b pb-4 mb-2">
           {STEPS.map((s) => {
             const Icon = s.icon;

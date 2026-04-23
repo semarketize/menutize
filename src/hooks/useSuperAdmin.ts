@@ -239,6 +239,7 @@ export function useSuperUsers() {
         last_sign_in_at: string | null;
         banned_until: string | null;
         requires_password_setup?: boolean;
+        invited_by_super_admin?: boolean;
       }> = [];
       try {
         const { data, error } = await supabase.functions.invoke("admin-users", {
@@ -266,6 +267,8 @@ export function useSuperUsers() {
         last_sign_in_at: authMap.get(p.user_id)?.last_sign_in_at || null,
         banned_until: authMap.get(p.user_id)?.banned_until || null,
         requires_password_setup: authMap.get(p.user_id)?.requires_password_setup || false,
+        invited_by_super_admin: authMap.get(p.user_id)?.invited_by_super_admin || false,
+        provisioning_inconsistent: (authMap.get(p.user_id)?.invited_by_super_admin || false) && !(rolesMap.get(p.user_id) || []).includes("admin"),
       }));
     },
   });

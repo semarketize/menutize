@@ -25,6 +25,7 @@ export default function Auth() {
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
   const denied = searchParams.get("denied") === "1";
+  const isInvitedAdmin = !!user?.user_metadata?.invited_by_super_admin;
 
   useEffect(() => {
     if (loading || !isResolvedAccessState(accessState)) return;
@@ -108,7 +109,10 @@ export default function Auth() {
               <CardContent>
                 {denied && (
                   <div className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                    Sua conta está autenticada, mas ainda não possui acesso liberado ao painel.
+                    {isInvitedAdmin
+                      ? "Sua conta foi criada pelo Super Admin, mas a liberação do painel ainda não terminou. Tente entrar novamente em alguns segundos.
+"
+                      : "Sua conta está autenticada, mas ainda não possui acesso liberado ao painel."}
                   </div>
                 )}
                 <form onSubmit={handleLogin} className="space-y-4">

@@ -146,6 +146,7 @@ async function ensureProfileAndAdminRole(
   serviceClient: ReturnType<typeof getServiceClient>,
   userId: string,
   fullName: string,
+  metadataOverrides?: Record<string, unknown>,
 ) {
   const { data: profile } = await serviceClient
     .from("profiles")
@@ -180,9 +181,21 @@ async function ensureProfileAndAdminRole(
     }
   }
 
+  const { data: existingUserData, error: existingUserError } = await serviceClient.auth.admin.getUserById(userId);
+
+  if (existingUserError || !existingUserData.user) {
+    throw new Error("Não foi possível carregar os dados da conta para concluir o acesso administrativo.");
+  }
+
+  const existingMetadata = existingUserData.user.user_metadata && typeof existingUserData.user.user_metadata === "object"
+    ? existingUserData.user.user_metadata as Record<string, unknown>
+    : {};
+
   const { error: metadataError } = await serviceClient.auth.admin.updateUserById(userId, {
     user_metadata: {
-      full_name: fullName,
+      ...existingMetadata,
+      ...(metadataOverrides || {}),
+      full_name: fullName || (typeof existingMetadata.full_name === "string" ? existingMetadata.full_name : ""),
       invited_by_super_admin: true,
       requires_password_setup: true,
     },
@@ -454,6 +467,47 @@ Deno.serve(async (req) => {
           email: authenticated.user.email ?? null,
           requires_password_setup: !!authenticated.user.user_metadata?.requires_password_setup,
           invited_by_super_admin: !!authenticated.user.user_metadata?.invited_by_super_admin,
+        },
+      });
+    }
+
+    if (action === "repair_admin_access") {
+      const { data: targetUserData, error: targetUserError } = await serviceClient.auth.admin.getUserById(userId);
+
+      if (targetUserError || !targetUserData.user) {
+        return json(req, 404, {
+          success: false,
+          error: "user_not_found",
+          message: "Não foi possível localizar a conta para reparar o acesso.",
+        });
+      }
+
+      const fullName = typeof targetUserData.user.user_metadata?.full_name === "string"
+        ? targetUserData.user.user_metadata.full_name
+        : "";
+
+      try {
+        await ensureProfileAndAdminRole(serviceClient, userId, fullName, {
+          invited_by_super_admin: true,
+          requires_password_setup: true,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Não foi possível reparar o acesso administrativo.";
+        return json(req, 500, {
+          success: false,
+          error: "repair_admin_access_failed",
+          message,
+        });
+      }
+
+      return json(req, 200, {
+        success: true,
+        message: "Acesso administrativo reparado com sucesso.",
+        user: {
+          id: userId,
+          email: targetUserData.user.email ?? null,
+          requires_password_setup: true,
+          invited_by_super_admin: true,
         },
       });
     }

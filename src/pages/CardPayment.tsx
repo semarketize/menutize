@@ -306,7 +306,7 @@ export default function CardPayment() {
                   Pagar com PIX
                 </Button>
                 <Button
-                  onClick={() => { setResultStatus(null); setErrorMsg(null); setBrickReady(false); }}
+                  onClick={() => { setResultStatus(null); setErrorMsg(null); }}
                   variant="outline"
                   className="w-full"
                 >

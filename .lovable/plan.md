@@ -1,172 +1,114 @@
 
-Objetivo: criar o webhook oficial de produção da Pagar.me para o projeto e alinhar o checkout PIX white-label para usar esse fluxo com atualização automática de status.
 
-1. O que já existe hoje
-- O projeto já tem estrutura de pagamentos online por restaurante:
-  - `restaurant_payment_settings`
-  - `restaurant_payment_recipients`
-  - `payment_transactions`
-  - view pública `restaurant_payment_public`
-- O checkout já decide entre online e offline com fallback quando a configuração não está aprovada.
-- As telas públicas de PIX e cartão existem, mas hoje ainda estão acopladas ao fluxo antigo de Mercado Pago:
-  - `src/pages/PixPayment.tsx`
-  - `src/pages/CardPayment.tsx`
-  - `src/pages/Checkout.tsx`
-- Hoje não existe uma Edge Function de webhook da Pagar.me no repositório. Só existe webhook de Mercado Pago.
+# Finalizar pagamento online Pagar.me + onboarding wizard
 
-2. O que será implementado
-- Criar a função de backend `pagarme-webhook`.
-- Criar a função de backend de consulta/sincronização de status para PIX da Pagar.me.
-- Adaptar a criação do PIX para salvar:
-  - ID externo da cobrança/transação
-  - QR code
-  - código copia e cola
-  - expiração
-  - provider = `pagarme`
-- Atualizar a tela `PixPayment` para consumir os campos/status da Pagar.me.
-- Garantir atualização automática por 2 caminhos:
-  - webhook oficial da Pagar.me
-  - polling de contingência na tela enquanto estiver `awaiting_payment`
-- Manter fallback offline quando o restaurante não estiver aprovado ou com pagamento online desativado.
+Hoje a infraestrutura técnica do Pagar.me já está pronta (PIX, cartão, webhook, polling, expiração, validação de CPF), mas a tela do administrador é apenas um painel de leitura que faz upsert sem coletar nenhuma informação real. Faltam: o **wizard de onboarding** para o lojista preencher dados, o **cadastro do recipient + split** na Pagar.me, a **mostra explícita das taxas**, **testes ponta-a-ponta** em sandbox e a substituição do card "Em breve" da aba Pagamento.
 
-3. URL oficial do webhook de produção
-Depois da criação da função, a URL única de produção a cadastrar na Pagar.me será:
+## O que será construído
 
-`https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/pagarme-webhook`
+### 1. Wizard de onboarding "Receber online" (4 passos)
+Acionado quando o lojista clica em **"Ativar pagamento online"** na aba Pagamento (substitui o card "Em breve"). Componente novo `PaymentOnboardingWizard.tsx` em `src/components/admin/payments/`.
 
-Essa será a URL central para todos os eventos necessários do fluxo de cobrança.
+- **Passo 1 — Dados da empresa**: tipo (PF/PJ), CNPJ ou CPF (com máscara), razão social/nome, telefone, email, faturamento mensal estimado, endereço completo (CEP autocomplete via ViaCEP, já existe no projeto).
+- **Passo 2 — Documentos KYC**: upload de RG/CNH (PF) ou contrato social (PJ), comprovante de endereço, selfie com documento. Usa o bucket `restaurant-assets` e a compressão de imagem padrão do projeto. Salva em `restaurant_payment_documents`.
+- **Passo 3 — Conta para repasse**: banco (lista BR), agência, conta, dígito, tipo (corrente/poupança), CPF/CNPJ titular (deve bater com Passo 1). Mascarado no painel após salvar.
+- **Passo 4 — Revisão & taxas**: resumo dos dados + tabela explícita de taxas:
+  - Taxa Pagar.me PIX: **0,99%**
+  - Taxa Pagar.me cartão à vista: **3,79% + R$ 0,39**
+  - Taxa Pagar.me cartão parcelado: conforme tabela
+  - Taxa da plataforma Marketize: percentual + fixo configurados (mostra valor de exemplo em R$ 100)
+  - Liquidação D+1 cartão / D+0 PIX
+  - Checkbox "Li e concordo com taxas e termos"
 
-4. Como ficará a configuração da Pagar.me
-Na tela de criação do webhook da imagem anexada, a configuração recomendada será:
+Estados visuais cobertos: `not_started`, `draft`, `pending_submission`, `in_review`, `pending_documents`, `approved`, `rejected`. Cada estado mostra banner próprio (cor + ação).
 
-- Webhook: ativado
-- Nome: `marketize-pagarme-production`
-- URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/pagarme-webhook`
-- Método: `POST`
-- Formato: `JSON`
-- Ambiente: produção
-- Assinatura/secret do webhook: gerar e copiar para salvar como secret do projeto
-- Estratégia: usar um único webhook oficial para todos os eventos relevantes de cobrança
+### 2. Edge function `pagarme-create-recipient` (nova)
+Recebe os dados do wizard e cria o recipient na Pagar.me via `POST /core/v5/recipients` com:
+- `register_information` (PF/PJ, doc, endereço, faturamento)
+- `default_bank_account` (banco/agência/conta)
+- `transfer_settings` (D+1 padrão)
 
-5. Eventos que serão selecionados
-Para evitar dúvida e garantir cobertura, o webhook será preparado para receber muitos eventos, mas processará com foco nos que alteram o estado financeiro do pedido.
+Salva `external_recipient_id`, `external_account_id`, `bank_account_masked`, `legal_name` em `restaurant_payment_recipients`. Atualiza `restaurant_payment_settings.onboarding_status` para `in_review` e `last_submitted_at`.
 
-Selecionar no painel da Pagar.me todos os eventos relacionados a:
-- orders
-- charges
-- transactions
-- payments
-- pix
+### 3. Edge function `pagarme-upload-document` (nova)
+Faz proxy do upload de documentos KYC para `POST /core/v5/recipients/{id}/kyc_links` ou endpoint equivalente da Pagar.me, salvando `provider_document_id` em `restaurant_payment_documents`.
 
-Prioridade de processamento no backend:
-- pagamento criado
-- pagamento pendente
-- pagamento processando
-- pagamento pago
-- pagamento falhou
-- pagamento cancelado
-- pagamento expirado
-- pagamento estornado/reembolsado
-- chargeback, se disponível no conjunto de eventos
+### 4. Aplicar split nas cobranças (atualização das funções existentes)
+Atualizar `pagarme-create-pix-payment` e `pagarme-create-card-token-payment` para:
+- Buscar `restaurant_payment_recipients` + `restaurant_payment_settings` do restaurante do pedido.
+- Se `payment_online_enabled = true` e `recipient_status = approved`, montar `split` no payload Pagar.me:
+  - Recipient do lojista recebe valor total **menos** taxa da plataforma (% + fixo)
+  - Recipient master Marketize recebe a taxa da plataforma
+- Gravar snapshot do split em `orders.payment_split_snapshot` e em `payment_transactions` (registro completo da transação para auditoria).
+- Se não aprovado, bloquear cobrança online no checkout (já está implementado via `isPagarmePaymentApproved`).
 
-Regra de implementação:
-- o backend aceitará eventos extras sem quebrar
-- eventos irrelevantes serão apenas logados e ignorados
-- o estado final do pedido será atualizado só quando o evento for compatível com o pagamento daquele pedido
+### 5. Webhook estendido para recipient
+Atualizar `pagarme-webhook` para processar eventos do recipient (`recipient.created`, `recipient.updated`, `recipient.kyc_status_changed`) e refletir em `restaurant_payment_recipients.recipient_status` + `restaurant_payment_settings.onboarding_status` (`approved` / `rejected` / `pending_documents` com `status_reason`).
 
-6. Mapeamento de status no sistema
-O webhook fará o mapeamento entre status da Pagar.me e status internos do projeto.
+### 6. Substituir aba Pagamento em `Restaurant.tsx`
+- Remover o card "Em breve" das linhas 400-418.
+- Substituir pelo `PaymentSettingsPanel` aprimorado com botão **"Ativar pagamento online"** que abre o wizard.
+- Card "Tabela de taxas vigentes" sempre visível (mesmo antes de ativar).
+- Quando `onboarding_status = approved`: mostra status, conta mascarada, switches por meio (PIX/cartão/parcelas máx), taxa aplicada.
+- Toggle "Aceitar pagamento online no checkout" liga/desliga `payment_online_enabled` (já implementado, mantém).
 
-Exemplo de destino interno:
-- pendente/processando -> `awaiting_payment`
-- pago -> `paid`
-- falhou -> `failed`
-- cancelado -> `cancelled` ou `failed` conforme o fluxo já usado no app
-- expirado -> `expired`
-- reembolsado -> `refunded`
-- chargeback -> `chargeback`
+### 7. Testes ponta-a-ponta (sandbox Pagar.me)
+Após implementação, executo via `curl_edge_functions`:
+- **PIX**: criar pedido teste → invocar `pagarme-create-pix-payment` → conferir QR retornado → simular pagamento via webhook de teste → verificar `payment_status=paid` na ordem.
+- **Cartão aprovado**: tokenizar cartão de teste Pagar.me (`4000 0000 0000 0010`) → invocar `pagarme-create-card-token-payment` → conferir aprovação.
+- **Cartão recusado**: usar `4000 0000 0000 0002` → conferir mensagem traduzida e `payment_status=failed`.
+- **Webhook**: enviar payload simulado com assinatura HMAC válida → conferir update do pedido.
+- **Logs**: revisar `edge_function_logs` e `payment_webhooks_log`.
 
-Também atualizará timestamps e colunas relacionadas em `orders`, como:
-- `paid_at`
-- `payment_failed_at`
-- `payment_cancelled_at`
-- `payment_refunded_at`
-- `payment_chargeback_at`
+## Arquivos afetados
 
-E gravará histórico técnico em:
-- `payment_webhooks_log`
-- `payment_transactions`
+**Criados:**
+- `src/components/admin/payments/PaymentOnboardingWizard.tsx`
+- `src/components/admin/payments/Step1CompanyData.tsx`
+- `src/components/admin/payments/Step2Documents.tsx`
+- `src/components/admin/payments/Step3BankAccount.tsx`
+- `src/components/admin/payments/Step4ReviewFees.tsx`
+- `src/components/admin/payments/FeesTable.tsx`
+- `supabase/functions/pagarme-create-recipient/index.ts`
+- `supabase/functions/pagarme-upload-document/index.ts`
+- `.lovable/memory/funcionalidades/pagamentos-pagarme.md`
 
-7. Segurança e validação
-A implementação do webhook vai incluir:
-- validação da assinatura da Pagar.me
-- rejeição de payload inválido
-- log técnico de tentativas
-- proteção contra processamento duplicado por `event_id`/IDs externos
-- atualização idempotente do pedido
-- correlação por `order_id`/ID externo salvo na criação do PIX
+**Modificados:**
+- `src/pages/admin/Restaurant.tsx` (aba Pagamento)
+- `src/components/admin/PaymentSettingsPanel.tsx` (integra wizard + tabela de taxas)
+- `supabase/functions/pagarme-create-pix-payment/index.ts` (split)
+- `supabase/functions/pagarme-create-card-token-payment/index.ts` (split + parcelas conforme `card_installments_max`)
+- `supabase/functions/pagarme-webhook/index.ts` (eventos de recipient)
+- `supabase/config.toml` (registrar `verify_jwt = false` nas duas novas funções públicas? Não — `pagarme-create-recipient` exige JWT do admin)
 
-8. Secrets necessários
-Para a integração completa da Pagar.me, o projeto precisará destes secrets de runtime:
-- `PAGARME_SECRET_KEY`
-- `PAGARME_PUBLIC_KEY` se o checkout/cartão exigir no frontend
-- `PAGARME_ACCOUNT_ID` se for necessário em chamadas da conta
-- `PAGARME_WEBHOOK_SECRET`
+## Detalhes técnicos
 
-Como hoje eles não existem no projeto, a implementação incluirá o pedido seguro desses secrets antes de ativar o fluxo.
+- **Recipient master Marketize**: `PAGARME_MASTER_RECIPIENT_ID` (novo secret) — necessário porque o split precisa de um destino fixo para a taxa da plataforma. **Você precisa criar esse recipient uma única vez no painel da Pagar.me** (passo a passo abaixo) e me passar o ID via `add_secret`.
+- **Split**: usa `split[]` no objeto `payments[].credit_card` / `payments[].pix` da Pagar.me v5, com `recipient_id` + `amount` + `type=flat` para o fee fixo da plataforma e `type=percentage` para o lojista (ou inverso — a função calcula em `amount` exato a cada pedido).
+- **Validação CPF/CNPJ** server-side em `pagarme-create-recipient` (já temos `isValidCPF`; adiciono `isValidCNPJ`).
+- **Storage de documentos**: arquivos vão para `restaurant-assets/{restaurant_id}/payment-docs/{uuid}.{ext}`, RLS já cobre via `can_manage_restaurant_asset`.
+- **RLS**: tabelas `restaurant_payment_settings`, `restaurant_payment_recipients`, `restaurant_payment_documents` já têm policies adequadas (admins do próprio restaurante + super_admin).
 
-9. Ajustes de frontend
-Arquivos a ajustar:
-- `src/pages/Checkout.tsx`
-- `src/pages/PixPayment.tsx`
-- possivelmente `src/pages/CardPayment.tsx`
-- hooks/utilitários de pagamento Pagar.me
+## Passo a passo manual seu na Pagar.me (uma vez só)
 
-Mudanças principais:
-- ao escolher PIX online, o checkout criará a cobrança da Pagar.me
-- o pedido será salvo com provider `pagarme`
-- a tela PIX exibirá QR code e copia e cola vindos da Pagar.me
-- a tela ficará acompanhando o status automaticamente
-- quando pago, redirecionará para acompanhamento do pedido
-- se a configuração do restaurante não estiver aprovada, o app continuará usando pagamento offline
+Após eu implementar, você precisa fazer isto **uma única vez**:
 
-10. Passo a passo final que você usará na Pagar.me
-Depois que eu implementar e publicar o backend, o cadastro ficará assim:
+1. **Acessar painel Pagar.me** → https://dash.pagar.me → entrar com sua conta master Marketize.
+2. **Criar recipient master** (destinatário das taxas da plataforma):
+   - Menu **Recebedores → Novo recebedor**
+   - Tipo: **PJ Marketize** com seus dados bancários
+   - Após criar, copiar o **Recipient ID** (formato `rp_xxxxxxxxxx`)
+3. **Me enviar esse ID** → vou pedir via `add_secret` o secret `PAGARME_MASTER_RECIPIENT_ID`.
+4. **Ativar webhooks no painel Pagar.me**:
+   - Menu **Configurações → Webhooks → Adicionar endpoint**
+   - URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/pagarme-webhook`
+   - Eventos: marcar **todos** de `order.*`, `charge.*`, `recipient.*`, `transaction.*`
+   - Copiar o **Signing Secret** gerado e confirmar que bate com o já salvo `PAGARME_WEBHOOK_SECRET` (se for diferente, atualizo).
+5. **Confirmar ambiente**: verificar se a `PAGARME_SECRET_KEY` salva é a de **produção** ou **sandbox** (eu peço confirmação antes de testar com cartão real).
+6. **Testar com cartões da Pagar.me sandbox** (eu mesmo executo):
+   - Aprovado: `4000 0000 0000 0010`
+   - Recusado: `4000 0000 0000 0002`
+   - PIX: gerar QR e simular via painel sandbox.
 
-- Acesse Webhooks na Pagar.me
-- Clique em criar/adicionar webhook
-- Nome: `marketize-pagarme-production`
-- URL de destino:
-  `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/pagarme-webhook`
-- Método: `POST`
-- Formato: `JSON`
-- Ative o webhook
-- Marque os eventos de orders/charges/transactions/payments/pix
-- Salve
-- Copie o secret/token de assinatura gerado
-- Me informe ou cadastre esse secret no projeto para validação do webhook
+Após esses 6 passos manuais + meus testes automáticos, o fluxo fica 100% operacional para você ativar em qualquer restaurante via wizard.
 
-11. QA que será feito após implementar
-- testar criação de PIX
-- validar QR code exibido
-- validar copia e cola
-- confirmar atualização automática por polling
-- confirmar atualização automática por webhook
-- validar redirecionamento para pedido pago
-- validar expiração/falha
-- validar que restaurantes não aprovados continuam em fallback offline
-
-12. Detalhes técnicos
-- Nova função: `supabase/functions/pagarme-webhook/index.ts`
-- Possível nova função: `supabase/functions/pagarme-check-payment/index.ts`
-- Provável migration complementar para campos/índices de rastreio específicos da Pagar.me, se necessário
-- Não será alterado `src/integrations/supabase/client.ts`
-- O fluxo seguirá provider-agnostic, mas com Pagar.me como implementação ativa desta fase
-
-Resultado esperado
-- 1 webhook oficial de produção
-- 1 URL definitiva para cadastro na Pagar.me
-- PIX white-label com QR code + copia e cola
-- atualização automática até pagamento
-- fallback offline preservado
-- logs e segurança adequados para produção

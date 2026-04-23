@@ -51,19 +51,7 @@ type WhatsAppWebhookEventRow = {
   created_at: string;
 };
 
-type EmbeddedSignupPayload = {
-  code: string;
-  waba_id: string;
-  phone_number_id: string;
-};
-
 function getPollingInterval(state: any) {
-  if (state?.provider === "meta_cloud") {
-    if (state?.connection_status === "connected") return 30000;
-    if (state?.connection_status === "pending_number_selection") return 10000;
-    return 20000;
-  }
-
   if (state?.connection_status === "not_configured") return 30000;
   if (state?.connected) return 15000;
   if (state?.connection_status === "pending_qr" || state?.connection_status === "awaiting_sync") return 5000;
@@ -87,18 +75,6 @@ export function useWhatsAppIntegration() {
         .maybeSingle();
       if (error) throw error;
       return data;
-    },
-  });
-
-  const channelConfig = useQuery({
-    queryKey: ["whatsapp-config", restaurantId],
-    enabled: !!user && !loading,
-    queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("whatsapp-config", {
-        body: restaurantId ? { restaurant_id: restaurantId } : {},
-      });
-      if (error) throw error;
-      return data as any;
     },
   });
 
@@ -243,31 +219,6 @@ export function useWhatsAppIntegration() {
     onError: (error: any) => toast.error("Erro ao gerar QR: " + (error?.message || "")),
   });
 
-  const connectOfficial = useMutation({
-    mutationFn: async (payload: EmbeddedSignupPayload) => {
-      const { data, error } = await supabase.functions.invoke("whatsapp-exchange-code", {
-        body: {
-          restaurant_id: restaurantId,
-          ...payload,
-        },
-      });
-      if (error) throw error;
-      if ((data as any)?.error) {
-        throw new Error(getWhatsAppFunctionErrorMessage(data, "Não foi possível concluir a conexão oficial da Meta."));
-      }
-      return data;
-    },
-    onSuccess: async () => {
-      toast.success("Canal oficial conectado com sucesso.");
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["whatsapp-integration", restaurantId] }),
-        qc.invalidateQueries({ queryKey: ["whatsapp-connection-status", restaurantId] }),
-        qc.invalidateQueries({ queryKey: ["whatsapp-templates", restaurantId] }),
-      ]);
-    },
-    onError: (error: any) => toast.error("Erro ao concluir a conexão oficial: " + (error?.message || "")),
-  });
-
   const disconnect = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.functions.invoke("whatsapp-disconnect", {
@@ -328,9 +279,6 @@ export function useWhatsAppIntegration() {
   });
 
   const resolvedIntegration = connectionStatus.data?.integration ?? integration.data ?? null;
-  const inferredProvider = connectionStatus.data?.provider
-    ?? resolvedIntegration?.provider
-    ?? (resolvedIntegration?.provider_instance_id ? "zapi" : resolvedIntegration?.phone_number_id ? "meta_cloud" : "unset");
   const integrationConfigured = !!(
     resolvedIntegration?.provider_instance_id &&
     resolvedIntegration?.provider_client_token &&
@@ -353,7 +301,7 @@ export function useWhatsAppIntegration() {
   const isWaitingQr = rawConnectionState === "pending_qr" || rawConnectionState === "awaiting_sync";
   const connectionError = connectionStatus.data?.last_error ?? resolvedIntegration?.last_error ?? null;
   const hasQrCode = !!qrCodeSrc;
-  const canGenerateQr = inferredProvider !== "meta_cloud" && integrationConfigured && !generateQr.isPending && !disconnect.isPending && !normalizedConnected;
+  const canGenerateQr = integrationConfigured && !generateQr.isPending && !disconnect.isPending && !normalizedConnected;
   const validatedConnectedPhone = normalizedConnected
     ? connectionStatus.data?.display_phone_number
       || connectionStatus.data?.connected_phone
@@ -362,7 +310,7 @@ export function useWhatsAppIntegration() {
       || null
     : null;
   const zapiSetupState = !integrationConfigured
-    ? "not_provisioned"
+    ? "not_configured"
     : normalizedConnected
       ? "connected"
       : isWaitingQr
@@ -389,14 +337,8 @@ export function useWhatsAppIntegration() {
     connectionState: rawConnectionState,
     connectionStatusLoading: connectionStatus.isLoading,
     connectionStatusRefreshing: connectionStatus.isFetching,
-    channelConfig: channelConfig.data ?? null,
-    channelConfigLoading: channelConfig.isLoading,
-    providerMode: inferredProvider,
-    isMetaProvider: inferredProvider === "meta_cloud",
-    isZapiProvider: inferredProvider === "zapi" || inferredProvider === "unset",
     zapiSetupState,
     generateQr,
-    connectOfficial,
     disconnect,
     diagnostics,
     sendTestMessage,

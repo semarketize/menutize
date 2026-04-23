@@ -11,6 +11,9 @@ import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, T
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { hexToRgb } from "@/contexts/MenuThemeContext";
+import { getRefundStatus } from "@/lib/refund-status";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 type Order = Tables<"orders">;
 

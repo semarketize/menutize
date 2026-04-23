@@ -19,9 +19,32 @@ import { Plus, Pencil, Trash2, Star, Tag, ShoppingBag, PauseCircle, PlayCircle, 
 function ProductsSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="flex justify-between"><Skeleton className="h-8 w-32" /><Skeleton className="h-9 w-36" /></div>
-      <Skeleton className="h-9 w-64" />
-      <Card><div className="p-4 space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div></Card>
+      <PageHeader title="Produtos" description="Gerencie o cardápio do seu restaurante">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-8 w-28 rounded-md" />
+          <Skeleton className="h-9 w-36 rounded-md" />
+        </div>
+      </PageHeader>
+
+      <div className="filter-bar">
+        <Skeleton className="h-9 flex-1 min-w-[200px] max-w-xs rounded-md" />
+        <Skeleton className="h-9 w-48 rounded-md" />
+      </div>
+
+      <Card className="border-border/40">
+        <div className="p-4 space-y-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="grid grid-cols-[1fr_auto_auto] items-center gap-4 rounded-md border border-border/50 px-3 py-3">
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-40 rounded-md" />
+                <Skeleton className="h-3 w-24 rounded-md" />
+              </div>
+              <Skeleton className="h-6 w-20 rounded-md" />
+              <Skeleton className="h-8 w-16 rounded-md" />
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }

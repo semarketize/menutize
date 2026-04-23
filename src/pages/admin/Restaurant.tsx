@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images } from "lucide-react";
@@ -77,6 +78,50 @@ const schema = z.object({
 });
 
 type FormValues = z.infer<typeof schema>;
+
+function RestaurantSkeleton() {
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <PageHeader title="Configurações" description="Gerencie as informações do seu restaurante">
+        <Skeleton className="h-10 w-28 rounded-md" />
+      </PageHeader>
+
+      <div className="space-y-6">
+        <div className="flex flex-wrap gap-2 rounded-md border border-border bg-card p-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-9 w-28 rounded-md" />
+          ))}
+        </div>
+
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-6 w-40 rounded-md" />
+            <Skeleton className="h-4 w-64 rounded-md" />
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Skeleton className="h-10 w-full rounded-md" />
+            <Skeleton className="h-24 w-full rounded-md" />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Skeleton className="h-10 w-full rounded-md" />
+              <Skeleton className="h-10 w-full rounded-md" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-6 w-28 rounded-md" />
+            <Skeleton className="h-4 w-52 rounded-md" />
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <Skeleton className="aspect-square w-full rounded-md" />
+            <Skeleton className="aspect-[16/9] w-full rounded-md" />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
 
 export default function Restaurant() {
   const { restaurant, isLoading, isSaving, saveRestaurant } = useRestaurant();
@@ -208,11 +253,7 @@ export default function Restaurant() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <RestaurantSkeleton />;
   }
 
   return (

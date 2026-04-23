@@ -970,11 +970,31 @@ export default function Orders() {
                   {deletingOrderIds.includes(selected.id) ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
                   Excluir Pedido
                 </Button>
+                {(selected.payment_method === "pix" || selected.payment_method === "credit_card" || selected.payment_method === "debit_card") && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setEvidenceTarget(selected)}
+                  >
+                    <ShieldAlert className="h-4 w-4 mr-2" />
+                    Anexar evidências para contestação
+                  </Button>
+                )}
               </DialogFooter>
             </>
           )}
         </DialogContent>
       </Dialog>
+
+      {evidenceTarget && (
+        <ChargebackEvidenceManager
+          open={!!evidenceTarget}
+          onOpenChange={(open) => !open && setEvidenceTarget(null)}
+          orderId={evidenceTarget.id}
+          restaurantId={evidenceTarget.restaurant_id}
+          orderNumber={evidenceTarget.order_number}
+        />
+      )}
 
       <AlertDialog
         open={!!deleteTarget}

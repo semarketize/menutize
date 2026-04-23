@@ -78,9 +78,35 @@ const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready", "out_for_d
 function OrdersSkeleton() {
   return (
     <div className="space-y-6">
-      <Skeleton className="h-8 w-32" />
-      <div className="flex gap-3"><Skeleton className="h-9 w-40" /><Skeleton className="h-9 w-40" /></div>
-      <Card><div className="p-4 space-y-3">{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div></Card>
+      <PageHeader title="Pedidos" description="Gerencie os pedidos do seu restaurante">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-8 w-24 rounded-md" />
+          <Skeleton className="h-8 w-32 rounded-md" />
+        </div>
+      </PageHeader>
+
+      <div className="filter-bar">
+        <Skeleton className="h-9 flex-1 min-w-[200px] max-w-xs rounded-md" />
+        <Skeleton className="h-9 w-40 rounded-md" />
+        <Skeleton className="h-9 w-40 rounded-md" />
+        <Skeleton className="h-9 w-40 rounded-md" />
+      </div>
+
+      <Card className="border-border/40">
+        <div className="p-4 space-y-3">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="grid grid-cols-[72px_minmax(0,1fr)_120px_110px] items-center gap-4 rounded-md border border-border/50 px-3 py-3">
+              <Skeleton className="h-4 w-14 rounded-md" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-40 rounded-md" />
+                <Skeleton className="h-3 w-28 rounded-md" />
+              </div>
+              <Skeleton className="h-6 w-24 rounded-md" />
+              <Skeleton className="h-8 w-full rounded-md" />
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }

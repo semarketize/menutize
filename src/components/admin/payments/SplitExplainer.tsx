@@ -202,7 +202,7 @@ export function SplitExplainer({
                 <div>
                   <p className="font-semibold">Você recebe na sua conta bancária</p>
                   <p className="text-xs text-muted-foreground">
-                    Crédito automático • taxa total efetiva {((pagarmeFee + platformFee) / gross * 100).toFixed(2)}%
+                    {method === "pix" ? "Crédito automático" : "Liquidação programada"} • taxa total efetiva {((pagarmeFee + platformFee) / gross * 100).toFixed(2)}%
                   </p>
                 </div>
                 <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{fmt(merchantNet)}</p>
@@ -250,10 +250,13 @@ export function SplitExplainer({
 
         <div className="grid gap-2 sm:grid-cols-2 text-xs text-muted-foreground">
           <div className="flex items-start gap-2">
-            <CreditCard className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+            {method === "pix" ? <CreditCard className="h-3.5 w-3.5 mt-0.5 shrink-0" /> : <QrCode className="h-3.5 w-3.5 mt-0.5 shrink-0" />}
             <span>
-              No <strong className="text-foreground">cartão</strong> as taxas são maiores e a liquidação é D+30,
-              mas o split funciona igual — ajuste o valor no simulador acima para simular.
+              {method === "pix" ? (
+                <>Quer ver no <strong className="text-foreground">cartão</strong>? Use a aba acima — taxas maiores e liquidação D+30, mas o split é o mesmo.</>
+              ) : (
+                <>Quer ver no <strong className="text-foreground">PIX</strong>? Use a aba acima — taxas menores e liquidação no mesmo dia (D+0).</>
+              )}
             </span>
           </div>
           <div className="flex items-start gap-2">

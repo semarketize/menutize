@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Suspense } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { AdminSidebar } from "@/components/AdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -11,6 +12,7 @@ import { useRestaurant } from "@/hooks/useRestaurant";
 import LoadingScreen from "@/components/LoadingScreen";
 import { Onboarding } from "@/components/admin/Onboarding";
 import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
+import RouteContentFallback from "@/components/RouteContentFallback";
 
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, ChefHat, Menu as MenuIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -113,7 +115,9 @@ function AdminHeaderContent() {
       </header>
 
       <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-auto pb-20 md:pb-8">
-        <Outlet />
+        <Suspense fallback={<RouteContentFallback compact />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Mobile bottom nav */}

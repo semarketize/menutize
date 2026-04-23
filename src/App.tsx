@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import LoadingScreen from "@/components/LoadingScreen";
+import RouteContentFallback from "@/components/RouteContentFallback";
 
 // Eager-loaded (critical path)
 import AdminLayout from "./components/AdminLayout";
@@ -73,9 +74,40 @@ function PageLoader() {
   return <LoadingScreen />;
 }
 
-// Lighter fallback for nested menu routes (Checkout etc.) to avoid a full-screen
-// LoadingScreen flash when navigating between already-loaded layouts.
-function MenuRouteFallback() {
+const preloadAdminPages = [
+  () => import("./pages/admin/Dashboard"),
+  () => import("./pages/admin/Orders"),
+  () => import("./pages/admin/Products"),
+  () => import("./pages/admin/Restaurant"),
+  () => import("./pages/admin/Reports"),
+];
+
+const preloadSuperAdminPages = [
+  () => import("./pages/superadmin/SuperDashboard"),
+  () => import("./pages/superadmin/SuperAlerts"),
+  () => import("./pages/superadmin/SuperRestaurants"),
+  () => import("./pages/superadmin/SuperUsers"),
+  () => import("./pages/superadmin/SuperHealth"),
+];
+
+function RoutePrefetcher() {
+  useEffect(() => {
+    const preload = () => {
+      [...preloadAdminPages, ...preloadSuperAdminPages].forEach((loadPage) => {
+        void loadPage().catch(() => undefined);
+      });
+    };
+
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    if (ric) {
+      const id = ric(preload);
+      return () => window.cancelIdleCallback?.(id);
+    }
+
+    const timeoutId = window.setTimeout(preload, 1200);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
   return null;
 }
 
@@ -86,6 +118,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <AuthProvider>
+          <RoutePrefetcher />
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/" element={<Index />} />
@@ -97,14 +130,14 @@ const App = () => (
 
               {/* Public menu routes - delivery */}
               <Route path="/menu/:slugOrId/delivery" element={<MenuLayout orderType="delivery" />}>
-                <Route index element={<Suspense fallback={<MenuRouteFallback />}><PublicMenu /></Suspense>} />
-                <Route path="checkout" element={<Suspense fallback={<MenuRouteFallback />}><Checkout /></Suspense>} />
+                <Route index element={<PublicMenu />} />
+                <Route path="checkout" element={<Checkout />} />
               </Route>
 
               {/* Public menu routes - mesa */}
               <Route path="/menu/:slugOrId/mesa" element={<MenuLayout orderType="dine_in" />}>
-                <Route index element={<Suspense fallback={<MenuRouteFallback />}><PublicMenu /></Suspense>} />
-                <Route path="checkout" element={<Suspense fallback={<MenuRouteFallback />}><Checkout /></Suspense>} />
+                <Route index element={<PublicMenu />} />
+                <Route path="checkout" element={<Checkout />} />
               </Route>
 
               {/* Order tracking (no online payment) */}
@@ -116,40 +149,39 @@ const App = () => (
               <Route path="/waiter/:slugOrId" element={<WaiterPublic />} />
 
               <Route path="/admin" element={<AdminLayout />}>
-                <Route index element={<Dashboard />} />
-                <Route path="restaurant" element={<Restaurant />} />
-                <Route path="categories" element={<Categories />} />
-                <Route path="products" element={<Products />} />
-                <Route path="orders" element={<Orders />} />
-                <Route path="coupons" element={<Coupons />} />
-                <Route path="pos" element={<POS />} />
-                <Route path="cash-register" element={<CashRegisterPage />} />
-                
-                <Route path="cmv" element={<CMVPage />} />
-                <Route path="crm" element={<CRM />} />
-                <Route path="kds" element={<KDS />} />
-                <Route path="fiado" element={<CustomerTabs />} />
-                <Route path="drivers" element={<Drivers />} />
-                <Route path="waiter" element={<WaiterMode />} />
-                <Route path="qrcodes" element={<TableQRCodes />} />
-                <Route path="preview" element={<MenuPreview />} />
-                <Route path="reports" element={<Reports />} />
-                <Route path="reviews" element={<Reviews />} />
-                <Route path="whatsapp-api" element={<WhatsAppApi />} />
-                <Route path="profile" element={<Profile />} />
+                <Route index element={<Suspense fallback={<RouteContentFallback compact />}><Dashboard /></Suspense>} />
+                <Route path="restaurant" element={<Suspense fallback={<RouteContentFallback compact />}><Restaurant /></Suspense>} />
+                <Route path="categories" element={<Suspense fallback={<RouteContentFallback compact />}><Categories /></Suspense>} />
+                <Route path="products" element={<Suspense fallback={<RouteContentFallback compact />}><Products /></Suspense>} />
+                <Route path="orders" element={<Suspense fallback={<RouteContentFallback compact />}><Orders /></Suspense>} />
+                <Route path="coupons" element={<Suspense fallback={<RouteContentFallback compact />}><Coupons /></Suspense>} />
+                <Route path="pos" element={<Suspense fallback={<RouteContentFallback compact />}><POS /></Suspense>} />
+                <Route path="cash-register" element={<Suspense fallback={<RouteContentFallback compact />}><CashRegisterPage /></Suspense>} />
+                <Route path="cmv" element={<Suspense fallback={<RouteContentFallback compact />}><CMVPage /></Suspense>} />
+                <Route path="crm" element={<Suspense fallback={<RouteContentFallback compact />}><CRM /></Suspense>} />
+                <Route path="kds" element={<Suspense fallback={<RouteContentFallback compact />}><KDS /></Suspense>} />
+                <Route path="fiado" element={<Suspense fallback={<RouteContentFallback compact />}><CustomerTabs /></Suspense>} />
+                <Route path="drivers" element={<Suspense fallback={<RouteContentFallback compact />}><Drivers /></Suspense>} />
+                <Route path="waiter" element={<Suspense fallback={<RouteContentFallback compact />}><WaiterMode /></Suspense>} />
+                <Route path="qrcodes" element={<Suspense fallback={<RouteContentFallback compact />}><TableQRCodes /></Suspense>} />
+                <Route path="preview" element={<Suspense fallback={<RouteContentFallback compact />}><MenuPreview /></Suspense>} />
+                <Route path="reports" element={<Suspense fallback={<RouteContentFallback compact />}><Reports /></Suspense>} />
+                <Route path="reviews" element={<Suspense fallback={<RouteContentFallback compact />}><Reviews /></Suspense>} />
+                <Route path="whatsapp-api" element={<Suspense fallback={<RouteContentFallback compact />}><WhatsAppApi /></Suspense>} />
+                <Route path="profile" element={<Suspense fallback={<RouteContentFallback compact />}><Profile /></Suspense>} />
               </Route>
               <Route path="/superadmin" element={<SuperAdminLayout />}>
-                <Route index element={<SuperDashboard />} />
-                <Route path="alerts" element={<SuperAlerts />} />
-                <Route path="restaurants" element={<SuperRestaurants />} />
-                <Route path="users" element={<SuperUsers />} />
-                <Route path="orders" element={<SuperOrders />} />
-                <Route path="metrics" element={<SuperMetrics />} />
-                <Route path="health" element={<SuperHealth />} />
-                <Route path="adoption" element={<SuperAdoption />} />
-                <Route path="whatsapp-strategy" element={<SuperWhatsAppAnalysis />} />
-                <Route path="docs" element={<SuperDocs />} />
-                <Route path="profile" element={<Profile />} />
+                <Route index element={<Suspense fallback={<RouteContentFallback compact />}><SuperDashboard /></Suspense>} />
+                <Route path="alerts" element={<Suspense fallback={<RouteContentFallback compact />}><SuperAlerts /></Suspense>} />
+                <Route path="restaurants" element={<Suspense fallback={<RouteContentFallback compact />}><SuperRestaurants /></Suspense>} />
+                <Route path="users" element={<Suspense fallback={<RouteContentFallback compact />}><SuperUsers /></Suspense>} />
+                <Route path="orders" element={<Suspense fallback={<RouteContentFallback compact />}><SuperOrders /></Suspense>} />
+                <Route path="metrics" element={<Suspense fallback={<RouteContentFallback compact />}><SuperMetrics /></Suspense>} />
+                <Route path="health" element={<Suspense fallback={<RouteContentFallback compact />}><SuperHealth /></Suspense>} />
+                <Route path="adoption" element={<Suspense fallback={<RouteContentFallback compact />}><SuperAdoption /></Suspense>} />
+                <Route path="whatsapp-strategy" element={<Suspense fallback={<RouteContentFallback compact />}><SuperWhatsAppAnalysis /></Suspense>} />
+                <Route path="docs" element={<Suspense fallback={<RouteContentFallback compact />}><SuperDocs /></Suspense>} />
+                <Route path="profile" element={<Suspense fallback={<RouteContentFallback compact />}><Profile /></Suspense>} />
               </Route>
               <Route path="*" element={<NotFound />} />
             </Routes>

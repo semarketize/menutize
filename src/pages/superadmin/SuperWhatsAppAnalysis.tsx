@@ -127,7 +127,7 @@ function getStatusDescription(status: SuperWhatsAppOperationStatus) {
     case "pending":
       return "Sem credenciais salvas para esta unidade.";
     case "ready_for_qr":
-      return "Instância provisionada e pronta para liberar o QR no painel do restaurante.";
+      return "Instância provisionada e pronta para liberar um novo QR no painel do restaurante.";
     case "pending_qr":
       return "QR já solicitado, aguardando leitura do número do restaurante.";
     case "awaiting_sync":
@@ -158,7 +158,7 @@ function getNextAction(status: SuperWhatsAppOperationStatus, isProvisioned: bool
   if (status === "ready_for_qr") {
     return {
       title: "Gerar o QR da unidade",
-      description: "Após o provisionamento, gere o QR para que o restaurante conecte o número dele.",
+      description: "A sessão pode ter sido encerrada fora do painel; gere um novo QR para que o restaurante reconecte o número dele.",
       icon: QrCode,
     };
   }
@@ -190,6 +190,7 @@ function getHealthLabel(status: SuperWhatsAppOperationStatus) {
   if (status === "connected") return "Operação estável";
   if (status === "error") return "Ação imediata";
   if (status === "pending") return "Aguardando provisionamento";
+  if (status === "ready_for_qr") return "Sessão encerrada, pronta para novo QR";
   return "Em ativação";
 }
 
@@ -322,6 +323,7 @@ export default function SuperWhatsAppAnalysis() {
 
   const currentStatus = statusQuery.data;
   const resolvedIntegration = currentStatus?.integration ?? selectedOperation?.integration ?? null;
+  const resolvedSessionState = currentStatus?.session_state ?? selectedOperation?.sessionState ?? null;
   const webhookMode = configQuery.data?.webhook_mode === "per_instance" ? "per_instance" : "shared";
   const recommendedWebhook = configQuery.data?.webhook_url || null;
   const savedWebhook = resolvedIntegration?.webhook_url || selectedOperation?.webhook_url || null;
@@ -516,7 +518,17 @@ export default function SuperWhatsAppAnalysis() {
     { title: "Com erro", value: String(counts?.error || 0), description: "Exigem revisão manual", icon: <Unplug className="h-4 w-4" />, tone: (counts?.error || 0) > 0 ? "danger" as const : "success" as const },
   ];
 
-  const selectedStatus = selectedOperation?.status ?? "pending";
+  const selectedStatus = currentStatus?.connection_status === "ready_for_qr"
+    ? "ready_for_qr"
+    : currentStatus?.connection_status === "pending_qr"
+      ? "pending_qr"
+      : currentStatus?.connection_status === "awaiting_sync"
+        ? "awaiting_sync"
+        : currentStatus?.connection_status === "connected"
+          ? "connected"
+          : currentStatus?.connection_status === "error"
+            ? "error"
+            : selectedOperation?.status ?? "pending";
   const statusTone = getStatusTone(selectedStatus);
   const nextAction = getNextAction(selectedStatus, !!selectedOperation?.isProvisioned);
   const NextActionIcon = nextAction.icon;
@@ -772,11 +784,19 @@ export default function SuperWhatsAppAnalysis() {
                         </Alert>
                       )}
 
-                      {currentStatus?.last_error && !currentStatus?.connected ? (
+                      {currentStatus?.last_error && !currentStatus?.connected && resolvedSessionState !== "disconnected_but_provisioned" ? (
                         <Alert variant="destructive">
                           <AlertTriangle className="h-4 w-4" />
                           <AlertTitle>Último erro do provedor</AlertTitle>
                           <AlertDescription>{currentStatus.last_error}</AlertDescription>
+                        </Alert>
+                      ) : resolvedSessionState === "disconnected_but_provisioned" ? (
+                        <Alert>
+                          <ShieldCheck className="h-4 w-4" />
+                          <AlertTitle>Sessão encerrada fora do painel</AlertTitle>
+                          <AlertDescription>
+                            A instância continua provisionada. O próximo passo operacional é gerar um novo QR para reconectar a unidade.
+                          </AlertDescription>
                         </Alert>
                       ) : (
                         <Alert>
@@ -815,7 +835,7 @@ export default function SuperWhatsAppAnalysis() {
                 <div className="space-y-6">
                   <SuperAdminSurface title="Resumo da unidade" description="Leitura rápida do estado atual e do que já está habilitado para o restaurante.">
                     <div className="space-y-3">
-                      <StatusRow label="Status da unidade" value={selectedOperation.statusLabel} />
+                      <StatusRow label="Status da unidade" value={getStatusDescription(selectedStatus) === getStatusDescription(selectedOperation.status) ? selectedOperation.statusLabel : getStatusDescription(selectedStatus)} />
                       <StatusRow label="Instância provisionada" value={selectedOperation.isProvisioned ? "Sim" : "Não"} />
                       <StatusRow label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
                       <StatusRow label="Último sync" value={formatDateTime(selectedOperation.lastSyncedAt)} />

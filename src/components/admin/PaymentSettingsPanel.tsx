@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CreditCard, FlaskConical, Landmark, Loader2, Lock, QrCode, ShieldCheck, Wallet } from "lucide-react";
-import { Link as RouterLink } from "react-router-dom";
+import { CheckCircle2, CreditCard, Landmark, Loader2, Lock, QrCode, ShieldCheck, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

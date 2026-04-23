@@ -54,7 +54,11 @@ Deno.serve(async (req) => {
 
     return jsonResponse({
       provider: "zapi",
+      webhook_mode: "shared",
       webhook_url: webhookUrl,
+      webhook_explanation:
+        "O endpoint receptor é central para a plataforma. Cada restaurante usa sua própria instância Z-API, e o roteamento dos eventos acontece pelo provider_instance_id salvo na integração.",
+      can_generate_per_instance_webhook: false,
       setup_steps: [
         "Confirme Instance ID, Token e Client-Token da instância Z-API.",
         "Cadastre a webhook_url no painel do provedor usado para QR.",

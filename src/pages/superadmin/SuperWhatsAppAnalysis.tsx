@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CheckSquare,
   ChevronRight,
+  Copy,
   Eye,
   EyeOff,
   Loader2,
@@ -48,6 +49,7 @@ const defaultForm = {
 
 type SecretFieldKey = "instance_id" | "client_token" | "token";
 type StatusFilter = "all" | SuperWhatsAppOperationStatus;
+type WebhookMode = "shared" | "per_instance";
 
 function normalizeDigits(value: string) {
   return value.replace(/\D/g, "");
@@ -62,6 +64,11 @@ function formatDateTime(value?: string | null) {
 
 function looksLikeUrl(value: string) {
   return /^https?:\/\//i.test(value.trim());
+}
+
+function normalizeUrl(value?: string | null) {
+  if (!value) return null;
+  return value.trim().replace(/\/+$/, "");
 }
 
 function isInvalidCredentialValue(value: string) {
@@ -186,6 +193,37 @@ function getHealthLabel(status: SuperWhatsAppOperationStatus) {
   return "Em ativação";
 }
 
+function getWebhookModeLabel(mode: WebhookMode) {
+  return mode === "per_instance" ? "Webhook por instância" : "Webhook único da plataforma";
+}
+
+function getWebhookStatus(savedWebhook?: string | null, recommendedWebhook?: string | null) {
+  const normalizedSaved = normalizeUrl(savedWebhook);
+  const normalizedRecommended = normalizeUrl(recommendedWebhook);
+
+  if (!normalizedSaved) {
+    return {
+      label: "Webhook não salvo",
+      tone: "warning" as const,
+      description: "A unidade ainda não tem um webhook salvo no cadastro da instância.",
+    };
+  }
+
+  if (normalizedRecommended && normalizedSaved === normalizedRecommended) {
+    return {
+      label: "Usando webhook padrão",
+      tone: "success" as const,
+      description: "A unidade já está alinhada com o endpoint recomendado pela plataforma.",
+    };
+  }
+
+  return {
+    label: "Precisa revisar",
+    tone: "warning" as const,
+    description: "O webhook salvo nesta unidade está diferente do endpoint recomendado.",
+  };
+}
+
 export default function SuperWhatsAppAnalysis() {
   const { isSuperAdmin, loading } = useAuth();
   const operationsQuery = useSuperWhatsAppOperations();
@@ -264,8 +302,32 @@ export default function SuperWhatsAppAnalysis() {
     },
   });
 
+  const configQuery = useQuery({
+    queryKey: ["super-whatsapp-config", selectedRestaurantId],
+    enabled: isSuperAdmin && !!selectedRestaurantId,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("whatsapp-config", {
+        body: selectedRestaurantId ? { restaurant_id: selectedRestaurantId } : {},
+      });
+      if (error) throw error;
+      return data as {
+        webhook_mode?: WebhookMode;
+        webhook_url?: string | null;
+        webhook_explanation?: string;
+        can_generate_per_instance_webhook?: boolean;
+        setup_steps?: string[];
+      };
+    },
+  });
+
   const currentStatus = statusQuery.data;
   const resolvedIntegration = currentStatus?.integration ?? selectedOperation?.integration ?? null;
+  const webhookMode = configQuery.data?.webhook_mode === "per_instance" ? "per_instance" : "shared";
+  const recommendedWebhook = configQuery.data?.webhook_url || null;
+  const savedWebhook = resolvedIntegration?.webhook_url || selectedOperation?.webhook_url || null;
+  const webhookStatus = getWebhookStatus(savedWebhook, recommendedWebhook);
+  const webhookExplanation = configQuery.data?.webhook_explanation
+    || "O endpoint receptor é central. O que muda por restaurante é a instância usada para rotear os eventos, não necessariamente a URL do webhook.";
   const integrationConfigured = !!(
     resolvedIntegration?.provider_instance_id
     && resolvedIntegration?.provider_client_token
@@ -311,7 +373,7 @@ export default function SuperWhatsAppAnalysis() {
         status: resolvedIntegration?.status || "disconnected",
         qr_code_url: resolvedIntegration?.qr_code_url || null,
         qr_code_base64: resolvedIntegration?.qr_code_base64 || null,
-        webhook_url: resolvedIntegration?.webhook_url || null,
+        webhook_url: recommendedWebhook || resolvedIntegration?.webhook_url || null,
         last_error: null,
       };
 
@@ -400,6 +462,34 @@ export default function SuperWhatsAppAnalysis() {
     setVisibleSecrets((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const copyWebhook = async (value?: string | null) => {
+    if (!value) {
+      toast.error("Nenhum webhook disponível para copiar.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success("Webhook copiado.");
+    } catch {
+      toast.error("Não foi possível copiar o webhook.");
+    }
+  };
+
+  const applyRecommendedWebhook = () => {
+    if (!recommendedWebhook) {
+      toast.error("Webhook padrão indisponível no momento.");
+      return;
+    }
+
+    if (!selectedOperation) {
+      toast.error("Selecione um restaurante.");
+      return;
+    }
+
+    saveConfig.mutate();
+  };
+
   const selectedEvents = useMemo(
     () => recentEvents.filter((event) => event.restaurant_id === selectedRestaurantId).slice(0, 6),
     [recentEvents, selectedRestaurantId],
@@ -444,8 +534,8 @@ export default function SuperWhatsAppAnalysis() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Provisionamento WhatsApp"
-        description="Organize a operação por restaurante, priorize pendências e acompanhe a ativação de cada instância com mais clareza."
+        title="WhatsApp API"
+        description="Organize a operação por restaurante, entenda qual webhook usar e acompanhe a ativação de cada instância com mais clareza."
         icon={<ShieldCheck className="h-5 w-5 text-primary" />}
       />
 
@@ -729,7 +819,9 @@ export default function SuperWhatsAppAnalysis() {
                       <StatusRow label="Instância provisionada" value={selectedOperation.isProvisioned ? "Sim" : "Não"} />
                       <StatusRow label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
                       <StatusRow label="Último sync" value={formatDateTime(selectedOperation.lastSyncedAt)} />
-                      <StatusRow label="Webhook salvo" value={selectedOperation.webhook_url || "Ainda não salvo"} />
+                      <StatusRow label="Modelo de webhook" value={getWebhookModeLabel(webhookMode)} />
+                      <StatusRow label="Status do webhook" value={webhookStatus.label} />
+                      <StatusRow label="Webhook salvo" value={savedWebhook || "Ainda não salvo"} />
                     </div>
                   </SuperAdminSurface>
 
@@ -753,19 +845,69 @@ export default function SuperWhatsAppAnalysis() {
               </div>
 
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr),360px]">
-                <SuperAdminSurface title="Webhook e diagnóstico" description="Detalhes técnicos ficam acessíveis como apoio, sem competir com o fluxo principal da operação.">
+                <SuperAdminSurface title="Webhook e diagnóstico" description="Aqui fica claro se a URL é compartilhada entre instâncias ou se esta unidade precisa de configuração própria.">
                   <div className="space-y-4">
                     <Alert>
                       <Webhook className="h-4 w-4" />
-                      <AlertTitle>Arquitetura do webhook</AlertTitle>
+                      <AlertTitle>{getWebhookModeLabel(webhookMode)}</AlertTitle>
                       <AlertDescription>
-                        O webhook é resolvido por instância e restaurante. Aqui você valida o contexto técnico da unidade sem misturar credenciais do perfil logado.
+                        {webhookExplanation}
+                      </AlertDescription>
+                    </Alert>
+
+                    <Alert>
+                      <ShieldCheck className="h-4 w-4" />
+                      <AlertTitle>Esse número precisa de webhook próprio?</AlertTitle>
+                      <AlertDescription>
+                        {webhookMode === "shared"
+                          ? "Não. A URL recomendada é a mesma para as instâncias e o roteamento acontece pelo Provider Instance ID de cada unidade."
+                          : "Sim. Esta arquitetura permite URL específica por instância; valide e aplique a URL recomendada para esta unidade."}
                       </AlertDescription>
                     </Alert>
 
                     <div className="grid gap-4 md:grid-cols-2">
-                      <InfoTile label="Webhook salvo" value={resolvedIntegration?.webhook_url || "Nenhum webhook salvo"} />
+                      <InfoTile label="Webhook recomendado" value={recommendedWebhook || "Indisponível no momento"} />
+                      <InfoTile label="Webhook salvo nesta unidade" value={savedWebhook || "Nenhum webhook salvo"} />
                       <InfoTile label="Provider Instance ID" value={resolvedIntegration?.provider_instance_id || "—"} />
+                      <InfoTile label="Status da configuração" value={webhookStatus.label} />
+                    </div>
+
+                    <div className="rounded-xl border border-border bg-muted/10 p-4">
+                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium text-foreground">Qual URL devo cadastrar na Z-API?</p>
+                          <p className="text-sm text-muted-foreground">
+                            Use o webhook recomendado abaixo como referência operacional. Se a unidade já tiver uma URL diferente, o painel mostra isso para revisão.
+                          </p>
+                          <SuperAdminStatusBadge label={webhookStatus.label} tone={webhookStatus.tone} />
+                          <p className="text-xs text-muted-foreground">{webhookStatus.description}</p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-3">
+                          <Button type="button" variant="outline" onClick={() => copyWebhook(recommendedWebhook)} disabled={!recommendedWebhook}>
+                            <Copy className="h-4 w-4" />
+                            Copiar webhook
+                          </Button>
+                          <Button type="button" variant="outline" onClick={applyRecommendedWebhook} disabled={!recommendedWebhook || saveConfig.isPending}>
+                            <Webhook className="h-4 w-4" />
+                            Usar webhook padrão nesta unidade
+                          </Button>
+                        </div>
+                      </div>
+
+                      {configQuery.data?.setup_steps?.length ? (
+                        <div className="mt-4 space-y-2 border-t border-border pt-4">
+                          <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">Passos operacionais</p>
+                          <ul className="space-y-2 text-sm text-muted-foreground">
+                            {configQuery.data.setup_steps.map((step) => (
+                              <li key={step} className="flex gap-2">
+                                <span className="mt-1 h-1.5 w-1.5 rounded-full bg-primary" />
+                                <span>{step}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
                     </div>
 
                     <Collapsible className="rounded-xl border border-border bg-card px-4 py-3">

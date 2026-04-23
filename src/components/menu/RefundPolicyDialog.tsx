@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ShieldCheck, ExternalLink } from "lucide-react";
+import { ShieldCheck, ExternalLink, MessageCircle, Mail } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 
@@ -9,7 +9,17 @@ interface RefundPolicyDialogProps {
   trigger: ReactNode;
 }
 
+const SUPPORT_WHATSAPP = "5511999999999";
+const SUPPORT_EMAIL = "suporte@marketize.com.br";
+
 export function RefundPolicyDialog({ trigger }: RefundPolicyDialogProps) {
+  const whatsappLink = `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(
+    "Olá! Preciso de ajuda com um reembolso/cancelamento de pedido.",
+  )}`;
+  const mailtoLink = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
+    "Ajuda com reembolso de pedido",
+  )}`;
+
   return (
     <Dialog>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -111,6 +121,31 @@ export function RefundPolicyDialog({ trigger }: RefundPolicyDialogProps) {
                 Ver versão completa
                 <ExternalLink className="h-3 w-3" />
               </Link>
+            </div>
+
+            <div className="rounded-md border bg-muted/20 p-3 space-y-2">
+              <p className="text-xs font-medium text-foreground">Precisa de ajuda?</p>
+              <p className="text-[11px] text-muted-foreground">
+                Se não conseguiu resolver com o restaurante, fale com nosso suporte.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <a
+                  href={whatsappLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  WhatsApp
+                </a>
+                <a
+                  href={mailtoLink}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  E-mail
+                </a>
+              </div>
             </div>
           </div>
         </ScrollArea>

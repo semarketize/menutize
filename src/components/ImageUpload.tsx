@@ -1,10 +1,11 @@
-import { useState, useRef } from "react";
+import { forwardRef, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { Upload, X, Loader2 } from "lucide-react";
 import imageCompression from "browser-image-compression";
 import { useToast } from "@/hooks/use-toast";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface ImageUploadProps {
   value?: string | null;
@@ -15,9 +16,10 @@ interface ImageUploadProps {
   aspectRatio?: string;
   maxWidth?: number;
   hint?: string;
+  pathPrefix?: string;
 }
 
-export function ImageUpload({
+export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(function ImageUpload({
   value,
   onChange,
   bucket = "restaurant-assets",
@@ -26,20 +28,38 @@ export function ImageUpload({
   aspectRatio = "16/9",
   maxWidth = 800,
   hint,
-}: ImageUploadProps) {
+  pathPrefix,
+}, ref) {
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const { restaurant } = useRestaurant();
+  const { user } = useAuth();
+
+  const resolvedPathPrefix = useMemo(() => {
+    if (pathPrefix) return pathPrefix.replace(/^\/+|\/+$/g, "");
+    if (restaurant?.id) return restaurant.id;
+    return null;
+  }, [pathPrefix, restaurant?.id]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!restaurant?.id) {
+    if (!user?.id) {
       toast({
-        title: "Aguarde o carregamento do restaurante",
-        description: "Não foi possível identificar seu restaurante. Recarregue a página e tente novamente.",
+        title: "Sessão não identificada",
+        description: "Faça login novamente e tente enviar a imagem.",
+        variant: "destructive",
+      });
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+
+    if (!resolvedPathPrefix) {
+      toast({
+        title: "Destino do upload não disponível",
+        description: "Não foi possível determinar onde salvar a imagem agora. Tente novamente em instantes.",
         variant: "destructive",
       });
       if (inputRef.current) inputRef.current.value = "";
@@ -55,7 +75,7 @@ export function ImageUpload({
       });
 
       const ext = file.name.split(".").pop();
-      const fileName = `${restaurant.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const fileName = `${resolvedPathPrefix}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
       const { error: uploadError } = await supabase.storage
         .from(bucket)
@@ -81,7 +101,7 @@ export function ImageUpload({
   const handleRemove = () => onChange(null);
 
   return (
-    <div className="space-y-2">
+    <div ref={ref} className="space-y-2">
       {value ? (
         <div className="relative rounded-lg overflow-hidden border border-border" style={{ aspectRatio }}>
           <img src={value} alt="" className="w-full h-full object-cover" />
@@ -123,4 +143,4 @@ export function ImageUpload({
       />
     </div>
   );
-}
+});

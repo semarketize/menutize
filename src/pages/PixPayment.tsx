@@ -91,6 +91,11 @@ export default function PixPayment() {
   const { label: countdown, remaining } = useCountdown(order?.payment_expires_at);
   const onlineApproved = isPagarmePaymentApproved(paymentConfig);
 
+  useEffect(() => {
+    if (!order || onlineApproved) return;
+    navigate(`/menu/${slugOrId}/pedido/${orderId}`, { replace: true });
+  }, [onlineApproved, navigate, order, orderId, slugOrId]);
+
   // Quando confirmado, redireciona pra tracking
   useEffect(() => {
     if (order?.payment_status === "paid") {
@@ -122,7 +127,6 @@ export default function PixPayment() {
   }
 
   if (!onlineApproved) {
-    navigate(`/menu/${slugOrId}/pedido/${orderId}`, { replace: true });
     return null;
   }
 

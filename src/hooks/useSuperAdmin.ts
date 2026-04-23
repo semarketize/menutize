@@ -2,6 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { startOfDay, subDays, format, startOfMonth } from "date-fns";
 
+export type SuperRestaurantRecord = {
+  id: string;
+  name: string;
+  phone: string;
+  created_at: string;
+  is_active: boolean | null;
+  cnpj?: string | null;
+  address?: string | null;
+  description?: string | null;
+  delivery_mode?: string | null;
+};
+
 export function useSuperDashboard() {
   const totalRestaurants = useQuery({
     queryKey: ["super-total-restaurants"],
@@ -88,7 +100,7 @@ export function useSuperRestaurants() {
         .select("*")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data || [];
+      return (data || []) as SuperRestaurantRecord[];
     },
   });
 }

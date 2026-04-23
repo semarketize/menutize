@@ -16,7 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -30,6 +30,7 @@ import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
 import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
+import { ChargebackEvidenceManager } from "@/components/admin/payments/ChargebackEvidenceManager";
 
 type Order = Tables<"orders">;
 

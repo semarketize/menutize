@@ -38,7 +38,7 @@ const zapiStatusMeta = {
   not_configured: {
     badge: "Instância não preparada",
     title: "A equipe técnica ainda precisa provisionar a instância",
-    description: "Cada número usa uma instância própria na Z-API. Quando o superadministrador salvar a instância deste restaurante, o QR poderá ser gerado aqui.",
+    description: "Cada restaurante recebe uma instância própria na central de provisionamento. Assim que ela for salva para esta unidade, o QR é liberado aqui.",
     icon: WifiOff,
   },
   ready_for_qr: {
@@ -108,7 +108,7 @@ export default function WhatsAppApi() {
         <div className="space-y-1">
           <h1 className="text-2xl font-bold text-foreground">WhatsApp do restaurante</h1>
           <p className="text-sm text-muted-foreground">
-            Este canal opera somente com Z-API: o superadministrador prepara a instância e o restaurante apenas lê o QR Code.
+            Este canal opera por restaurante: a central de provisionamento prepara a instância e esta tela fica responsável só pelo QR e pelo status da sessão.
           </p>
         </div>
       </header>

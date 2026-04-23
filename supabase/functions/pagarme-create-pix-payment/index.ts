@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { order_id } = await req.json();
+    const { order_id, force } = await req.json();
     if (!order_id) throw new Error("order_id obrigatório");
 
     const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
@@ -64,7 +64,15 @@ Deno.serve(async (req) => {
 
     if (error || !order) throw new Error("Pedido não encontrado");
 
-    if (order.payment_qr_code && order.payment_qr_code_image && order.payment_status === "awaiting_payment") {
+    const hasActiveQrCode = Boolean(
+      order.payment_qr_code &&
+      order.payment_qr_code_image &&
+      order.payment_status === "awaiting_payment" &&
+      order.payment_expires_at &&
+      new Date(order.payment_expires_at).getTime() > Date.now(),
+    );
+
+    if (hasActiveQrCode && !force) {
       return new Response(JSON.stringify({
         success: true,
         order_id: order.id,
@@ -147,6 +155,7 @@ Deno.serve(async (req) => {
     const { error: updateError } = await supabase
       .from("orders")
       .update({
+        status: order.status === "cancelled" ? "pending" : order.status,
         payment_status: "awaiting_payment",
         payment_gateway_provider: "pagarme",
         payment_qr_code: qrCode,

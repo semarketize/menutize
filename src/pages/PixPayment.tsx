@@ -7,7 +7,7 @@ import { isPagarmePaymentApproved, useRestaurantPaymentPublic } from "@/hooks/us
 import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Loader2, Copy, Check, ArrowLeft, QrCode, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { Loader2, Copy, Check, ArrowLeft, QrCode, Clock, CheckCircle2, XCircle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -55,6 +55,7 @@ export default function PixPayment() {
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const [copied, setCopied] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const pollRef = useRef<number | null>(null);
 
   // Realtime + initial fetch
@@ -137,6 +138,13 @@ export default function PixPayment() {
 
   const { label: countdown, remaining } = useCountdown(order?.payment_expires_at);
   const onlineApproved = isPagarmePaymentApproved(paymentConfig);
+  const expirationDateLabel = useMemo(() => {
+    if (!order?.payment_expires_at) return null;
+    return new Intl.DateTimeFormat("pt-BR", {
+      dateStyle: "short",
+      timeStyle: "short",
+    }).format(new Date(order.payment_expires_at));
+  }, [order?.payment_expires_at]);
 
   useEffect(() => {
     if (!order || onlineApproved) return;
@@ -162,6 +170,23 @@ export default function PixPayment() {
       setTimeout(() => setCopied(false), 2500);
     } catch {
       toast.error("Não foi possível copiar");
+    }
+  };
+
+  const handleRegeneratePix = async () => {
+    if (!orderId || regenerating) return;
+    try {
+      setRegenerating(true);
+      const { error } = await supabase.functions.invoke("pagarme-create-pix-payment", {
+        body: { order_id: orderId, force: true },
+      });
+      if (error) throw error;
+      await refetch();
+      toast.success("Nova cobrança PIX gerada com sucesso.");
+    } catch {
+      toast.error("Não foi possível gerar uma nova cobrança agora.");
+    } finally {
+      setRegenerating(false);
     }
   };
 
@@ -222,7 +247,14 @@ export default function PixPayment() {
               <div>
                 <h2 className="text-xl font-bold text-destructive">Tempo expirado</h2>
                 <p className="text-sm text-muted-foreground mt-1">O QR Code não está mais válido. Refaça o pedido.</p>
+                {expirationDateLabel && (
+                  <p className="text-xs text-muted-foreground mt-2">Último vencimento: {expirationDateLabel}</p>
+                )}
               </div>
+              <Button onClick={handleRegeneratePix} className="w-full gap-2" disabled={regenerating} size="lg">
+                {regenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
+                Gerar novo QR Code PIX
+              </Button>
               <Button onClick={backToMenu} variant="outline" className="w-full">
                 Voltar ao cardápio
               </Button>
@@ -251,6 +283,9 @@ export default function PixPayment() {
                 <div>
                   <p className="text-xs text-muted-foreground">Valor a pagar</p>
                   <p className="text-2xl font-bold" style={{ color: primaryColor }}>{fmt(Number(order.total_amount))}</p>
+                  {expirationDateLabel && (
+                    <p className="mt-1 text-xs text-muted-foreground">Válido até {expirationDateLabel}</p>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground justify-end">

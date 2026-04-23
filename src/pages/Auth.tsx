@@ -20,7 +20,7 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const { user, accessState, loading, signIn } = useAuth();
+  const { user, accessState, isAdmin, isSuperAdmin, loading, signIn } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
@@ -30,9 +30,9 @@ export default function Auth() {
   useEffect(() => {
     if (loading || !isResolvedAccessState(accessState)) return;
     if (user && accessState !== "anonymous") {
-      navigate(getAccessDestination(accessState), { replace: true });
+      navigate(getAccessDestination(accessState, { isAdmin, isSuperAdmin }), { replace: true });
     }
-  }, [accessState, loading, navigate, user]);
+  }, [accessState, isAdmin, isSuperAdmin, loading, navigate, user]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

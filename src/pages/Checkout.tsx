@@ -441,6 +441,11 @@ export default function Checkout() {
       const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix" && onlinePixEnabled;
       const wantsOnlineCard = (isDelivery || isPickup) && ["credit_card", "debit_card"].includes(values.payment_method) && onlineCardEnabled;
 
+      const customerCpfDigits = values.customer_cpf?.replace(/\D/g, "") || "";
+      if (wantsOnlinePix && customerCpfDigits.length !== 11) {
+        throw new Error("Informe um CPF válido para gerar o PIX online.");
+      }
+
       // Scheduling
       if (scheduledDate) orderData.scheduled_date = scheduledDate;
       if (scheduledTime) orderData.scheduled_time = scheduledTime;
@@ -448,7 +453,7 @@ export default function Checkout() {
       if (isDelivery || isPickup) {
         orderData.customer_phone = values.customer_phone;
         orderData.payment_method = values.payment_method;
-        if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
+        if (customerCpfDigits) orderData.customer_cpf = customerCpfDigits;
         const pd = buildPaymentDetails();
         if (pd) orderData.payment_details = pd;
         if (wantsOnlinePix || wantsOnlineCard) {

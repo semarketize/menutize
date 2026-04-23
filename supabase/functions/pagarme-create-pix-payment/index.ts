@@ -1,0 +1,178 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const PAGARME_SECRET_KEY = Deno.env.get("PAGARME_SECRET_KEY")!;
+
+function onlyDigits(value?: string | null) {
+  return (value || "").replace(/\D/g, "");
+}
+
+function splitPhone(phone?: string | null) {
+  const digits = onlyDigits(phone);
+  if (digits.length < 10) return null;
+  const local = digits.slice(-11);
+  return {
+    country_code: "55",
+    area_code: local.slice(0, 2),
+    number: local.slice(2),
+  };
+}
+
+function authHeader() {
+  return `Basic ${btoa(`${PAGARME_SECRET_KEY}:`)}`;
+}
+
+async function pagarmeFetch(path: string, init: RequestInit = {}) {
+  const response = await fetch(`https://api.pagar.me/core/v5${path}`, {
+    ...init,
+    headers: {
+      accept: "application/json",
+      authorization: authHeader(),
+      "content-type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+
+  const text = await response.text();
+  const json = text ? JSON.parse(text) : {};
+  if (!response.ok) {
+    throw new Error(json?.message || json?.errors?.[0]?.message || `Pagar.me ${response.status}`);
+  }
+
+  return json;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const { order_id } = await req.json();
+    if (!order_id) throw new Error("order_id obrigatório");
+
+    const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+    const { data: order, error } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("id", order_id)
+      .maybeSingle();
+
+    if (error || !order) throw new Error("Pedido não encontrado");
+
+    if (order.payment_qr_code && order.payment_qr_code_image && order.payment_status === "awaiting_payment") {
+      return new Response(JSON.stringify({
+        success: true,
+        order_id: order.id,
+        qr_code: order.payment_qr_code,
+        qr_code_image: order.payment_qr_code_image,
+        expires_at: order.payment_expires_at,
+      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    const phone = splitPhone(order.customer_phone);
+    const document = onlyDigits(order.customer_cpf);
+    const expiresIn = 60 * 30;
+    const items = Array.isArray(order.items) && order.items.length > 0
+      ? order.items.map((item: any, index: number) => ({
+          amount: Math.round(Number(item.price ?? 0) * 100),
+          description: String(item.name || `Item ${index + 1}`).slice(0, 255),
+          quantity: Number(item.quantity || 1),
+          code: String(item.product_id || item.id || `item_${index + 1}`),
+        }))
+      : [{
+          amount: Math.round(Number(order.total_amount) * 100),
+          description: `Pedido #${order.order_number}`,
+          quantity: 1,
+          code: order.id,
+        }];
+
+    const payload = {
+      code: order.id,
+      items,
+      customer: {
+        name: order.customer_name || "Cliente",
+        email: `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`,
+        type: "individual",
+        document: document || undefined,
+        phones: phone ? { mobile_phone: phone } : undefined,
+      },
+      payments: [
+        {
+          payment_method: "pix",
+          pix: {
+            expires_in: expiresIn,
+            additional_information: [
+              { name: "Pedido", value: `#${order.order_number}` },
+            ],
+          },
+        },
+      ],
+      metadata: {
+        order_id: order.id,
+        restaurant_id: order.restaurant_id,
+      },
+    };
+
+    const pagarmeOrder = await pagarmeFetch("/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    const charge = pagarmeOrder?.charges?.[0] || null;
+    const transaction = charge?.last_transaction || null;
+    const qrCode = transaction?.qr_code || null;
+    const qrCodeUrl = transaction?.qr_code_url || null;
+    const expiresAt = transaction?.expires_at || null;
+
+    if (!qrCode || !qrCodeUrl) {
+      throw new Error("A Pagar.me não retornou o QR Code do PIX");
+    }
+
+    const paymentDetails = {
+      ...((order.payment_details as Record<string, unknown> | null) ?? {}),
+      provider_label: "Pagar.me",
+      checkout_mode: "white_label",
+      checkout_type: "pix",
+      provider_status: charge?.status || pagarmeOrder?.status || "pending",
+      qr_code_url: qrCodeUrl,
+      transaction_id: transaction?.id || null,
+      pagarme_order_id: pagarmeOrder?.id || null,
+    };
+
+    const { error: updateError } = await supabase
+      .from("orders")
+      .update({
+        payment_status: "awaiting_payment",
+        payment_gateway_provider: "pagarme",
+        payment_qr_code: qrCode,
+        payment_qr_code_image: qrCodeUrl,
+        payment_expires_at: expiresAt,
+        payment_external_checkout_id: pagarmeOrder?.id || order.payment_external_checkout_id,
+        payment_external_charge_id: charge?.id || order.payment_external_charge_id,
+        payment_external_pix_id: transaction?.id || order.payment_external_pix_id,
+        payment_details: paymentDetails,
+      })
+      .eq("id", order.id);
+
+    if (updateError) throw new Error(updateError.message);
+
+    return new Response(JSON.stringify({
+      success: true,
+      order_id: order.id,
+      qr_code: qrCode,
+      qr_code_image: qrCodeUrl,
+      expires_at: expiresAt,
+    }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  } catch (error: any) {
+    console.error("[pagarme-create-pix-payment]", error);
+    return new Response(JSON.stringify({ success: false, error: error.message || "Erro ao gerar PIX" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

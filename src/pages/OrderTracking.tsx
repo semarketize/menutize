@@ -325,6 +325,7 @@ export default function OrderTracking() {
   const currentStep = config.step;
   const items = (order.items as any[]) || [];
   const paymentConfig = order.payment_status ? paymentStatusConfig[order.payment_status] : null;
+  const refundInfo = getRefundStatus(order);
 
   return (
     <div className="min-h-screen bg-[#fafafa] p-4">

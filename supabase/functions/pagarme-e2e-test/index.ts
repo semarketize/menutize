@@ -82,9 +82,35 @@ Deno.serve(async (req) => {
   let testOrderCardId: string | null = null;
 
   try {
+    // Validar que estamos usando chaves sandbox antes de qualquer coisa
+    if (!PAGARME_SECRET_KEY || !PAGARME_SECRET_KEY.startsWith("sk_test_")) {
+      throw new Error(
+        "Esta rotina é só para sandbox. Configure PAGARME_SECRET_KEY com a chave sk_test_… " +
+        "(Dashboard Pagar.me → Configurações → Chaves de API → Sandbox) antes de rodar. " +
+        "Rodar com chave sk_live_ geraria cobranças reais.",
+      );
+    }
+    const publicKey = Deno.env.get("PAGARME_PUBLIC_KEY") || "";
+    if (publicKey && !publicKey.startsWith("pk_test_")) {
+      log("public_key_warning", {
+        message: "PAGARME_PUBLIC_KEY não parece ser sandbox (pk_test_). O teste de cartão pode falhar.",
+      });
+    }
+
+    // Aceitar restaurant_id tanto do body quanto da query
     const url = new URL(req.url);
-    const restaurantId = url.searchParams.get("restaurant_id");
-    if (!restaurantId) throw new Error("Passe ?restaurant_id=<uuid> na query");
+    let restaurantId = url.searchParams.get("restaurant_id");
+    if (!restaurantId && req.headers.get("content-type")?.includes("application/json")) {
+      try {
+        const body = await req.json();
+        if (body && typeof body.restaurant_id === "string") {
+          restaurantId = body.restaurant_id;
+        }
+      } catch {
+        // body vazio ou inválido — ignora
+      }
+    }
+    if (!restaurantId) throw new Error("Passe restaurant_id no body ou ?restaurant_id=<uuid> na query");
 
     if (!PAGARME_MASTER_RECIPIENT_ID) {
       throw new Error("PAGARME_MASTER_RECIPIENT_ID não configurado — configure o secret antes de testar split.");

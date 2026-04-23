@@ -226,19 +226,17 @@ Deno.serve(async (req) => {
       });
     }
 
-    const auth = await verifySuperAdmin(authHeader);
-    if (!auth.userId) {
-      return json(req, auth.status, {
-        success: false,
-        error: auth.status === 403 ? "forbidden" : "unauthorized",
-        message: auth.error || "Acesso negado.",
-      });
-    }
-
-    const callerId = auth.userId;
-    const serviceClient = getServiceClient();
-
     if (req.method === "GET") {
+      const auth = await verifySuperAdmin(authHeader);
+      if (!auth.userId) {
+        return json(req, auth.status, {
+          success: false,
+          error: auth.status === 403 ? "forbidden" : "unauthorized",
+          message: auth.error || "Acesso negado.",
+        });
+      }
+
+      const serviceClient = getServiceClient();
       const url = new URL(req.url);
       const page = parseInteger(url.searchParams.get("page"), 1);
       const perPage = Math.min(parseInteger(url.searchParams.get("per_page"), 50), 200);
@@ -273,6 +271,8 @@ Deno.serve(async (req) => {
         total: usersData.total,
       });
     }
+
+    const serviceClient = getServiceClient();
 
     if (req.method !== "POST") {
       return json(req, 405, {
@@ -335,6 +335,22 @@ Deno.serve(async (req) => {
         error: "invalid_action",
         message: "A ação informada é obrigatória.",
       });
+    }
+
+    const requiresSuperAdmin = action !== "sync_access";
+    let callerId = authenticated.user.id;
+
+    if (requiresSuperAdmin) {
+      const auth = await verifySuperAdmin(authHeader);
+      if (!auth.userId) {
+        return json(req, auth.status, {
+          success: false,
+          error: auth.status === 403 ? "forbidden" : "unauthorized",
+          message: auth.error || "Acesso negado.",
+        });
+      }
+
+      callerId = auth.userId;
     }
 
     if (action === "create") {

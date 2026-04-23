@@ -297,6 +297,7 @@ export default function SuperWhatsAppAnalysis() {
   });
 
   const configuredRestaurants = operationsQuery.data?.configuredRestaurants || [];
+  const providerCounts = operationsQuery.data?.counts;
   const recentEvents = operationsQuery.data?.recentEvents || [];
   const availableStatuses = Array.from(new Set(recentEvents.map((event) => event.status).filter(Boolean)));
 
@@ -312,6 +313,8 @@ export default function SuperWhatsAppAnalysis() {
 
   const overviewMetrics = [
     { label: "Restaurantes configurados", value: String(configuredRestaurants.length), highlight: "default" as const },
+    { label: "Canais Meta", value: String(providerCounts?.meta || 0), highlight: "secondary" as const },
+    { label: "Canais Z-API", value: String(providerCounts?.zapi || 0), highlight: "secondary" as const },
     {
       label: "Conexão do selecionado",
       value: currentStatus?.connected ? "Ativa" : "Inativa",
@@ -373,7 +376,7 @@ export default function SuperWhatsAppAnalysis() {
       <div className="space-y-2">
         <h1 className="text-3xl font-bold text-foreground">API WhatsApp</h1>
         <p className="text-muted-foreground">
-          Painel técnico centralizado para credenciais, webhook, diagnóstico e histórico operacional por restaurante.
+          Painel técnico centralizado para separar canal oficial da Meta e canal por QR da Z-API, com estados claros por restaurante.
         </p>
       </div>
 
@@ -425,7 +428,7 @@ export default function SuperWhatsAppAnalysis() {
               <div className="flex flex-wrap gap-3">
                 <Button onClick={() => saveConfig.mutate()} disabled={saveConfig.isPending || !selectedRestaurantId}>
                   {saveConfig.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  Salvar credenciais
+                  Provisionar / salvar instância
                 </Button>
                 <Button variant="outline" onClick={() => generateQr.mutate()} disabled={generateQr.isPending || !isConfigured}>
                   {generateQr.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}
@@ -448,8 +451,8 @@ export default function SuperWhatsAppAnalysis() {
               {!isConfigured && selectedRestaurantId && (
                 <Alert>
                   <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>Integração ainda não preparada</AlertTitle>
-                  <AlertDescription>Cadastre Instance ID, Client-Token e Token para liberar a operação.</AlertDescription>
+                  <AlertTitle>Canal por QR ainda não provisionado</AlertTitle>
+                  <AlertDescription>Cadastre Instance ID, Client-Token e Token quando este restaurante for operar via Z-API. Se a escolha for Meta oficial, use o fluxo do painel do restaurante.</AlertDescription>
                 </Alert>
               )}
 

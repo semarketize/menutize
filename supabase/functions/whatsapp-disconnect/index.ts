@@ -120,6 +120,37 @@ Deno.serve(async (req) => {
       .eq("restaurant_id", restaurant_id)
       .maybeSingle();
 
+    if (!integration) {
+      return jsonResponse({ error: "not_configured", message: "Nenhum canal foi configurado para este restaurante." }, 400);
+    }
+
+    const provider = integration.provider || (integration.phone_number_id ? "meta_cloud" : "zapi");
+
+    if (provider === "meta_cloud") {
+      const { error } = await admin.from("whatsapp_integrations").update({
+        connection_status: "disconnected",
+        status: "disconnected",
+        last_error: null,
+        connected_phone: null,
+        display_phone_number: null,
+        last_status_at: nowIso(),
+        last_synced_at: nowIso(),
+      }).eq("restaurant_id", restaurant_id);
+
+      if (error) {
+        return jsonResponse({ error: "db_error", message: error.message }, 500);
+      }
+
+      return jsonResponse({
+        success: true,
+        provider_disconnected: true,
+        connected: false,
+        connection_status: "disconnected",
+        last_error: null,
+        info_message: "Canal oficial da Meta marcado como desconectado neste painel.",
+      }, 200);
+    }
+
     if (!integration?.provider_instance_id || !integration?.provider_token || !integration?.provider_client_token) {
       return jsonResponse({
         error: "not_configured",
@@ -130,21 +161,8 @@ Deno.serve(async (req) => {
     const baseUrl = `https://api.z-api.io/instances/${integration.provider_instance_id}/token/${integration.provider_token}`;
     const headers = { "Client-Token": integration.provider_client_token, "Content-Type": "application/json" };
 
-    console.info("[whatsapp-disconnect] provider_disconnect_attempt", {
-      restaurant_id,
-      instance_id: integration.provider_instance_id,
-      endpoint: `${baseUrl}/disconnect`,
-    });
-
     const disconnectResponse = await fetch(`${baseUrl}/disconnect`, { method: "GET", headers });
     const disconnectPayload = await fetchJsonSafe(disconnectResponse);
-
-    console.info("[whatsapp-disconnect] provider_disconnect_response", {
-      restaurant_id,
-      instance_id: integration.provider_instance_id,
-      status: disconnectResponse.status,
-      response: disconnectPayload,
-    });
 
     if (!disconnectResponse.ok) {
       const message = extractProviderMessage(disconnectPayload, "O provedor recusou a desconexão da instância.");
@@ -172,15 +190,6 @@ Deno.serve(async (req) => {
     let confirmedStatus = null;
     for (let attempt = 0; attempt < 4; attempt += 1) {
       confirmedStatus = await fetchZApiStatus(integration);
-      console.info("[whatsapp-disconnect] provider_status_check", {
-        restaurant_id,
-        instance_id: integration.provider_instance_id,
-        attempt: attempt + 1,
-        connected: confirmedStatus?.connected,
-        connection_status: confirmedStatus?.connection_status,
-        error: confirmedStatus?.error,
-      });
-
       if (!confirmedStatus.ok || !confirmedStatus.connected) break;
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }

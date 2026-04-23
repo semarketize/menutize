@@ -132,18 +132,19 @@ export function useSuperWhatsAppOperations() {
 
       const integrationsWithRestaurant = integrations.map((integration) => {
         const restaurant = restaurantsMap.get(integration.restaurant_id);
-        const configured = !!(
-          integration.provider_instance_id &&
-          integration.provider_client_token &&
-          integration.provider_token
-        );
+        const provider = integration.provider || (integration.phone_number_id ? "meta_cloud" : "zapi");
+        const configured = provider === "meta_cloud"
+          ? !!integration.phone_number_id && !!integration.waba_id && !!integration.access_token
+          : !!integration.provider_instance_id && !!integration.provider_client_token && !!integration.provider_token;
 
         return {
           ...integration,
+          provider,
           restaurant_name: restaurant?.name ?? "Restaurante não encontrado",
           restaurant_slug: restaurant?.slug ?? null,
           restaurant_active: restaurant?.is_active ?? false,
           configured,
+          uses_official_channel: provider === "meta_cloud",
         };
       });
 
@@ -187,6 +188,11 @@ export function useSuperWhatsAppOperations() {
         integrations: integrationsWithRestaurant,
         configuredRestaurants: integrationsWithRestaurant.filter((integration) => integration.configured),
         recentEvents,
+        counts: {
+          zapi: integrationsWithRestaurant.filter((integration) => integration.provider === "zapi").length,
+          meta: integrationsWithRestaurant.filter((integration) => integration.provider === "meta_cloud").length,
+          notConfigured: restaurants.length - integrationsWithRestaurant.filter((integration) => integration.configured).length,
+        },
       };
     },
   });
@@ -223,7 +229,6 @@ export function useSuperUsers() {
   return useQuery({
     queryKey: ["super-users"],
     queryFn: async () => {
-      // Get profiles and roles
       const [profilesRes, rolesRes] = await Promise.all([
         supabase.from("profiles").select("*").order("created_at", { ascending: false }),
         supabase.from("user_roles").select("*"),
@@ -231,7 +236,6 @@ export function useSuperUsers() {
       if (profilesRes.error) throw profilesRes.error;
       if (rolesRes.error) throw rolesRes.error;
 
-      // Get auth users via edge function
       let authUsers: Array<{
         id: string;
         email: string;
@@ -248,7 +252,6 @@ export function useSuperUsers() {
         if (error) throw error;
         authUsers = data?.users || [];
       } catch {
-        // Edge function may not be ready yet
       }
 
       const rolesMap = new Map<string, string[]>();

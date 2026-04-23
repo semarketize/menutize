@@ -158,12 +158,20 @@ Deno.serve(async (req) => {
       }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    const [{ data: settings }, { data: recipient }] = await Promise.all([
+      supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+    ]);
+
     const phone = splitPhone(order.customer_phone);
     const document = onlyDigits(order.customer_cpf);
     if (!isValidCPF(document)) {
       throw new Error("CPF inválido para gerar cobrança PIX");
     }
     const expiresIn = 60 * 30;
+    const totalCents = Math.round(Number(order.total_amount) * 100);
+    const splitCtx = buildSplit(totalCents, settings, recipient);
+
     const items = Array.isArray(order.items) && order.items.length > 0
       ? order.items.map((item: any, index: number) => ({
           amount: Math.round(Number(item.price ?? 0) * 100),
@@ -172,7 +180,7 @@ Deno.serve(async (req) => {
           code: String(item.product_id || item.id || `item_${index + 1}`),
         }))
       : [{
-          amount: Math.round(Number(order.total_amount) * 100),
+          amount: totalCents,
           description: `Pedido #${order.order_number}`,
           quantity: 1,
           code: order.id,
@@ -197,6 +205,7 @@ Deno.serve(async (req) => {
               { name: "Pedido", value: `#${order.order_number}` },
             ],
           },
+          ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },
       ],
       metadata: {
@@ -229,6 +238,7 @@ Deno.serve(async (req) => {
       qr_code_url: qrCodeUrl,
       transaction_id: transaction?.id || null,
       pagarme_order_id: pagarmeOrder?.id || null,
+      split: splitCtx.snapshot,
     };
 
     const { error: updateError } = await supabase
@@ -244,10 +254,49 @@ Deno.serve(async (req) => {
         payment_external_charge_id: charge?.id || order.payment_external_charge_id,
         payment_external_pix_id: transaction?.id || order.payment_external_pix_id,
         payment_details: paymentDetails,
+        payment_split_snapshot: splitCtx.snapshot,
       })
       .eq("id", order.id);
 
     if (updateError) throw new Error(updateError.message);
+
+    // Upsert payment_transactions (one per order/provider)
+    const totalGross = Number(order.total_amount || 0);
+    const platformFeeReais = splitCtx.platformFeeAmount / 100;
+    const merchantNetReais = splitCtx.merchantAmount / 100;
+    const { data: existingTx } = await supabase
+      .from("payment_transactions")
+      .select("id")
+      .eq("order_id", order.id)
+      .eq("provider", "pagarme")
+      .maybeSingle();
+
+    const txPayload = {
+      restaurant_id: order.restaurant_id,
+      order_id: order.id,
+      provider: "pagarme" as const,
+      payment_method: "pix" as const,
+      transaction_status: "pending" as const,
+      amount_gross: totalGross,
+      amount_net: splitCtx.splits.length > 0 ? merchantNetReais : totalGross,
+      platform_fee_amount: splitCtx.splits.length > 0 ? platformFeeReais : 0,
+      gateway_fee_amount: 0,
+      external_checkout_id: pagarmeOrder?.id || null,
+      external_charge_id: charge?.id || null,
+      external_pix_id: transaction?.id || null,
+      split_snapshot: splitCtx.snapshot,
+      transaction_metadata: {
+        provider_status: charge?.status || pagarmeOrder?.status || "pending",
+        qr_code_url: qrCodeUrl,
+        expires_at: expiresAt,
+      },
+    };
+
+    if (existingTx) {
+      await supabase.from("payment_transactions").update(txPayload).eq("id", existingTx.id);
+    } else {
+      await supabase.from("payment_transactions").insert(txPayload);
+    }
 
     return new Response(JSON.stringify({
       success: true,
@@ -255,6 +304,7 @@ Deno.serve(async (req) => {
       qr_code: qrCode,
       qr_code_image: qrCodeUrl,
       expires_at: expiresAt,
+      split_applied: splitCtx.splits.length > 0,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (error: any) {
     console.error("[pagarme-create-pix-payment]", error);

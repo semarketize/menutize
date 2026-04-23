@@ -203,6 +203,7 @@ export default function Checkout() {
           delivery_complement: savedCustomer?.delivery_complement || "",
           delivery_neighborhood: savedCustomer?.delivery_neighborhood || "",
           payment_method: availablePayments[0]?.value || "pix",
+          payment_other_note: "",
           notes: "",
         }
       : isPickup
@@ -211,6 +212,7 @@ export default function Checkout() {
             customer_phone: savedCustomer?.customer_phone || "",
             customer_cpf: savedCustomer?.customer_cpf || "",
             payment_method: availablePayments[0]?.value || "pix",
+            payment_other_note: "",
             notes: "",
           }
         : {

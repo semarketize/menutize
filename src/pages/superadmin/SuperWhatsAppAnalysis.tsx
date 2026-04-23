@@ -313,8 +313,8 @@ export default function SuperWhatsAppAnalysis() {
 
   const overviewMetrics = [
     { label: "Restaurantes configurados", value: String(configuredRestaurants.length), highlight: "default" as const },
-    { label: "Canais Meta", value: String(providerCounts?.meta || 0), highlight: "secondary" as const },
-    { label: "Canais Z-API", value: String(providerCounts?.zapi || 0), highlight: "secondary" as const },
+    { label: "Restaurantes pendentes", value: String(providerCounts?.pending || 0), highlight: "secondary" as const },
+    { label: "Restaurantes conectados", value: String(providerCounts?.connected || 0), highlight: "secondary" as const },
     {
       label: "Conexão do selecionado",
       value: currentStatus?.connected ? "Ativa" : "Inativa",

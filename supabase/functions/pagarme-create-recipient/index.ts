@@ -283,8 +283,9 @@ Deno.serve(async (req) => {
       { type: "selfie", url: documents.selfie_url },
       { type: "social_contract", url: documents.social_contract_url },
     ].filter((d) => d.url);
+    const docInsertErrors: { type: string; message: string }[] = [];
     for (const d of docs) {
-      await admin.from("restaurant_payment_documents").insert({
+      const { error: docInsertError } = await admin.from("restaurant_payment_documents").insert({
         restaurant_id,
         provider: "pagarme",
         document_type: d.type,
@@ -293,6 +294,21 @@ Deno.serve(async (req) => {
         submitted_at: new Date().toISOString(),
         metadata: { source: "wizard" },
       });
+      if (docInsertError) {
+        console.error(`[pagarme-create-recipient] failed to persist document ${d.type}`, docInsertError);
+        docInsertErrors.push({ type: d.type, message: docInsertError.message });
+      }
+    }
+    if (docInsertErrors.length > 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: `Falha ao registrar ${docInsertErrors.length} documento(s). Tente novamente ou contate o suporte.`,
+          code: "DOCUMENT_PERSIST_FAILED",
+          details: docInsertErrors,
+        }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
     // Update settings to in_review

@@ -11,6 +11,9 @@ import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, T
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { hexToRgb } from "@/contexts/MenuThemeContext";
+import { getRefundStatus } from "@/lib/refund-status";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 type Order = Tables<"orders">;
 
@@ -322,6 +325,7 @@ export default function OrderTracking() {
   const currentStep = config.step;
   const items = (order.items as any[]) || [];
   const paymentConfig = order.payment_status ? paymentStatusConfig[order.payment_status] : null;
+  const refundInfo = getRefundStatus(order);
 
   return (
     <div className="min-h-screen bg-[#fafafa] p-4">
@@ -386,6 +390,24 @@ export default function OrderTracking() {
               </div>
             </CardContent>
           </Card>
+        )}
+
+        {refundInfo && (
+          <div className={`rounded-lg border p-4 flex items-start gap-3 ${refundInfo.className}`}>
+            <Wallet className="h-5 w-5 shrink-0 mt-0.5" />
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold">Status do reembolso</p>
+                <Badge variant={refundInfo.tone}>{refundInfo.label}</Badge>
+              </div>
+              <p className="text-xs leading-relaxed opacity-90">{refundInfo.description}</p>
+              {refundInfo.occurredAt && (
+                <p className="text-[11px] opacity-75">
+                  Atualizado em {format(new Date(refundInfo.occurredAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                </p>
+              )}
+            </div>
+          </div>
         )}
 
         {/* Estimated Time */}

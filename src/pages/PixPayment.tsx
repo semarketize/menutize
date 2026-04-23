@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,6 +29,24 @@ function useCountdown(expiresAt: string | null | undefined) {
   return { remaining, label: `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}` };
 }
 
+type PixOrder = {
+  id: string;
+  order_number: number;
+  total_amount: number;
+  payment_status: string | null;
+  status: string;
+  payment_qr_code: string | null;
+  payment_qr_code_image: string | null;
+  payment_expires_at: string | null;
+  restaurant_id: string;
+  order_type: string;
+  customer_cpf: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  payment_gateway_provider: string | null;
+  payment_details: Record<string, any> | null;
+};
+
 export default function PixPayment() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const navigate = useNavigate();
@@ -40,16 +58,16 @@ export default function PixPayment() {
   const pollRef = useRef<number | null>(null);
 
   // Realtime + initial fetch
-  const { data: order, refetch } = useQuery({
+  const { data: order, refetch } = useQuery<PixOrder | null>({
     queryKey: ["pix_order", orderId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, total_amount, payment_status, status, payment_qr_code, payment_qr_code_image, payment_expires_at, asaas_payment_id, restaurant_id, order_type")
+        .select("id, order_number, total_amount, payment_status, status, payment_qr_code, payment_qr_code_image, payment_expires_at, restaurant_id, order_type, customer_cpf, customer_name, customer_phone, payment_gateway_provider, payment_details")
         .eq("id", orderId!)
         .maybeSingle();
       if (error) throw error;
-      return data;
+      return (data ?? null) as PixOrder | null;
     },
     enabled: !!orderId,
     refetchInterval: 5000,
@@ -74,13 +92,42 @@ export default function PixPayment() {
     return () => { supabase.removeChannel(channel); };
   }, [orderId, refetch]);
 
+  const qrCodeImageSrc = useMemo(() => {
+    if (!order?.payment_qr_code_image) return null;
+    if (order.payment_qr_code_image.startsWith("http")) return order.payment_qr_code_image;
+    return `data:image/png;base64,${order.payment_qr_code_image}`;
+  }, [order?.payment_qr_code_image]);
+
+  useEffect(() => {
+    if (!orderId || !order || order.payment_status !== "awaiting_payment") return;
+    if (order.payment_qr_code && order.payment_qr_code_image) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { error } = await supabase.functions.invoke("pagarme-create-pix-payment", {
+          body: { order_id: orderId },
+        });
+        if (!cancelled && !error) {
+          refetch();
+        }
+      } catch {
+        if (!cancelled) toast.error("Não foi possível gerar o PIX agora.");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [orderId, order, refetch]);
+
   // Polling backup (a cada 4s, só enquanto awaiting)
   useEffect(() => {
     if (!orderId || !order) return;
     if (order.payment_status !== "awaiting_payment") return;
     const poll = async () => {
       try {
-        await supabase.functions.invoke("mercadopago-check-payment", { body: { order_id: orderId } });
+        await supabase.functions.invoke("pagarme-check-payment", { body: { order_id: orderId } });
         refetch();
       } catch { /* ignore */ }
     };
@@ -197,7 +244,7 @@ export default function PixPayment() {
           )}
 
           {/* Status: AGUARDANDO */}
-          {!isPaid && !isExpired && !isFailed && order.payment_qr_code_image && (
+          {!isPaid && !isExpired && !isFailed && qrCodeImageSrc && (
             <>
               {/* Valor + Countdown */}
               <Card className="p-4 flex items-center justify-between bg-gradient-to-br from-card to-muted/30">
@@ -222,9 +269,10 @@ export default function PixPayment() {
                 </div>
                 <div className="mx-auto inline-block p-3 bg-white rounded-xl border-2" style={{ borderColor: primaryColor + "20" }}>
                   <img
-                    src={`data:image/png;base64,${order.payment_qr_code_image}`}
+                    src={qrCodeImageSrc}
                     alt="QR Code PIX"
                     className="w-56 h-56 mx-auto"
+                    loading="lazy"
                   />
                 </div>
               </Card>
@@ -268,10 +316,10 @@ export default function PixPayment() {
           )}
 
           {/* Loading state */}
-          {!isPaid && !isExpired && !isFailed && !order.payment_qr_code_image && (
+          {!isPaid && !isExpired && !isFailed && !qrCodeImageSrc && (
             <Card className="p-8 text-center space-y-3">
               <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">Gerando QR Code...</p>
+              <p className="text-sm text-muted-foreground">Gerando QR Code PIX...</p>
             </Card>
           )}
         </div>

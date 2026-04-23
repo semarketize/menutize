@@ -1,0 +1,262 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const PAGARME_SECRET_KEY = Deno.env.get("PAGARME_SECRET_KEY")!;
+
+type Payload = {
+  order_id: string;
+  card_token: string;
+  installments: number;
+  holder_name?: string;
+  holder_document?: string;
+};
+
+function onlyDigits(value?: string | null) {
+  return (value || "").replace(/\D/g, "");
+}
+
+function splitPhone(phone?: string | null) {
+  const digits = onlyDigits(phone);
+  if (digits.length < 10) return null;
+  const local = digits.slice(-11);
+  return {
+    country_code: "55",
+    area_code: local.slice(0, 2),
+    number: local.slice(2),
+  };
+}
+
+function authHeader() {
+  return `Basic ${btoa(`${PAGARME_SECRET_KEY}:`)}`;
+}
+
+async function pagarmeFetch(path: string, init: RequestInit = {}) {
+  const response = await fetch(`https://api.pagar.me/core/v5${path}`, {
+    ...init,
+    headers: {
+      accept: "application/json",
+      authorization: authHeader(),
+      "content-type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+
+  const text = await response.text();
+  const json = text ? JSON.parse(text) : {};
+  if (!response.ok) {
+    const error = new Error(json?.message || json?.errors?.[0]?.message || `Pagar.me ${response.status}`) as Error & { provider?: any; status?: number };
+    error.provider = json;
+    error.status = response.status;
+    throw error;
+  }
+
+  return json;
+}
+
+function translateStatusDetail(detail?: string | null, message?: string | null) {
+  const normalized = String(detail || "").toLowerCase();
+  const map: Record<string, string> = {
+    declined: "Pagamento recusado pela operadora.",
+    refused: "Pagamento recusado pela operadora.",
+    failed: "Não foi possível autorizar o cartão.",
+    antifraud_reproved: "Pagamento recusado por análise de segurança.",
+    gateway_timeout: "Tempo de resposta excedido. Tente novamente.",
+    invalid_card: "Dados do cartão inválidos.",
+    invalid_cvv: "Código de segurança inválido.",
+    invalid_expiration_date: "Data de validade inválida.",
+    insufficient_funds: "Saldo ou limite insuficiente.",
+    stolen_card: "Cartão bloqueado pela operadora.",
+    lost_card: "Cartão bloqueado pela operadora.",
+    restricted_card: "Cartão não autorizado para esta compra.",
+  };
+
+  if (normalized && map[normalized]) return map[normalized];
+  if (message) return message;
+  return "Pagamento não autorizado.";
+}
+
+function mapStatus(status?: string | null) {
+  const normalized = String(status || "").toLowerCase();
+  if (["paid", "captured", "authorized"].includes(normalized)) {
+    return { payment_status: "paid", order_status: "confirmed" };
+  }
+  if (["failed", "declined", "refused", "canceled", "cancelled"].includes(normalized)) {
+    return { payment_status: "failed", order_status: "cancelled" };
+  }
+  if (["processing", "pending", "waiting_payment"].includes(normalized)) {
+    return { payment_status: "awaiting_payment" };
+  }
+  return { payment_status: "awaiting_payment" };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+  let orderRef: any = null;
+  let bodyRef: Payload | null = null;
+
+  try {
+    const body = await req.json() as Payload;
+    bodyRef = body;
+
+    if (!body.order_id) throw new Error("order_id obrigatório");
+    if (!body.card_token) throw new Error("card_token obrigatório");
+    if (!body.installments || body.installments < 1) throw new Error("installments inválido");
+
+    const { data: order, error: orderError } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("id", body.order_id)
+      .maybeSingle();
+
+    if (orderError || !order) throw new Error("Pedido não encontrado");
+    orderRef = order;
+
+    const amount = Math.round(Number(order.total_amount || 0) * 100);
+    if (!amount || amount < 100) {
+      throw new Error("Valor mínimo para pagamento por cartão é R$ 1,00.");
+    }
+
+    const document = onlyDigits(body.holder_document || order.customer_cpf);
+    const phone = splitPhone(order.customer_phone);
+
+    const payload = {
+      code: order.id,
+      items: Array.isArray(order.items) && order.items.length > 0
+        ? order.items.map((item: any, index: number) => ({
+            amount: Math.round(Number(item.price ?? 0) * 100),
+            description: String(item.name || `Item ${index + 1}`).slice(0, 255),
+            quantity: Number(item.quantity || 1),
+            code: String(item.product_id || item.id || `item_${index + 1}`),
+          }))
+        : [{
+            amount,
+            description: `Pedido #${order.order_number}`,
+            quantity: 1,
+            code: order.id,
+          }],
+      customer: {
+        name: body.holder_name || order.customer_name || "Cliente",
+        email: `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`,
+        type: "individual",
+        document: document || undefined,
+        phones: phone ? { mobile_phone: phone } : undefined,
+      },
+      payments: [
+        {
+          payment_method: "credit_card",
+          credit_card: {
+            installments: Number(body.installments),
+            statement_descriptor: "MARKETIZE",
+            card_token: body.card_token,
+          },
+        },
+      ],
+      metadata: {
+        order_id: order.id,
+        restaurant_id: order.restaurant_id,
+        checkout_type: "card",
+      },
+    };
+
+    const pagarmeOrder = await pagarmeFetch("/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    const charge = pagarmeOrder?.charges?.[0] || null;
+    const transaction = charge?.last_transaction || null;
+    const providerStatus = transaction?.status || charge?.status || pagarmeOrder?.status || "pending";
+    const mapped = mapStatus(providerStatus);
+    const providerDetail = transaction?.acquirer_message || transaction?.gateway_response?.errors?.[0]?.message || transaction?.status || charge?.status || null;
+    const providerDetailPt = translateStatusDetail(providerStatus, providerDetail);
+
+    await supabase.from("card_payment_attempts").insert({
+      restaurant_id: order.restaurant_id,
+      order_id: order.id,
+      mp_payment_id: null,
+      status: providerStatus,
+      status_detail: providerDetail,
+      status_detail_pt: providerDetailPt,
+      amount: Number(order.total_amount || 0),
+      installments: Number(body.installments),
+      payment_method_id: "credit_card",
+      last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+      error_message: mapped.payment_status === "failed" ? providerDetailPt : null,
+    });
+
+    const update: Record<string, unknown> = {
+      payment_status: mapped.payment_status,
+      payment_method: "credit_card",
+      payment_gateway_provider: "pagarme",
+      payment_external_checkout_id: pagarmeOrder?.id || order.payment_external_checkout_id,
+      payment_external_charge_id: charge?.id || order.payment_external_charge_id,
+      payment_details: {
+        ...((order.payment_details as Record<string, unknown> | null) ?? {}),
+        provider_label: "Pagar.me",
+        checkout_mode: "white_label",
+        checkout_type: "card",
+        provider_status: providerStatus,
+        provider_status_detail: providerDetail,
+        provider_status_detail_pt: providerDetailPt,
+        installments: Number(body.installments),
+        last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+      },
+    };
+
+    if (mapped.order_status) update.status = mapped.order_status;
+    if (mapped.payment_status === "paid") update.paid_at = new Date().toISOString();
+    if (mapped.payment_status === "failed") update.payment_failed_at = new Date().toISOString();
+
+    const { error: updateError } = await supabase.from("orders").update(update).eq("id", order.id);
+    if (updateError) throw new Error(updateError.message);
+
+    return new Response(JSON.stringify({
+      success: true,
+      provider_status: providerStatus,
+      provider_status_detail: providerDetail,
+      provider_status_detail_pt: providerDetailPt,
+      payment_status: mapped.payment_status,
+    }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 200,
+    });
+  } catch (error: any) {
+    console.error("[pagarme-create-card-token-payment]", error);
+
+    if (orderRef && bodyRef) {
+      try {
+        await supabase.from("card_payment_attempts").insert({
+          restaurant_id: orderRef.restaurant_id,
+          order_id: orderRef.id,
+          mp_payment_id: null,
+          status: "error",
+          status_detail: error?.provider?.errors?.[0]?.code || null,
+          status_detail_pt: translateStatusDetail(error?.provider?.errors?.[0]?.code, error?.message),
+          amount: Number(orderRef.total_amount || 0),
+          installments: Number(bodyRef.installments || 1),
+          payment_method_id: "credit_card",
+          last_four: null,
+          error_message: error?.message || "Erro desconhecido",
+        });
+      } catch (logError) {
+        console.error("[pagarme-create-card-token-payment] failed to log", logError);
+      }
+    }
+
+    return new Response(JSON.stringify({
+      success: false,
+      error: error?.message || "Não foi possível processar o pagamento.",
+    }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

@@ -41,7 +41,7 @@ export default function Auth() {
     } catch (error: any) {
       toast({ title: "Erro ao entrar", description: error.message, variant: "destructive" });
     } finally {
-      setSubmitting(false);
+      window.setTimeout(() => setSubmitting(false), 150);
     }
   };
 

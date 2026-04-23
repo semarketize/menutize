@@ -5,6 +5,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertTriangle } from "lucide-react";
 import { isValidCPF, maskCPF, maskCNPJ } from "@/lib/masks";
 
 function isValidCNPJ(value: string) {
@@ -46,7 +48,7 @@ const schema = z.object({
   agency_dv: z.string().max(1).optional(),
   account: z.string().min(1).max(13),
   account_dv: z.string().min(1).max(2),
-  type: z.enum(["checking", "savings"]),
+  type: z.enum(["checking", "savings", "checking_joint", "savings_joint"]),
   holder_name: z.string().min(2, "Nome do titular").max(255),
   holder_document: z.string().min(1, "CPF/CNPJ obrigatório"),
   holder_type: z.enum(["pf", "pj"]),
@@ -83,12 +85,12 @@ export function Step3BankAccount({ defaultValues, ownerLegalType, ownerDocument,
   });
 
   const holderType = form.watch("holder_type");
+  const holderDocWatched = form.watch("holder_document");
+  const docMismatch = (holderDocWatched || "").replace(/\D/g, "") !== (ownerDocument || "").replace(/\D/g, "");
 
   const submit = (values: Step3Values) => {
-    if (values.holder_document.replace(/\D/g, "") !== ownerDocument.replace(/\D/g, "")) {
-      form.setError("holder_document", { message: "O titular deve ser o mesmo do passo 1." });
-      return;
-    }
+    // Não bloqueamos se o documento do titular for diferente — apenas avisamos.
+    // A Pagar.me aceita conta de terceiros em alguns casos; o super admin valida no detalhe.
     onNext(values);
   };
 
@@ -132,7 +134,9 @@ export function Step3BankAccount({ defaultValues, ownerLegalType, ownerDocument,
                 <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
                 <SelectContent>
                   <SelectItem value="checking">Conta corrente</SelectItem>
+                  <SelectItem value="checking_joint">Conta corrente conjunta</SelectItem>
                   <SelectItem value="savings">Conta poupança</SelectItem>
+                  <SelectItem value="savings_joint">Conta poupança conjunta</SelectItem>
                 </SelectContent>
               </Select>
               <FormMessage />
@@ -179,6 +183,15 @@ export function Step3BankAccount({ defaultValues, ownerLegalType, ownerDocument,
             </FormItem>
           )} />
         </div>
+
+        {docMismatch && (
+          <Alert className="border-amber-500/50 text-amber-700 dark:text-amber-400">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription className="text-xs">
+              O documento do titular da conta é diferente do documento principal. Isso é permitido pela Pagar.me em casos específicos (ex.: conta da empresa em nome do sócio), mas pode pedir comprovação extra. Confirme antes de continuar.
+            </AlertDescription>
+          </Alert>
+        )}
 
         <div className="flex justify-between pt-2">
           <Button type="button" variant="ghost" onClick={onBack}>Voltar</Button>

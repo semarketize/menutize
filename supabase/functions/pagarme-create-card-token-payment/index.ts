@@ -96,6 +96,55 @@ function mapStatus(status?: string | null) {
   return { payment_status: "awaiting_payment" };
 }
 
+function buildSplit(amountCents: number, settings: any, recipient: any) {
+  const merchantRecipientId = recipient?.external_recipient_id || null;
+  if (
+    !merchantRecipientId ||
+    !PAGARME_MASTER_RECIPIENT_ID ||
+    settings?.onboarding_status !== "approved" ||
+    !settings?.payment_online_enabled
+  ) {
+    return { splits: [] as Array<Record<string, unknown>>, snapshot: { applied: false } as Record<string, unknown>, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
+  }
+  const pct = Number(settings?.platform_fee_percentage || 0);
+  const fixed = Number(settings?.platform_fee_fixed_amount || 0);
+  const platformFeeAmount = Math.max(0, Math.round((amountCents * pct) / 100 + fixed * 100));
+  const merchantAmount = Math.max(0, amountCents - platformFeeAmount);
+  if (platformFeeAmount === 0 || merchantAmount === 0) {
+    return { splits: [], snapshot: { applied: false, reason: "fee_zero" }, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
+  }
+  const splits = [
+    {
+      amount: merchantAmount,
+      recipient_id: merchantRecipientId,
+      type: "flat",
+      options: { charge_processing_fee: true, charge_remainder_fee: true, liable: true },
+    },
+    {
+      amount: platformFeeAmount,
+      recipient_id: PAGARME_MASTER_RECIPIENT_ID,
+      type: "flat",
+      options: { charge_processing_fee: false, charge_remainder_fee: false, liable: false },
+    },
+  ];
+  return {
+    splits,
+    snapshot: {
+      applied: true,
+      master_recipient_id: PAGARME_MASTER_RECIPIENT_ID,
+      merchant_recipient_id: merchantRecipientId,
+      platform_fee_percentage: pct,
+      platform_fee_fixed_amount: fixed,
+      platform_fee_amount_cents: platformFeeAmount,
+      merchant_amount_cents: merchantAmount,
+      total_amount_cents: amountCents,
+    },
+    platformFeeAmount,
+    merchantAmount,
+    merchantRecipientId,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 

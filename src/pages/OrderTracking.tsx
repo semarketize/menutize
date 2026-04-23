@@ -190,6 +190,8 @@ export default function OrderTracking() {
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const prevStatusRef = useRef<string | null>(null);
+  const prevPaymentStatusRef = useRef<string | null>(null);
+  const paymentPollRef = useRef<number | null>(null);
 
   const playStatusSound = useCallback(() => {
     try {
@@ -219,6 +221,7 @@ export default function OrderTracking() {
         .maybeSingle();
       if (!error && data) {
         prevStatusRef.current = data.status;
+        prevPaymentStatusRef.current = data.payment_status;
         setOrder(data);
       }
       setLoading(false);
@@ -240,7 +243,13 @@ export default function OrderTracking() {
               toast.info(`Pedido atualizado: ${cfg.label}`, { duration: 4000 });
             }
           }
+
+          if (prevPaymentStatusRef.current !== "paid" && updated.payment_status === "paid") {
+            toast.success("Pagamento confirmado!", { duration: 4000 });
+          }
+
           prevStatusRef.current = updated.status;
+          prevPaymentStatusRef.current = updated.payment_status;
           setOrder(updated);
         }
       )
@@ -248,6 +257,33 @@ export default function OrderTracking() {
 
     return () => { supabase.removeChannel(channel); };
   }, [orderId, playStatusSound]);
+
+  useEffect(() => {
+    if (!orderId || !order) return;
+    if (order.payment_method !== "pix") return;
+    if (order.payment_gateway_provider !== "pagarme") return;
+    if (order.payment_status !== "awaiting_payment") return;
+
+    const pollPaymentStatus = async () => {
+      try {
+        await supabase.functions.invoke("pagarme-check-payment", {
+          body: { order_id: orderId },
+        });
+      } catch {
+        // Mantém a tela reativa sem bloquear o cliente em caso de erro transitório.
+      }
+    };
+
+    void pollPaymentStatus();
+    paymentPollRef.current = window.setInterval(pollPaymentStatus, 5000);
+
+    return () => {
+      if (paymentPollRef.current) {
+        clearInterval(paymentPollRef.current);
+        paymentPollRef.current = null;
+      }
+    };
+  }, [orderId, order]);
 
   const copyTrackingLink = () => {
     navigator.clipboard.writeText(window.location.href);

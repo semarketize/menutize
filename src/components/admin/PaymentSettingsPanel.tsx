@@ -401,16 +401,6 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
                 onBlur={(e) => saveMutation.mutate({ platform_fee_percentage: Number(e.target.value || 0) })}
               />
             </div>
-            <div className="space-y-2">
-              <Label>Máximo de parcelas</Label>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                defaultValue={Number(settings.card_installments_max ?? 6)}
-                onBlur={(e) => saveMutation.mutate({ card_installments_max: Number(e.target.value || 1) })}
-              />
-            </div>
           </CardContent>
         </Card>
       )}

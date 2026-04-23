@@ -167,7 +167,15 @@ export default function Checkout() {
   const onlineCardEnabled = onlinePaymentApproved && !!paymentConfig?.card_enabled;
 
   const restaurantPaymentMethods = (restaurant?.payment_methods as string[] | null) || Object.keys(paymentLabels);
-  const availablePayments = restaurantPaymentMethods.map((method) => ({
+  // Quando o restaurante tem pagamento online aprovado mas desativou o cartão online,
+  // removemos cartão totalmente do checkout (em vez de manter como pagamento na entrega).
+  const filteredPaymentMethods = restaurantPaymentMethods.filter((method) => {
+    if ((method === "credit_card" || method === "debit_card") && onlinePaymentApproved && !onlineCardEnabled) {
+      return false;
+    }
+    return true;
+  });
+  const availablePayments = filteredPaymentMethods.map((method) => ({
     value: method,
     label: method === "other" && restaurant?.custom_payment_method
       ? restaurant.custom_payment_method

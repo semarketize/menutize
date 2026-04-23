@@ -80,6 +80,7 @@ Deno.serve(async (req) => {
   let createdRecipient = false;
   let testOrderPixId: string | null = null;
   let testOrderCardId: string | null = null;
+  let resolvedRestaurantId: string | null = null;
 
   try {
     // Validar que estamos usando chaves sandbox antes de qualquer coisa
@@ -111,6 +112,7 @@ Deno.serve(async (req) => {
       }
     }
     if (!restaurantId) throw new Error("Passe restaurant_id no body ou ?restaurant_id=<uuid> na query");
+    resolvedRestaurantId = restaurantId;
 
     if (!PAGARME_MASTER_RECIPIENT_ID) {
       throw new Error("PAGARME_MASTER_RECIPIENT_ID não configurado — configure o secret antes de testar split.");

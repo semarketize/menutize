@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useActiveMenuBanners, trackBannerClick } from "@/hooks/useMenuBanners";
+import { type MenuBanner, useActiveMenuBanners, trackBannerClick } from "@/hooks/useMenuBanners";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 interface PromoBannerCarouselProps {
   restaurantId: string | undefined;
   onProductClick?: (productId: string) => void;
+  initialBanners?: MenuBanner[];
 }
 
 function isInternalLink(href: string): boolean {
@@ -22,9 +23,11 @@ function isSafeLink(href: string): boolean {
   return trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/");
 }
 
-export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBannerCarouselProps) {
-  const { data: banners, isLoading } = useActiveMenuBanners(restaurantId);
+export function PromoBannerCarousel({ restaurantId, onProductClick, initialBanners }: PromoBannerCarouselProps) {
+  const hasInitialBanners = !!initialBanners?.length;
+  const { data: fetchedBanners, isLoading } = useActiveMenuBanners(restaurantId, !hasInitialBanners);
   const navigate = useNavigate();
+  const banners = hasInitialBanners ? initialBanners : fetchedBanners;
 
   const hasMultiple = (banners?.length ?? 0) > 1;
 
@@ -56,7 +59,7 @@ export function PromoBannerCarousel({ restaurantId, onProductClick }: PromoBanne
     };
   }, [emblaApi]);
 
-  if (isLoading) {
+  if (isLoading && !hasInitialBanners) {
     return (
       <div className="max-w-4xl mx-auto px-4 mt-3">
         <Skeleton className="w-full rounded-xl" style={{ aspectRatio: "16/6" }} />

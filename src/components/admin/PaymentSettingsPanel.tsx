@@ -16,6 +16,7 @@ import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnbo
 import { FeesTable } from "@/components/admin/payments/FeesTable";
 import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
 import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";
+import { SettlementTimeline } from "@/components/admin/payments/SettlementTimeline";
 import pagarmeLogo from "@/assets/pagarme-logo.png";
 
 type Props = { restaurantId?: string };
@@ -247,6 +248,8 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
         platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
       />
+
+      <SettlementTimeline />
 
       <FeesTable
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}

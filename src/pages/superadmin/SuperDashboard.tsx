@@ -22,7 +22,10 @@ import {
 } from "recharts";
 
 const periodOptions: Array<{ value: SuperDashboardPeriodPreset; label: string }> = [
+  { value: "today", label: "Hoje" },
+  { value: "yesterday", label: "Ontem" },
   { value: "7d", label: "Últimos 7 dias" },
+  { value: "14d", label: "Últimos 14 dias" },
   { value: "30d", label: "Últimos 30 dias" },
   { value: "60d", label: "Últimos 60 dias" },
   { value: "90d", label: "Últimos 90 dias" },

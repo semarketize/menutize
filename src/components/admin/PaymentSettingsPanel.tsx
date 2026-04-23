@@ -206,16 +206,70 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
                   />
                 </div>
                 <Separator />
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="rounded-md border p-3">
-                    <div className="flex items-center gap-2 text-sm font-medium"><QrCode className="h-4 w-4" /> PIX online</div>
-                    <p className="mt-1 text-xs text-muted-foreground">{settings.pix_enabled ? "Liberado para cobrança com split." : "Desativado."}</p>
-                  </div>
-                  <div className="rounded-md border p-3">
-                    <div className="flex items-center gap-2 text-sm font-medium"><CreditCard className="h-4 w-4" /> Cartão online</div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {settings.card_enabled ? `Liberado${settings.card_installments_enabled ? ` • até ${settings.card_installments_max}x` : ""}` : "Desativado."}
-                    </p>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Métodos online aceitos
+                  </p>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="rounded-md border p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                          <QrCode className="h-4 w-4 mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium">PIX online</p>
+                            <p className="text-xs text-muted-foreground">
+                              Confirmação automática • Taxa {PAGARME_FEES.pix.pct.toFixed(2)}% + R$ {PAGARME_FEES.processingFixed.toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                        <Switch
+                          checked={pixOn}
+                          disabled={!isApproved || saveMutation.isPending}
+                          onCheckedChange={togglePix}
+                        />
+                      </div>
+                    </div>
+                    <div className="rounded-md border p-3 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                          <CreditCard className="h-4 w-4 mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium">Cartão online</p>
+                            <p className="text-xs text-muted-foreground">
+                              Crédito à vista • Taxa {PAGARME_FEES.card.avista.toFixed(2)}% + R$ {cardFixedFees.toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                        <Switch
+                          checked={cardOn}
+                          disabled={!isApproved || saveMutation.isPending}
+                          onCheckedChange={toggleCard}
+                        />
+                      </div>
+                      {cardOn && (
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t">
+                          <Label htmlFor="installments-select" className="text-xs text-muted-foreground">
+                            Parcelamento até
+                          </Label>
+                          <Select
+                            value={String(settings.card_installments_max ?? 1)}
+                            onValueChange={handleInstallmentsChange}
+                            disabled={!isApproved || saveMutation.isPending}
+                          >
+                            <SelectTrigger id="installments-select" className="h-8 w-28">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                                <SelectItem key={n} value={String(n)}>
+                                  {n}x{n === 1 ? " (à vista)" : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

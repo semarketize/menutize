@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useOutletContext } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -26,6 +26,7 @@ import { CheckoutScarcityTimer } from "@/components/menu/CheckoutScarcityTimer";
 import { UpsellSuggestions } from "@/components/menu/UpsellSuggestions";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
+import type { PublicMenuData } from "@/hooks/usePublicMenuData";
 
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -90,6 +91,8 @@ interface DeliveryZone {
 export default function Checkout() {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const navigate = useNavigate();
+  const ctx = useOutletContext<{ menuData: PublicMenuData | null }>();
+  const menuData = ctx?.menuData;
   const { items, subtotal, orderType, tableNumber, clearCart, restaurantId } = useCart();
   const [submitting, setSubmitting] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -127,19 +130,7 @@ export default function Checkout() {
   const [scheduledDate, setScheduledDate] = useState("");
   const [scheduledTime, setScheduledTime] = useState("");
 
-  const { data: restaurant } = useQuery({
-    queryKey: ["checkout-restaurant", restaurantId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("restaurants")
-        .select("name, slug, phone, delivery_zones, payment_methods, custom_payment_method, minimum_order_value, theme_primary_color, theme_secondary_color, scheduling_config, delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max")
-        .eq("id", restaurantId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!restaurantId,
-  });
+  const restaurant = menuData?.restaurant;
 
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
   const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
@@ -667,7 +658,7 @@ export default function Checkout() {
           </CollapsibleContent>
         </Collapsible>
 
-        <UpsellSuggestions />
+        <UpsellSuggestions menuData={menuData ? { products: menuData.products, categories: menuData.categories } : null} />
 
         {/* Coupon */}
         <div className="space-y-2">

@@ -27,12 +27,19 @@ export default function Index() {
           Sistema de cardápio digital para delivery, retirada e consumo na mesa.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Button asChild size="lg" disabled={loading}>
-            <Link to={target}>
+          {loading ? (
+            <Button size="lg" disabled>
               <Store className="mr-2 h-5 w-5" />
-              {loading ? "Verificando acesso..." : "Painel Admin"}
-            </Link>
-          </Button>
+              Verificando acesso...
+            </Button>
+          ) : (
+            <Button asChild size="lg">
+              <Link to={target}>
+                <Store className="mr-2 h-5 w-5" />
+                Painel Admin
+              </Link>
+            </Button>
+          )}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-12">
           <div className="text-center space-y-2">

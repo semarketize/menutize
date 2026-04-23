@@ -221,12 +221,12 @@ Deno.serve(async (req) => {
       });
     }
 
-    const rawBody = await req.text();
     let body: Record<string, unknown> = {};
 
-    if (rawBody.trim()) {
+    const contentType = req.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
       try {
-        const parsed = JSON.parse(rawBody);
+        const parsed = await req.json();
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
           return json(req, 400, {
             success: false,
@@ -242,6 +242,28 @@ Deno.serve(async (req) => {
           error: "invalid_json",
           message: "Corpo da requisição inválido.",
         });
+      }
+    } else {
+      const rawBody = await req.text();
+      if (rawBody.trim()) {
+        try {
+          const parsed = JSON.parse(rawBody);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            return json(req, 400, {
+              success: false,
+              error: "invalid_json",
+              message: "Corpo da requisição inválido.",
+            });
+          }
+
+          body = parsed as Record<string, unknown>;
+        } catch {
+          return json(req, 400, {
+            success: false,
+            error: "invalid_json",
+            message: "Corpo da requisição inválido.",
+          });
+        }
       }
     }
 

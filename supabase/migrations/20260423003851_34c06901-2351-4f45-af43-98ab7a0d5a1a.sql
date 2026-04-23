@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "Anyone can view restaurant assets" ON storage.objects;

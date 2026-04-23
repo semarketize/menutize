@@ -1,6 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { startOfDay, subDays, format, startOfMonth } from "date-fns";
+import {
+  differenceInCalendarDays,
+  eachDayOfInterval,
+  eachMonthOfInterval,
+  endOfDay,
+  format,
+  isWithinInterval,
+  startOfDay,
+  startOfMonth,
+  subDays,
+} from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 export type SuperRestaurantRecord = {
   id: string;
@@ -15,7 +26,126 @@ export type SuperRestaurantRecord = {
   delivery_mode?: string | null;
 };
 
-export function useSuperDashboard() {
+export type SuperDashboardPeriodPreset = "7d" | "30d" | "60d" | "90d" | "max" | "custom";
+
+export type SuperDashboardPeriodFilter =
+  | { preset: Exclude<SuperDashboardPeriodPreset, "custom"> }
+  | { preset: "custom"; startDate: Date | string; endDate: Date | string };
+
+type DashboardGranularity = "day" | "month";
+
+type ResolvedDashboardPeriod = {
+  startDate: Date;
+  endDate: Date;
+  previousStartDate: Date | null;
+  previousEndDate: Date | null;
+  durationDays: number;
+  hasComparison: boolean;
+  granularity: DashboardGranularity;
+  currentLabel: string;
+  previousLabel: string;
+  comparisonLabel: string;
+  summaryLabel: string;
+  isMax: boolean;
+};
+
+const DASHBOARD_PRESET_DAYS: Record<Exclude<SuperDashboardPeriodPreset, "max" | "custom">, number> = {
+  "7d": 7,
+  "30d": 30,
+  "60d": 60,
+  "90d": 90,
+};
+
+function normalizeStartDate(value: Date | string) {
+  return startOfDay(typeof value === "string" ? new Date(value) : value);
+}
+
+function normalizeEndDate(value: Date | string) {
+  return endOfDay(typeof value === "string" ? new Date(value) : value);
+}
+
+function formatRangeLabel(startDate: Date, endDate: Date) {
+  return `${format(startDate, "dd MMM", { locale: ptBR })} — ${format(endDate, "dd MMM yyyy", { locale: ptBR })}`;
+}
+
+function resolveDashboardPeriod(filter: SuperDashboardPeriodFilter, earliestOrderDate?: Date | null): ResolvedDashboardPeriod {
+  const now = new Date();
+
+  if (filter.preset === "max") {
+    const startDate = earliestOrderDate ? startOfDay(earliestOrderDate) : startOfDay(now);
+    const endDate = endOfDay(now);
+    const durationDays = Math.max(differenceInCalendarDays(endDate, startDate) + 1, 1);
+
+    return {
+      startDate,
+      endDate,
+      previousStartDate: null,
+      previousEndDate: null,
+      durationDays,
+      hasComparison: false,
+      granularity: durationDays > 120 ? "month" : "day",
+      currentLabel: "Histórico completo",
+      previousLabel: "Sem período equivalente",
+      comparisonLabel: "Comparativo indisponível",
+      summaryLabel: earliestOrderDate ? `Base completa desde ${format(startDate, "dd MMM yyyy", { locale: ptBR })}` : "Base histórica sem pedidos",
+      isMax: true,
+    };
+  }
+
+  let startDate: Date;
+  let endDate: Date;
+
+  if (filter.preset === "custom") {
+    startDate = normalizeStartDate(filter.startDate);
+    endDate = normalizeEndDate(filter.endDate);
+  } else {
+    const days = DASHBOARD_PRESET_DAYS[filter.preset];
+    endDate = endOfDay(now);
+    startDate = startOfDay(subDays(endDate, days - 1));
+  }
+
+  const durationDays = Math.max(differenceInCalendarDays(endDate, startDate) + 1, 1);
+  const previousEndDate = endOfDay(subDays(startDate, 1));
+  const previousStartDate = startOfDay(subDays(startDate, durationDays));
+  const summaryLabel = filter.preset === "custom"
+    ? formatRangeLabel(startDate, endDate)
+    : `Últimos ${durationDays} dias`;
+
+  return {
+    startDate,
+    endDate,
+    previousStartDate,
+    previousEndDate,
+    durationDays,
+    hasComparison: true,
+    granularity: durationDays > 120 ? "month" : "day",
+    currentLabel: summaryLabel,
+    previousLabel: filter.preset === "custom" ? "Período anterior equivalente" : `${durationDays} dias anteriores`,
+    comparisonLabel: filter.preset === "custom" ? "Comparado à janela anterior equivalente" : `Comparado aos ${durationDays} dias anteriores`,
+    summaryLabel,
+    isMax: false,
+  };
+}
+
+function createChartBuckets(startDate: Date, endDate: Date, granularity: DashboardGranularity) {
+  if (granularity === "month") {
+    return eachMonthOfInterval({ start: startOfMonth(startDate), end: startOfMonth(endDate) }).map((date) => ({
+      key: format(date, "yyyy-MM"),
+      date: format(date, "MMM/yy", { locale: ptBR }),
+      total: 0,
+      orders: 0,
+    }));
+  }
+
+  return eachDayOfInterval({ start: startDate, end: endDate }).map((date) => ({
+    key: format(date, "yyyy-MM-dd"),
+    date: format(date, "dd/MM"),
+    total: 0,
+    orders: 0,
+  }));
+}
+
+export function useSuperDashboard(filter: SuperDashboardPeriodFilter = { preset: "30d" }) {
   const totalRestaurants = useQuery({
     queryKey: ["super-total-restaurants"],
     queryFn: async () => {
@@ -33,103 +163,118 @@ export function useSuperDashboard() {
   });
 
   const totalOrders = useQuery({
-    queryKey: ["super-total-orders"],
+    queryKey: [
+      "super-total-orders",
+      filter.preset,
+      filter.preset === "custom" ? normalizeStartDate(filter.startDate).toISOString() : null,
+      filter.preset === "custom" ? normalizeEndDate(filter.endDate).toISOString() : null,
+    ],
     queryFn: async () => {
-      const today = startOfDay(new Date()).toISOString();
-      const monthStart = startOfMonth(new Date()).toISOString();
-      const previousMonthStart = startOfMonth(subDays(new Date(), 31)).toISOString();
+      const earliestOrderPromise = filter.preset === "max"
+        ? supabase
+            .from("orders")
+            .select("created_at")
+            .neq("status", "cancelled")
+            .order("created_at", { ascending: true })
+            .limit(1)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null });
 
-      const [todayRes, monthRes, previousMonthRes] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("total_amount")
-          .gte("created_at", today)
-          .neq("status", "cancelled"),
-        supabase
-          .from("orders")
-          .select("total_amount")
-          .gte("created_at", monthStart)
-          .neq("status", "cancelled"),
-        supabase
-          .from("orders")
-          .select("total_amount")
-          .gte("created_at", previousMonthStart)
-          .lt("created_at", monthStart)
-          .neq("status", "cancelled"),
-      ]);
+      const earliestOrderRes = await earliestOrderPromise;
+      if (earliestOrderRes.error) throw earliestOrderRes.error;
 
-      if (todayRes.error) throw todayRes.error;
-      if (monthRes.error) throw monthRes.error;
-      if (previousMonthRes.error) throw previousMonthRes.error;
+      const resolvedPeriod = resolveDashboardPeriod(
+        filter,
+        earliestOrderRes.data?.created_at ? new Date(earliestOrderRes.data.created_at) : null,
+      );
 
-      const todayRevenue = (todayRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0);
-      const monthRevenue = (monthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0);
-      const previousMonthRevenue = (previousMonthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0);
-      const todayCount = todayRes.data?.length || 0;
-      const monthCount = monthRes.data?.length || 0;
-      const previousMonthCount = previousMonthRes.data?.length || 0;
-
-      return {
-        todayCount,
-        todayRevenue,
-        monthCount,
-        monthRevenue,
-        previousMonthCount,
-        previousMonthRevenue,
-        averageTicket: monthCount > 0 ? monthRevenue / monthCount : 0,
-        growthRate: previousMonthRevenue > 0
-          ? ((monthRevenue - previousMonthRevenue) / previousMonthRevenue) * 100
-          : monthRevenue > 0
-            ? 100
-            : 0,
-      };
-    },
-  });
-
-  const chartData = useQuery({
-    queryKey: ["super-chart"],
-    queryFn: async () => {
-      const thirtyDaysAgo = startOfDay(subDays(new Date(), 29)).toISOString();
-        const { data, error } = await supabase
+      const historyStart = resolvedPeriod.previousStartDate ?? resolvedPeriod.startDate;
+      const { data, error } = await supabase
         .from("orders")
-          .select("total_amount, created_at")
-        .gte("created_at", thirtyDaysAgo)
+        .select("total_amount, created_at")
+        .gte("created_at", historyStart.toISOString())
+        .lte("created_at", resolvedPeriod.endDate.toISOString())
         .neq("status", "cancelled");
       if (error) throw error;
 
-      const days: Record<string, { total: number; orders: number }> = {};
-      for (let i = 29; i >= 0; i--) {
-        days[format(subDays(new Date(), i), "dd/MM")] = { total: 0, orders: 0 };
-      }
+      let currentRevenue = 0;
+      let currentCount = 0;
+      let previousRevenue = 0;
+      let previousCount = 0;
+      const chartBuckets = createChartBuckets(resolvedPeriod.startDate, resolvedPeriod.endDate, resolvedPeriod.granularity);
+      const chartMap = new Map(chartBuckets.map((bucket) => [bucket.key, bucket]));
+
       for (const order of data || []) {
-        const d = format(new Date(order.created_at), "dd/MM");
-        if (days[d] !== undefined) {
-          days[d].total += Number(order.total_amount);
-          days[d].orders += 1;
+        const createdAt = new Date(order.created_at);
+        const amount = Number(order.total_amount);
+
+        if (isWithinInterval(createdAt, { start: resolvedPeriod.startDate, end: resolvedPeriod.endDate })) {
+          currentRevenue += amount;
+          currentCount += 1;
+
+          const chartKey = resolvedPeriod.granularity === "month"
+            ? format(createdAt, "yyyy-MM")
+            : format(createdAt, "yyyy-MM-dd");
+          const bucket = chartMap.get(chartKey);
+          if (bucket) {
+            bucket.total += amount;
+            bucket.orders += 1;
+          }
+        } else if (
+          resolvedPeriod.previousStartDate &&
+          resolvedPeriod.previousEndDate &&
+          isWithinInterval(createdAt, { start: resolvedPeriod.previousStartDate, end: resolvedPeriod.previousEndDate })
+        ) {
+          previousRevenue += amount;
+          previousCount += 1;
         }
       }
 
-      return Object.entries(days).map(([date, values]) => ({
-        date,
-        total: values.total,
-        orders: values.orders,
-      }));
+      const growthRate = !resolvedPeriod.hasComparison
+        ? null
+        : previousRevenue > 0
+          ? ((currentRevenue - previousRevenue) / previousRevenue) * 100
+          : currentRevenue > 0
+            ? 100
+            : 0;
+
+      return {
+        currentCount,
+        currentRevenue,
+        previousCount,
+        previousRevenue,
+        averageTicket: currentCount > 0 ? currentRevenue / currentCount : 0,
+        growthRate,
+        chartData: chartBuckets.map(({ key: _key, ...bucket }) => bucket),
+        period: resolvedPeriod,
+        hasOrderData: currentCount > 0,
+      };
     },
   });
 
   return {
     totalRestaurants: totalRestaurants.data?.total ?? 0,
     activeRestaurants: totalRestaurants.data?.active ?? 0,
-    ordersToday: totalOrders.data?.todayCount ?? 0,
-    revenueToday: totalOrders.data?.todayRevenue ?? 0,
-    ordersMonth: totalOrders.data?.monthCount ?? 0,
-    revenueMonth: totalOrders.data?.monthRevenue ?? 0,
-    previousMonthRevenue: totalOrders.data?.previousMonthRevenue ?? 0,
-    previousMonthOrders: totalOrders.data?.previousMonthCount ?? 0,
+    ordersPeriod: totalOrders.data?.currentCount ?? 0,
+    revenuePeriod: totalOrders.data?.currentRevenue ?? 0,
+    previousPeriodRevenue: totalOrders.data?.previousRevenue ?? 0,
+    previousPeriodOrders: totalOrders.data?.previousCount ?? 0,
     averageTicket: totalOrders.data?.averageTicket ?? 0,
-    growthRate: totalOrders.data?.growthRate ?? 0,
-    chartData: chartData.data ?? [],
-    isLoading: totalRestaurants.isLoading || totalOrders.isLoading || chartData.isLoading,
+    growthRate: totalOrders.data?.growthRate ?? null,
+    chartData: totalOrders.data?.chartData ?? [],
+    currentLabel: totalOrders.data?.period.currentLabel ?? "Últimos 30 dias",
+    previousLabel: totalOrders.data?.period.previousLabel ?? "30 dias anteriores",
+    comparisonLabel: totalOrders.data?.period.comparisonLabel ?? "Comparado ao período anterior",
+    summaryLabel: totalOrders.data?.period.summaryLabel ?? "Últimos 30 dias",
+    granularity: totalOrders.data?.period.granularity ?? "day",
+    hasComparison: totalOrders.data?.period.hasComparison ?? true,
+    isMaxPeriod: totalOrders.data?.period.isMax ?? false,
+    hasOrderData: totalOrders.data?.hasOrderData ?? false,
+    ordersToday: totalOrders.data?.currentCount ?? 0,
+    revenueToday: totalOrders.data?.currentRevenue ?? 0,
+    ordersMonth: totalOrders.data?.currentCount ?? 0,
+    revenueMonth: totalOrders.data?.currentRevenue ?? 0,
+    isLoading: totalRestaurants.isLoading || totalOrders.isLoading,
   };
 }
 

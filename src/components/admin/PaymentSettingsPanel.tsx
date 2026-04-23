@@ -9,10 +9,11 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
-import { FeesTable } from "@/components/admin/payments/FeesTable";
+import { FeesTable, PAGARME_FEES } from "@/components/admin/payments/FeesTable";
 import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
 import { RefundPolicyFAQ } from "@/components/admin/payments/RefundPolicyFAQ";
 import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";
@@ -94,6 +95,44 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
     payment_online_enabled: checked,
   });
 
+  const isApproved = settings?.onboarding_status === "approved";
+  const pixOn = !!settings?.pix_enabled;
+  const cardOn = !!settings?.card_enabled;
+
+  const togglePix = (checked: boolean) => {
+    if (!checked && !cardOn) {
+      toast({
+        title: "Mantenha pelo menos um método ativo",
+        description: "Ative o cartão antes de desligar o PIX, ou desative o pagamento online no switch acima.",
+        variant: "destructive",
+      });
+      return;
+    }
+    saveMutation.mutate({ pix_enabled: checked });
+  };
+
+  const toggleCard = (checked: boolean) => {
+    if (!checked && !pixOn) {
+      toast({
+        title: "Mantenha pelo menos um método ativo",
+        description: "Ative o PIX antes de desligar o cartão, ou desative o pagamento online no switch acima.",
+        variant: "destructive",
+      });
+      return;
+    }
+    saveMutation.mutate({ card_enabled: checked });
+  };
+
+  const handleInstallmentsChange = (value: string) => {
+    const max = Math.max(1, Math.min(12, Number(value) || 1));
+    saveMutation.mutate({
+      card_installments_max: max,
+      card_installments_enabled: max > 1,
+    });
+  };
+
+  const cardFixedFees = PAGARME_FEES.processingFixed + PAGARME_FEES.antifraudFixed;
+
   if (!restaurantId) return null;
 
   return (
@@ -167,16 +206,70 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
                   />
                 </div>
                 <Separator />
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="rounded-md border p-3">
-                    <div className="flex items-center gap-2 text-sm font-medium"><QrCode className="h-4 w-4" /> PIX online</div>
-                    <p className="mt-1 text-xs text-muted-foreground">{settings.pix_enabled ? "Liberado para cobrança com split." : "Desativado."}</p>
-                  </div>
-                  <div className="rounded-md border p-3">
-                    <div className="flex items-center gap-2 text-sm font-medium"><CreditCard className="h-4 w-4" /> Cartão online</div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {settings.card_enabled ? `Liberado${settings.card_installments_enabled ? ` • até ${settings.card_installments_max}x` : ""}` : "Desativado."}
-                    </p>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Métodos online aceitos
+                  </p>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="rounded-md border p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                          <QrCode className="h-4 w-4 mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium">PIX online</p>
+                            <p className="text-xs text-muted-foreground">
+                              Confirmação automática • Taxa {PAGARME_FEES.pix.pct.toFixed(2)}% + R$ {PAGARME_FEES.processingFixed.toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                        <Switch
+                          checked={pixOn}
+                          disabled={!isApproved || saveMutation.isPending}
+                          onCheckedChange={togglePix}
+                        />
+                      </div>
+                    </div>
+                    <div className="rounded-md border p-3 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                          <CreditCard className="h-4 w-4 mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium">Cartão online</p>
+                            <p className="text-xs text-muted-foreground">
+                              Crédito à vista • Taxa {PAGARME_FEES.card.avista.toFixed(2)}% + R$ {cardFixedFees.toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                        <Switch
+                          checked={cardOn}
+                          disabled={!isApproved || saveMutation.isPending}
+                          onCheckedChange={toggleCard}
+                        />
+                      </div>
+                      {cardOn && (
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t">
+                          <Label htmlFor="installments-select" className="text-xs text-muted-foreground">
+                            Parcelamento até
+                          </Label>
+                          <Select
+                            value={String(settings.card_installments_max ?? 1)}
+                            onValueChange={handleInstallmentsChange}
+                            disabled={!isApproved || saveMutation.isPending}
+                          >
+                            <SelectTrigger id="installments-select" className="h-8 w-28">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                                <SelectItem key={n} value={String(n)}>
+                                  {n}x{n === 1 ? " (à vista)" : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -306,16 +399,6 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
                 step="0.01"
                 defaultValue={Number(settings.platform_fee_percentage ?? 1.5)}
                 onBlur={(e) => saveMutation.mutate({ platform_fee_percentage: Number(e.target.value || 0) })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Máximo de parcelas</Label>
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                defaultValue={Number(settings.card_installments_max ?? 6)}
-                onBlur={(e) => saveMutation.mutate({ card_installments_max: Number(e.target.value || 1) })}
               />
             </div>
           </CardContent>

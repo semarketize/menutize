@@ -17,7 +17,7 @@ export function getAccessDestination(accessState: AccessState): string {
     case "admin_ready":
       return "/admin";
     case "authenticated_without_access":
-      return "/";
+      return "/auth?denied=1";
     case "anonymous":
     case "resolving":
     default:
@@ -29,4 +29,8 @@ export function isAdminAccessState(accessState: AccessState): boolean {
   return accessState === "admin_requires_password_setup"
     || accessState === "admin_onboarding"
     || accessState === "admin_ready";
+}
+
+export function isResolvedAccessState(accessState: AccessState): boolean {
+  return accessState !== "resolving";
 }

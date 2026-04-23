@@ -39,7 +39,6 @@ const Profile = lazy(() => import("./pages/admin/Profile"));
 const Reports = lazy(() => import("./pages/admin/Reports"));
 const Reviews = lazy(() => import("./pages/admin/Reviews"));
 const WhatsAppApi = lazy(() => import("./pages/admin/WhatsAppApi"));
-const PaymentsE2ETest = lazy(() => import("./pages/admin/PaymentsE2ETest"));
 const SuperDashboard = lazy(() => import("./pages/superadmin/SuperDashboard"));
 const SuperRestaurants = lazy(() => import("./pages/superadmin/SuperRestaurants"));
 const SuperUsers = lazy(() => import("./pages/superadmin/SuperUsers"));
@@ -50,6 +49,7 @@ const SuperHealth = lazy(() => import("./pages/superadmin/SuperHealth"));
 const SuperAdoption = lazy(() => import("./pages/superadmin/SuperAdoption"));
 const SuperDocs = lazy(() => import("./pages/superadmin/SuperDocs"));
 const SuperWhatsAppAnalysis = lazy(() => import("./pages/superadmin/SuperWhatsAppAnalysis"));
+const SuperPaymentsE2ETest = lazy(() => import("./pages/superadmin/SuperPaymentsE2ETest"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const PixPayment = lazy(() => import("./pages/PixPayment"));
 const CardPayment = lazy(() => import("./pages/CardPayment"));
@@ -208,7 +208,6 @@ const App = () => (
               <Route path="reports" element={<Reports />} />
               <Route path="reviews" element={<Reviews />} />
               <Route path="whatsapp-api" element={<WhatsAppApi />} />
-              <Route path="payments/e2e-test" element={<PaymentsE2ETest />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>
@@ -222,6 +221,7 @@ const App = () => (
               <Route path="adoption" element={<SuperAdoption />} />
               <Route path="whatsapp-strategy" element={<SuperWhatsAppAnalysis />} />
               <Route path="docs" element={<SuperDocs />} />
+              <Route path="payments-e2e-test" element={<SuperPaymentsE2ETest />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="*" element={withRouteSuspense(<NotFound />)} />

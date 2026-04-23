@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { useRestaurant } from "@/hooks/useRestaurant";
+import { useEffect, useState } from "react";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { PageHeader } from "@/components/admin/PageHeader";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { Loader2, PlayCircle, CheckCircle2, XCircle, AlertTriangle, FlaskConical } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -21,20 +23,40 @@ interface E2EReport {
   fatal_error?: string;
 }
 
-export default function PaymentsE2ETest() {
-  const { restaurant } = useRestaurant();
+interface RestaurantOption {
+  id: string;
+  name: string;
+}
+
+export default function SuperPaymentsE2ETest() {
+  const { isSuperAdmin, loading } = useAuth();
+  const [restaurants, setRestaurants] = useState<RestaurantOption[]>([]);
+  const [selectedId, setSelectedId] = useState<string>("");
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<E2EReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    supabase
+      .from("restaurants")
+      .select("id, name")
+      .order("name")
+      .then(({ data }) => {
+        if (data) setRestaurants(data as RestaurantOption[]);
+      });
+  }, [isSuperAdmin]);
+
+  if (!loading && !isSuperAdmin) return <Navigate to="/auth" replace />;
+
   const runTest = async () => {
-    if (!restaurant?.id) return;
+    if (!selectedId) return;
     setRunning(true);
     setError(null);
     setReport(null);
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("pagarme-e2e-test", {
-        body: { restaurant_id: restaurant.id },
+        body: { restaurant_id: selectedId },
       });
       if (invokeError) throw new Error(invokeError.message);
       setReport(data as E2EReport);
@@ -45,30 +67,31 @@ export default function PaymentsE2ETest() {
     }
   };
 
+  const selected = restaurants.find((r) => r.id === selectedId);
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Teste End-to-End — Pagar.me"
-        description="Valida o fluxo completo (sandbox) de PIX, cartão, split e gravação em payment_transactions."
-      />
+      <div>
+        <h1 className="text-2xl font-semibold text-foreground">Teste End-to-End — Pagar.me</h1>
+        <p className="text-sm text-muted-foreground">
+          Validação interna (sandbox) do fluxo completo de PIX, cartão, split e gravação em payment_transactions.
+        </p>
+      </div>
 
       <Alert>
         <FlaskConical className="h-4 w-4" />
         <AlertDescription>
           <strong>Ambiente sandbox.</strong> Este teste usa as chaves <code>sk_test_</code>/<code>pk_test_</code> da Pagar.me
-          configuradas em segredos. Nenhum valor real é movimentado. Para testar em produção, gere
-          um pedido real de R$ 1,00 no checkout depois de aprovação do recipient.
+          configuradas em segredos. Nenhum valor real é movimentado.
         </AlertDescription>
       </Alert>
 
       <Alert variant="destructive">
         <AlertTriangle className="h-4 w-4" />
         <AlertDescription>
-          <strong>Importante:</strong> esta rotina exige chaves <strong>sandbox</strong> (<code>sk_test_</code> e
-          <code>pk_test_</code>). Se os segredos <code>PAGARME_SECRET_KEY</code> / <code>PAGARME_PUBLIC_KEY</code>{" "}
-          estiverem com chaves <strong>live</strong> (<code>sk_live_</code> / <code>pk_live_</code>), o teste é
-          bloqueado automaticamente — caso contrário geraria <strong>cobranças reais</strong> de R$ 50 (PIX) e R$ 100 (cartão).
-          Troque para a chave de sandbox no Dashboard Pagar.me → Configurações → Chaves de API → Sandbox antes de rodar.
+          <strong>Importante:</strong> exige chaves <strong>sandbox</strong> (<code>sk_test_</code> e <code>pk_test_</code>).
+          Se os segredos estiverem com chaves <strong>live</strong>, o teste é bloqueado automaticamente — caso contrário
+          geraria <strong>cobranças reais</strong>.
         </AlertDescription>
       </Alert>
 
@@ -76,20 +99,43 @@ export default function PaymentsE2ETest() {
         <CardHeader>
           <CardTitle>Disparar teste</CardTitle>
           <CardDescription>
-            Cria um pedido de teste, gera cobrança PIX e cobrança no cartão de teste,
-            valida split e payment_transactions. Restaurante: <strong>{restaurant?.name || "—"}</strong>
+            Selecione o restaurante alvo. O teste cria um pedido sandbox, gera cobrança PIX e cartão de teste,
+            valida split e grava em payment_transactions.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex items-center gap-3">
-          <Button onClick={runTest} disabled={running || !restaurant?.id} size="lg">
-            {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
-            {running ? "Executando…" : "Rodar teste sandbox"}
-          </Button>
-          {report?.finished_at && (
-            <span className="text-xs text-muted-foreground">
-              Concluído em {new Date(report.finished_at).toLocaleTimeString()}
-            </span>
-          )}
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label>Restaurante</Label>
+            <Select value={selectedId} onValueChange={setSelectedId}>
+              <SelectTrigger className="max-w-md">
+                <SelectValue placeholder="Selecione um restaurante…" />
+              </SelectTrigger>
+              <SelectContent>
+                {restaurants.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {selected && (
+              <p className="text-xs text-muted-foreground">
+                Alvo: <strong>{selected.name}</strong> (<code className="text-[10px]">{selected.id}</code>)
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button onClick={runTest} disabled={running || !selectedId} size="lg">
+              {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
+              {running ? "Executando…" : "Rodar teste sandbox"}
+            </Button>
+            {report?.finished_at && (
+              <span className="text-xs text-muted-foreground">
+                Concluído em {new Date(report.finished_at).toLocaleTimeString()}
+              </span>
+            )}
+          </div>
         </CardContent>
       </Card>
 

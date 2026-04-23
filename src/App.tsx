@@ -161,6 +161,7 @@ const App = () => (
             <Route path="/reset-password" element={withRouteSuspense(<ResetPassword />)} />
             <Route path="/termos" element={withRouteSuspense(<TermsOfUse />)} />
             <Route path="/privacidade" element={withRouteSuspense(<PrivacyPolicy />)} />
+            <Route path="/reembolso" element={withRouteSuspense(<RefundPolicy />)} />
             <Route path="/trocas-e-reembolsos" element={withRouteSuspense(<RefundPolicy />)} />
 
             {/* Public menu routes - delivery */}

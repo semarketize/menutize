@@ -12,7 +12,7 @@ export function PublicFooter() {
           Política de Privacidade
         </Link>
         <span>·</span>
-        <Link to="/trocas-e-reembolsos" className="hover:text-foreground transition-colors underline underline-offset-2">
+        <Link to="/reembolso" className="hover:text-foreground transition-colors underline underline-offset-2">
           Trocas e reembolsos
         </Link>
       </div>

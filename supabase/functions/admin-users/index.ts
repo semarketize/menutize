@@ -21,7 +21,12 @@ type ApiResponse = {
   message?: string;
   users?: unknown[];
   total?: number;
-   user?: { id: string; email: string | null; requires_password_setup?: boolean };
+  user?: {
+    id: string;
+    email: string | null;
+    requires_password_setup?: boolean;
+    invited_by_super_admin?: boolean;
+  };
 };
 
 function getAllowedOrigin(origin: string | null) {
@@ -84,6 +89,31 @@ async function verifySuperAdmin(authHeader: string) {
   }
 
   return { userId, error: null, status: 200 };
+}
+
+async function getAuthenticatedUser(authHeader: string) {
+  const anonClient = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: authHeader } } }
+  );
+
+  const token = authHeader.replace("Bearer ", "").trim();
+  if (!token) {
+    return { userId: null, user: null, error: "Sessão inválida", status: 401 };
+  }
+
+  const { data: claimsData, error: claimsError } = await anonClient.auth.getClaims(token);
+  if (claimsError || !claimsData?.claims?.sub) {
+    return { userId: null, user: null, error: "Sessão expirada ou inválida", status: 401 };
+  }
+
+  const { data: authUser, error: userError } = await anonClient.auth.getUser(token);
+  if (userError || !authUser.user) {
+    return { userId: null, user: null, error: "Não foi possível carregar a sessão atual", status: 401 };
+  }
+
+  return { userId: claimsData.claims.sub, user: authUser.user, error: null, status: 200 };
 }
 
 function getServiceClient() {
@@ -163,6 +193,15 @@ async function ensureProfileAndAdminRole(
   }
 }
 
+async function rollbackProvisionedUser(
+  serviceClient: ReturnType<typeof getServiceClient>,
+  userId: string,
+) {
+  await serviceClient.from("user_roles").delete().eq("user_id", userId).eq("role", "admin");
+  await serviceClient.from("profiles").delete().eq("user_id", userId);
+  await serviceClient.auth.admin.deleteUser(userId);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: getCorsHeaders(req) });
@@ -178,19 +217,26 @@ Deno.serve(async (req) => {
       });
     }
 
-    const auth = await verifySuperAdmin(authHeader);
-    if (!auth.userId) {
-      return json(req, auth.status, {
+    const authenticated = await getAuthenticatedUser(authHeader);
+    if (!authenticated.userId || !authenticated.user) {
+      return json(req, authenticated.status, {
         success: false,
-        error: auth.status === 403 ? "forbidden" : "unauthorized",
-        message: auth.error || "Acesso negado.",
+        error: authenticated.status === 403 ? "forbidden" : "unauthorized",
+        message: authenticated.error || "Acesso negado.",
       });
     }
 
-    const callerId = auth.userId;
-    const serviceClient = getServiceClient();
-
     if (req.method === "GET") {
+      const auth = await verifySuperAdmin(authHeader);
+      if (!auth.userId) {
+        return json(req, auth.status, {
+          success: false,
+          error: auth.status === 403 ? "forbidden" : "unauthorized",
+          message: auth.error || "Acesso negado.",
+        });
+      }
+
+      const serviceClient = getServiceClient();
       const url = new URL(req.url);
       const page = parseInteger(url.searchParams.get("page"), 1);
       const perPage = Math.min(parseInteger(url.searchParams.get("per_page"), 50), 200);
@@ -216,6 +262,7 @@ Deno.serve(async (req) => {
         full_name: u.user_metadata?.full_name || null,
         banned_until: u.banned_until || null,
         requires_password_setup: !!u.user_metadata?.requires_password_setup,
+        invited_by_super_admin: !!u.user_metadata?.invited_by_super_admin,
       }));
 
       return json(req, 200, {
@@ -224,6 +271,8 @@ Deno.serve(async (req) => {
         total: usersData.total,
       });
     }
+
+    const serviceClient = getServiceClient();
 
     if (req.method !== "POST") {
       return json(req, 405, {
@@ -288,6 +337,22 @@ Deno.serve(async (req) => {
       });
     }
 
+    const requiresSuperAdmin = action !== "sync_access";
+    let callerId = authenticated.user.id;
+
+    if (requiresSuperAdmin) {
+      const auth = await verifySuperAdmin(authHeader);
+      if (!auth.userId) {
+        return json(req, auth.status, {
+          success: false,
+          error: auth.status === 403 ? "forbidden" : "unauthorized",
+          message: auth.error || "Acesso negado.",
+        });
+      }
+
+      callerId = auth.userId;
+    }
+
     if (action === "create") {
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
       const password = typeof body.password === "string" ? body.password : "";
@@ -337,7 +402,12 @@ Deno.serve(async (req) => {
         });
       }
 
-      await ensureProfileAndAdminRole(serviceClient, newUser.user.id, fullName);
+      try {
+        await ensureProfileAndAdminRole(serviceClient, newUser.user.id, fullName);
+      } catch (error) {
+        await rollbackProvisionedUser(serviceClient, newUser.user.id);
+        throw error;
+      }
 
       return json(req, 200, {
         success: true,
@@ -346,6 +416,44 @@ Deno.serve(async (req) => {
           id: newUser.user.id,
           email: newUser.user.email ?? null,
           requires_password_setup: true,
+          invited_by_super_admin: true,
+        },
+      });
+    }
+
+    if (action === "sync_access") {
+      if (!authenticated.user.user_metadata?.invited_by_super_admin) {
+        return json(req, 403, {
+          success: false,
+          error: "forbidden",
+          message: "Essa conta não pode sincronizar acesso automaticamente.",
+        });
+      }
+
+      const currentUserId = authenticated.user.id;
+      const fullName = typeof authenticated.user.user_metadata?.full_name === "string"
+        ? authenticated.user.user_metadata.full_name
+        : "";
+
+      try {
+        await ensureProfileAndAdminRole(serviceClient, currentUserId, fullName);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Não foi possível corrigir o acesso da conta.";
+        return json(req, 500, {
+          success: false,
+          error: "sync_access_failed",
+          message,
+        });
+      }
+
+      return json(req, 200, {
+        success: true,
+        message: "Acesso administrativo sincronizado com sucesso.",
+        user: {
+          id: currentUserId,
+          email: authenticated.user.email ?? null,
+          requires_password_setup: !!authenticated.user.user_metadata?.requires_password_setup,
+          invited_by_super_admin: !!authenticated.user.user_metadata?.invited_by_super_admin,
         },
       });
     }

@@ -239,6 +239,7 @@ export function useSuperUsers() {
         last_sign_in_at: string | null;
         banned_until: string | null;
         requires_password_setup?: boolean;
+        invited_by_super_admin?: boolean;
       }> = [];
       try {
         const { data, error } = await supabase.functions.invoke("admin-users", {
@@ -258,15 +259,32 @@ export function useSuperUsers() {
       }
 
       const authMap = new Map(authUsers.map((u) => [u.id, u]));
+      const profiles = profilesRes.data || [];
+      const profileMap = new Map(profiles.map((profile) => [profile.user_id, profile]));
+      const userIds = Array.from(new Set([...profiles.map((profile) => profile.user_id), ...authUsers.map((authUser) => authUser.id)]));
 
-      return (profilesRes.data || []).map((p) => ({
-        ...p,
-        roles: rolesMap.get(p.user_id) || [],
-        email: authMap.get(p.user_id)?.email || null,
-        last_sign_in_at: authMap.get(p.user_id)?.last_sign_in_at || null,
-        banned_until: authMap.get(p.user_id)?.banned_until || null,
-        requires_password_setup: authMap.get(p.user_id)?.requires_password_setup || false,
-      }));
+      return userIds.map((userId) => {
+        const profile = profileMap.get(userId);
+        const authUser = authMap.get(userId);
+        const roles = rolesMap.get(userId) || [];
+        const invitedBySuperAdmin = authUser?.invited_by_super_admin || false;
+
+        return {
+          id: profile?.id || userId,
+          user_id: userId,
+          full_name: profile?.full_name || authUser?.email || "—",
+          avatar_url: profile?.avatar_url || null,
+          created_at: profile?.created_at || authUser?.created_at || new Date().toISOString(),
+          updated_at: profile?.updated_at || profile?.created_at || authUser?.created_at || new Date().toISOString(),
+          roles,
+          email: authUser?.email || null,
+          last_sign_in_at: authUser?.last_sign_in_at || null,
+          banned_until: authUser?.banned_until || null,
+          requires_password_setup: authUser?.requires_password_setup || false,
+          invited_by_super_admin: invitedBySuperAdmin,
+          provisioning_inconsistent: invitedBySuperAdmin && (!roles.includes("admin") || !profile),
+        };
+      });
     },
   });
 }

@@ -440,18 +440,19 @@ export function useSuperWhatsAppOperations() {
       const restaurantsMap = new Map(restaurants.map((restaurant) => [restaurant.id, restaurant]));
 
       const integrationsWithRestaurant = integrations.map((integration) => {
+        const integrationRecord = integration as typeof integration & { session_state?: SuperWhatsAppSessionState };
         const restaurant = restaurantsMap.get(integration.restaurant_id);
         const configured = !!integration.provider_instance_id && !!integration.provider_client_token && !!integration.provider_token;
         const connectionStatus = integration.connection_status || integration.status || "not_configured";
 
         return {
-          ...integration,
+          ...integrationRecord,
           provider: "zapi",
           restaurant_name: restaurant?.name ?? "Restaurante não encontrado",
           restaurant_slug: restaurant?.slug ?? null,
           restaurant_active: restaurant?.is_active ?? false,
           configured,
-            session_state: integration.session_state || null,
+          session_state: integrationRecord.session_state || null,
           connection_status: connectionStatus,
         };
       });

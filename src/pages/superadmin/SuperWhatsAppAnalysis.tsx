@@ -1,37 +1,37 @@
 import { useEffect, useMemo, useState } from "react";
-import { buildWhatsAppQrDataUrl } from "@/lib/whatsapp-qr";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  CheckCheck,
   CheckCircle2,
-  Copy,
-  Eye,
-  EyeOff,
-  Globe,
+  CheckSquare,
+  Loader2,
   QrCode,
   RefreshCw,
-  Save,
-  Settings2,
+  Search,
   ShieldCheck,
   Smartphone,
+  Store,
   Unplug,
   Webhook,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { useSuperRestaurants, useSuperWhatsAppOperations } from "@/hooks/useSuperAdmin";
-import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+
+import { useAuth } from "@/contexts/AuthContext";
+import { useSuperWhatsAppOperations, type SuperWhatsAppOperationStatus } from "@/hooks/useSuperAdmin";
+import { supabase } from "@/integrations/supabase/client";
+import { buildWhatsAppQrDataUrl } from "@/lib/whatsapp-qr";
+import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { SuperAdminEmptyState, SuperAdminMetricCard, SuperAdminStatusBadge, SuperAdminSurface } from "@/components/superadmin/SuperAdminPrimitives";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const defaultForm = {
   instance_id: "",
@@ -43,11 +43,17 @@ const defaultForm = {
 };
 
 type SecretFieldKey = "instance_id" | "client_token" | "token";
-type EventSourceFilter = "all" | "provider" | "conversation";
-type DirectionFilter = "all" | "inbound" | "outbound";
+type StatusFilter = "all" | SuperWhatsAppOperationStatus;
 
 function normalizeDigits(value: string) {
   return value.replace(/\D/g, "");
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("pt-BR");
 }
 
 function looksLikeUrl(value: string) {
@@ -57,13 +63,6 @@ function looksLikeUrl(value: string) {
 function isInvalidCredentialValue(value: string) {
   const trimmed = value.trim();
   return !trimmed || looksLikeUrl(trimmed) || trimmed.includes("/instances/") || trimmed.includes("/send-text");
-}
-
-function formatDateTime(value?: string | null) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("pt-BR");
 }
 
 function maskSecret(value?: string | null) {
@@ -76,87 +75,126 @@ function compactJson(value: unknown) {
   if (!value) return "—";
   try {
     const stringified = JSON.stringify(value, null, 2);
-    return stringified.length > 700 ? `${stringified.slice(0, 700)}...` : stringified;
+    return stringified.length > 900 ? `${stringified.slice(0, 900)}...` : stringified;
   } catch {
     return "—";
   }
 }
 
-function getDiagnosticConnectionMeta(instanceDiagnostics: any) {
-  const status = instanceDiagnostics?.status ?? {};
-  const device = instanceDiagnostics?.device ?? {};
-
-  const connected = !!status?.connected;
-  const smartphoneConnected = !!status?.smartphoneConnected;
-  const sessionActive = !!(
-    device?.connected ||
-    device?.isConnected ||
-    device?.session ||
-    device?.sessionActive ||
-    device?.phoneConnected
-  );
-
-  return { connected, smartphoneConnected, sessionActive };
+function getStatusTone(status: SuperWhatsAppOperationStatus) {
+  switch (status) {
+    case "connected":
+      return "success" as const;
+    case "error":
+      return "danger" as const;
+    case "pending":
+      return "warning" as const;
+    case "pending_qr":
+    case "awaiting_sync":
+    case "ready_for_qr":
+      return "default" as const;
+  }
 }
 
-function getStatusLabel(status: any, isConfigured: boolean) {
-  if (status?.connected) return "Conectado";
-  if (status?.connection_status === "pending_qr") return "QR pendente";
-  if (status?.connection_status === "awaiting_sync") return "Aguardando sincronização";
-  if (status?.connection_status === "error") return "Erro";
-  if (isConfigured) return "Configurado, aguardando ação";
-  return "Não configurado";
+function getStatusIcon(status: SuperWhatsAppOperationStatus) {
+  switch (status) {
+    case "connected":
+      return Wifi;
+    case "error":
+      return AlertTriangle;
+    case "pending":
+      return WifiOff;
+    case "pending_qr":
+    case "awaiting_sync":
+    case "ready_for_qr":
+      return QrCode;
+  }
+}
+
+function getStatusDescription(status: SuperWhatsAppOperationStatus) {
+  switch (status) {
+    case "pending":
+      return "Sem credenciais salvas para esta unidade.";
+    case "ready_for_qr":
+      return "Instância provisionada e pronta para liberar o QR no painel do restaurante.";
+    case "pending_qr":
+      return "QR já solicitado, aguardando leitura do número do restaurante.";
+    case "awaiting_sync":
+      return "Leitura concluída; a sessão ainda está sincronizando.";
+    case "connected":
+      return "Sessão ativa e pronta para atendimento e automações.";
+    case "error":
+      return "Há um erro operacional que exige revisão da instância ou novo QR.";
+  }
+}
+
+function getAdminReadinessCopy(isProvisioned: boolean, status: SuperWhatsAppOperationStatus) {
+  if (!isProvisioned) return "Painel admin bloqueado até o provisionamento.";
+  if (status === "connected") return "Painel admin já vê a sessão conectada.";
+  if (status === "pending_qr" || status === "awaiting_sync") return "Painel admin já liberou o fluxo de QR e acompanha a conexão.";
+  return "Painel admin já está pronto para gerar o QR.";
 }
 
 export default function SuperWhatsAppAnalysis() {
   const { isSuperAdmin, loading } = useAuth();
-  const { data: restaurants, isLoading: restaurantsLoading } = useSuperRestaurants();
   const operationsQuery = useSuperWhatsAppOperations();
   const queryClient = useQueryClient();
 
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>("");
-  const [form, setForm] = useState(defaultForm);
-  const [instanceDiagnostics, setInstanceDiagnostics] = useState<any | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [visibleSecrets, setVisibleSecrets] = useState<Record<SecretFieldKey, boolean>>({
     instance_id: false,
     client_token: false,
     token: false,
   });
-  const [eventSourceFilter, setEventSourceFilter] = useState<EventSourceFilter>("all");
-  const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("all");
-  const [eventStatusFilter, setEventStatusFilter] = useState<string>("all");
+  const [form, setForm] = useState(defaultForm);
+  const [instanceDiagnostics, setInstanceDiagnostics] = useState<any | null>(null);
 
-  useEffect(() => {
-    if (!selectedRestaurantId && restaurants?.length) {
-      setSelectedRestaurantId(restaurants[0].id);
-    }
-  }, [restaurants, selectedRestaurantId]);
+  const operations = operationsQuery.data?.restaurantOperations || [];
+  const counts = operationsQuery.data?.counts;
+  const recentEvents = operationsQuery.data?.recentEvents || [];
 
-  const selectedRestaurant = useMemo(
-    () => (restaurants || []).find((restaurant) => restaurant.id === selectedRestaurantId) ?? null,
-    [restaurants, selectedRestaurantId],
-  );
-
-  const selectedIntegration = useMemo(
-    () => (operationsQuery.data?.integrations || []).find((integration) => integration.restaurant_id === selectedRestaurantId) ?? null,
-    [operationsQuery.data?.integrations, selectedRestaurantId],
-  );
-
-  useEffect(() => {
-    if (!selectedRestaurantId) return;
-    setForm({
-      instance_id: selectedIntegration?.provider_instance_id || "",
-      client_token: selectedIntegration?.provider_client_token || "",
-      token: selectedIntegration?.provider_token || "",
-      country_code: selectedIntegration?.country_code || "55",
-      area_code: selectedIntegration?.area_code || "",
-      local_number: selectedIntegration?.local_number || "",
+  const filteredOperations = useMemo(() => {
+    const normalized = search.trim().toLowerCase();
+    return operations.filter((operation) => {
+      const matchesSearch = !normalized
+        || operation.restaurant_name.toLowerCase().includes(normalized)
+        || (operation.restaurant_slug || "").toLowerCase().includes(normalized)
+        || (operation.connected_phone || "").includes(normalized)
+        || (operation.display_phone_number || "").includes(normalized);
+      const matchesStatus = statusFilter === "all" || operation.status === statusFilter;
+      return matchesSearch && matchesStatus;
     });
-  }, [selectedIntegration, selectedRestaurantId]);
+  }, [operations, search, statusFilter]);
 
   useEffect(() => {
+    if (!selectedRestaurantId && filteredOperations.length) {
+      setSelectedRestaurantId(filteredOperations[0].restaurant_id);
+      return;
+    }
+
+    if (selectedRestaurantId && !operations.some((operation) => operation.restaurant_id === selectedRestaurantId)) {
+      setSelectedRestaurantId(filteredOperations[0]?.restaurant_id || operations[0]?.restaurant_id || "");
+    }
+  }, [filteredOperations, operations, selectedRestaurantId]);
+
+  const selectedOperation = useMemo(
+    () => operations.find((operation) => operation.restaurant_id === selectedRestaurantId) ?? null,
+    [operations, selectedRestaurantId],
+  );
+
+  useEffect(() => {
+    setForm({
+      instance_id: selectedOperation?.provider_instance_id || "",
+      client_token: selectedOperation?.provider_client_token || "",
+      token: selectedOperation?.provider_token || "",
+      country_code: selectedOperation?.integration?.country_code || "55",
+      area_code: selectedOperation?.integration?.area_code || "",
+      local_number: selectedOperation?.integration?.local_number || "",
+    });
     setInstanceDiagnostics(null);
-  }, [selectedRestaurantId]);
+  }, [selectedOperation]);
 
   const statusQuery = useQuery({
     queryKey: ["super-whatsapp-connection-status", selectedRestaurantId],
@@ -176,26 +214,35 @@ export default function SuperWhatsAppAnalysis() {
   });
 
   const currentStatus = statusQuery.data;
-  const resolvedIntegration = currentStatus?.integration ?? selectedIntegration ?? null;
-  const isConfigured = !!(
+  const resolvedIntegration = currentStatus?.integration ?? selectedOperation?.integration ?? null;
+  const integrationConfigured = !!(
     resolvedIntegration?.provider_instance_id &&
     resolvedIntegration?.provider_client_token &&
     resolvedIntegration?.provider_token
   );
-  const qrCode = currentStatus?.qr_code_data_url || buildWhatsAppQrDataUrl(currentStatus?.qr_code_base64_raw) || buildWhatsAppQrDataUrl(currentStatus?.qr_code_base64) || buildWhatsAppQrDataUrl(resolvedIntegration?.qr_code_base64) || null;
+  const qrCodeSrc = currentStatus?.qr_code_data_url
+    || buildWhatsAppQrDataUrl(currentStatus?.qr_code_base64_raw)
+    || buildWhatsAppQrDataUrl(currentStatus?.qr_code_base64)
+    || buildWhatsAppQrDataUrl(resolvedIntegration?.qr_code_base64)
+    || null;
+  const validatedConnectedPhone = currentStatus?.display_phone_number
+    || currentStatus?.connected_phone
+    || resolvedIntegration?.display_phone_number
+    || resolvedIntegration?.connected_phone
+    || null;
 
   const saveConfig = useMutation({
     mutationFn: async () => {
-      if (!selectedRestaurantId) throw new Error("Selecione um restaurante.");
+      if (!selectedOperation) throw new Error("Selecione um restaurante.");
       if (!form.instance_id || !form.client_token || !form.token) {
         throw new Error("Preencha Instance ID, Client-Token e Token da instância.");
       }
       if (isInvalidCredentialValue(form.client_token)) {
-        throw new Error("O Client-Token deve ser somente o token da Z-API, não a URL da API ou endpoint de envio.");
+        throw new Error("O Client-Token deve conter apenas o token da conta Z-API.");
       }
 
       const payload = {
-        restaurant_id: selectedRestaurantId,
+        restaurant_id: selectedOperation.restaurant_id,
         provider: "zapi",
         provider_instance_id: form.instance_id.trim(),
         provider_client_token: form.client_token.trim(),
@@ -203,9 +250,9 @@ export default function SuperWhatsAppAnalysis() {
         country_code: normalizeDigits(form.country_code) || "55",
         area_code: normalizeDigits(form.area_code) || null,
         local_number: normalizeDigits(form.local_number) || null,
-        connected_phone: null,
-        display_phone_number: null,
-        business_name: selectedRestaurant?.name || resolvedIntegration?.business_name || null,
+        connected_phone: resolvedIntegration?.connected_phone || null,
+        display_phone_number: resolvedIntegration?.display_phone_number || null,
+        business_name: selectedOperation.restaurant_name || resolvedIntegration?.business_name || null,
         access_token: form.token.trim(),
         phone_number_id: form.instance_id.trim(),
         waba_id: form.instance_id.trim(),
@@ -213,14 +260,15 @@ export default function SuperWhatsAppAnalysis() {
         status: resolvedIntegration?.status || "disconnected",
         qr_code_url: resolvedIntegration?.qr_code_url || null,
         qr_code_base64: resolvedIntegration?.qr_code_base64 || null,
+        webhook_url: resolvedIntegration?.webhook_url || null,
         last_error: null,
       };
 
-      if (selectedIntegration) {
+      if (selectedOperation.integration) {
         const { error } = await supabase
           .from("whatsapp_integrations")
           .update(payload)
-          .eq("restaurant_id", selectedRestaurantId);
+          .eq("restaurant_id", selectedOperation.restaurant_id);
         if (error) throw error;
         return;
       }
@@ -229,13 +277,15 @@ export default function SuperWhatsAppAnalysis() {
       if (error) throw error;
     },
     onSuccess: async () => {
-      toast.success("Credenciais salvas.");
+      toast.success("Instância provisionada com sucesso.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-operations"] }),
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-connection-status", selectedRestaurantId] }),
+        queryClient.invalidateQueries({ queryKey: ["whatsapp-integration"] }),
+        queryClient.invalidateQueries({ queryKey: ["whatsapp-connection-status"] }),
       ]);
     },
-    onError: (error: any) => toast.error(error?.message || "Não foi possível salvar a integração."),
+    onError: (error: any) => toast.error(error?.message || "Não foi possível salvar a instância."),
   });
 
   const generateQr = useMutation({
@@ -247,8 +297,8 @@ export default function SuperWhatsAppAnalysis() {
       if ((data as any)?.error) throw new Error((data as any).message || (data as any).error);
       return data;
     },
-    onSuccess: async (data: any) => {
-      toast.success(data?.connected ? "Instância já conectada." : "QR solicitado com sucesso.");
+    onSuccess: async () => {
+      toast.success("QR solicitado para a unidade.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-operations"] }),
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-connection-status", selectedRestaurantId] }),
@@ -272,7 +322,6 @@ export default function SuperWhatsAppAnalysis() {
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-operations"] }),
         queryClient.invalidateQueries({ queryKey: ["super-whatsapp-connection-status", selectedRestaurantId] }),
       ]);
-      await statusQuery.refetch();
     },
     onError: (error: any) => toast.error(error?.message || "Não foi possível desconectar a sessão."),
   });
@@ -296,64 +345,6 @@ export default function SuperWhatsAppAnalysis() {
     },
   });
 
-  const configuredRestaurants = operationsQuery.data?.configuredRestaurants || [];
-  const providerCounts = operationsQuery.data?.counts;
-  const recentEvents = operationsQuery.data?.recentEvents || [];
-  const availableStatuses = Array.from(new Set(recentEvents.map((event) => event.status).filter(Boolean)));
-
-  const filteredEvents = useMemo(() => {
-    return recentEvents.filter((event) => {
-      const matchesRestaurant = !selectedRestaurantId || event.restaurant_id === selectedRestaurantId;
-      const matchesSource = eventSourceFilter === "all" || event.source === eventSourceFilter;
-      const matchesDirection = directionFilter === "all" || event.direction === directionFilter;
-      const matchesStatus = eventStatusFilter === "all" || event.status === eventStatusFilter;
-      return matchesRestaurant && matchesSource && matchesDirection && matchesStatus;
-    });
-  }, [directionFilter, eventSourceFilter, eventStatusFilter, recentEvents, selectedRestaurantId]);
-
-  const overviewMetrics = [
-    { label: "Restaurantes configurados", value: String(configuredRestaurants.length), highlight: "default" as const },
-    { label: "Restaurantes pendentes", value: String(providerCounts?.pending || 0), highlight: "secondary" as const },
-    { label: "Restaurantes conectados", value: String(providerCounts?.connected || 0), highlight: "secondary" as const },
-    {
-      label: "Conexão do selecionado",
-      value: currentStatus?.connected ? "Ativa" : "Inativa",
-      highlight: currentStatus?.connected ? "default" as const : "secondary" as const,
-    },
-    {
-      label: "Último sync",
-      value: formatDateTime(resolvedIntegration?.last_synced_at),
-      highlight: "outline" as const,
-    },
-    {
-      label: "Webhook salvo",
-      value: resolvedIntegration?.webhook_url ? "Sim" : "Não",
-      highlight: resolvedIntegration?.webhook_url ? "default" as const : "secondary" as const,
-    },
-  ];
-
-  const diagnosticMeta = instanceDiagnostics ? getDiagnosticConnectionMeta(instanceDiagnostics) : null;
-  const validatedConnectedPhone = currentStatus?.connected
-    ? currentStatus?.display_phone_number
-      || currentStatus?.connected_phone
-      || resolvedIntegration?.display_phone_number
-      || resolvedIntegration?.connected_phone
-      || null
-    : null;
-
-  const copyValue = async (value?: string | null, label?: string) => {
-    if (!value) {
-      toast.error("Nada para copiar.");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success(`${label || "Valor"} copiado.`);
-    } catch {
-      toast.error("Não foi possível copiar.");
-    }
-  };
-
   const toggleSecret = (key: SecretFieldKey) => {
     setVisibleSecrets((prev) => ({ ...prev, [key]: !prev[key] }));
   };
@@ -364,529 +355,358 @@ export default function SuperWhatsAppAnalysis() {
         <Card>
           <CardHeader>
             <CardTitle>Acesso restrito</CardTitle>
-            <CardDescription>Somente superadministradores podem visualizar esta área técnica.</CardDescription>
+            <CardDescription>Somente superadministradores podem visualizar esta área.</CardDescription>
           </CardHeader>
         </Card>
       </div>
     );
   }
 
+  const summaryCards = [
+    { title: "Total", value: String(counts?.total || 0), description: "Restaurantes monitorados", icon: <Store className="h-4 w-4" /> },
+    { title: "Pendentes", value: String(counts?.pending || 0), description: "Sem instância provisionada", icon: <AlertTriangle className="h-4 w-4" />, tone: (counts?.pending || 0) > 0 ? "warning" as const : "success" as const },
+    { title: "Prontos para QR", value: String((counts?.readyForQr || 0) + (counts?.qrPending || 0) + (counts?.syncing || 0)), description: "Provisionados e aguardando conexão", icon: <QrCode className="h-4 w-4" /> },
+    { title: "Conectados", value: String(counts?.connected || 0), description: "Sessões já ativas", icon: <Wifi className="h-4 w-4" />, tone: (counts?.connected || 0) > 0 ? "success" as const : "muted" as const },
+    { title: "Com erro", value: String(counts?.error || 0), description: "Exigem revisão manual", icon: <Unplug className="h-4 w-4" />, tone: (counts?.error || 0) > 0 ? "danger" as const : "success" as const },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold text-foreground">API WhatsApp</h1>
-        <p className="text-muted-foreground">
-          Painel técnico centralizado para preparar instâncias Z-API, validar status e deixar o restaurante pronto para apenas ler o QR.
-        </p>
+      <PageHeader
+        title="Provisionamento WhatsApp"
+        description="Central por restaurante para provisionar instâncias Z-API, acompanhar pendências e liberar o QR no painel admin da unidade."
+        icon={<ShieldCheck className="h-5 w-5 text-primary" />}
+      />
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        {summaryCards.map((card) => (
+          <SuperAdminMetricCard
+            key={card.title}
+            title={card.title}
+            value={card.value}
+            description={card.description}
+            icon={card.icon}
+            tone={card.tone}
+          />
+        ))}
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Settings2 className="h-5 w-5 text-primary" />
-            <CardTitle>Operação técnica</CardTitle>
-          </div>
-          <CardDescription>Selecione um restaurante e prepare toda a integração Z-API por aqui.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr),minmax(320px,0.8fr)]">
-            <div className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Restaurante</Label>
-                  <Select value={selectedRestaurantId} onValueChange={setSelectedRestaurantId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={restaurantsLoading ? "Carregando restaurantes..." : "Selecione um restaurante"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(restaurants || []).map((restaurant) => (
-                        <SelectItem key={restaurant.id} value={restaurant.id}>{restaurant.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+      <div className="grid gap-6 xl:grid-cols-[360px,minmax(0,1fr)]">
+        <SuperAdminSurface title="Fila por restaurante" description="Prioridade para pendentes, erros e unidades aguardando leitura de QR.">
+          <div className="space-y-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por restaurante ou slug" className="pl-9" />
+            </div>
 
-                <div className="space-y-2">
-                  <Label>Status técnico</Label>
-                  <div className="flex h-10 items-center rounded-md border border-border bg-muted/20 px-3 text-sm text-foreground">
-                    {getStatusLabel(currentStatus, isConfigured)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-4">
-                {overviewMetrics.map((metric) => (
-                  <div key={metric.label} className="rounded-md border border-border bg-muted/20 p-4">
-                    <p className="text-xs text-muted-foreground">{metric.label}</p>
-                    <div className="mt-2 flex items-center gap-2">
-                      <Badge variant={metric.highlight}>{metric.value}</Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap gap-3">
-                <Button onClick={() => saveConfig.mutate()} disabled={saveConfig.isPending || !selectedRestaurantId}>
-                  {saveConfig.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  Provisionar / salvar instância
+            <div className="flex flex-wrap gap-2">
+              {[
+                ["all", "Todos"],
+                ["pending", "Pendentes"],
+                ["ready_for_qr", "Prontos para QR"],
+                ["pending_qr", "QR pendente"],
+                ["awaiting_sync", "Sincronizando"],
+                ["connected", "Conectados"],
+                ["error", "Com erro"],
+              ].map(([value, label]) => (
+                <Button
+                  key={value}
+                  type="button"
+                  variant={statusFilter === value ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setStatusFilter(value as StatusFilter)}
+                >
+                  {label}
                 </Button>
-                <Button variant="outline" onClick={() => generateQr.mutate()} disabled={generateQr.isPending || !isConfigured}>
-                  {generateQr.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}
-                  Gerar QR
-                </Button>
-                <Button variant="outline" onClick={() => statusQuery.refetch()} disabled={statusQuery.isFetching || !selectedRestaurantId}>
-                  <RefreshCw className={`h-4 w-4 ${statusQuery.isFetching ? "animate-spin" : ""}`} />
-                  Atualizar status
-                </Button>
-                <Button variant="outline" onClick={() => validateInstance.mutate()} disabled={validateInstance.isPending || !isConfigured}>
-                  <CheckCheck className={`h-4 w-4 ${validateInstance.isPending ? "animate-pulse" : ""}`} />
-                  Validar instância
-                </Button>
-                <Button variant="destructive" onClick={() => disconnect.mutate()} disabled={disconnect.isPending || !isConfigured}>
-                  <Unplug className="h-4 w-4" />
-                  Desconectar
-                </Button>
-              </div>
-
-              {!isConfigured && selectedRestaurantId && (
-                <Alert>
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>Canal por QR ainda não provisionado</AlertTitle>
-                  <AlertDescription>Cadastre Instance ID, Client-Token e Token para liberar a geração do QR deste restaurante.</AlertDescription>
-                </Alert>
-              )}
-
-              {!!currentStatus?.last_error && !currentStatus?.connected && (
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>Último erro real</AlertTitle>
-                  <AlertDescription>{currentStatus.last_error}</AlertDescription>
-                </Alert>
-              )}
-
-              {!!currentStatus?.info_message && currentStatus?.connected && (
-                <Alert>
-                  <CheckCircle2 className="h-4 w-4" />
-                  <AlertTitle>Status confirmado</AlertTitle>
-                  <AlertDescription>{currentStatus.info_message}</AlertDescription>
-                </Alert>
-              )}
-
-              {disconnect.isError && disconnect.error instanceof Error && (
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>Falha ao desconectar</AlertTitle>
-                  <AlertDescription>{disconnect.error.message}</AlertDescription>
-                </Alert>
-              )}
+              ))}
             </div>
 
-            <div className="space-y-4 rounded-lg border border-border bg-muted/10 p-4">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-foreground">Monitoramento rápido</p>
-                <p className="text-sm text-muted-foreground">Resumo visual da instância e do aparelho conectado.</p>
+            {operationsQuery.isLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-24 w-full" />)}
               </div>
-
-              {qrCode ? (
-                <div className="space-y-3">
-                  <div className="mx-auto w-full max-w-[240px] rounded-md border border-border bg-background p-3">
-                    <img src={qrCode} alt="QR Code técnico da integração" className="h-full w-full" />
-                  </div>
-                  <p className="text-xs text-muted-foreground">Use este QR apenas quando a instância ainda não estiver conectada.</p>
-                </div>
-              ) : (
-                <div className="rounded-md border border-dashed border-border bg-background p-8 text-center text-sm text-muted-foreground">
-                  Nenhum QR disponível no momento.
-                </div>
-              )}
-
-              <div className="grid gap-3">
-                <StatusLine label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
-                <StatusLine label="Canal" value="Z-API" />
-                <StatusLine label="Conectado em" value={formatDateTime(resolvedIntegration?.connected_at)} />
-                <StatusLine label="Último status" value={formatDateTime(resolvedIntegration?.last_status_at)} />
-              </div>
-
-              {diagnosticMeta && (
-                <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-1">
-                  <StatusPill label="Instância" active={diagnosticMeta.connected} />
-                  <StatusPill label="Smartphone" active={diagnosticMeta.smartphoneConnected} />
-                  <StatusPill label="Sessão" active={diagnosticMeta.sessionActive} />
-                </div>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Tabs defaultValue="overview" className="space-y-4">
-        <TabsList className="w-full justify-start overflow-x-auto">
-          <TabsTrigger value="overview">Visão geral</TabsTrigger>
-          <TabsTrigger value="credentials">Credenciais da API</TabsTrigger>
-          <TabsTrigger value="webhook">Webhook</TabsTrigger>
-          <TabsTrigger value="events">Eventos recebidos</TabsTrigger>
-          <TabsTrigger value="restaurants">Restaurantes configurados</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="space-y-6">
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr),360px]">
-            <div className="rounded-lg border border-border bg-background p-6">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-primary" />
-                <h2 className="text-lg font-semibold text-foreground">Resumo operacional</h2>
-              </div>
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <StatusLine label="Restaurante selecionado" value={selectedRestaurant?.name || "—"} />
-                <StatusLine label="Slug" value={selectedRestaurant?.slug || "—"} />
-                <StatusLine label="Conexão atual" value={getStatusLabel(currentStatus, isConfigured)} />
-                <StatusLine label="Canal" value="Z-API" />
-                <StatusLine label="Número exibido" value={validatedConnectedPhone || "Ainda não validado"} />
-                <StatusLine label="Webhook salvo" value={resolvedIntegration?.webhook_url || "Não configurado"} />
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border bg-background p-6">
-              <div className="flex items-center gap-2">
-                <Smartphone className="h-5 w-5 text-primary" />
-                <h2 className="text-lg font-semibold text-foreground">Diagnóstico da instância</h2>
-              </div>
-              {instanceDiagnostics ? (
-                <div className="mt-4 space-y-4">
-                  <div className="grid gap-3">
-                    <StatusPill label="Conectado" active={diagnosticMeta?.connected ?? false} />
-                    <StatusPill label="Celular conectado" active={diagnosticMeta?.smartphoneConnected ?? false} />
-                    <StatusPill label="Sessão ativa" active={diagnosticMeta?.sessionActive ?? false} />
-                  </div>
-                  <Separator />
-                  <div className="space-y-3 text-sm">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Status bruto</p>
-                      <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/20 p-3 text-xs text-foreground">{compactJson(instanceDiagnostics.status)}</pre>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Device bruto</p>
-                      <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/20 p-3 text-xs text-foreground">{compactJson(instanceDiagnostics.device)}</pre>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p className="mt-4 text-sm text-muted-foreground">Clique em “Validar instância” para carregar o diagnóstico técnico estruturado.</p>
-              )}
-            </div>
-          </section>
-        </TabsContent>
-
-        <TabsContent value="credentials" className="space-y-6">
-          <section className="rounded-lg border border-border bg-background p-6">
-            <div className="flex items-center gap-2">
-              <Settings2 className="h-5 w-5 text-primary" />
-              <h2 className="text-lg font-semibold text-foreground">Credenciais e identificadores</h2>
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">Os segredos ficam mascarados por padrão e podem ser copiados individualmente.</p>
-
-            <div className="mt-6 grid gap-4 lg:grid-cols-2">
-              <CredentialField
-                label="Instance ID"
-                fieldKey="instance_id"
-                value={form.instance_id}
-                visible={visibleSecrets.instance_id}
-                onToggle={() => toggleSecret("instance_id")}
-                onCopy={() => copyValue(form.instance_id, "Instance ID")}
-                onChange={(value) => setForm((prev) => ({ ...prev, instance_id: value }))}
-              />
-              <CredentialField
-                label="Client-Token"
-                fieldKey="client_token"
-                value={form.client_token}
-                visible={visibleSecrets.client_token}
-                onToggle={() => toggleSecret("client_token")}
-                onCopy={() => copyValue(form.client_token, "Client-Token")}
-                onChange={(value) => setForm((prev) => ({ ...prev, client_token: value }))}
-              />
-              <CredentialField
-                label="Token da instância"
-                fieldKey="token"
-                value={form.token}
-                visible={visibleSecrets.token}
-                onToggle={() => toggleSecret("token")}
-                onCopy={() => copyValue(form.token, "Token")}
-                onChange={(value) => setForm((prev) => ({ ...prev, token: value }))}
-              />
-
-              <div className="grid gap-4 rounded-md border border-border bg-muted/10 p-4 md:grid-cols-3 lg:col-span-2">
-                <div className="space-y-2">
-                  <Label>DDI</Label>
-                  <Input value={form.country_code} onChange={(e) => setForm((prev) => ({ ...prev, country_code: normalizeDigits(e.target.value) }))} />
-                </div>
-                <div className="space-y-2">
-                  <Label>DDD</Label>
-                  <Input value={form.area_code} onChange={(e) => setForm((prev) => ({ ...prev, area_code: normalizeDigits(e.target.value) }))} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Número</Label>
-                  <Input value={form.local_number} onChange={(e) => setForm((prev) => ({ ...prev, local_number: normalizeDigits(e.target.value) }))} />
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              <InfoBlock label="token_operacional" value={resolvedIntegration?.access_token} masked />
-              <InfoBlock label="instance_id_espelhado" value={resolvedIntegration?.phone_number_id} />
-              <InfoBlock label="identificador_interno" value={resolvedIntegration?.waba_id} />
-              <InfoBlock label="connected_phone" value={validatedConnectedPhone} />
-              <InfoBlock label="display_phone_number" value={validatedConnectedPhone} />
-              <InfoBlock label="connected_at" value={formatDateTime(resolvedIntegration?.connected_at)} />
-              <InfoBlock label="last_status_at" value={formatDateTime(resolvedIntegration?.last_status_at)} />
-              <InfoBlock label="last_synced_at" value={formatDateTime(resolvedIntegration?.last_synced_at)} />
-              <InfoBlock label="connection_status" value={resolvedIntegration?.connection_status || "—"} />
-            </div>
-          </section>
-        </TabsContent>
-
-        <TabsContent value="webhook" className="space-y-6">
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr),360px]">
-            <div className="rounded-lg border border-border bg-background p-6">
-              <div className="flex items-center gap-2">
-                <Webhook className="h-5 w-5 text-primary" />
-                <h2 className="text-lg font-semibold text-foreground">Configuração de webhook</h2>
-              </div>
-              <div className="mt-4 space-y-4">
-                <StatusLine label="Webhook salvo" value={resolvedIntegration?.webhook_url || "Nenhuma URL salva"} />
-                <StatusLine label="Canal" value="Z-API" />
-                <StatusLine label="Restaurante" value={selectedRestaurant?.name || "—"} />
-                <StatusLine label="Integração preparada" value={isConfigured ? "Sim" : "Não"} />
-              </div>
-              <div className="mt-6 rounded-md border border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-                <p className="font-medium text-foreground">O que conferir no provedor</p>
-                <ul className="mt-3 list-disc space-y-2 pl-5">
-                  <li>A URL deve apontar para o endpoint de webhook salvo nesta integração.</li>
-                  <li>O restaurante precisa estar com Instance ID, Client-Token e Token válidos.</li>
-                  <li>Se houver instabilidade, atualize o status e rode o diagnóstico antes de gerar novo QR.</li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border bg-background p-6">
-              <div className="flex items-center gap-2">
-                <Globe className="h-5 w-5 text-primary" />
-                <h2 className="text-lg font-semibold text-foreground">Indicadores</h2>
-              </div>
-              <div className="mt-4 grid gap-3">
-                <StatusPill label="Webhook salvo" active={!!resolvedIntegration?.webhook_url} />
-                <StatusPill label="Credenciais completas" active={isConfigured} />
-                <StatusPill label="Ambiente apto para eventos" active={!!resolvedIntegration?.webhook_url && isConfigured} />
-              </div>
-              <div className="mt-6 rounded-md border border-border bg-muted/20 p-4 text-xs text-muted-foreground">
-                Se o campo de webhook estiver vazio, esta área mostra explicitamente que a configuração ainda não está concluída.
-              </div>
-            </div>
-          </section>
-        </TabsContent>
-
-        <TabsContent value="events" className="space-y-6">
-          <section className="rounded-lg border border-border bg-background p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">Últimos eventos técnicos</h2>
-                <p className="text-sm text-muted-foreground">Rastro unificado entre logs do provider e mensagens registradas pelo sistema.</p>
-              </div>
-              <Badge variant="outline">{filteredEvents.length} registros</Badge>
-            </div>
-
-            <div className="mt-6 grid gap-4 md:grid-cols-3 xl:grid-cols-4">
-              <div className="space-y-2">
-                <Label>Origem</Label>
-                <Select value={eventSourceFilter} onValueChange={(value: EventSourceFilter) => setEventSourceFilter(value)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todas</SelectItem>
-                    <SelectItem value="provider">Provider</SelectItem>
-                    <SelectItem value="conversation">Sistema</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Direção</Label>
-                <Select value={directionFilter} onValueChange={(value: DirectionFilter) => setDirectionFilter(value)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todas</SelectItem>
-                    <SelectItem value="inbound">Entrada</SelectItem>
-                    <SelectItem value="outbound">Saída</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Status</Label>
-                <Select value={eventStatusFilter} onValueChange={setEventStatusFilter}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos</SelectItem>
-                    {availableStatuses.map((status) => (
-                      <SelectItem key={status} value={status}>{status}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="mt-6 overflow-hidden rounded-md border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Restaurante</TableHead>
-                    <TableHead>Origem</TableHead>
-                    <TableHead>Telefone</TableHead>
-                    <TableHead>Direção</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Mensagem</TableHead>
-                    <TableHead>Detalhe técnico</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredEvents.length ? filteredEvents.map((event) => (
-                    <TableRow key={event.id}>
-                      <TableCell>{formatDateTime(event.created_at)}</TableCell>
-                      <TableCell>{event.restaurant_name}</TableCell>
-                      <TableCell><Badge variant="outline">{event.source === "provider" ? "Provider" : "Sistema"}</Badge></TableCell>
-                      <TableCell>{event.phone || "—"}</TableCell>
-                      <TableCell>{event.direction || "—"}</TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <Badge variant={event.error_message ? "destructive" : "secondary"}>{event.status || "—"}</Badge>
-                          {event.provider_status ? <p className="text-xs text-muted-foreground">{event.provider_status}</p> : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className="max-w-[280px] whitespace-normal text-sm">{event.summary || "—"}</TableCell>
-                      <TableCell className="max-w-[320px] whitespace-normal text-xs text-muted-foreground">
-                        {event.error_message || event.provider_message_id || compactJson(event.payload_preview)}
-                      </TableCell>
-                    </TableRow>
-                  )) : (
-                    <TableRow>
-                      <TableCell colSpan={8} className="text-center text-muted-foreground">Nenhum evento encontrado com os filtros atuais.</TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </section>
-        </TabsContent>
-
-        <TabsContent value="restaurants" className="space-y-6">
-          <section className="rounded-lg border border-border bg-background p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">Restaurantes configurados</h2>
-                <p className="text-sm text-muted-foreground">Clique em qualquer linha para carregar os detalhes técnicos no topo.</p>
-              </div>
-              <Badge variant="outline">{configuredRestaurants.length} configurados</Badge>
-            </div>
-
-            <div className="mt-6 overflow-hidden rounded-md border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Restaurante</TableHead>
-                    <TableHead>Provider</TableHead>
-                    <TableHead>Preparado</TableHead>
-                    <TableHead>Conexão</TableHead>
-                    <TableHead>Número conectado</TableHead>
-                    <TableHead>Último status</TableHead>
-                    <TableHead>Último sync</TableHead>
-                    <TableHead>Último erro</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {configuredRestaurants.length ? configuredRestaurants.map((integration) => (
-                    <TableRow
-                      key={integration.id}
-                      className="cursor-pointer"
-                      data-state={integration.restaurant_id === selectedRestaurantId ? "selected" : undefined}
-                      onClick={() => setSelectedRestaurantId(integration.restaurant_id)}
+            ) : filteredOperations.length === 0 ? (
+              <SuperAdminEmptyState title="Nenhum restaurante encontrado" description="Ajuste a busca ou os filtros para localizar a unidade desejada." />
+            ) : (
+              <div className="space-y-3">
+                {filteredOperations.map((operation) => {
+                  const StatusIcon = getStatusIcon(operation.status);
+                  return (
+                    <button
+                      key={operation.restaurant_id}
+                      type="button"
+                      onClick={() => setSelectedRestaurantId(operation.restaurant_id)}
+                      className={cn(
+                        "w-full rounded-lg border px-4 py-4 text-left transition-colors hover:bg-muted/20",
+                        selectedRestaurantId === operation.restaurant_id ? "border-primary bg-primary/5" : "border-border bg-card",
+                      )}
                     >
-                      <TableCell>{integration.restaurant_name}</TableCell>
-                      <TableCell>{integration.provider || "zapi"}</TableCell>
-                      <TableCell><Badge variant={integration.configured ? "default" : "secondary"}>{integration.configured ? "Sim" : "Não"}</Badge></TableCell>
-                      <TableCell><Badge variant={integration.connection_status === "connected" ? "default" : "secondary"}>{integration.connection_status || "—"}</Badge></TableCell>
-                      <TableCell>{integration.connection_status === "connected" ? integration.display_phone_number || integration.connected_phone || "—" : "Ainda não validado"}</TableCell>
-                      <TableCell>{formatDateTime(integration.last_status_at)}</TableCell>
-                      <TableCell>{formatDateTime(integration.last_synced_at)}</TableCell>
-                      <TableCell className="max-w-[220px] whitespace-normal text-sm text-muted-foreground">{integration.last_error || "—"}</TableCell>
-                    </TableRow>
-                  )) : (
-                    <TableRow>
-                      <TableCell colSpan={8} className="text-center text-muted-foreground">Nenhum restaurante configurado ainda.</TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </section>
-        </TabsContent>
-      </Tabs>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-medium text-foreground">{operation.restaurant_name}</p>
+                            <SuperAdminStatusBadge label={operation.statusLabel} tone={getStatusTone(operation.status)} />
+                            <SuperAdminStatusBadge label={operation.restaurant_active ? "Ativo" : "Inativo"} tone={operation.restaurant_active ? "success" : "muted"} />
+                          </div>
+                          <p className="text-sm text-muted-foreground">{operation.restaurant_slug || "Sem slug"}</p>
+                          <p className="text-xs text-muted-foreground">{getStatusDescription(operation.status)}</p>
+                        </div>
+                        <div className="rounded-md border border-border bg-background p-2 text-muted-foreground">
+                          <StatusIcon className="h-4 w-4" />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </SuperAdminSurface>
+
+        <div className="space-y-6">
+          {!selectedOperation ? (
+            <SuperAdminEmptyState title="Selecione um restaurante" description="Escolha uma unidade para visualizar detalhes, salvar credenciais e operar o QR." />
+          ) : (
+            <>
+              <SuperAdminSurface
+                title={selectedOperation.restaurant_name}
+                description="Provisionamento manual da instância por unidade com reflexo automático no painel admin do restaurante."
+                action={
+                  <SuperAdminStatusBadge
+                    label={selectedOperation.statusLabel}
+                    tone={getStatusTone(selectedOperation.status)}
+                  />
+                }
+              >
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  <InfoTile label="Slug" value={selectedOperation.restaurant_slug || "Sem slug"} />
+                  <InfoTile label="Canal" value="Z-API" />
+                  <InfoTile label="Última atualização" value={formatDateTime(selectedOperation.lastUpdatedAt)} />
+                  <InfoTile label="Painel admin" value={getAdminReadinessCopy(selectedOperation.isProvisioned, selectedOperation.status)} />
+                </div>
+              </SuperAdminSurface>
+
+              <div className="grid gap-6 2xl:grid-cols-[minmax(0,1.05fr),380px]">
+                <SuperAdminSurface title="Provisionamento da instância" description="Campos compartilhados e exclusivos por restaurante com salvamento direto na unidade selecionada.">
+                  <div className="space-y-6">
+                    <div className="grid gap-4 lg:grid-cols-2">
+                      <CredentialField
+                        label="Instance ID"
+                        helper="Exclusivo desta instância/restaurante"
+                        value={form.instance_id}
+                        visible={visibleSecrets.instance_id}
+                        onToggle={() => toggleSecret("instance_id")}
+                        onChange={(value) => setForm((prev) => ({ ...prev, instance_id: value }))}
+                      />
+                      <CredentialField
+                        label="Client-Token"
+                        helper="Geralmente compartilhado pela conta principal Z-API"
+                        value={form.client_token}
+                        visible={visibleSecrets.client_token}
+                        onToggle={() => toggleSecret("client_token")}
+                        onChange={(value) => setForm((prev) => ({ ...prev, client_token: value }))}
+                      />
+                      <CredentialField
+                        label="Token da instância"
+                        helper="Exclusivo desta instância/restaurante"
+                        value={form.token}
+                        visible={visibleSecrets.token}
+                        onToggle={() => toggleSecret("token")}
+                        onChange={(value) => setForm((prev) => ({ ...prev, token: value }))}
+                      />
+                    </div>
+
+                    <div className="grid gap-4 rounded-md border border-border bg-muted/10 p-4 md:grid-cols-3">
+                      <div className="space-y-2">
+                        <Label>DDI</Label>
+                        <Input value={form.country_code} onChange={(e) => setForm((prev) => ({ ...prev, country_code: normalizeDigits(e.target.value) }))} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>DDD</Label>
+                        <Input value={form.area_code} onChange={(e) => setForm((prev) => ({ ...prev, area_code: normalizeDigits(e.target.value) }))} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Número</Label>
+                        <Input value={form.local_number} onChange={(e) => setForm((prev) => ({ ...prev, local_number: normalizeDigits(e.target.value) }))} />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3">
+                      <Button onClick={() => saveConfig.mutate()} disabled={saveConfig.isPending}>
+                        {saveConfig.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckSquare className="h-4 w-4" />}
+                        Salvar instância
+                      </Button>
+                      <Button variant="outline" onClick={() => statusQuery.refetch()} disabled={statusQuery.isFetching || !selectedRestaurantId}>
+                        <RefreshCw className={cn("h-4 w-4", statusQuery.isFetching && "animate-spin")} />
+                        Atualizar status
+                      </Button>
+                      <Button variant="outline" onClick={() => generateQr.mutate()} disabled={generateQr.isPending || !integrationConfigured}>
+                        {generateQr.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}
+                        Gerar QR
+                      </Button>
+                      <Button variant="outline" onClick={() => validateInstance.mutate()} disabled={validateInstance.isPending || !integrationConfigured}>
+                        {validateInstance.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                        Validar instância
+                      </Button>
+                      <Button variant="destructive" onClick={() => disconnect.mutate()} disabled={disconnect.isPending || !integrationConfigured}>
+                        <Unplug className="h-4 w-4" />
+                        Desconectar
+                      </Button>
+                    </div>
+
+                    {!integrationConfigured && (
+                      <Alert>
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertTitle>Provisionamento pendente</AlertTitle>
+                        <AlertDescription>
+                          Salve as credenciais desta unidade para liberar automaticamente o QR no painel administrativo do restaurante.
+                        </AlertDescription>
+                      </Alert>
+                    )}
+
+                    {currentStatus?.last_error && !currentStatus?.connected && (
+                      <Alert variant="destructive">
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertTitle>Último erro do provedor</AlertTitle>
+                        <AlertDescription>{currentStatus.last_error}</AlertDescription>
+                      </Alert>
+                    )}
+                  </div>
+                </SuperAdminSurface>
+
+                <div className="space-y-6">
+                  <SuperAdminSurface title="Status operacional" description="Leitura rápida do que a unidade já pode fazer no painel admin.">
+                    <div className="space-y-4">
+                      <StatusRow label="Status da unidade" value={selectedOperation.statusLabel} />
+                      <StatusRow label="Instância provisionada" value={selectedOperation.isProvisioned ? "Sim" : "Não"} />
+                      <StatusRow label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
+                      <StatusRow label="Último sync" value={formatDateTime(selectedOperation.lastSyncedAt)} />
+                      <StatusRow label="Webhook salvo" value={selectedOperation.webhook_url || "Ainda não salvo"} />
+                    </div>
+                  </SuperAdminSurface>
+
+                  <SuperAdminSurface title="QR e sessão" description="A sessão desta instância é individual por restaurante.">
+                    {qrCodeSrc ? (
+                      <div className="space-y-3">
+                        <div className="mx-auto w-full max-w-[240px] rounded-md border border-border bg-background p-3">
+                          <img src={qrCodeSrc} alt="QR Code técnico da integração" className="h-full w-full" />
+                        </div>
+                        <p className="text-xs text-muted-foreground">Este QR aparece automaticamente também no painel admin da unidade.</p>
+                      </div>
+                    ) : (
+                      <div className="rounded-md border border-dashed border-border bg-muted/10 p-8 text-center text-sm text-muted-foreground">
+                        Nenhum QR disponível no momento.
+                      </div>
+                    )}
+                  </SuperAdminSurface>
+                </div>
+              </div>
+
+              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr),360px]">
+                <SuperAdminSurface title="Webhook e diagnóstico" description="Apoio técnico por unidade sem ocupar a navegação principal.">
+                  <div className="space-y-4">
+                    <Alert>
+                      <Webhook className="h-4 w-4" />
+                      <AlertTitle>Arquitetura do webhook</AlertTitle>
+                      <AlertDescription>
+                        O webhook é resolvido por instância/restaurante. Exiba e valide a URL salva desta unidade sem misturar credenciais do perfil logado.
+                      </AlertDescription>
+                    </Alert>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <InfoTile label="Webhook salvo" value={resolvedIntegration?.webhook_url || "Nenhum webhook salvo"} />
+                      <InfoTile label="Provider Instance ID" value={resolvedIntegration?.provider_instance_id || "—"} />
+                    </div>
+
+                    <Collapsible className="rounded-lg border border-border bg-card px-4 py-3">
+                      <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 text-left">
+                        <div>
+                          <p className="font-medium text-foreground">Diagnóstico bruto da instância</p>
+                          <p className="text-sm text-muted-foreground">Expanda para revisar retorno técnico da validação.</p>
+                        </div>
+                        <Button type="button" variant="outline" size="sm">Ver detalhes</Button>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent className="pt-4">
+                        <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/20 p-3 text-xs text-foreground">{compactJson(instanceDiagnostics)}</pre>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  </div>
+                </SuperAdminSurface>
+
+                <SuperAdminSurface title="Eventos da unidade" description="Últimos registros filtrados pelo restaurante selecionado.">
+                  <div className="space-y-3">
+                    {recentEvents.filter((event) => event.restaurant_id === selectedRestaurantId).slice(0, 6).map((event) => (
+                      <div key={event.id} className="rounded-lg border border-border bg-card px-4 py-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-medium text-foreground">{event.summary || event.status || "Evento"}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(event.created_at)} · {event.direction || "—"}</p>
+                          </div>
+                          <SuperAdminStatusBadge label={event.status || "Sem status"} tone={event.error_message ? "danger" : "muted"} />
+                        </div>
+                      </div>
+                    ))}
+                    {!recentEvents.some((event) => event.restaurant_id === selectedRestaurantId) && (
+                      <div className="rounded-md border border-dashed border-border bg-muted/10 p-6 text-sm text-muted-foreground">
+                        Nenhum evento recente para esta unidade.
+                      </div>
+                    )}
+                  </div>
+                </SuperAdminSurface>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
 function CredentialField({
   label,
+  helper,
   value,
   visible,
   onToggle,
-  onCopy,
   onChange,
 }: {
   label: string;
-  fieldKey: SecretFieldKey;
+  helper: string;
   value: string;
   visible: boolean;
   onToggle: () => void;
-  onCopy: () => void;
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="rounded-md border border-border bg-muted/10 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <Label>{label}</Label>
-        <div className="flex items-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onToggle}>
-            {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onCopy}>
-            <Copy className="h-4 w-4" />
-          </Button>
+    <div className="space-y-2 rounded-md border border-border bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <Label>{label}</Label>
+          <p className="mt-1 text-xs text-muted-foreground">{helper}</p>
         </div>
+        <Button type="button" size="sm" variant="ghost" onClick={onToggle}>
+          {visible ? "Ocultar" : "Mostrar"}
+        </Button>
       </div>
-      <Input className="mt-3" type={visible ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} />
+      <Input value={visible ? value : maskSecret(value)} onChange={(event) => onChange(event.target.value)} />
     </div>
   );
 }
 
-function InfoBlock({ label, value, masked = false }: { label: string; value?: string | null; masked?: boolean }) {
+function InfoTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border bg-muted/10 p-4">
+    <div className="rounded-lg border border-border bg-card px-4 py-4">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-2 break-words text-sm font-medium text-foreground">{masked ? maskSecret(value) : value || "—"}</p>
+      <p className="mt-2 text-sm font-medium text-foreground">{value}</p>
     </div>
   );
 }
 
-function StatusLine({ label, value }: { label: string; value: string }) {
+function StatusRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border bg-muted/10 p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-sm font-medium text-foreground">{value}</p>
-    </div>
-  );
-}
-
-function StatusPill({ label, active }: { label: string; active: boolean }) {
-  return (
-    <div className="flex items-center justify-between rounded-md border border-border bg-muted/10 px-4 py-3">
-      <span className="text-sm text-foreground">{label}</span>
-      <Badge variant={active ? "default" : "secondary"}>{active ? "Ativo" : "Inativo"}</Badge>
+    <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium text-foreground text-right">{value}</span>
     </div>
   );
 }

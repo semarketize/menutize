@@ -317,6 +317,80 @@ export function useSuperRestaurants() {
   });
 }
 
+export type SuperWhatsAppOperationStatus = "pending" | "ready_for_qr" | "pending_qr" | "awaiting_sync" | "connected" | "error";
+
+type SuperWhatsAppRestaurantOperation = {
+  id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  restaurant_slug: string | null;
+  restaurant_active: boolean;
+  restaurant_created_at: string;
+  integration: any | null;
+  provider: "zapi";
+  configured: boolean;
+  isProvisioned: boolean;
+  isPending: boolean;
+  isConnected: boolean;
+  status: SuperWhatsAppOperationStatus;
+  statusLabel: string;
+  lastUpdatedAt: string | null;
+  lastStatusAt: string | null;
+  lastSyncedAt: string | null;
+  webhook_url: string | null;
+  provider_instance_id: string | null;
+  provider_client_token: string | null;
+  provider_token: string | null;
+  connected_phone: string | null;
+  display_phone_number: string | null;
+  last_error: string | null;
+};
+
+function getSuperWhatsAppStatusLabel(status: SuperWhatsAppOperationStatus) {
+  switch (status) {
+    case "pending":
+      return "Pendente de provisionamento";
+    case "ready_for_qr":
+      return "Pronto para QR";
+    case "pending_qr":
+      return "QR pendente";
+    case "awaiting_sync":
+      return "Aguardando sincronização";
+    case "connected":
+      return "Conectado";
+    case "error":
+      return "Erro";
+  }
+}
+
+function deriveSuperWhatsAppStatus(integration: any | null, configured: boolean): SuperWhatsAppOperationStatus {
+  if (!integration || !configured) return "pending";
+
+  const connectionStatus = integration.connection_status || integration.status || "not_configured";
+  if (connectionStatus === "connected") return "connected";
+  if (connectionStatus === "pending_qr") return "pending_qr";
+  if (connectionStatus === "awaiting_sync") return "awaiting_sync";
+  if (connectionStatus === "error") return "error";
+  return "ready_for_qr";
+}
+
+function getSuperWhatsAppStatusWeight(status: SuperWhatsAppOperationStatus) {
+  switch (status) {
+    case "error":
+      return 0;
+    case "pending":
+      return 1;
+    case "pending_qr":
+      return 2;
+    case "awaiting_sync":
+      return 3;
+    case "ready_for_qr":
+      return 4;
+    case "connected":
+      return 5;
+  }
+}
+
 export function useSuperWhatsAppOperations() {
   return useQuery({
     queryKey: ["super-whatsapp-operations"],
@@ -370,6 +444,48 @@ export function useSuperWhatsAppOperations() {
         };
       });
 
+      const integrationMap = new Map(integrationsWithRestaurant.map((integration) => [integration.restaurant_id, integration]));
+
+      const restaurantOperations: SuperWhatsAppRestaurantOperation[] = restaurants
+        .map((restaurant) => {
+          const integration = integrationMap.get(restaurant.id) ?? null;
+          const configured = !!integration?.provider_instance_id && !!integration?.provider_client_token && !!integration?.provider_token;
+          const status = deriveSuperWhatsAppStatus(integration, configured);
+
+          return {
+            id: integration?.id ?? `pending-${restaurant.id}`,
+            restaurant_id: restaurant.id,
+            restaurant_name: restaurant.name,
+            restaurant_slug: restaurant.slug ?? null,
+            restaurant_active: !!restaurant.is_active,
+            restaurant_created_at: restaurant.created_at,
+            integration,
+            provider: "zapi" as const,
+            configured,
+            isProvisioned: configured,
+            isPending: status === "pending",
+            isConnected: status === "connected",
+            status,
+            statusLabel: getSuperWhatsAppStatusLabel(status),
+            lastUpdatedAt: integration?.updated_at ?? null,
+            lastStatusAt: integration?.last_status_at ?? null,
+            lastSyncedAt: integration?.last_synced_at ?? null,
+            webhook_url: integration?.webhook_url ?? null,
+            provider_instance_id: integration?.provider_instance_id ?? null,
+            provider_client_token: integration?.provider_client_token ?? null,
+            provider_token: integration?.provider_token ?? null,
+            connected_phone: integration?.connected_phone ?? null,
+            display_phone_number: integration?.display_phone_number ?? null,
+            last_error: integration?.last_error ?? null,
+          };
+        })
+        .sort((a, b) => {
+          const weightDifference = getSuperWhatsAppStatusWeight(a.status) - getSuperWhatsAppStatusWeight(b.status);
+          if (weightDifference !== 0) return weightDifference;
+          if (a.restaurant_active !== b.restaurant_active) return a.restaurant_active ? -1 : 1;
+          return a.restaurant_name.localeCompare(b.restaurant_name, "pt-BR");
+        });
+
       const recentEvents = [
         ...providerEvents.map((event) => ({
           id: `provider-${event.id}`,
@@ -407,14 +523,19 @@ export function useSuperWhatsAppOperations() {
 
       return {
         restaurants,
+        restaurantOperations,
         integrations: integrationsWithRestaurant,
         configuredRestaurants: integrationsWithRestaurant.filter((integration) => integration.configured),
         recentEvents,
         counts: {
-          configured: integrationsWithRestaurant.filter((integration) => integration.configured).length,
-          pending: restaurants.length - integrationsWithRestaurant.filter((integration) => integration.configured).length,
-          connected: integrationsWithRestaurant.filter((integration) => integration.connection_status === "connected").length,
-          error: integrationsWithRestaurant.filter((integration) => integration.connection_status === "error").length,
+          total: restaurantOperations.length,
+          configured: restaurantOperations.filter((operation) => operation.isProvisioned).length,
+          pending: restaurantOperations.filter((operation) => operation.status === "pending").length,
+          readyForQr: restaurantOperations.filter((operation) => operation.status === "ready_for_qr").length,
+          qrPending: restaurantOperations.filter((operation) => operation.status === "pending_qr").length,
+          syncing: restaurantOperations.filter((operation) => operation.status === "awaiting_sync").length,
+          connected: restaurantOperations.filter((operation) => operation.status === "connected").length,
+          error: restaurantOperations.filter((operation) => operation.status === "error").length,
         },
       };
     },

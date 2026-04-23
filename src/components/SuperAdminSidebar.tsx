@@ -56,7 +56,7 @@ const menuGroups: Array<{ label: string; items: SuperMenuItem[] }> = [
       { title: "Restaurantes", url: "/superadmin/restaurants", icon: Store },
       { title: "Pedidos globais", url: "/superadmin/orders", icon: ClipboardList },
       { title: "Usuários e acessos", url: "/superadmin/users", icon: Users },
-      { title: "WhatsApp", url: "/superadmin/whatsapp-strategy", icon: MessageSquareDashed, superOnly: true },
+      { title: "Provisionamento WhatsApp", url: "/superadmin/whatsapp-strategy", icon: MessageSquareDashed, superOnly: true },
     ],
   },
   {

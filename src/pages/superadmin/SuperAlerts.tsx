@@ -53,7 +53,7 @@ export default function SuperAlerts() {
       description: integration.last_error || "Canal de WhatsApp com falha de conexão.",
       tone: "danger" as const,
       badge: "WhatsApp",
-      actionLabel: "Corrigir integração",
+      actionLabel: "Abrir provisionamento",
       actionTo: "/superadmin/whatsapp-strategy",
       secondaryActionLabel: "Saúde da plataforma",
       secondaryActionTo: "/superadmin/health",
@@ -92,8 +92,8 @@ export default function SuperAlerts() {
       to: "/superadmin/users",
     },
     {
-      title: "Abrir central WhatsApp",
-      description: `${erroredIntegrations.length} canais com erro precisam reconexão ou diagnóstico.`,
+      title: "Abrir provisionamento WhatsApp",
+      description: `${erroredIntegrations.length} unidades com erro precisam revisão da instância ou novo QR.`,
       to: "/superadmin/whatsapp-strategy",
     },
   ];

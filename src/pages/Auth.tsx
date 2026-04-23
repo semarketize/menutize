@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import LoadingScreen from "@/components/LoadingScreen";
@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/hooks/use-toast";
 import { Mail, Lock, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
-import { getAccessDestination } from "@/lib/access-state";
+import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
 
 type AuthView = "login" | "forgot";
 
@@ -22,11 +22,13 @@ export default function Auth() {
   const [submitting, setSubmitting] = useState(false);
   const { user, accessState, loading, signIn } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { toast } = useToast();
+  const denied = searchParams.get("denied") === "1";
 
   useEffect(() => {
-    if (loading) return;
-    if (user) {
+    if (loading || !isResolvedAccessState(accessState)) return;
+    if (user && accessState !== "anonymous") {
       navigate(getAccessDestination(accessState), { replace: true });
     }
   }, [accessState, loading, navigate, user]);
@@ -67,7 +69,7 @@ export default function Auth() {
   };
 
   // Avoid the "Carregando..." flash on first visit — AuthContext handles redirect.
-  if (loading) return <LoadingScreen message="Verificando acesso..." />;
+  if (loading || !isResolvedAccessState(accessState)) return <LoadingScreen message="Verificando acesso..." />;
 
   return (
     <div className="min-h-screen flex bg-background">
@@ -104,6 +106,11 @@ export default function Auth() {
                 <CardDescription>Entre com suas credenciais para acessar o painel</CardDescription>
               </CardHeader>
               <CardContent>
+                {denied && (
+                  <div className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                    Sua conta está autenticada, mas ainda não possui acesso liberado ao painel.
+                  </div>
+                )}
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

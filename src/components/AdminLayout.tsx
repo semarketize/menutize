@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import LoadingScreen from "@/components/LoadingScreen";
 import { Onboarding } from "@/components/admin/Onboarding";
-import { getAccessDestination } from "@/lib/access-state";
+import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
 
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, ChefHat, Menu as MenuIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -153,7 +153,7 @@ function AdminHeaderContent() {
 export default function AdminLayout() {
   const { user, accessState, loading, needsOnboarding } = useAuth();
 
-  if (loading) {
+  if (loading || !isResolvedAccessState(accessState)) {
     return <LoadingScreen message="Carregando painel..." />;
   }
 
@@ -163,7 +163,7 @@ export default function AdminLayout() {
     return <Navigate to={getAccessDestination(accessState)} replace />;
   }
 
-  if (needsOnboarding) {
+  if (accessState === "admin_onboarding" || needsOnboarding) {
     return (
       <main className="min-h-screen bg-background px-4 py-8 md:px-6 lg:px-8">
         <Onboarding />

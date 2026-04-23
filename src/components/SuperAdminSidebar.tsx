@@ -5,6 +5,7 @@ import {
   BarChart3,
   ClipboardList,
   FileText,
+  FlaskConical,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -73,6 +74,7 @@ const menuGroups: Array<{ label: string; items: SuperMenuItem[] }> = [
     label: "Estratégia",
     items: [
       { title: "Estratégia & Roadmap", url: "/superadmin/docs", icon: FileText },
+      { title: "Teste E2E Pagar.me", url: "/superadmin/payments-e2e-test", icon: FlaskConical, superOnly: true },
     ],
   },
 ];

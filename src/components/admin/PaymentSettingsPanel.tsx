@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
 import { FeesTable } from "@/components/admin/payments/FeesTable";
+import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
 import pagarmeLogo from "@/assets/pagarme-logo.png";
 
 type Props = { restaurantId?: string };
@@ -245,6 +246,8 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
         platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
         showSimulator
       />
+
+      <PaymentSecurityFAQ />
 
       <Card>
         <CardHeader>

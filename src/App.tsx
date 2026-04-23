@@ -157,14 +157,14 @@ const App = () => (
 
             {/* Public menu routes - delivery */}
             <Route path="/menu/:slugOrId/delivery" element={withRouteSuspense(<MenuLayout orderType="delivery" />)}>
-              <Route index element={withRouteSuspense(<PublicMenu />)} />
-              <Route path="checkout" element={withRouteSuspense(<Checkout />)} />
+              <Route index element={<PublicMenu />} />
+              <Route path="checkout" element={<Checkout />} />
             </Route>
 
             {/* Public menu routes - mesa */}
             <Route path="/menu/:slugOrId/mesa" element={withRouteSuspense(<MenuLayout orderType="dine_in" />)}>
-              <Route index element={withRouteSuspense(<PublicMenu />)} />
-              <Route path="checkout" element={withRouteSuspense(<Checkout />)} />
+              <Route index element={<PublicMenu />} />
+              <Route path="checkout" element={<Checkout />} />
             </Route>
 
             {/* Order tracking (no online payment) */}

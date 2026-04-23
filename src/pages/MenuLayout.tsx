@@ -89,7 +89,7 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
 
   return (
     <CartProvider orderType={orderType} restaurantId={restaurant.id} slug={restaurant.slug} tableNumber={tableNumber}>
-      <Suspense fallback={<RouteContentFallback />}>
+      <Suspense fallback={<RouteContentFallback compact />}>
         <Outlet context={{ menuData: data }} />
       </Suspense>
     </CartProvider>

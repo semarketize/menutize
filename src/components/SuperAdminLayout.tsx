@@ -1,10 +1,12 @@
 import { Navigate, Outlet, useLocation, Link } from "react-router-dom";
+import { Suspense } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { SuperAdminSidebar } from "@/components/SuperAdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
 import { Button } from "@/components/ui/button";
+import RouteContentFallback from "@/components/RouteContentFallback";
 import { ArrowLeftRight, Shield, Sparkles, Activity, Workflow } from "lucide-react";
 
 export default function SuperAdminLayout() {
@@ -73,7 +75,9 @@ export default function SuperAdminLayout() {
             </div>
           </header>
           <main className="flex-1 overflow-auto bg-background/50 p-4 md:p-6 lg:p-8">
-            <Outlet />
+            <Suspense fallback={<RouteContentFallback compact />}>
+              <Outlet />
+            </Suspense>
           </main>
         </div>
       </div>

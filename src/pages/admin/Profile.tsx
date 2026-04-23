@@ -21,6 +21,7 @@ export default function Profile() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const avatarPathPrefix = user?.id ? `users/${user.id}` : undefined;
 
   useEffect(() => {
     if (!user) return;
@@ -115,6 +116,7 @@ export default function Profile() {
             <ImageUpload
               value={avatarUrl}
               onChange={setAvatarUrl}
+              pathPrefix={avatarPathPrefix}
               folder="avatars"
               label="Upload avatar"
               aspectRatio="1/1"

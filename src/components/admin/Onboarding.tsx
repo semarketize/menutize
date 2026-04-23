@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import { useAuth } from "@/contexts/AuthContext";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
 import { ArrowLeft, ArrowRight, Check, Loader2, Store, Image, MapPin, UtensilsCrossed, CreditCard } from "lucide-react";
 
@@ -55,6 +56,7 @@ interface FormData {
 
 export function Onboarding() {
   const { saveRestaurant, isSaving } = useRestaurant();
+  const { user } = useAuth();
   const [step, setStep] = useState(1);
   const [data, setData] = useState<FormData>({
     name: "",
@@ -102,6 +104,10 @@ export function Onboarding() {
   };
 
   const progress = (step / TOTAL_STEPS) * 100;
+  const onboardingAssetPrefix = useMemo(
+    () => (user?.id ? `temp/${user.id}` : undefined),
+    [user?.id],
+  );
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -199,6 +205,7 @@ export function Onboarding() {
                 <ImageUpload
                   value={data.logo_url}
                   onChange={(url) => update({ logo_url: url })}
+                  pathPrefix={onboardingAssetPrefix}
                   folder="logos"
                   label="Upload logo"
                   aspectRatio="1/1"
@@ -211,6 +218,7 @@ export function Onboarding() {
                 <ImageUpload
                   value={data.banner_url}
                   onChange={(url) => update({ banner_url: url })}
+                  pathPrefix={onboardingAssetPrefix}
                   folder="banners"
                   label="Upload banner"
                   aspectRatio="16/9"

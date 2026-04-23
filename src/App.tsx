@@ -13,6 +13,8 @@ import AdminLayout from "./components/AdminLayout";
 import SuperAdminLayout from "./components/SuperAdminLayout";
 // Index is eager to render LCP (H1) immediately without Suspense delay
 import Index from "./pages/Index";
+import MenuLayout from "./pages/MenuLayout";
+import PublicMenu from "./pages/PublicMenu";
 
 // Lazy-loaded pages
 const Auth = lazy(() => import("./pages/Auth"));
@@ -47,8 +49,6 @@ const SuperHealth = lazy(() => import("./pages/superadmin/SuperHealth"));
 const SuperAdoption = lazy(() => import("./pages/superadmin/SuperAdoption"));
 const SuperDocs = lazy(() => import("./pages/superadmin/SuperDocs"));
 const SuperWhatsAppAnalysis = lazy(() => import("./pages/superadmin/SuperWhatsAppAnalysis"));
-const MenuLayout = lazy(() => import("./pages/MenuLayout"));
-const PublicMenu = lazy(() => import("./pages/PublicMenu"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const OrderTracking = lazy(() => import("./pages/OrderTracking"));
 const MyOrders = lazy(() => import("./pages/MyOrders"));

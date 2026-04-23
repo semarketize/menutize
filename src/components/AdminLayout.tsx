@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { AdminSidebar } from "@/components/AdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -53,6 +53,18 @@ const mobileNavItems = [
   { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
 ];
 
+const criticalAdminImports: Record<string, () => Promise<unknown>> = {
+  "/admin": () => import("@/pages/admin/Dashboard"),
+  "/admin/orders": () => import("@/pages/admin/Orders"),
+  "/admin/products": () => import("@/pages/admin/Products"),
+  "/admin/restaurant": () => import("@/pages/admin/Restaurant"),
+  "/admin/reports": () => import("@/pages/admin/Reports"),
+};
+
+function prefetchAdminRoute(path: string) {
+  void criticalAdminImports[path]?.().catch(() => undefined);
+}
+
 function AdminHeaderContent() {
   const { user } = useAuth();
   const { restaurant } = useRestaurant();
@@ -60,6 +72,39 @@ function AdminHeaderContent() {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const { pendingCount } = useOrderNotifications();
+
+  useEffect(() => {
+    const warmRoutes = ["/admin", "/admin/orders", "/admin/products", "/admin/restaurant", "/admin/reports"];
+    const nextRoutes = warmRoutes.filter((path) => path !== location.pathname).slice(0, 3);
+
+    let cancelled = false;
+    let index = 0;
+
+    const ric = window.requestIdleCallback;
+    const schedule = () => {
+      if (cancelled || index >= nextRoutes.length) return;
+
+      const run = () => {
+        if (cancelled || index >= nextRoutes.length) return;
+        prefetchAdminRoute(nextRoutes[index]);
+        index += 1;
+        schedule();
+      };
+
+      if (ric) {
+        ric(run);
+        return;
+      }
+
+      window.setTimeout(run, 180);
+    };
+
+    schedule();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [location.pathname]);
 
   const currentTitle = routeTitles[location.pathname] || "Painel Administrativo";
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
@@ -128,6 +173,8 @@ function AdminHeaderContent() {
             return (
               <button
                 key={item.url}
+                onPointerEnter={() => prefetchAdminRoute(item.url)}
+                onFocus={() => prefetchAdminRoute(item.url)}
                 onClick={() => navigate(item.url)}
                 className={`flex flex-col items-center justify-center gap-0.5 flex-1 h-full transition-colors relative ${
                   isActive ? "text-primary" : "text-muted-foreground"

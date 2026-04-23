@@ -1,7 +1,9 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ArrowRight, Building2, CreditCard, Split, Store, Wallet } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useMemo, useState } from "react";
+import { ArrowRight, Building2, CreditCard, QrCode, Split, Store, Wallet } from "lucide-react";
 import { PAGARME_FEES } from "./FeesTable";
 import pagarmeLogo from "@/assets/pagarme-logo.png";
 
@@ -14,24 +16,61 @@ interface SplitExplainerProps {
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v) || 0);
 
+type Method = "pix" | "card";
+
 /**
  * Explica visualmente como o split automático funciona entre Pagar.me, Marketize
- * e o lojista, com um exemplo numérico passo a passo (PIX por padrão para simplificar).
+ * e o lojista, com um exemplo numérico passo a passo. O usuário pode alternar
+ * entre PIX (D+0) e Cartão à vista (D+30) para ver as duas dinâmicas.
  */
 export function SplitExplainer({
   platformPct = 1.5,
   platformFixed = 0,
   exampleAmount = 100,
 }: SplitExplainerProps) {
+  const [method, setMethod] = useState<Method>("pix");
   const gross = exampleAmount;
 
-  // Cenário PIX (mais simples e D+0)
-  const pagarmePct = PAGARME_FEES.pix.pct;
-  const pagarmeFixed = PAGARME_FEES.processingFixed;
-  const pagarmeFee = +(gross * (pagarmePct / 100) + pagarmeFixed).toFixed(2);
-  const platformFee = +(gross * (platformPct / 100) + platformFixed).toFixed(2);
-  const merchantNet = +(gross - pagarmeFee - platformFee).toFixed(2);
+  const scenario = useMemo(() => {
+    if (method === "pix") {
+      const pagarmePct = PAGARME_FEES.pix.pct;
+      const pagarmeFixed = PAGARME_FEES.processingFixed;
+      const pagarmeFee = +(gross * (pagarmePct / 100) + pagarmeFixed).toFixed(2);
+      const platformFee = +(gross * (platformPct / 100) + platformFixed).toFixed(2);
+      const merchantNet = +(gross - pagarmeFee - platformFee).toFixed(2);
+      return {
+        pagarmePct,
+        pagarmeFixed,
+        antifraudFixed: 0,
+        pagarmeFee,
+        platformFee,
+        merchantNet,
+        settlement: "D+0 (mesmo dia)",
+        feeDescription: `${pagarmePct.toFixed(2)}% + R$ ${pagarmeFixed.toFixed(2)} fixos`,
+        sourceLabel: "via PIX no checkout",
+      };
+    }
+    // Cartão à vista
+    const pagarmePct = PAGARME_FEES.card.avista;
+    const pagarmeFixed = PAGARME_FEES.processingFixed;
+    const antifraudFixed = PAGARME_FEES.antifraudFixed;
+    const pagarmeFee = +(gross * (pagarmePct / 100) + pagarmeFixed + antifraudFixed).toFixed(2);
+    const platformFee = +(gross * (platformPct / 100) + platformFixed).toFixed(2);
+    const merchantNet = +(gross - pagarmeFee - platformFee).toFixed(2);
+    return {
+      pagarmePct,
+      pagarmeFixed,
+      antifraudFixed,
+      pagarmeFee,
+      platformFee,
+      merchantNet,
+      settlement: "D+30 (cartão à vista)",
+      feeDescription: `${pagarmePct.toFixed(2)}% + R$ ${pagarmeFixed.toFixed(2)} processamento + R$ ${antifraudFixed.toFixed(2)} antifraude`,
+      sourceLabel: "no cartão de crédito",
+    };
+  }, [method, gross, platformPct, platformFixed]);
 
+  const { pagarmeFee, platformFee, merchantNet, settlement, feeDescription, sourceLabel } = scenario;
   const pagarmeShare = (pagarmeFee / gross) * 100;
   const platformShare = (platformFee / gross) * 100;
   const merchantShare = (merchantNet / gross) * 100;
@@ -57,6 +96,18 @@ export function SplitExplainer({
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
+        <Tabs value={method} onValueChange={(v) => setMethod(v as Method)}>
+          <TabsList className="grid w-full grid-cols-2 sm:w-auto sm:inline-grid">
+            <TabsTrigger value="pix" className="gap-2">
+              <QrCode className="h-4 w-4" /> PIX
+            </TabsTrigger>
+            <TabsTrigger value="card" className="gap-2">
+              <CreditCard className="h-4 w-4" /> Cartão à vista
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value={method} className="mt-0" />
+        </Tabs>
+
         {/* Fluxo visual: Cliente → Pagar.me → Split → Lojista + Marketize */}
         <div className="rounded-lg border bg-muted/20 p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-3">
@@ -67,7 +118,7 @@ export function SplitExplainer({
               <Wallet className="h-5 w-5 mx-auto text-foreground mb-1" />
               <p className="text-xs font-semibold">Cliente paga</p>
               <p className="text-sm font-bold mt-0.5">{fmt(gross)}</p>
-              <p className="text-[10px] text-muted-foreground">via PIX no checkout</p>
+              <p className="text-[10px] text-muted-foreground">{sourceLabel}</p>
             </div>
             <ArrowRight className="hidden md:block h-4 w-4 text-muted-foreground mx-auto" />
             <div className="rounded-md border-2 border-primary/30 bg-primary/5 p-3 text-center">
@@ -100,9 +151,9 @@ export function SplitExplainer({
         <div className="rounded-lg border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Exemplo numérico • pedido de {fmt(gross)} no PIX
+              Exemplo numérico • pedido de {fmt(gross)} {method === "pix" ? "no PIX" : "no cartão à vista"}
             </p>
-            <Badge variant="outline" className="text-[10px]">D+0 (mesmo dia)</Badge>
+            <Badge variant="outline" className="text-[10px]">{settlement}</Badge>
           </div>
 
           <ol className="space-y-2.5 text-sm">
@@ -111,7 +162,9 @@ export function SplitExplainer({
               <div className="flex-1 flex items-baseline justify-between gap-2 pb-2 border-b border-dashed">
                 <div>
                   <p className="font-medium">Cliente paga o pedido</p>
-                  <p className="text-xs text-muted-foreground">QR Code PIX gerado pelo checkout</p>
+                  <p className="text-xs text-muted-foreground">
+                    {method === "pix" ? "QR Code PIX gerado pelo checkout" : "Cartão tokenizado no checkout seguro"}
+                  </p>
                 </div>
                 <p className="font-semibold">{fmt(gross)}</p>
               </div>
@@ -123,7 +176,7 @@ export function SplitExplainer({
                 <div>
                   <p className="font-medium">Pagar.me desconta a taxa de processamento</p>
                   <p className="text-xs text-muted-foreground">
-                    {pagarmePct.toFixed(2)}% + R$ {pagarmeFixed.toFixed(2)} fixos
+                    {feeDescription}
                   </p>
                 </div>
                 <p className="font-semibold text-muted-foreground">− {fmt(pagarmeFee)}</p>
@@ -149,7 +202,7 @@ export function SplitExplainer({
                 <div>
                   <p className="font-semibold">Você recebe na sua conta bancária</p>
                   <p className="text-xs text-muted-foreground">
-                    Crédito automático • taxa total efetiva {((pagarmeFee + platformFee) / gross * 100).toFixed(2)}%
+                    {method === "pix" ? "Crédito automático" : "Liquidação programada"} • taxa total efetiva {((pagarmeFee + platformFee) / gross * 100).toFixed(2)}%
                   </p>
                 </div>
                 <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{fmt(merchantNet)}</p>
@@ -197,10 +250,13 @@ export function SplitExplainer({
 
         <div className="grid gap-2 sm:grid-cols-2 text-xs text-muted-foreground">
           <div className="flex items-start gap-2">
-            <CreditCard className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+            {method === "pix" ? <CreditCard className="h-3.5 w-3.5 mt-0.5 shrink-0" /> : <QrCode className="h-3.5 w-3.5 mt-0.5 shrink-0" />}
             <span>
-              No <strong className="text-foreground">cartão</strong> as taxas são maiores e a liquidação é D+30,
-              mas o split funciona igual — ajuste o valor no simulador acima para simular.
+              {method === "pix" ? (
+                <>Quer ver no <strong className="text-foreground">cartão</strong>? Use a aba acima — taxas maiores e liquidação D+30, mas o split é o mesmo.</>
+              ) : (
+                <>Quer ver no <strong className="text-foreground">PIX</strong>? Use a aba acima — taxas menores e liquidação no mesmo dia (D+0).</>
+              )}
             </span>
           </div>
           <div className="flex items-start gap-2">

@@ -851,6 +851,23 @@ export default function Orders() {
                   );
                 })()}
 
+                {/* Pagamento "outro" — exibe o que o cliente combinou */}
+                {selected.payment_method === "other" && (() => {
+                  const pd = (selected.payment_details as any) || {};
+                  const note = pd.customer_note as string | null | undefined;
+                  const customLabel = pd.custom_payment_label as string | null | undefined;
+                  return (
+                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs space-y-0.5">
+                      <p className="font-semibold text-amber-900">
+                        💬 Outro método{customLabel ? ` — ${customLabel}` : ""}
+                      </p>
+                      <p className="text-amber-800">
+                        {note ? <>Cliente informou: <strong>{note}</strong></> : "Sem detalhes informados pelo cliente."}
+                      </p>
+                    </div>
+                  );
+                })()}
+
                 {(selected as any).driver_id && (() => {
                   const driver = allDrivers.find((d) => d.id === (selected as any).driver_id);
                   return driver ? (

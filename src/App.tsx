@@ -60,6 +60,7 @@ const ReviewPage = lazy(() => import("./pages/ReviewPage"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const RefundPolicy = lazy(() => import("./pages/RefundPolicy"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
@@ -160,6 +161,7 @@ const App = () => (
             <Route path="/reset-password" element={withRouteSuspense(<ResetPassword />)} />
             <Route path="/termos" element={withRouteSuspense(<TermsOfUse />)} />
             <Route path="/privacidade" element={withRouteSuspense(<PrivacyPolicy />)} />
+            <Route path="/trocas-e-reembolsos" element={withRouteSuspense(<RefundPolicy />)} />
 
             {/* Public menu routes - delivery */}
             <Route path="/menu/:slugOrId/delivery" element={withRouteSuspense(<MenuLayout orderType="delivery" />)}>

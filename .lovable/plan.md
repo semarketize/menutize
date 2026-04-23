@@ -1,70 +1,101 @@
-## Onboarding híbrido: formulário do cliente + ativação manual pelo super admin
+## Paridade 100% com o formulário oficial "Criar Recebedor" da Pagar.me
 
-Sua intuição está certa. Hoje o wizard tenta criar a conta direto na Pagar.me a partir do que o cliente preencheu, e qualquer divergência com o que a Pagar.me exige no formulário oficial (o do print que você mandou) faz a aprovação cair. Vou refatorar o fluxo para o caminho mais estável: **o restaurante preenche um formulário com exatamente os mesmos campos que a Pagar.me pede, isso vira uma "solicitação" pendente para você (super admin) revisar, criar manualmente na Stone/Pagar.me, e depois colar o** `rp_…` **para vincular. Essas solicitações devem chegar em uma aba/tela específica do painel do super admin.**
+Refatorar o `RequestActivationWizard` para que o restaurante preencha **exatamente os mesmos campos** que a Pagar.me exige no painel oficial — para que você (super admin), ao receber a solicitação, tenha tudo o que precisa para criar o recebedor sem ter que voltar a pedir nada para o cliente. Cada campo virá explicado para o lojista entender o que é.
 
-A criação automática continua existindo como opção avançada (já temos `LinkExistingRecipient`), mas deixa de ser o caminho padrão recomendado.
+### Wizard novo — fluxo dinâmico por tipo de pessoa
 
-### Fluxo novo (lado do restaurante)
+**PJ (6 passos):**
+1. Tipo de empresa + dados cadastrais
+2. Endereço da empresa
+3. Sócios (1..N, com sócio responsável marcado)
+4. Conta bancária
+5. Antecipação e transferências
+6. Documentos (anexos)
 
-1. Em **Configurações → Pagamento online**, ao clicar **"Ativar pagamento online"**, o cliente vê duas opções:
-  - **Solicitar ativação (recomendado)** — preenche formulário, equipe aprova em até 1 dia útil. *Padrão.*
-  - Já tenho conta Pagar.me — vincula via `rp_…` (existente) e caso não saiba como nem onde encontrar essa chave, ele pode chamar o suporte para ajudar ele.
-2. Ao escolher solicitar ativação, abre um wizard novo de 4 passos com **os campos idênticos ao formulário oficial de "Criar recebedor" da Pagar.me** (o do seu print): tipo de pessoa, dados cadastrais, endereço, sócios (PJ), faturamento, conta bancária, anexos. Todo campo obrigatório lá vira obrigatório aqui.
-3. Ao enviar, gravamos em uma nova tabela `payment_activation_requests` com `status = pending`, snapshot completo dos dados e referência para os arquivos já enviados em `restaurant_payment_documents`.
-4. O `restaurant_payment_settings.onboarding_status` vai para `awaiting_manual_review`. O restaurante vê um card: *"Recebemos seus dados. Equipe Marketize está validando — você será avisado em até 1 dia útil." E essa mensagem permanece até que seja de fato ativado através do painel do super admin através da informação da chave.*
+**PF (5 passos):**
+1. Dados pessoais (CPF, nome, nascimento, mãe, ocupação, contato)
+2. Endereço residencial
+3. Conta bancária
+4. Antecipação e transferências
+5. Documentos (anexos)
 
-### Fluxo novo (lado do super admin)
+### Campos espelhando o form da Pagar.me
 
-Nova página `**/superadmin/payment-activations**` (`SuperPaymentActivations.tsx`), só para super admin:
+**Empresa (PJ)** — adicionados/ajustados:
+- Tipo societário (MEI/EI/LTDA/EIRELI/SA/Outro), data de fundação real, nome fantasia obrigatório
+- Faturamento mensal **e** anual reais
+- Site/URL (opcional)
+- Telefone separado em DDD + número + tipo (celular/fixo) via novo `PhoneFieldGroup`
 
-1. **Lista de solicitações** com filtro por status (`pending | awaiting_recipient_id | active | rejected`).
-2. **Detalhe da solicitação** mostra:
-  - Todos os campos preenchidos pelo cliente, prontos para você copiar/colar no painel da Pagar.me.
-  - Lista de documentos com link de visualização (URLs assinadas curtas via storage).
-  - Botão **"Copiar JSON resumo"** (formato pronto para colar).
-3. Ações disponíveis:
-  - **Marcar como em criação** — você vai criar manualmente na Pagar.me agora.
-  - **Vincular Recipient ID** — após criar lá, cole o `rp_…`. Internamente chama a edge function `pagarme-link-recipient` que já existe (validamos que o recipient pertence à master account, persistimos em `restaurant_payment_recipients`, marcamos `onboarding_status = approved` quando a Pagar.me retornar `active`).
-  - **Rejeitar com motivo** — devolve para o cliente com mensagem explicando o que precisa corrigir.
+**Sócios (PJ)** — novo `PartnerListEditor`:
+- Lista de 1..N sócios; checkbox "Este é o sócio responsável pela conta" obrigatório em um deles
+- Por sócio: nome completo, CPF, nascimento, nome da mãe, e-mail, telefone (DDD/número/tipo), ocupação, % de participação, endereço residencial completo (independente do endereço da empresa)
+
+**Pessoa Física (PF)** — campos completos do form oficial:
+- CPF, nome completo, data de nascimento real, nome da mãe, ocupação profissional, e-mail, telefone (DDD/número/tipo), endereço residencial, faturamento mensal estimado
+
+**Endereço** (empresa e pessoal):
+- CEP com auto-preenchimento ViaCEP, rua, número, complemento, bairro, cidade, UF, ponto de referência (opcional, sem placeholder "N/A")
+
+**Conta bancária** (`Step3BankAccount` ampliado):
+- Banco (lista atual + busca), agência + dígito, conta + dígito, **tipo** (corrente / poupança / corrente conjunta / poupança conjunta — 4 opções da Pagar.me)
+- Nome do titular, CPF/CNPJ do titular
+- Validação muda de bloqueio para **aviso amarelo** quando o documento do titular difere do principal (a Pagar.me aceita conta de terceiros em casos específicos — manter campo flexível, marcar discrepância no detalhe pro super admin)
+
+**Antecipação e transferências** — novo `AntecipationTransferStep`:
+- Antecipação automática? (sim/não)
+- Volume mínimo de antecipação (R$)
+- Frequência de antecipação (diária/semanal/mensal)
+- Frequência de transferência (diária/semanal/mensal) + dia da semana/mês
+- Antecipa apenas o necessário para transferência? (toggle)
+
+**Documentos (`Step2Documents`)** — anexos com explicação clara de cada um:
+- **Documento de identidade — frente** (RG ou CNH; mostrar exemplo, indicar legibilidade)
+- **Documento de identidade — verso**
+- **Selfie segurando o documento** (com instruções: rosto e doc visíveis, mesma iluminação, sem cobrir dados)
+- **Comprovante de endereço** (até 90 dias; conta de luz/água/telefone/internet)
+- **Contrato social ou MEI** (PJ; última alteração consolidada)
+- **Comprovante da conta bancária** (extrato/print do app com nome, banco, agência e conta — novo campo)
+- **Comprovante de faturamento** (opcional: extrato, faturamento contábil)
+- Cada upload com: descrição do que aceitar, exemplo de formato, tamanho máx 1MB
+
+### Detalhe no super admin (`SuperPaymentActivations.tsx`)
+
+Reorganizar as seções para espelhar visualmente os blocos do form da Pagar.me — assim, ao ler de cima a baixo, você preenche o painel oficial na mesma ordem:
+
+1. **Bloco 1 — Tipo de cadastro** (PF/PJ + documento)
+2. **Bloco 2 — Dados cadastrais** (empresa OU pessoa)
+3. **Bloco 3 — Endereço**
+4. **Bloco 4 — Sócios** (lista expandível, sócio responsável destacado)
+5. **Bloco 5 — Conta bancária** (badge amarelo se titular ≠ principal)
+6. **Bloco 6 — Antecipação/transferências**
+7. **Bloco 7 — Documentos** (com botão "Abrir" via signed URL — já existe)
+
+Cada bloco ganha um botão **"Copiar bloco"** que copia só aquele bloco em texto formatado pronto para colar nos campos correspondentes. Continua existindo o **"Copiar JSON resumo"** geral.
 
 ### Banco
 
-Migration nova:
+Sem migração nova. A coluna `payload` (jsonb) em `payment_activation_requests` absorve a estrutura expandida. Adicionamos `payload.version = 2` para diferenciar formato novo do antigo, e o detalhe no super admin renderiza ambos com fallback gracioso.
 
-- Tabela `payment_activation_requests`:
-  - `id`, `restaurant_id` (fk lógica), `requested_by` (uid), `status` (enum: `pending | in_creation | linked | rejected`), `payload` (jsonb com todos os campos do formulário), `documents` (jsonb com refs), `notes_admin` (texto), `rejection_reason`, `linked_recipient_id`, `created_at`, `updated_at`, `reviewed_at`, `reviewed_by`.
-  - RLS: admin do próprio restaurante lê/insere o seu; super admin lê/atualiza tudo.
-- Adicionar valor `awaiting_manual_review` ao enum `payment_onboarding_status` (se já não cobrir esse caso) — verifico antes de migrar.
+### Arquivos
 
-### Frontend — arquivos novos/alterados
+**Novos:**
+- `src/components/admin/payments/PhoneFieldGroup.tsx`
+- `src/components/admin/payments/PartnerListEditor.tsx`
+- `src/components/admin/payments/AntecipationTransferStep.tsx`
 
-- **Novo:** `src/pages/superadmin/SuperPaymentActivations.tsx` (lista + detalhe).
-- **Novo:** `src/components/admin/payments/RequestActivationWizard.tsx` (4 passos espelhando o form oficial; reaproveita `Step2Documents` para anexos e `Step3BankAccount` para conta).
-- **Novo:** `src/components/admin/payments/ActivationPendingCard.tsx` (status amigável quando há solicitação aberta).
-- **Alterado:** `src/components/admin/payments/PaymentOnboardingWizard.tsx` — tela inicial de escolha vira 3 opções, com a manual como **padrão recomendada**.
-- **Alterado:** `src/components/SuperAdminSidebar.tsx` — novo item "Ativações de pagamento" (ícone `BadgeCheck`).
-- **Alterado:** `src/App.tsx` — registrar rota `/superadmin/payment-activations`.
-
-### Campos obrigatórios revisados (espelhar a Pagar.me)
-
-Comparado ao print/form oficial, vou ajustar o wizard para incluir o que hoje está faltando ou está com valor "chumbado" (que é o que mais quebra aprovação):
-
-- **Sócio responsável (PJ)**: nome completo, CPF, data de nascimento real, nome da mãe, e-mail e telefone separados do contato da empresa, endereço residencial separado do endereço da empresa, ocupação profissional. *(Hoje copiamos a razão social como nome do sócio e usamos `1990-01-01` como nascimento — isso reprova.)*
-- **Empresa (PJ)**: data de fundação real, faturamento anual real, tipo societário (LTDA/EIRELI/MEI/SA), nome fantasia obrigatório.
-- **Endereço**: ponto de referência opcional (não mandar "N/A").
-- **Conta bancária**: tipo de conta (corrente/poupança), titular obrigatoriamente igual ao CNPJ/CPF principal — já existe, manter validação.
-- **Anexos** (já temos): identidade frente/verso, selfie, comprovante de endereço, contrato social (PJ). Adicionar comprovante de faturamento opcional.
-
-### Limpeza no caminho automático
-
-O fluxo automático fica disponível mas com um aviso claro: *"Caminho avançado — sujeito a recusa por validação. Em caso de erro, use a solicitação manual."* Mantém retrocompatibilidade para quem já estava no meio do processo.
+**Alterados:**
+- `src/components/admin/payments/RequestActivationWizard.tsx` — fluxo dinâmico PF (5) / PJ (6), inclui novos passos e campos
+- `src/components/admin/payments/Step2Documents.tsx` — anexos com explicação detalhada + comprovante de conta + comprovante de faturamento
+- `src/components/admin/payments/Step3BankAccount.tsx` — 4 tipos de conta, validação por aviso
+- `src/pages/superadmin/SuperPaymentActivations.tsx` — blocos reorganizados, botão "Copiar bloco" por seção, render de sócios em lista, badge de discrepância
 
 ### Fora de escopo
 
-- Webhook automático da Pagar.me notificando aprovação do recipient criado manualmente — você marca como `linked` ao colar o `rp_…`. Posso adicionar polling de status depois.
-- E-mail/WhatsApp automático ao restaurante quando você aprova/rejeita — fica como próximo passo se você quiser.
+- Migração para coluna nova ou tabela separada de sócios — fica tudo em jsonb por enquanto.
+- Webhook automático Pagar.me → marcar `linked` (você cola o `rp_` manualmente).
+- Notificação por e-mail/WhatsApp ao restaurante quando aprovado/rejeitado.
 
 ### Resultado prático
 
-- Cliente preenche um único formulário fiel ao oficial → você recebe na fila → cria na Pagar.me com confiança → cola o `rp_…` → conta dele fica ativa. Sem mais "deu erro na criação" misterioso.
-- A página de teste E2E e a rotina automática continuam existindo para quando você quiser usar.
+O lojista preenche um único formulário **fiel** ao que a Pagar.me pede. Você abre o detalhe no painel super admin, copia bloco por bloco para o painel da Pagar.me, cria o recebedor sem ida-e-volta, cola o `rp_…` e a conta dele fica ativa. Sem mais "esqueceu de mandar X".

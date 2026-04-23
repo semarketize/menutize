@@ -60,7 +60,7 @@ export function Step4ReviewFees({ step1, step2, step3, platformPct, platformFixe
         </CardContent>
       </Card>
 
-      <FeesTable platformPct={platformPct} platformFixed={platformFixed} showExample />
+      <FeesTable platformPct={platformPct} platformFixed={platformFixed} showExample showSimulator />
 
       <label className="flex items-start gap-3 rounded-md border p-3 cursor-pointer">
         <Checkbox checked={accepted} onCheckedChange={(c) => setAccepted(Boolean(c))} className="mt-0.5" />

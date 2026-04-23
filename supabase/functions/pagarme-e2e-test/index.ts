@@ -7,6 +7,7 @@ const corsHeaders = {
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const PAGARME_SECRET_KEY = Deno.env.get("PAGARME_SECRET_KEY")!;
 const PAGARME_MASTER_RECIPIENT_ID = Deno.env.get("PAGARME_MASTER_RECIPIENT_ID") || "";
 
@@ -62,6 +63,44 @@ async function callFn(supabase: any, name: string, body: any) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  // Auth: somente superadministradores podem invocar este teste E2E
+  const authHdr = req.headers.get("Authorization");
+  if (!authHdr?.startsWith("Bearer ")) {
+    return new Response(
+      JSON.stringify({ success: false, error: "Unauthorized: faça login como superadministrador." }),
+      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+  try {
+    const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+      global: { headers: { Authorization: authHdr } },
+    });
+    const token = authHdr.replace("Bearer ", "");
+    const { data: claims, error: claimsErr } = await userClient.auth.getClaims(token);
+    if (claimsErr || !claims?.claims?.sub) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Unauthorized: token inválido." }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    const adminCheck = createClient(SUPABASE_URL, SERVICE_KEY);
+    const { data: isSuper, error: roleErr } = await adminCheck.rpc("has_role", {
+      _user_id: claims.claims.sub,
+      _role: "super_admin",
+    });
+    if (roleErr || isSuper !== true) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Forbidden: apenas superadministradores podem rodar o teste E2E." }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+  } catch (e) {
+    return new Response(
+      JSON.stringify({ success: false, error: `Falha ao validar permissão: ${(e as Error).message}` }),
+      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
 
   const report: Record<string, unknown> = {
     started_at: new Date().toISOString(),

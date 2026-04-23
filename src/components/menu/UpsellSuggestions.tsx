@@ -6,6 +6,9 @@ import { useUpsellSuggestions } from "@/hooks/useUpsellSuggestions";
 import { useMenuTheme } from "@/contexts/MenuThemeContext";
 import { ProductModal } from "@/components/menu/ProductModal";
 import type { Product, OptionGroup, ComboGroup } from "@/hooks/useProducts";
+import type { Tables } from "@/integrations/supabase/types";
+
+type Category = Tables<"categories">;
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -13,6 +16,10 @@ const fmt = (v: number) =>
 interface Props {
   /** Optional callback fired after the user adds an item (e.g. close cart sheet). */
   onAdded?: () => void;
+  menuData?: {
+    products: Product[];
+    categories: Category[];
+  } | null;
 }
 
 function hasOptions(p: Product): boolean {
@@ -21,11 +28,11 @@ function hasOptions(p: Product): boolean {
   return (Array.isArray(og) && og.length > 0) || (Array.isArray(cg) && cg.length > 0);
 }
 
-export function UpsellSuggestions({ onAdded }: Props) {
+export function UpsellSuggestions({ onAdded, menuData }: Props) {
   const { slugOrId } = useParams<{ slugOrId: string }>();
   const { items, addItem } = useCart();
   const { primaryColor } = useMenuTheme();
-  const suggestions = useUpsellSuggestions(slugOrId, items);
+  const suggestions = useUpsellSuggestions(slugOrId, items, menuData);
   const [modalProduct, setModalProduct] = useState<Product | null>(null);
   // Track item count when modal opens; if it grows after closing, fire onAdded.
   const itemCountAtOpenRef = useRef<number | null>(null);

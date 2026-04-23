@@ -219,7 +219,7 @@ export function CartSidebar({ products = [], categories = [] }: CartSidebarProps
                 })}
               </div>
               <div className="pb-4">
-                <UpsellSuggestions menuData={{ restaurant: null as any, products, categories, banners: [], fetchedAt: "" }} onAdded={() => { /* keep sheet open */ }} />
+                <UpsellSuggestions menuData={{ products, categories }} onAdded={() => { /* keep sheet open */ }} />
               </div>
             </ScrollArea>
             <div className="flex flex-col gap-3 px-6 py-4 border-t bg-gray-50">

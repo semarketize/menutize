@@ -1,6 +1,7 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Store, ShoppingBag, DollarSign, TrendingUp } from "lucide-react";
+import { BarChart3, DollarSign, ShoppingBag, Store, TrendingUp } from "lucide-react";
 import { useSuperDashboard } from "@/hooks/useSuperAdmin";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { SuperAdminMetricCard, SuperAdminSurface } from "@/components/superadmin/SuperAdminPrimitives";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -9,15 +10,20 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
+  BarChart,
+  Bar,
 } from "recharts";
 
 export default function SuperDashboard() {
   const {
     totalRestaurants,
+    activeRestaurants,
     ordersToday,
     revenueToday,
     ordersMonth,
     revenueMonth,
+    averageTicket,
+    growthRate,
     chartData,
     isLoading,
   } = useSuperDashboard();
@@ -36,92 +42,52 @@ export default function SuperDashboard() {
   return (
     <div className="space-y-6">
       <section className="rounded-lg border border-border bg-card px-5 py-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-primary">Visão central da operação</p>
-            <h1 className="text-2xl font-bold text-foreground">Dashboard Global</h1>
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              Acompanhe a rede inteira, identifique crescimento e troque para o painel do restaurante quando precisar atuar localmente.
-            </p>
+        <PageHeader
+          title="Dashboard Executivo"
+          description="Acompanhe a performance da rede com KPIs de operação, receita e crescimento em uma visão única."
+          icon={<BarChart3 className="h-5 w-5 text-primary" />}
+        />
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-md border border-border bg-background px-4 py-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Hoje</p>
+            <p className="mt-1 text-lg font-semibold text-foreground">{ordersToday} pedidos</p>
+            <p className="text-sm text-muted-foreground">{fmt(revenueToday)}</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:min-w-[320px]">
-            <div className="rounded-md border border-border bg-background px-4 py-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Hoje</p>
-              <p className="mt-1 text-lg font-semibold text-foreground">{ordersToday} pedidos</p>
-              <p className="text-sm text-muted-foreground">{fmt(revenueToday)}</p>
-            </div>
-            <div className="rounded-md border border-border bg-background px-4 py-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Últimos 30 dias</p>
-              <p className="mt-1 text-lg font-semibold text-foreground">{ordersMonth} pedidos</p>
-              <p className="text-sm text-muted-foreground">{fmt(revenueMonth)}</p>
-            </div>
+          <div className="rounded-md border border-border bg-background px-4 py-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">GMV 30 dias</p>
+            <p className="mt-1 text-lg font-semibold text-foreground">{fmt(revenueMonth)}</p>
+            <p className="text-sm text-muted-foreground">{ordersMonth} pedidos na janela</p>
+          </div>
+          <div className="rounded-md border border-border bg-background px-4 py-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Ticket médio</p>
+            <p className="mt-1 text-lg font-semibold text-foreground">{fmt(averageTicket)}</p>
+            <p className="text-sm text-muted-foreground">Receita média por pedido</p>
+          </div>
+          <div className="rounded-md border border-border bg-background px-4 py-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Crescimento</p>
+            <p className="mt-1 text-lg font-semibold text-foreground">{growthRate >= 0 ? "+" : ""}{growthRate.toFixed(1)}%</p>
+            <p className="text-sm text-muted-foreground">Comparado ao período anterior</p>
           </div>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Restaurantes
-            </CardTitle>
-            <Store className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalRestaurants}</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Pedidos Hoje
-            </CardTitle>
-            <ShoppingBag className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{ordersToday}</div>
-            <p className="text-xs text-muted-foreground">{fmt(revenueToday)}</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Pedidos no Mês
-            </CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{ordersMonth}</div>
-            <p className="text-xs text-muted-foreground">{fmt(revenueMonth)}</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Faturamento Mensal
-            </CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{fmt(revenueMonth)}</div>
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <SuperAdminMetricCard title="Restaurantes ativos" value={String(activeRestaurants)} description={`${totalRestaurants} cadastrados na base`} icon={<Store className="h-4 w-4" />} tone="success" />
+        <SuperAdminMetricCard title="GMV" value={fmt(revenueMonth)} description="Receita consolidada dos últimos 30 dias" icon={<DollarSign className="h-4 w-4" />} trend={`${growthRate >= 0 ? "+" : ""}${growthRate.toFixed(1)}%`} tone={growthRate >= 0 ? "success" : "warning"} />
+        <SuperAdminMetricCard title="Pedidos hoje" value={String(ordersToday)} description={fmt(revenueToday)} icon={<ShoppingBag className="h-4 w-4" />} />
+        <SuperAdminMetricCard title="Ticket médio" value={fmt(averageTicket)} description="Média global por pedido" icon={<TrendingUp className="h-4 w-4" />} />
+        <SuperAdminMetricCard title="Crescimento" value={`${growthRate >= 0 ? "+" : ""}${growthRate.toFixed(1)}%`} description="Variação sobre o período anterior" icon={<BarChart3 className="h-4 w-4" />} tone={growthRate >= 0 ? "success" : "warning"} />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Faturamento — Últimos 30 dias</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[300px]">
+      <div className="grid gap-6 xl:grid-cols-[1.25fr,0.75fr]">
+        <SuperAdminSurface title="GMV diário" description="Evolução do faturamento consolidado dos últimos 30 dias.">
+          <div className="h-[320px]">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="date" fontSize={12} />
-                <YAxis fontSize={12} tickFormatter={(v) => `R$${v}`} />
+                <YAxis fontSize={12} tickFormatter={(v) => `R$${Number(v).toFixed(0)}`} />
                 <Tooltip
                   formatter={(value: number) => [fmt(value), "Faturamento"]}
                 />
@@ -134,8 +100,22 @@ export default function SuperDashboard() {
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </CardContent>
-      </Card>
+        </SuperAdminSurface>
+
+        <SuperAdminSurface title="Pedidos por dia" description="Volume diário para leitura rápida de ritmo operacional.">
+          <div className="h-[320px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" fontSize={12} />
+                <YAxis fontSize={12} />
+                <Tooltip formatter={(value: number) => [value, "Pedidos"]} />
+                <Bar dataKey="orders" fill="hsl(var(--secondary))" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </SuperAdminSurface>
+      </div>
     </div>
   );
 }

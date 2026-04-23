@@ -21,9 +21,6 @@ Deno.serve(async (req) => {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const META_APP_ID = Deno.env.get("META_APP_ID");
-    const META_CONFIG_ID = Deno.env.get("META_WHATSAPP_CONFIG_ID");
-    const META_GRAPH_API_VERSION = Deno.env.get("META_GRAPH_API_VERSION") || "v25.0";
 
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
@@ -66,15 +63,6 @@ Deno.serve(async (req) => {
       ],
       webhook_status_hint: "No modelo por QR da Z-API, cada número precisa de uma instância própria antes do QR aparecer.",
       restaurant_id: restaurant?.id ?? null,
-      meta: {
-        enabled: Boolean(META_APP_ID && META_CONFIG_ID),
-        app_id: META_APP_ID ?? null,
-        config_id: META_CONFIG_ID ?? null,
-        graph_version: META_GRAPH_API_VERSION,
-      },
-      app_id: META_APP_ID ?? null,
-      config_id: META_CONFIG_ID ?? null,
-      graph_version: META_GRAPH_API_VERSION,
     });
   } catch (error) {
     return jsonResponse({ error: error instanceof Error ? error.message : "internal" }, 500);

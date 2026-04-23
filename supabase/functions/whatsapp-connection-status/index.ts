@@ -118,8 +118,13 @@ async function fetchZApiStatus(integration: any) {
       qr_code_base64_raw: null,
       qr_code_data_url: null,
       qr_code_url: null,
+      connected_phone: null,
+      display_phone_number: null,
       last_error: null,
       info_message: "A instância Z-API ainda não foi provisionada para este restaurante.",
+      webhook_configured: !!integration?.webhook_url,
+      device: null,
+      phone_source: null,
       updated_fields: null,
     };
   }
@@ -152,9 +157,15 @@ async function fetchZApiStatus(integration: any) {
       qr_code_base64_raw: integration?.qr_code_base64 || null,
       qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
       qr_code_url: integration?.qr_code_url || null,
+      connected_phone: null,
+      display_phone_number: null,
       last_error: message,
       info_message: null,
+      webhook_configured: !!integration?.webhook_url,
+      device: null,
+      phone_source: null,
       updated_fields: {
+        provider: "zapi",
         connection_status: "error",
         status: "error",
         last_error: message,
@@ -189,9 +200,15 @@ async function fetchZApiStatus(integration: any) {
         qr_code_base64_raw: integration?.qr_code_base64 || null,
         qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
         qr_code_url: integration?.qr_code_url || null,
+        connected_phone: null,
+        display_phone_number: null,
         last_error: resolvedLastError,
         info_message: null,
+        webhook_configured: !!integration?.webhook_url,
+        device: null,
+        phone_source: null,
         updated_fields: {
+          provider: "zapi",
           connection_status: "error",
           status: "error",
           last_error: resolvedLastError,
@@ -215,9 +232,15 @@ async function fetchZApiStatus(integration: any) {
         qr_code_base64_raw: integration?.qr_code_base64 || null,
         qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
         qr_code_url: integration?.qr_code_url || null,
+        connected_phone: null,
+        display_phone_number: null,
         last_error: resolvedLastError,
         info_message: null,
+        webhook_configured: !!integration?.webhook_url,
+        device: null,
+        phone_source: null,
         updated_fields: {
+          provider: "zapi",
           connection_status: "error",
           status: "error",
           last_error: resolvedLastError,
@@ -266,47 +289,14 @@ async function fetchZApiStatus(integration: any) {
     qr_code_base64_raw: qrCodeBase64,
     qr_code_data_url: qrCodeDataUrl,
     qr_code_url: qrCodeUrl,
+    connected_phone: resolvedConnectedPhone,
+    display_phone_number: resolvedConnectedPhone,
     last_error: resolvedLastError,
     info_message: infoMessage,
     webhook_configured: !!integration?.webhook_url,
     device: deviceJson,
     phone_source: connected ? "zapi_device" : null,
-    connected_phone: resolvedConnectedPhone,
-    display_phone_number: resolvedConnectedPhone,
     updated_fields: updatedFields,
-  };
-}
-
-function buildMetaStatus(integration: any) {
-  const connectionStatus = integration?.connection_status || integration?.status || "not_configured";
-  const connected = connectionStatus === "connected";
-  const infoMessage = connected
-    ? "Canal oficial conectado pela Meta. Esse fluxo não depende de QR da Z-API."
-    : connectionStatus === "pending_number_selection"
-      ? "A conta foi autenticada, mas a Meta ainda precisa concluir a seleção ou verificação do número."
-      : "O fluxo oficial da Meta está disponível para este restaurante.";
-
-  return {
-    provider: "meta_cloud",
-    connected,
-    connection_status: connectionStatus,
-    smartphone_connected: false,
-    qr_code_base64: null,
-    qr_code_base64_raw: null,
-    qr_code_data_url: null,
-    qr_code_url: null,
-    last_error: integration?.last_error || null,
-    info_message: infoMessage,
-    webhook_configured: !!integration?.webhook_url,
-    device: null,
-    phone_source: connected ? "meta_cloud" : null,
-    connected_phone: integration?.connected_phone || integration?.display_phone_number || null,
-    display_phone_number: integration?.display_phone_number || integration?.connected_phone || null,
-    updated_fields: {
-      provider: "meta_cloud",
-      last_status_at: nowIso(),
-      last_synced_at: connected ? nowIso() : integration?.last_synced_at,
-    },
   };
 }
 
@@ -349,26 +339,22 @@ Deno.serve(async (req) => {
         qr_code_base64: null,
         qr_code_base64_raw: null,
         qr_code_data_url: null,
+        qr_code_url: null,
+        connected_phone: null,
+        display_phone_number: null,
         can_send_messages: false,
         can_use_automation: false,
         info_message: "Nenhum canal foi preparado ainda para este restaurante.",
+        last_error: null,
+        webhook_configured: false,
+        device: null,
+        phone_source: null,
         integration: null,
       });
     }
 
-    const provider = integration.provider === "meta_cloud"
-      ? "meta_cloud"
-      : integration.provider === "zapi"
-        ? "zapi"
-        : integration.provider_instance_id
-          ? "zapi"
-          : integration.phone_number_id
-            ? "meta_cloud"
-            : "zapi";
-
-    const statusPayload = provider === "meta_cloud"
-      ? buildMetaStatus(integration)
-      : await fetchZApiStatus({ ...integration, provider: "zapi" });
+    const provider = "zapi";
+    const statusPayload = await fetchZApiStatus({ ...integration, provider });
 
     if (statusPayload.updated_fields) {
       await admin

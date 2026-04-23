@@ -124,33 +124,6 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "not_configured", message: "Nenhum canal foi configurado para este restaurante." }, 400);
     }
 
-    const provider = integration.provider || (integration.phone_number_id ? "meta_cloud" : "zapi");
-
-    if (provider === "meta_cloud") {
-      const { error } = await admin.from("whatsapp_integrations").update({
-        connection_status: "disconnected",
-        status: "disconnected",
-        last_error: null,
-        connected_phone: null,
-        display_phone_number: null,
-        last_status_at: nowIso(),
-        last_synced_at: nowIso(),
-      }).eq("restaurant_id", restaurant_id);
-
-      if (error) {
-        return jsonResponse({ error: "db_error", message: error.message }, 500);
-      }
-
-      return jsonResponse({
-        success: true,
-        provider_disconnected: true,
-        connected: false,
-        connection_status: "disconnected",
-        last_error: null,
-        info_message: "Canal oficial da Meta marcado como desconectado neste painel.",
-      }, 200);
-    }
-
     if (!integration?.provider_instance_id || !integration?.provider_token || !integration?.provider_client_token) {
       return jsonResponse({
         error: "not_configured",

@@ -1,102 +1,190 @@
 
-Objetivo: corrigir de vez o upload de imagens no onboarding e em todo o painel administrativo, removendo o bloqueio de RLS para donos de restaurante sem abrir acesso indevido ao bucket.
+Objetivo: transformar o módulo de WhatsApp em um fluxo coerente e autoexplicativo, deixando claro o que é possível automatizar com Z-API, o que exige preparação prévia, e qual arquitetura adotar para que o dono do restaurante não fique bloqueado por um botão inativo sem entender o motivo.
 
-1. Corrigir a causa real do erro de upload
-- O erro atual não é mais “restaurante não encontrado”.
-- Agora o problema real é: o upload para `restaurant-assets` está batendo em RLS no `storage.objects`.
-- O log mostra tentativa em `temp/{auth.uid()}/logos/...` e resposta `new row violates row-level security policy`.
-- Como o componente usa `.upload(..., { upsert: true })`, o fluxo de upload exige permissões compatíveis com overwrite, não só insert.
-- Além disso, as políticas atuais foram recriadas várias vezes e ficaram fragmentadas, o que aumenta a chance de conflito.
+1. Corrigir a confusão entre os dois modelos hoje misturados
+- Hoje o projeto tem dois caminhos diferentes no código:
+  - `/admin/whatsapp-api` está operando com Z-API via QR Code.
+  - existe também um componente de Embedded Signup da Meta (`WhatsAppEmbeddedSignup.tsx`) e funções da Cloud API.
+- Esses dois fluxos têm pré-requisitos completamente diferentes, mas a interface atual mistura conceitos e gera expectativa errada.
+- A refatoração deve separar explicitamente:
+  - Conexão por QR Code (Z-API)
+  - Integração oficial da Meta (Embedded Signup / Cloud API)
+- O restaurante precisa ver qual modo está ativo e o que é necessário em cada um.
 
-2. Reorganizar a estratégia de permissões do bucket
-- Consolidar as policies do bucket `restaurant-assets` em um conjunto único e previsível para:
-  - `SELECT`
-  - `INSERT`
-  - `UPDATE`
-  - `DELETE`
-- Todas devem usar a mesma função central de autorização baseada no caminho do arquivo.
-- Regra de acesso:
-  - `temp/{auth.uid()}/...` para onboarding
-  - `users/{auth.uid()}/...` para avatar/perfil
-  - `{restaurant_id}/...` para assets do restaurante já criado
-- Isso garante que o dono do restaurante possa subir imagens onde precisa, sem liberar acesso a arquivos de terceiros.
+2. Explicar o comportamento atual e removê-lo da UX final
+- Hoje o botão “Gerar QR” só habilita quando já existem:
+  - `provider_instance_id`
+  - `provider_client_token`
+  - `provider_token`
+- Ou seja: o QR não nasce sozinho.
+- No modelo atual com Z-API, alguém ainda precisa preparar a instância antes.
+- Isso explica a mensagem “precisa preparar as instâncias”.
+- A interface deve deixar de esconder isso atrás de um botão desabilitado e passar a mostrar um estado explícito:
+  - “Instância ainda não provisionada”
+  - “Instância provisionada, pronta para gerar QR”
+  - “Sessão conectada”
+  - “Falha de provisionamento”
 
-3. Ajustar a função de autorização para storage
-- Revisar `public.can_manage_restaurant_asset_for_user` e `public.can_manage_restaurant_asset` para confirmar que:
-  - o path é validado corretamente
-  - os segmentos aceitos batem com os paths reais enviados pelo frontend
-  - o caso `temp/{auth.uid()}` funciona antes de existir restaurante
-  - o caso `users/{auth.uid()}` funciona para avatar
-  - o caso `{restaurant_id}` funciona para logo/banner/produtos/categorias/banners do painel
-- Se necessário, endurecer a função para rejeitar caminhos inválidos e aceitar apenas prefixes padronizados.
+3. Definir os 3 modelos possíveis e escolher o padrão do produto
+- Modelo A — Z-API manual por restaurante
+  - Super Admin cria a instância fora da plataforma.
+  - Depois cadastra `instance_id`, `client_token` e `token`.
+  - Só então o restaurante gera o QR.
+  - Vantagem: simples de manter tecnicamente.
+  - Desvantagem: exige operação manual sua a cada novo restaurante.
+- Modelo B — Z-API com provisionamento automatizado
+  - O sistema cria/prepara a instância ao criar restaurante ou ao abrir a tela pela primeira vez.
+  - Depois o dono do restaurante só vê “Gerar QR”.
+  - Vantagem: UX muito melhor.
+  - Desvantagem: depende de a Z-API oferecer endpoint estável para criar instância automaticamente com segurança.
+- Modelo C — Cloud API oficial da Meta
+  - Não usa QR de sessão da Z-API.
+  - O restaurante conecta a própria conta oficial pelo onboarding da Meta.
+  - Vantagem: solução oficial, mais escalável, melhor para automações reais.
+  - Desvantagem: onboarding mais exigente e depende de conta Business válida.
+- Recomendação estrutural:
+  - curto prazo: melhorar Z-API com provisionamento automático ou semi-automático
+  - médio prazo: promover Cloud API oficial como caminho principal
+  - manter Z-API como fallback/manual
 
-4. Corrigir o contrato de upload no frontend
-- Revisar `src/components/ImageUpload.tsx` para remover a dependência desnecessária de overwrite sempre ativo.
-- Ajustar a lógica de upload para:
-  - usar `upsert: false` por padrão em novos uploads, ou
-  - expor isso como prop configurável quando overwrite for realmente necessário
-- Isso reduz a exigência de permissões desnecessárias e evita falhas artificiais no primeiro upload.
-- Também revisar se o componente precisa de tratamento melhor para erro de RLS, com mensagem clara e não genérica.
+4. Implementar um fluxo Z-API coerente para o restaurante
+- Se o produto continuar usando Z-API para onboarding rápido, o fluxo ideal deve ser:
+  - restaurante abre a página
+  - sistema verifica se já existe instância provisionada
+  - se não existir, oferece “Preparar conexão”
+  - ao concluir, habilita “Gerar QR”
+  - ao gerar, mostra QR imediatamente
+- Isso elimina a sensação de erro absurdo ou bloqueio misterioso.
+- Mesmo que a preparação continue sendo necessária, ela deve virar uma ação clara do sistema, não um pré-requisito oculto.
 
-5. Validar todos os destinos de upload do painel
-- Revisar todos os usos de `ImageUpload` para garantir que cada tela envie o prefixo correto:
-  - `src/components/admin/Onboarding.tsx` -> `temp/{auth.uid()}`
-  - `src/pages/admin/Profile.tsx` -> `users/{auth.uid()}`
-  - `src/pages/admin/Restaurant.tsx` -> restaurante atual
-  - `src/components/admin/ProductDialog.tsx` -> restaurante atual
-  - `src/components/admin/CategoryDialog.tsx` -> restaurante atual
-  - `src/components/admin/MenuBannerDialog.tsx` -> restaurante atual
-- O objetivo é evitar qualquer campo do admin tentando salvar em caminho incompatível com a policy.
+5. Investigar se a Z-API permite provisionamento automático real
+- Revisar a capacidade do provedor para:
+  - criar instância por API
+  - renovar sessão
+  - configurar webhook
+  - nomear instância por restaurante
+  - retornar credenciais de forma segura
+- Se a API suportar isso, implementar um backend de provisionamento:
+  - criar registro em `whatsapp_integrations`
+  - pedir à Z-API a nova instância
+  - salvar credenciais no backend
+  - já deixar o restaurante pronto para gerar QR
+- Se a API não suportar criação automática confiável, implementar um fluxo semi-automático:
+  - super admin prepara em um clique
+  - restaurante só faz leitura do QR
 
-6. Restaurar leitura compatível com uploads com overwrite
-- Adicionar policy de `SELECT` em `storage.objects` para usuários autenticados somente sobre os próprios paths autorizados.
-- Isso é importante porque uploads com overwrite e certas verificações internas do storage podem exigir leitura do objeto.
-- A policy não deve reabrir listagem global do bucket; deve continuar restrita ao mesmo critério path-based da função central.
+6. Transformar o painel admin em um onboarding orientado por estado
+- Refatorar `src/pages/admin/WhatsAppApi.tsx` para usar estados reais do processo, por exemplo:
+  - `not_provisioned`
+  - `provisioning`
+  - `ready_for_qr`
+  - `pending_qr`
+  - `awaiting_sync`
+  - `connected`
+  - `error`
+- Cada estado precisa ter:
+  - título claro
+  - explicação simples
+  - CTA correto
+- Exemplo:
+  - “Seu canal ainda não foi preparado” → botão “Preparar conexão”
+  - “Canal preparado” → botão “Gerar QR”
+  - “QR pronto” → mostrar QR
+- Isso resolve a confusão sem depender de conhecimento técnico do restaurante.
 
-7. Padronizar as migrations de storage
-- Criar uma nova migration limpa que:
-  - remova policies antigas e duplicadas do bucket
-  - recrie apenas as policies finais corretas
-  - preserve o bucket público para exibição por URL pública
-  - mantenha toda a lógica de autorização no schema `public`, não no `storage`
-- Isso evita depender de migrações anteriores parcialmente conflitantes.
+7. Dar autonomia ao Super Admin sem obrigar operação linha por linha
+- Revisar `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`.
+- Hoje o super admin precisa preencher manualmente os três campos da instância.
+- Melhorias propostas:
+  - botão “Provisionar instância”
+  - botão “Reprovisionar”
+  - status por restaurante
+  - indicador de restaurantes sem canal preparado
+- Assim, se o provisionamento automático total não for possível, ainda dá para reduzir muito o trabalho manual.
 
-8. Revisar mensagens de erro da UI
-- Em `ImageUpload.tsx`, trocar mensagens vagas por mensagens funcionais:
-  - erro de sessão
-  - erro de permissão de upload
-  - erro real do arquivo
-- No onboarding, não deve mais aparecer nada relacionado a “recarregue a página para identificar restaurante” nesse cenário.
+8. Tornar a arquitetura visível dentro do produto
+- Adicionar uma seção explicativa no painel:
+  - “Como funciona esta conexão”
+  - “Esse canal usa QR Code da Z-API”
+  - “Para cada número é necessária uma instância própria”
+- Se a resposta for “sim, cada número precisa de instância própria” no modelo atual, isso deve estar claro na UI.
+- Se houver suporte a reaproveitamento ou provisionamento em lote, isso também deve aparecer.
+- O problema hoje não é só técnico; é falta de transparência do fluxo.
 
-9. Validar o fluxo completo depois da correção
-- Testes obrigatórios:
-  - onboarding etapa 2: upload de logo
-  - onboarding etapa 2: upload de banner
-  - perfil: upload de avatar
-  - restaurante: upload de logo e banner
-  - categoria: upload de imagem
-  - produto: upload de imagem
-  - banner promocional: upload de imagem
-- Validar tanto primeiro upload quanto substituição de imagem já existente.
+9. Integrar ou aposentar o fluxo oficial da Meta de forma consciente
+- O componente `WhatsAppEmbeddedSignup.tsx` existe, mas não está conectado à página do restaurante atual.
+- É preciso decidir uma dessas direções:
+  - Direção 1: manter Z-API como produto ativo e esconder o fluxo da Meta até ficar pronto
+  - Direção 2: ativar a Meta como modo principal e deixar Z-API como alternativo
+  - Direção 3: suportar ambos com um seletor de provedor
+- Recomendação:
+  - não deixar código de dois fluxos coexistindo de forma implícita
+  - escolher um provider ativo por restaurante em `whatsapp_integrations`
+  - renderizar a UI de acordo com esse provider
 
-10. Arquivos principais para revisar
-- `src/components/ImageUpload.tsx`
-- `src/components/admin/Onboarding.tsx`
-- `src/pages/admin/Profile.tsx`
-- `src/pages/admin/Restaurant.tsx`
-- `src/components/admin/ProductDialog.tsx`
-- `src/components/admin/CategoryDialog.tsx`
-- `src/components/admin/MenuBannerDialog.tsx`
-- nova migration em `supabase/migrations/`
+10. Ajustar o modelo de dados para suportar múltiplos provedores de forma limpa
+- Hoje o registro de integração está fortemente orientado ao modelo Z-API.
+- A estrutura deve evoluir para algo como:
+  - `provider = 'zapi' | 'meta_cloud'`
+  - status de provisionamento
+  - status de conexão
+  - credenciais específicas por provedor
+- Isso evita gambiarras como reutilizar `waba_id` ou `phone_number_id` em campos que nasceram para outro fluxo.
+- Também deixa mais fácil migrar restaurantes de um modo para outro.
+
+11. Implementar as capacidades de backend necessárias
+- Se a escolha for automatizar Z-API:
+  - criar função backend para provisionar instância
+  - persistir credenciais com segurança
+  - registrar webhook automaticamente
+  - retornar status pronto para QR
+- Se a escolha for Cloud API oficial:
+  - conectar de fato `WhatsAppEmbeddedSignup.tsx` ao `/admin/whatsapp-api`
+  - concluir exchange code, sync de templates e estados de onboarding
+  - remover dependência de QR nesse modo
+- Em ambos os casos, a tela do restaurante não deve depender de intervenção manual invisível.
+
+12. Resultado esperado do produto
+- Ao criar um restaurante novo, o dono não verá mais um botão travado sem contexto.
+- O sistema mostrará exatamente uma destas situações:
+  - “Seu canal ainda será preparado”
+  - “Seu canal já está pronto para gerar QR”
+  - “Seu canal oficial será conectado pela Meta”
+- Se continuar com Z-API:
+  - cada número continuará exigindo uma instância própria, mas isso poderá ser provisionado automaticamente ou pelo menos em um clique do super admin.
+- Se migrar para Cloud API oficial:
+  - o dono do restaurante não dependerá desse modelo de instância/QR da Z-API.
+- O fluxo inteiro ficará inteligível, operacional e escalável.
 
 Detalhes técnicos
-- O indício mais forte da falha atual é o uso de `.upload(..., { upsert: true })` junto com ausência de policy de leitura restrita para os próprios objetos.
-- A documentação do storage exige permissões adicionais para overwrite/upsert.
-- As policies atuais também passaram por várias recriações, então a correção precisa ser consolidada, não incremental/confusa.
-- A regra final deve continuar multi-tenant: cada usuário autenticado só manipula arquivos do próprio onboarding, do próprio perfil e do próprio restaurante.
+- Arquivos principais a revisar:
+  - `src/pages/admin/WhatsAppApi.tsx`
+  - `src/hooks/useWhatsAppIntegration.ts`
+  - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
+  - `supabase/functions/whatsapp-direct-connect/index.ts`
+  - `supabase/functions/whatsapp-connection-status/index.ts`
+  - `supabase/functions/whatsapp-config/index.ts`
+  - `supabase/functions/whatsapp-exchange-code/index.ts`
+  - `src/components/admin/WhatsAppEmbeddedSignup.tsx`
+- Estado atual identificado no código:
+  - a página do restaurante usa Z-API e só habilita QR se já houver credenciais gravadas
+  - o fluxo oficial da Meta existe no projeto, mas não é o fluxo ativo dessa tela
+  - o painel do super admin já funciona como ponto manual de cadastro das credenciais Z-API
+- Decisão técnica crítica:
+  - escolher se o produto quer operar “Z-API provisionada” ou “Cloud API oficial” como caminho principal, porque a UX depende disso
 
-Resultado esperado
-- O dono do restaurante conseguirá subir imagens em todo o painel administrativo.
-- O onboarding permitirá upload de logo e banner sem erro de RLS.
-- Avatar, produtos, categorias, banners e imagens do restaurante funcionarão com a mesma regra consistente.
-- O bucket continuará seguro, sem expor gravação entre restaurantes diferentes.
+Arquitetura recomendada
+```text
+Opção recomendada agora
+Restaurante novo
+  -> sistema provisiona canal automaticamente (ou super admin em 1 clique)
+  -> painel do restaurante mostra "Gerar QR"
+  -> leitura do QR
+  -> conectado
+
+Evolução recomendada
+Restaurante novo
+  -> escolher provedor
+     -> Z-API: provisiona instância + QR
+     -> Meta oficial: Embedded Signup
+```

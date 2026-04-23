@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -15,6 +16,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   Sidebar,
@@ -37,7 +39,7 @@ import { cn } from "@/lib/utils";
 type SuperMenuItem = {
   title: string;
   url: string;
-  icon: typeof LayoutDashboard;
+  icon: ComponentType<{ className?: string }>;
   badge?: string;
   superOnly?: boolean;
 };
@@ -56,7 +58,7 @@ const menuGroups: Array<{ label: string; items: SuperMenuItem[] }> = [
       { title: "Restaurantes", url: "/superadmin/restaurants", icon: Store },
       { title: "Pedidos globais", url: "/superadmin/orders", icon: ClipboardList },
       { title: "Usuários e acessos", url: "/superadmin/users", icon: Users },
-      { title: "Provisionamento WhatsApp", url: "/superadmin/whatsapp-strategy", icon: MessageSquareDashed, superOnly: true },
+      { title: "WhatsApp API", url: "/superadmin/whatsapp-strategy", icon: WhatsAppIcon, superOnly: true },
     ],
   },
   {

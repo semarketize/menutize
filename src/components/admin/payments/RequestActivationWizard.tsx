@@ -316,7 +316,6 @@ function CadastroForm({
   const form = useForm<CadastroValues>({
     resolver: zodResolver(cadastroSchema),
     defaultValues: {
-      legal_type: legalType,
       document: "", legal_name: "", trading_name: "", description: "", website: "",
       email: "", phone: { ...EMPTY_PHONE },
       monthly_revenue: 0, annual_revenue: 0,

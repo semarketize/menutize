@@ -59,14 +59,28 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
         },
       });
       if (invokeError) throw new Error(invokeError.message || "Falha ao enviar cadastro.");
-      if (data?.error) throw new Error(data.error);
+      if (data?.error) {
+        const err = new Error(data.error) as Error & { code?: string };
+        err.code = data.code;
+        throw err;
+      }
       toast({ title: "Cadastro enviado!", description: "Sua conta entrou em análise. Você verá o status atualizado por aqui." });
       qc.invalidateQueries({ queryKey: ["restaurant-payment-settings", restaurantId] });
       qc.invalidateQueries({ queryKey: ["restaurant-payment-public", restaurantId] });
       close();
     } catch (err: any) {
       console.error(err);
-      setError(err?.message || "Não foi possível enviar o cadastro.");
+      const message = err?.message || "Não foi possível enviar o cadastro.";
+      setError(message);
+      // Retorna ao passo de documentos quando faltar arquivo, evitando loop no Step 4.
+      if (err?.code === "MISSING_DOCUMENTS") {
+        setStep(2);
+        toast({
+          title: "Documentos incompletos",
+          description: message,
+          variant: "destructive",
+        });
+      }
     } finally {
       setSubmitting(false);
     }

@@ -1057,6 +1057,33 @@ export default function Checkout() {
                     </FormItem>
                   )} />
                 )}
+
+                {isOtherSelected && (
+                  <FormField control={form.control} name="payment_other_note" render={({ field }) => {
+                    const customLabel = restaurant?.custom_payment_method?.trim();
+                    return (
+                      <FormItem>
+                        <FormLabel>
+                          {customLabel ? `Como você vai pagar com ${customLabel}? *` : "Descreva como vai pagar *"}
+                        </FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={2}
+                            maxLength={200}
+                            placeholder={customLabel ? `Ex: vou pagar com ${customLabel} na entrega` : "Ex: ticket alimentação, vale-refeição, transferência..."}
+                            className="menu-focus-ring"
+                            {...field}
+                            value={field.value || ""}
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground">
+                          Essa informação ajuda o restaurante a se preparar e evita ligações.
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }} />
+                )}
               </>
             )}
 

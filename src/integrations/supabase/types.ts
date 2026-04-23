@@ -2111,7 +2111,68 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      restaurant_payment_public: {
+        Row: {
+          approved_at: string | null
+          card_enabled: boolean | null
+          card_installments_enabled: boolean | null
+          card_installments_max: number | null
+          fallback_to_offline: boolean | null
+          onboarding_status:
+            | Database["public"]["Enums"]["payment_onboarding_status"]
+            | null
+          payment_online_enabled: boolean | null
+          pix_enabled: boolean | null
+          provider:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          restaurant_id: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          approved_at?: string | null
+          card_enabled?: boolean | null
+          card_installments_enabled?: boolean | null
+          card_installments_max?: number | null
+          fallback_to_offline?: boolean | null
+          onboarding_status?:
+            | Database["public"]["Enums"]["payment_onboarding_status"]
+            | null
+          payment_online_enabled?: boolean | null
+          pix_enabled?: boolean | null
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          restaurant_id?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          card_enabled?: boolean | null
+          card_installments_enabled?: boolean | null
+          card_installments_max?: number | null
+          fallback_to_offline?: boolean | null
+          onboarding_status?:
+            | Database["public"]["Enums"]["payment_onboarding_status"]
+            | null
+          payment_online_enabled?: boolean | null
+          pix_enabled?: boolean | null
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          restaurant_id?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_payment_settings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       add_items_to_table_order: {

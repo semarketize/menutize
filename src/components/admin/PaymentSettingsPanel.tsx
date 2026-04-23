@@ -15,6 +15,7 @@ import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
 import { FeesTable } from "@/components/admin/payments/FeesTable";
 import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
+import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";
 import pagarmeLogo from "@/assets/pagarme-logo.png";
 
 type Props = { restaurantId?: string };
@@ -241,6 +242,11 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
           )}
         </CardContent>
       </Card>
+
+      <SplitExplainer
+        platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
+        platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
+      />
 
       <FeesTable
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}

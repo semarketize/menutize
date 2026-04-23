@@ -471,7 +471,17 @@ Deno.serve(async (req) => {
       });
     }
 
+    const userId = typeof body.user_id === "string" ? body.user_id : "";
+
     if (action === "repair_admin_access") {
+      if (!userId) {
+        return json(req, 400, {
+          success: false,
+          error: "missing_user_id",
+          message: "user_id é obrigatório.",
+        });
+      }
+
       const { data: targetUserData, error: targetUserError } = await serviceClient.auth.admin.getUserById(userId);
 
       if (targetUserError || !targetUserData.user) {
@@ -512,7 +522,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    const userId = typeof body.user_id === "string" ? body.user_id : "";
     if (!userId) {
       return json(req, 400, {
         success: false,

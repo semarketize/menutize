@@ -132,19 +132,17 @@ export function useSuperWhatsAppOperations() {
 
       const integrationsWithRestaurant = integrations.map((integration) => {
         const restaurant = restaurantsMap.get(integration.restaurant_id);
-        const provider = integration.provider || (integration.phone_number_id ? "meta_cloud" : "zapi");
-        const configured = provider === "meta_cloud"
-          ? !!integration.phone_number_id && !!integration.waba_id && !!integration.access_token
-          : !!integration.provider_instance_id && !!integration.provider_client_token && !!integration.provider_token;
+        const configured = !!integration.provider_instance_id && !!integration.provider_client_token && !!integration.provider_token;
+        const connectionStatus = integration.connection_status || integration.status || "not_configured";
 
         return {
           ...integration,
-          provider,
+          provider: "zapi",
           restaurant_name: restaurant?.name ?? "Restaurante não encontrado",
           restaurant_slug: restaurant?.slug ?? null,
           restaurant_active: restaurant?.is_active ?? false,
           configured,
-          uses_official_channel: provider === "meta_cloud",
+          connection_status: connectionStatus,
         };
       });
 
@@ -189,9 +187,10 @@ export function useSuperWhatsAppOperations() {
         configuredRestaurants: integrationsWithRestaurant.filter((integration) => integration.configured),
         recentEvents,
         counts: {
-          zapi: integrationsWithRestaurant.filter((integration) => integration.provider === "zapi").length,
-          meta: integrationsWithRestaurant.filter((integration) => integration.provider === "meta_cloud").length,
-          notConfigured: restaurants.length - integrationsWithRestaurant.filter((integration) => integration.configured).length,
+          configured: integrationsWithRestaurant.filter((integration) => integration.configured).length,
+          pending: restaurants.length - integrationsWithRestaurant.filter((integration) => integration.configured).length,
+          connected: integrationsWithRestaurant.filter((integration) => integration.connection_status === "connected").length,
+          error: integrationsWithRestaurant.filter((integration) => integration.connection_status === "error").length,
         },
       };
     },

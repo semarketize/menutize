@@ -51,7 +51,16 @@ const deliverySchema = z.object({
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   change_for: z.string().trim().optional(),
+  payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+}).superRefine((data, ctx) => {
+  if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["payment_other_note"],
+      message: "Descreva como vai pagar (mín. 3 caracteres).",
+    });
+  }
 });
 
 const pickupSchema = z.object({
@@ -60,7 +69,16 @@ const pickupSchema = z.object({
   customer_cpf: cpfField,
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   change_for: z.string().trim().optional(),
+  payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+}).superRefine((data, ctx) => {
+  if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["payment_other_note"],
+      message: "Descreva como vai pagar (mín. 3 caracteres).",
+    });
+  }
 });
 
 const dineInSchema = z.object({

@@ -172,6 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [accessVersion, authInitialized, user, user?.id, user?.user_metadata?.requires_password_setup]);
 
   const signIn = async (email: string, password: string) => {
+    setAccessState("resolving");
+    setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
   };
@@ -186,6 +188,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    setAccessState("resolving");
+    setLoading(true);
     await supabase.auth.signOut();
   };
 

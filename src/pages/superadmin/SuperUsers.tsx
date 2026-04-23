@@ -261,6 +261,9 @@ export default function SuperUsers() {
                       {u.requires_password_setup && (
                         <Badge variant="secondary">primeiro acesso</Badge>
                       )}
+                      {u.provisioning_inconsistent && (
+                        <Badge variant="destructive">acesso inconsistente</Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       {isBanned ? (

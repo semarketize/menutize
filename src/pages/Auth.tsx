@@ -110,8 +110,7 @@ export default function Auth() {
                 {denied && (
                   <div className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
                     {isInvitedAdmin
-                      ? "Sua conta foi criada pelo Super Admin, mas a liberação do painel ainda não terminou. Tente entrar novamente em alguns segundos.
-"
+                      ? "Sua conta foi criada pelo Super Admin, mas a liberação do painel ainda não terminou. Tente entrar novamente em alguns segundos."
                       : "Sua conta está autenticada, mas ainda não possui acesso liberado ao painel."}
                   </div>
                 )}

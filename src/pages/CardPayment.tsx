@@ -11,11 +11,14 @@ import {
   Loader2, ArrowLeft, CreditCard, CheckCircle2, XCircle, ShieldCheck, Clock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 declare global {
   interface Window {
-    MercadoPago?: any;
-    MP_DEVICE_SESSION_ID?: string;
+    Pagarme?: {
+      encryptCard: (payload: Record<string, string>) => Promise<{ card_token: string }>;
+    };
   }
 }
 
@@ -31,12 +34,17 @@ export default function CardPayment() {
   const maxInstallments = Math.min(Math.max(paymentConfig?.card_installments_max ?? 1, 1), 12);
 
   const [publicKey, setPublicKey] = useState<string | null>(null);
-  const [brickReady, setBrickReady] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [resultStatus, setResultStatus] = useState<"approved" | "in_process" | "rejected" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const brickControllerRef = useRef<any>(null);
-  const brickContainerId = "mp-card-brick-container";
+  const [sdkReady, setSdkReady] = useState(false);
+  const [cardNumber, setCardNumber] = useState("");
+  const [holderName, setHolderName] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [cvv, setCvv] = useState("");
+  const [cpf, setCpf] = useState("");
+  const [installments, setInstallments] = useState("1");
+  const scriptRef = useRef<HTMLScriptElement | null>(null);
 
   const { data: order, refetch } = useQuery({
     queryKey: ["card_order", orderId],
@@ -53,11 +61,11 @@ export default function CardPayment() {
     refetchInterval: 5000,
   });
 
-  const lastStatusDetail = (order?.payment_details as any)?.mp_status_detail as string | undefined;
+  const lastStatusDetail = (order?.payment_details as any)?.provider_status_detail as string | undefined;
+  const lastStatusDetailPt = (order?.payment_details as any)?.provider_status_detail_pt as string | undefined;
   const onlineApproved = isPagarmePaymentApproved(paymentConfig);
   const isHighRisk =
-    lastStatusDetail === "cc_rejected_high_risk" ||
-    lastStatusDetail === "rejected_high_risk" ||
+    lastStatusDetail === "antifraud_reproved" ||
     (errorMsg || "").toLowerCase().includes("risco") ||
     (errorMsg || "").toLowerCase().includes("high_risk");
 
@@ -78,7 +86,6 @@ export default function CardPayment() {
     return () => { supabase.removeChannel(channel); };
   }, [orderId, refetch]);
 
-  // Busca a chave pública do checkout
   useEffect(() => {
     if (!order || onlineApproved) return;
     navigate(`/menu/${slugOrId}/pedido/${orderId}`, { replace: true });
@@ -89,7 +96,7 @@ export default function CardPayment() {
     if (!onlineApproved) return () => { active = false; };
     (async () => {
       try {
-        const { data, error } = await supabase.functions.invoke("mercadopago-public-key");
+        const { data, error } = await supabase.functions.invoke("pagarme-public-key");
         if (error) throw error;
         if (!active) return;
         if (!data?.public_key) {
@@ -105,184 +112,108 @@ export default function CardPayment() {
     return () => { active = false; };
   }, [onlineApproved]);
 
-  // Inicializa o Card Brick
   useEffect(() => {
-    if (!onlineApproved || !publicKey || !order || brickReady || resultStatus) return;
-    if (order.payment_status === "paid") return;
+    if (!onlineApproved || !publicKey || sdkReady) return;
 
-    let cancelled = false;
-
-    const init = async () => {
-      // Aguarda o SDK carregar
-      const waitForSDK = () => new Promise<void>((resolve, reject) => {
-        const start = Date.now();
-        const tick = () => {
-          if (window.MercadoPago) return resolve();
-          if (Date.now() - start > 10000) return reject(new Error("SDK não carregou"));
-          setTimeout(tick, 100);
-        };
-        tick();
-      });
-
-      try {
-        await waitForSDK();
-        if (cancelled) return;
-
-        const mp = new window.MercadoPago(publicKey, { locale: "pt-BR" });
-        const bricksBuilder = mp.bricks();
-
-        // Limpa container caso re-inicializando
-        const container = document.getElementById(brickContainerId);
-        if (container) container.innerHTML = "";
-
-        const totalAmount = Number(order.total_amount);
-
-        // Pré-preenche e-mail derivado do telefone para o cliente não digitar
-        const phoneDigits = (order.customer_phone || "").replace(/\D/g, "");
-        const prefilledEmail = phoneDigits
-          ? `cliente${phoneDigits}@checkout.pedido.app`
-          : `pedido${order.order_number}@checkout.pedido.app`;
-
-        const controller = await bricksBuilder.create("cardPayment", brickContainerId, {
-          initialization: {
-            amount: totalAmount,
-            payer: {
-              email: prefilledEmail,
-            },
-          },
-          customization: {
-            visual: {
-              style: {
-                theme: "default",
-                customVariables: {
-                  baseColor: primaryColor,
-                  formBackgroundColor: "#ffffff",
-                  baseColorFirstVariant: primaryColor,
-                  baseColorSecondVariant: primaryColor,
-                  formPadding: "16px",
-                  inputBorderRadius: "8px",
-                  buttonBorderRadius: "8px",
-                  fontSizeMedium: "14px",
-                },
-              },
-              hideFormTitle: true,
-              hidePaymentButton: false,
-              texts: {
-                formTitle: "Dados do cartão",
-                cardholderName: { label: "Nome no cartão", placeholder: "Como está no cartão" },
-                cardholderIdentification: { label: "CPF do titular" },
-                installmentsSectionTitle: { simple: "Parcelas" },
-                paymentMethods: { selectPaymentMethod: "Selecione o cartão" },
-                formSubmit: "Pagar agora",
-              },
-            },
-            paymentMethods: {
-              minInstallments: 1,
-              maxInstallments,
-            },
-          },
-          callbacks: {
-            onReady: () => {
-              if (!cancelled) setBrickReady(true);
-            },
-            onSubmit: async (cardFormData: any) => {
-              setProcessing(true);
-              setErrorMsg(null);
-              try {
-                // Aguarda até 3s o MP_DEVICE_SESSION_ID popular (security.js).
-                // Esse fingerprint é o fator que MAIS reduz cc_rejected_high_risk
-                // e também conta pontos na medição de qualidade do MP.
-                let deviceId = window.MP_DEVICE_SESSION_ID || null;
-                if (!deviceId) {
-                  const waitStart = Date.now();
-                  while (!window.MP_DEVICE_SESSION_ID && Date.now() - waitStart < 3000) {
-                    await new Promise((r) => setTimeout(r, 100));
-                  }
-                  deviceId = window.MP_DEVICE_SESSION_ID || null;
-                  if (!deviceId) {
-                    console.warn("[CardPayment] MP_DEVICE_SESSION_ID não populado em 3s — pagamento sem device_id");
-                  }
-                }
-
-                const { data: payData, error: payErr } = await supabase.functions.invoke(
-                  "mercadopago-create-card-token-payment",
-                  {
-                    body: {
-                      order_id: orderId,
-                      token: cardFormData.token,
-                      payment_method_id: cardFormData.payment_method_id,
-                      installments: cardFormData.installments,
-                      issuer_id: cardFormData.issuer_id,
-                      customer_name:
-                        cardFormData.cardholderName ||
-                        cardFormData?.payer?.name ||
-                        order.customer_name ||
-                        "Cliente",
-                      customer_email: cardFormData?.payer?.email,
-                      customer_cpf:
-                        cardFormData?.payer?.identification?.number ||
-                        order.customer_cpf ||
-                        undefined,
-                      device_id: deviceId,
-                    },
-                  }
-                );
-
-                if (payErr || !payData?.success) {
-                  let msg = payData?.error;
-                  if (!msg && payErr) {
-                    try {
-                      const ctxBody = await (payErr as any)?.context?.json?.();
-                      msg = ctxBody?.error;
-                    } catch { /* ignore */ }
-                  }
-                  setErrorMsg(msg || "Não foi possível processar o pagamento.");
-                  setProcessing(false);
-                  toast.error("Pagamento recusado", { description: msg });
-                  return Promise.reject(new Error(msg || "rejected"));
-                }
-
-                const status = payData.mp_status as string;
-                if (status === "approved") {
-                  setResultStatus("approved");
-                  setTimeout(() => navigate(`/menu/${slugOrId}/pedido/${orderId}`), 1500);
-                } else if (status === "in_process" || status === "pending" || status === "authorized") {
-                  setResultStatus("in_process");
-                  setTimeout(() => navigate(`/menu/${slugOrId}/pedido/${orderId}`), 2500);
-                } else {
-                  setResultStatus("rejected");
-                  setErrorMsg(payData.mp_status_detail || "Pagamento recusado pela operadora.");
-                }
-                setProcessing(false);
-                return Promise.resolve();
-              } catch (e: any) {
-                setProcessing(false);
-                setErrorMsg(e?.message || "Erro inesperado.");
-                return Promise.reject(e);
-              }
-            },
-            onError: (err: any) => {
-              console.error("[CardBrick error]", err);
-            },
-          },
-        });
-
-        brickControllerRef.current = controller;
-      } catch (e: any) {
-        if (!cancelled) setErrorMsg(e?.message || "Falha ao iniciar pagamento.");
-      }
-    };
-
-    init();
+    const script = document.createElement("script");
+    script.src = "https://assets.pagar.me/pagarme-js/pagarme.min.js";
+    script.async = true;
+    script.onload = () => setSdkReady(true);
+    script.onerror = () => setErrorMsg("Falha ao carregar o checkout seguro.");
+    document.body.appendChild(script);
+    scriptRef.current = script;
 
     return () => {
-      cancelled = true;
-      try {
-        brickControllerRef.current?.unmount?.();
-      } catch { /* ignore */ }
+      if (scriptRef.current) {
+        document.body.removeChild(scriptRef.current);
+        scriptRef.current = null;
+      }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maxInstallments, onlineApproved, publicKey, order?.id, primaryColor]);
+  }, [onlineApproved, publicKey, sdkReady]);
+
+  useEffect(() => {
+    setHolderName(order?.customer_name || "");
+    setCpf(order?.customer_cpf || "");
+  }, [order?.customer_name, order?.customer_cpf]);
+
+  useEffect(() => {
+    if (order?.payment_status === "paid") {
+      const t = setTimeout(() => navigate(`/menu/${slugOrId}/pedido/${orderId}`), 1500);
+      return () => clearTimeout(t);
+    }
+  }, [navigate, order?.payment_status, orderId, slugOrId]);
+
+  const formatCardNumber = (value: string) => value.replace(/\D/g, "").slice(0, 16).replace(/(\d{4})(?=\d)/g, "$1 ");
+  const formatExpiry = (value: string) => value.replace(/\D/g, "").slice(0, 4).replace(/(\d{2})(\d{0,2})/, (_, mm, yy) => yy ? `${mm}/${yy}` : mm);
+  const formatCpf = (value: string) => value.replace(/\D/g, "").slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+
+  const handlePay = async () => {
+    if (!window.Pagarme || !publicKey || !order) {
+      setErrorMsg("Checkout de cartão indisponível no momento.");
+      return;
+    }
+
+    const digits = cardNumber.replace(/\D/g, "");
+    const expiryDigits = expiry.replace(/\D/g, "");
+    const cpfDigits = cpf.replace(/\D/g, "");
+    const [expMonth, expYear] = [expiryDigits.slice(0, 2), expiryDigits.slice(2, 4)];
+
+    if (digits.length < 13 || expiryDigits.length !== 4 || cvv.replace(/\D/g, "").length < 3 || !holderName.trim() || cpfDigits.length !== 11) {
+      setErrorMsg("Preencha os dados do cartão corretamente.");
+      return;
+    }
+
+    setProcessing(true);
+    setErrorMsg(null);
+
+    try {
+      const tokenized = await window.Pagarme.encryptCard({
+        publicKey,
+        holder_name: holderName.trim(),
+        number: digits,
+        exp_month: expMonth,
+        exp_year: `20${expYear}`,
+        cvv: cvv.replace(/\D/g, ""),
+      } as Record<string, string>);
+
+      const { data, error } = await supabase.functions.invoke("pagarme-create-card-token-payment", {
+        body: {
+          order_id: orderId,
+          card_token: tokenized.card_token,
+          installments: Number(installments),
+          holder_name: holderName.trim(),
+          holder_document: cpfDigits,
+        },
+      });
+
+      if (error || !data?.success) {
+        throw new Error(data?.error || "Não foi possível processar o pagamento.");
+      }
+
+      if (data.payment_status === "paid") {
+        setResultStatus("approved");
+        toast.success("Pagamento aprovado");
+        setTimeout(() => navigate(`/menu/${slugOrId}/pedido/${orderId}`), 1500);
+        return;
+      }
+
+      if (data.payment_status === "awaiting_payment") {
+        setResultStatus("in_process");
+        setTimeout(() => navigate(`/menu/${slugOrId}/pedido/${orderId}`), 2500);
+        return;
+      }
+
+      setResultStatus("rejected");
+      setErrorMsg(data.provider_status_detail_pt || data.provider_status_detail || "Pagamento recusado pela operadora.");
+      toast.error("Pagamento recusado", { description: data.provider_status_detail_pt || data.provider_status_detail });
+    } catch (e: any) {
+      setResultStatus("rejected");
+      setErrorMsg(e?.message || "Erro inesperado.");
+    } finally {
+      setProcessing(false);
+      refetch();
+    }
+  };
 
   if (!order) {
     return (
@@ -412,7 +343,7 @@ export default function CardPayment() {
                 </Card>
               )}
 
-              {errorMsg && !brickReady && (
+              {errorMsg && !sdkReady && (
                 <Card className="p-6 text-center space-y-3 border-destructive/30">
                   <XCircle className="h-10 w-10 text-destructive mx-auto" />
                   <p className="text-sm text-destructive">{errorMsg}</p>
@@ -422,13 +353,59 @@ export default function CardPayment() {
                 </Card>
               )}
 
-              {/* Container do Brick (renderizado pelo MP SDK) */}
-              <Card className={`p-2 ${publicKey ? "block" : "hidden"}`}>
-                <div id={brickContainerId} />
-                {!brickReady && publicKey && (
+              <Card className={`p-4 space-y-4 ${publicKey ? "block" : "hidden"}`}>
+                {!sdkReady ? (
                   <div className="py-12 text-center">
                     <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
                   </div>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="holderName">Nome no cartão</Label>
+                      <Input id="holderName" value={holderName} onChange={(e) => setHolderName(e.target.value)} placeholder="Como está no cartão" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="cardNumber">Número do cartão</Label>
+                      <Input id="cardNumber" inputMode="numeric" value={cardNumber} onChange={(e) => setCardNumber(formatCardNumber(e.target.value))} placeholder="0000 0000 0000 0000" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label htmlFor="expiry">Validade</Label>
+                        <Input id="expiry" inputMode="numeric" value={expiry} onChange={(e) => setExpiry(formatExpiry(e.target.value))} placeholder="MM/AA" />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="cvv">CVV</Label>
+                        <Input id="cvv" inputMode="numeric" value={cvv} onChange={(e) => setCvv(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="123" />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label htmlFor="cpf">CPF do titular</Label>
+                        <Input id="cpf" inputMode="numeric" value={cpf} onChange={(e) => setCpf(formatCpf(e.target.value))} placeholder="000.000.000-00" />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="installments">Parcelas</Label>
+                        <select
+                          id="installments"
+                          value={installments}
+                          onChange={(e) => setInstallments(e.target.value)}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+                        >
+                          {Array.from({ length: maxInstallments }, (_, index) => index + 1).map((value) => (
+                            <option key={value} value={String(value)}>{value}x</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {errorMsg && (
+                      <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                        {errorMsg}
+                      </div>
+                    )}
+                    <Button onClick={handlePay} className="w-full" disabled={processing}>
+                      {processing ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processando...</> : "Pagar agora"}
+                    </Button>
+                  </>
                 )}
               </Card>
 
@@ -439,7 +416,7 @@ export default function CardPayment() {
                 </div>
               )}
 
-              {brickReady && (
+              {sdkReady && (
                 <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
                   <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
                   Seus dados são processados com segurança no ambiente de pagamento do restaurante

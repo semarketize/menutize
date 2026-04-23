@@ -1,109 +1,102 @@
 
-Objetivo: remover o bloqueio artificial do upload no onboarding e fazer logo/banner funcionarem antes do restaurante existir no banco, sem exigir refresh nem criação prévia manual do restaurante.
+Objetivo: corrigir de vez o upload de imagens no onboarding e em todo o painel administrativo, removendo o bloqueio de RLS para donos de restaurante sem abrir acesso indevido ao bucket.
 
-1. Corrigir a causa raiz do erro
-- O erro vem de `src/components/ImageUpload.tsx`.
-- Hoje o componente sempre chama `useRestaurant()` e exige `restaurant.id` para montar o caminho do arquivo no storage.
-- Isso funciona no painel normal, mas falha no onboarding:
-  - na etapa 2 o restaurante ainda não foi salvo
-  - portanto `restaurant` é `null`
-  - o componente bloqueia o upload com “Não foi possível identificar seu restaurante”
-- O problema não é o upload em si; é a dependência errada de um restaurante já existente.
+1. Corrigir a causa real do erro de upload
+- O erro atual não é mais “restaurante não encontrado”.
+- Agora o problema real é: o upload para `restaurant-assets` está batendo em RLS no `storage.objects`.
+- O log mostra tentativa em `temp/{auth.uid()}/logos/...` e resposta `new row violates row-level security policy`.
+- Como o componente usa `.upload(..., { upsert: true })`, o fluxo de upload exige permissões compatíveis com overwrite, não só insert.
+- Além disso, as políticas atuais foram recriadas várias vezes e ficaram fragmentadas, o que aumenta a chance de conflito.
 
-2. Separar o conceito de “destino do arquivo” do hook `useRestaurant`
-- Refatorar `ImageUpload` para não depender obrigatoriamente de `useRestaurant()`.
-- O componente deve aceitar uma forma explícita de definir o prefixo/path do arquivo, por exemplo:
-  - `pathPrefix`
-  - ou `entityId`
-  - ou `buildPath(file)`
-- Regra:
-  - se o componente receber um destino explícito, usa esse destino
-  - se não receber, aí sim pode cair no comportamento atual para telas já existentes
-- Isso evita que o componente quebre em fluxos onde o restaurante ainda não existe.
+2. Reorganizar a estratégia de permissões do bucket
+- Consolidar as policies do bucket `restaurant-assets` em um conjunto único e previsível para:
+  - `SELECT`
+  - `INSERT`
+  - `UPDATE`
+  - `DELETE`
+- Todas devem usar a mesma função central de autorização baseada no caminho do arquivo.
+- Regra de acesso:
+  - `temp/{auth.uid()}/...` para onboarding
+  - `users/{auth.uid()}/...` para avatar/perfil
+  - `{restaurant_id}/...` para assets do restaurante já criado
+- Isso garante que o dono do restaurante possa subir imagens onde precisa, sem liberar acesso a arquivos de terceiros.
 
-3. Adaptar o onboarding para fluxo em duas fases
-- Revisar `src/components/admin/Onboarding.tsx`.
-- O onboarding precisa suportar uploads antes da criação do restaurante.
-- Estrutura recomendada:
-  - na etapa 2, salvar os arquivos em um prefixo temporário por usuário, por exemplo `temp/{auth.uid()}/logos/...` e `temp/{auth.uid()}/banners/...`
-  - armazenar as URLs retornadas no estado local do formulário (`logo_url`, `banner_url`)
-  - na finalização do onboarding, criar o restaurante já com essas URLs
-- Assim o usuário consegue subir as imagens normalmente sem depender de um `restaurant.id` ainda inexistente.
+3. Ajustar a função de autorização para storage
+- Revisar `public.can_manage_restaurant_asset_for_user` e `public.can_manage_restaurant_asset` para confirmar que:
+  - o path é validado corretamente
+  - os segmentos aceitos batem com os paths reais enviados pelo frontend
+  - o caso `temp/{auth.uid()}` funciona antes de existir restaurante
+  - o caso `users/{auth.uid()}` funciona para avatar
+  - o caso `{restaurant_id}` funciona para logo/banner/produtos/categorias/banners do painel
+- Se necessário, endurecer a função para rejeitar caminhos inválidos e aceitar apenas prefixes padronizados.
 
-4. Manter compatibilidade com o restante do admin
-- Telas como `src/pages/admin/Restaurant.tsx`, `Profile.tsx`, `ProductDialog.tsx`, `CategoryDialog.tsx`, `MenuBannerDialog.tsx` já usam `ImageUpload`.
-- Essas telas não devem quebrar.
-- O componente deve continuar funcionando no modo atual quando já existe entidade persistida.
-- Para `Restaurant.tsx`, ele pode continuar usando o restaurante atual.
-- Para onboarding, ele passa a usar prefixo temporário explícito.
+4. Corrigir o contrato de upload no frontend
+- Revisar `src/components/ImageUpload.tsx` para remover a dependência desnecessária de overwrite sempre ativo.
+- Ajustar a lógica de upload para:
+  - usar `upsert: false` por padrão em novos uploads, ou
+  - expor isso como prop configurável quando overwrite for realmente necessário
+- Isso reduz a exigência de permissões desnecessárias e evita falhas artificiais no primeiro upload.
+- Também revisar se o componente precisa de tratamento melhor para erro de RLS, com mensagem clara e não genérica.
 
-5. Corrigir o caso do avatar/perfil
-- `src/pages/admin/Profile.tsx` também usa `ImageUpload`, mas avatar não pertence ao restaurante.
-- Hoje isso indica outro acoplamento incorreto: avatar pessoal não deveria depender do `restaurant.id`.
-- Aproveitar a refatoração para esse caso também:
-  - avatar deve subir para um prefixo de usuário, por exemplo `users/{auth.uid()}/avatars/...`
-- Isso elimina outra fonte potencial de erro silencioso.
+5. Validar todos os destinos de upload do painel
+- Revisar todos os usos de `ImageUpload` para garantir que cada tela envie o prefixo correto:
+  - `src/components/admin/Onboarding.tsx` -> `temp/{auth.uid()}`
+  - `src/pages/admin/Profile.tsx` -> `users/{auth.uid()}`
+  - `src/pages/admin/Restaurant.tsx` -> restaurante atual
+  - `src/components/admin/ProductDialog.tsx` -> restaurante atual
+  - `src/components/admin/CategoryDialog.tsx` -> restaurante atual
+  - `src/components/admin/MenuBannerDialog.tsx` -> restaurante atual
+- O objetivo é evitar qualquer campo do admin tentando salvar em caminho incompatível com a policy.
 
-6. Rever a política de storage para suportar o novo fluxo
-- As políticas atuais do bucket `restaurant-assets` foram endurecidas para aceitar caminhos cujo primeiro segmento seja um `restaurant_id` pertencente ao usuário.
-- Isso é incompatível com onboarding sem restaurante criado.
-- Será necessário ajustar as regras do bucket para permitir também caminhos temporários controlados, por exemplo:
-  - `temp/{auth.uid()}/...`
-  - e caminhos pessoais como `users/{auth.uid()}/...`
-- Mantendo segurança:
-  - usuário autenticado só pode inserir/atualizar/deletar arquivos cujo segundo segmento seja o próprio `auth.uid()`
-  - e continua podendo operar em `restaurant_id` que pertença a ele
-- Isso precisa ser feito por migration, preservando o isolamento multi-tenant.
+6. Restaurar leitura compatível com uploads com overwrite
+- Adicionar policy de `SELECT` em `storage.objects` para usuários autenticados somente sobre os próprios paths autorizados.
+- Isso é importante porque uploads com overwrite e certas verificações internas do storage podem exigir leitura do objeto.
+- A policy não deve reabrir listagem global do bucket; deve continuar restrita ao mesmo critério path-based da função central.
 
-7. Garantir segurança e não abrir acesso amplo
-- A mudança não deve tornar o bucket “livre”.
-- Regras seguras:
-  - leitura pública continua apenas para exibição de assets
-  - escrita só para autenticados
-  - escrita restrita a:
-    - `restaurants/{restaurant_id pertencente ao auth.uid()}`
-    - `temp/{auth.uid()}`
-    - `users/{auth.uid()}`
-- Se o bucket atual continuar sendo usado, a policy deve validar o caminho com precisão.
-- Alternativamente, pode-se padronizar melhor os prefixes sem mudar bucket, mas sem afrouxar RLS.
+7. Padronizar as migrations de storage
+- Criar uma nova migration limpa que:
+  - remova policies antigas e duplicadas do bucket
+  - recrie apenas as policies finais corretas
+  - preserve o bucket público para exibição por URL pública
+  - mantenha toda a lógica de autorização no schema `public`, não no `storage`
+- Isso evita depender de migrações anteriores parcialmente conflitantes.
 
-8. Melhorar a UX do onboarding
-- Na etapa 2, o upload deve funcionar imediatamente, sem toast de erro técnico.
-- Se houver falha real de upload:
-  - exibir mensagem de erro do upload
-  - não mandar “recarregue a página” quando o problema não for carregamento do restaurante
-- Também vale desabilitar apenas durante upload real, não por ausência de restaurante.
+8. Revisar mensagens de erro da UI
+- Em `ImageUpload.tsx`, trocar mensagens vagas por mensagens funcionais:
+  - erro de sessão
+  - erro de permissão de upload
+  - erro real do arquivo
+- No onboarding, não deve mais aparecer nada relacionado a “recarregue a página para identificar restaurante” nesse cenário.
 
-9. Revisar o warning de refs no console
-- Há warnings de `Function components cannot be given refs` envolvendo `Onboarding` e `ImageUpload`.
-- Isso sugere incompatibilidade com wrappers usados por Radix/Shadcn/form controls.
-- Revisar `ImageUpload` para garantir que:
-  - ele não esteja recebendo `ref` implicitamente por `asChild`/Slot/Form wrappers sem suporte
-  - se necessário, converter `ImageUpload` para `forwardRef`
-- Esse warning não parece ser a causa principal do bloqueio do upload, mas deve ser corrigido para evitar comportamento estranho na UI.
+9. Validar o fluxo completo depois da correção
+- Testes obrigatórios:
+  - onboarding etapa 2: upload de logo
+  - onboarding etapa 2: upload de banner
+  - perfil: upload de avatar
+  - restaurante: upload de logo e banner
+  - categoria: upload de imagem
+  - produto: upload de imagem
+  - banner promocional: upload de imagem
+- Validar tanto primeiro upload quanto substituição de imagem já existente.
 
-10. Validar o fluxo completo após a refatoração
-- Cenários a testar:
-  - admin novo entra no onboarding
-  - vai para etapa 2 sem restaurante criado
-  - consegue enviar logo
-  - consegue enviar banner
-  - finaliza onboarding
-  - restaurante é criado com `logo_url` e `banner_url`
-  - ao voltar em `/admin/restaurant`, as imagens continuam visíveis
-  - avatar em `/admin/profile` continua funcionando
-  - uploads de produtos/categorias continuam funcionando
-- Também validar refresh durante onboarding para garantir que não apareça a mensagem errada.
-
-11. Arquivos principais para ajustar
+10. Arquivos principais para revisar
 - `src/components/ImageUpload.tsx`
 - `src/components/admin/Onboarding.tsx`
 - `src/pages/admin/Profile.tsx`
-- `src/pages/admin/Restaurant.tsx` (apenas para manter compatibilidade, se necessário)
-- migration nova em `supabase/migrations/` para ajustar policies do bucket `restaurant-assets`
+- `src/pages/admin/Restaurant.tsx`
+- `src/components/admin/ProductDialog.tsx`
+- `src/components/admin/CategoryDialog.tsx`
+- `src/components/admin/MenuBannerDialog.tsx`
+- nova migration em `supabase/migrations/`
+
+Detalhes técnicos
+- O indício mais forte da falha atual é o uso de `.upload(..., { upsert: true })` junto com ausência de policy de leitura restrita para os próprios objetos.
+- A documentação do storage exige permissões adicionais para overwrite/upsert.
+- As policies atuais também passaram por várias recriações, então a correção precisa ser consolidada, não incremental/confusa.
+- A regra final deve continuar multi-tenant: cada usuário autenticado só manipula arquivos do próprio onboarding, do próprio perfil e do próprio restaurante.
 
 Resultado esperado
-- O upload de logo e banner no onboarding passa a funcionar normalmente já na etapa 2.
-- O sistema deixa de exigir um restaurante previamente criado para enviar imagens.
-- O erro “Não foi possível identificar seu restaurante” deixa de aparecer nesse fluxo.
-- O componente de upload fica corretamente desacoplado e reutilizável para onboarding, perfil e painel admin.
+- O dono do restaurante conseguirá subir imagens em todo o painel administrativo.
+- O onboarding permitirá upload de logo e banner sem erro de RLS.
+- Avatar, produtos, categorias, banners e imagens do restaurante funcionarão com a mesma regra consistente.
+- O bucket continuará seguro, sem expor gravação entre restaurantes diferentes.

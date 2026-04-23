@@ -8,6 +8,7 @@ import { ShieldCheck } from "lucide-react";
 
 export interface Step2Values {
   identity_doc_url: string | null;
+  identity_doc_back_url: string | null;
   address_proof_url: string | null;
   selfie_url: string | null;
   social_contract_url?: string | null;
@@ -23,18 +24,26 @@ interface Props {
 
 export function Step2Documents({ legalType, restaurantId, defaultValues, onBack, onNext }: Props) {
   const [identity, setIdentity] = useState<string | null>(defaultValues?.identity_doc_url ?? null);
+  const [identityBack, setIdentityBack] = useState<string | null>(defaultValues?.identity_doc_back_url ?? null);
   const [addressProof, setAddressProof] = useState<string | null>(defaultValues?.address_proof_url ?? null);
   const [selfie, setSelfie] = useState<string | null>(defaultValues?.selfie_url ?? null);
   const [socialContract, setSocialContract] = useState<string | null>(defaultValues?.social_contract_url ?? null);
   const [error, setError] = useState<string | null>(null);
 
   const submit = () => {
-    if (!identity) return setError("Envie o documento do titular.");
+    if (!identity) return setError("Envie a frente do documento do titular.");
+    if (!identityBack) return setError("Envie o verso do documento do titular.");
     if (!addressProof) return setError("Envie o comprovante de endereço.");
     if (!selfie) return setError("Envie a selfie com o documento.");
     if (legalType === "pj" && !socialContract) return setError("Envie o contrato social.");
     setError(null);
-    onNext({ identity_doc_url: identity, address_proof_url: addressProof, selfie_url: selfie, social_contract_url: socialContract });
+    onNext({
+      identity_doc_url: identity,
+      identity_doc_back_url: identityBack,
+      address_proof_url: addressProof,
+      selfie_url: selfie,
+      social_contract_url: socialContract,
+    });
   };
 
   const folder = "payment-docs";
@@ -51,14 +60,29 @@ export function Step2Documents({ legalType, restaurantId, defaultValues, onBack,
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardContent className="space-y-2 pt-5">
-            <Label className="text-sm font-medium">{legalType === "pf" ? "RG ou CNH (frente e verso)" : "Documento do sócio responsável"}</Label>
+            <Label className="text-sm font-medium">{legalType === "pf" ? "RG ou CNH — Frente" : "Documento do sócio (frente)"}</Label>
             <ImageUpload
               value={identity}
               onChange={setIdentity}
               folder={folder}
               pathPrefix={restaurantId}
               aspectRatio="4/3"
-              label="Enviar documento"
+              label="Enviar frente"
+              hint="JPG/PNG até 1MB"
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="space-y-2 pt-5">
+            <Label className="text-sm font-medium">{legalType === "pf" ? "RG ou CNH — Verso" : "Documento do sócio (verso)"}</Label>
+            <ImageUpload
+              value={identityBack}
+              onChange={setIdentityBack}
+              folder={folder}
+              pathPrefix={restaurantId}
+              aspectRatio="4/3"
+              label="Enviar verso"
               hint="JPG/PNG até 1MB"
             />
           </CardContent>

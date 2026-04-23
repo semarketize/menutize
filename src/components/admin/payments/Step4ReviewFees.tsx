@@ -50,7 +50,8 @@ export function Step4ReviewFees({ step1, step2, step3, platformPct, platformFixe
           <div className="border-t pt-3 grid gap-2 md:grid-cols-2">
             <Field label="Documentos enviados">
               {[
-                step2.identity_doc_url && "Documento do titular",
+                step2.identity_doc_url && "Documento (frente)",
+                step2.identity_doc_back_url && "Documento (verso)",
                 step2.address_proof_url && "Comprovante de endereço",
                 step2.selfie_url && "Selfie",
                 step2.social_contract_url && "Contrato social",

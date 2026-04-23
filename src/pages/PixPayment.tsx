@@ -247,7 +247,14 @@ export default function PixPayment() {
               <div>
                 <h2 className="text-xl font-bold text-destructive">Tempo expirado</h2>
                 <p className="text-sm text-muted-foreground mt-1">O QR Code não está mais válido. Refaça o pedido.</p>
+                {expirationDateLabel && (
+                  <p className="text-xs text-muted-foreground mt-2">Último vencimento: {expirationDateLabel}</p>
+                )}
               </div>
+              <Button onClick={handleRegeneratePix} className="w-full gap-2" disabled={regenerating} size="lg">
+                {regenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
+                Gerar novo QR Code PIX
+              </Button>
               <Button onClick={backToMenu} variant="outline" className="w-full">
                 Voltar ao cardápio
               </Button>
@@ -276,6 +283,9 @@ export default function PixPayment() {
                 <div>
                   <p className="text-xs text-muted-foreground">Valor a pagar</p>
                   <p className="text-2xl font-bold" style={{ color: primaryColor }}>{fmt(Number(order.total_amount))}</p>
+                  {expirationDateLabel && (
+                    <p className="mt-1 text-xs text-muted-foreground">Válido até {expirationDateLabel}</p>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground justify-end">

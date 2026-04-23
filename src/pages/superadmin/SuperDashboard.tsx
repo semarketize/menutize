@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { BarChart3, CalendarIcon, DollarSign, ShoppingBag, Store, TrendingUp } from "lucide-react";
+import { BarChart3, CalendarIcon, Download, FileText, DollarSign, ShoppingBag, Store, TrendingUp } from "lucide-react";
 import { SuperDashboardPeriodFilter, SuperDashboardPeriodPreset, useSuperDashboard } from "@/hooks/useSuperAdmin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SuperAdminEmptyState, SuperAdminMetricCard, SuperAdminStatusBadge, SuperAdminSurface } from "@/components/superadmin/SuperAdminPrimitives";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { exportSuperDashboardCSV, exportSuperDashboardPDF } from "@/lib/export-super-dashboard";
+import { toast } from "sonner";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -53,6 +55,8 @@ export default function SuperDashboard() {
     activeRestaurants,
     ordersPeriod,
     revenuePeriod,
+    previousPeriodOrders,
+    previousPeriodRevenue,
     averageTicket,
     growthRate,
     chartData,
@@ -85,6 +89,24 @@ export default function SuperDashboard() {
     ? `${format(customStartDate, "dd/MM/yyyy", { locale: ptBR })} até ${format(customEndDate, "dd/MM/yyyy", { locale: ptBR })}`
     : "Definir intervalo";
 
+  const exportDisabled = !customPeriodReady || isLoading;
+
+  const exportPayload = {
+    periodLabel: summaryLabel,
+    comparisonLabel,
+    currentLabel,
+    previousLabel,
+    totalRestaurants,
+    activeRestaurants,
+    ordersPeriod,
+    revenuePeriod,
+    previousPeriodOrders,
+    previousPeriodRevenue,
+    averageTicket,
+    growthRate,
+    chartData,
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -100,7 +122,34 @@ export default function SuperDashboard() {
           title="Dashboard Executivo"
           description="Acompanhe a performance da rede com KPIs de operação, receita e crescimento em uma visão única."
           icon={<BarChart3 className="h-5 w-5 text-primary" />}
-        />
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={exportDisabled}
+              onClick={() => {
+                exportSuperDashboardCSV(exportPayload);
+                toast.success("CSV do dashboard exportado.");
+              }}
+            >
+              <Download className="h-4 w-4" />
+              CSV
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={exportDisabled}
+              onClick={() => {
+                exportSuperDashboardPDF(exportPayload);
+                toast.success("PDF do dashboard exportado.");
+              }}
+            >
+              <FileText className="h-4 w-4" />
+              PDF
+            </Button>
+          </div>
+        </PageHeader>
 
         <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">

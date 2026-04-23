@@ -1,120 +1,143 @@
 
-Objetivo: deixar a informação de webhook explícita e operacional no painel Super Admin de WhatsApp API, para que fique claro se o webhook é único/global ou se cada instância/número precisa de um webhook próprio, além de permitir copiar, gerar e validar esse endereço por restaurante.
+Objetivo: corrigir a sincronização do status do WhatsApp quando a sessão for desconectada diretamente na Z-API, para que o painel admin e superadmin deixem de exibir “conectado” indevidamente e passem a mostrar um estado coerente como “pronto para QR” ou “QR pendente”, sem ficar presos em cache/stale state.
 
-1. Tornar o modelo de webhook explícito na interface
-- Adicionar uma seção de arquitetura no detalhe da unidade com resposta objetiva:
-  - “Webhook único da plataforma” quando o endpoint for compartilhado.
-  - “Webhook por instância” quando houver URL distinta por restaurante/instância.
-- Exibir um texto curto explicando a regra atual do sistema:
-  - o endpoint receptor é central
-  - o roteamento da unidade acontece pelo `provider_instance_id`
-  - o que muda por restaurante é a instância, não necessariamente a URL do endpoint
-- Remover a ambiguidade atual do texto “webhook resolvido por instância” e substituir por uma explicação mais direta.
+1. Fortalecer a leitura do status real vindo da Z-API
+- Ajustar `supabase/functions/whatsapp-connection-status/index.ts` para tratar a desconexão remota como um estado operacional válido, não como erro fatal.
+- Regra desejada:
+  - se não há credenciais: `not_configured`
+  - se há credenciais e `connected = true`: `connected`
+  - se há credenciais e `connected = false`:
+    - `pending_qr` quando o QR já puder ser regenerado/obtido
+    - `ready_for_qr` quando a unidade está provisionada, mas ainda precisa solicitar/renovar QR
+    - `awaiting_sync` apenas quando houver sinal real de leitura/sincronização
+- Ao detectar desconexão remota, limpar qualquer resquício inconsistente de sessão anterior:
+  - `connected_phone`
+  - `display_phone_number`
+  - `connected_at` quando fizer sentido no payload de status atual
+  - QR expirado ou dados obsoletos que façam parecer sessão ativa
 
-2. Trazer o webhook canônico para a tela do Super Admin
-- Integrar a página `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` com a edge function `whatsapp-config`, que já retorna `webhook_url`.
-- Carregar esse valor no painel superadministrativo para mostrar:
-  - webhook padrão da plataforma
-  - passos de configuração
-  - dica operacional sobre quando usar esse mesmo webhook em múltiplas instâncias
-- Não depender apenas de `resolvedIntegration?.webhook_url`, porque isso mostra só o que foi salvo no registro da unidade e não esclarece qual URL deve ser usada.
+2. Evitar que “falha ao buscar QR” mascare uma desconexão válida
+- Hoje a função de status tenta consultar `/qr-code/image` quando não está conectado; se isso falhar, o fluxo cai em `error`.
+- Ajustar esse comportamento para não transformar toda desconexão em erro técnico.
+- Nova lógica:
+  - primeiro confirmar estado base via `/status`
+  - se o número não está conectado, esse fato já deve derrubar imediatamente o estado “connected”
+  - a busca do QR deve ser complementar; se falhar, a UI continua mostrando “pronto para gerar QR” ou “desconectado / pronto”, com aviso secundário sobre QR indisponível no momento
+- Isso evita que o React Query preserve o último estado “connected” só porque a função falhou depois.
 
-3. Reorganizar a seção “Webhook e diagnóstico”
-- Transformar essa área em um bloco mais didático com 3 camadas:
-  - Resumo: modelo do webhook (global ou por instância)
-  - URL operacional: endpoint que deve ser cadastrado/copiado
-  - Estado da unidade: webhook salvo no registro daquela integração
-- Mostrar lado a lado:
-  - “Webhook recomendado”
-  - “Webhook salvo nesta unidade”
-  - “Provider Instance ID”
-  - “Status da configuração”
-- Se ambos forem iguais, exibir badge como “Usando webhook padrão”.
-- Se estiver vazio ou divergente, exibir badge como “Precisa revisar” ou “Webhook não salvo”.
+3. Padronizar o significado dos estados entre backend e frontend
+- Hoje existem estados como `not_configured`, `pending_qr`, `awaiting_sync`, `connected`, `error`, e no superadmin também `ready_for_qr`.
+- Consolidar a interpretação em todos os pontos:
+  - `src/hooks/useWhatsAppIntegration.ts`
+  - `src/hooks/useSuperAdmin.ts`
+  - `src/pages/admin/WhatsAppApi.tsx`
+  - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
+- Regra funcional desejada:
+  - desconectou diretamente no provedor mas a instância ainda existe = nunca continuar como “connected”
+  - deve cair em estado “instância pronta / pronta para QR” ou “QR pendente”, dependendo do que a API devolver no momento
+- Se necessário, fazer `whatsapp-connection-status` retornar explicitamente um campo como:
+  - `session_state: "connected" | "disconnected_but_provisioned" | "qr_pending" | "awaiting_sync" | "not_configured" | "error"`
+para simplificar a UI.
 
-4. Adicionar ações práticas de operação
-- Incluir botões no painel do superadmin:
-  - Copiar webhook
-  - Usar webhook padrão nesta unidade
-  - Reaplicar webhook ao salvar credenciais
-- Se o modelo continuar sendo webhook único, o botão principal deve simplesmente copiar/reaplicar a URL padrão.
-- Se no futuro houver necessidade real de webhook distinto por restaurante, a UI já fica preparada para alternar esse comportamento sem redesenho grande.
+4. Eliminar stale state no admin quando a query de status falhar
+- Em `src/hooks/useWhatsAppIntegration.ts`, revisar a composição entre:
+  - query da tabela `whatsapp_integrations`
+  - query da edge function `whatsapp-connection-status`
+- Hoje, se a edge function falha e a query base ainda está com `connection_status = connected`, a tela pode continuar aparentando conexão.
+- Ajustar a lógica para que:
+  - uma falha de sincronização não mantenha automaticamente o estado “connected”
+  - se a última validação remota falhou após detectar mudança, o painel priorize o estado mais conservador
+- Opções de implementação:
+  - invalidar e refetch da integração de tabela junto com o status remoto
+  - guardar `last_status_at`/`last_synced_at` e considerar “conectado” apenas quando o status remoto recente confirmar
+  - ou retornar da edge function um payload consistente mesmo em cenários degradados, evitando throw desnecessário
 
-5. Ajustar o fluxo de salvamento da instância
-- Na mutation `saveConfig`, preencher `webhook_url` com o webhook canônico retornado por `whatsapp-config` quando o usuário não informar outro valor.
-- Isso garante consistência:
-  - restaurante novo já fica com o webhook correto salvo
-  - o campo “Webhook salvo” deixa de aparecer vazio sem contexto
-- Se já existir `webhook_url` na integração, preservar quando fizer sentido e destacar visualmente quando ele divergir do padrão.
+5. Melhorar a derivação visual no painel admin
+- Ajustar `src/pages/admin/WhatsAppApi.tsx` para deixar mais claro quando ocorreu desconexão externa.
+- Exemplo de copy:
+  - “A sessão foi encerrada fora do painel. A instância continua provisionada e já pode gerar um novo QR.”
+- Adicionar um estado visual intermediário específico para isso, em vez de reaproveitar somente “conectado” ou “erro”.
+- Manter o CTA principal coerente:
+  - se a instância está provisionada e sem sessão => mostrar “Gerar QR”
+  - se conectada => mostrar “Desconectar”
+  - se houve inconsistência recente => mostrar alerta informativo + “Atualizar status”/“Gerar novo QR”
 
-6. Melhorar copy e UX de entendimento
-- Atualizar textos do painel para perguntas reais do operador:
-  - “Esse número precisa de webhook próprio?”
-  - “Qual URL devo cadastrar na Z-API?”
-  - “A unidade já está usando o webhook correto?”
-- Adicionar alertas contextuais:
-  - sem webhook salvo
-  - webhook divergente do padrão
-  - webhook alinhado
-- Usar linguagem operacional, não técnica demais.
+6. Melhorar a sincronização no painel superadmin
+- Em `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`, refletir a mesma regra operacional:
+  - desconectou na Z-API = unidade não pode seguir como “Conectado”
+  - precisa voltar para “Pronto para QR” ou “QR pendente”
+- Atualizar os badges, workflow e “Próxima ação” para esse caso:
+  - próxima ação: “Gerar novo QR da unidade”
+  - saúde operacional: “Sessão encerrada, instância ainda provisionada”
+- Se houver `last_error`, diferenciar:
+  - erro real do provedor
+  - sessão desconectada/removida
+  - QR indisponível temporariamente
 
-7. Melhorar a leitura por unidade
-- No card “Resumo da unidade”, trocar a linha simples de webhook por algo mais útil:
-  - status do webhook
-  - última URL salva
-  - indicação se está alinhado ao padrão
-- No detalhe da unidade, deixar claro que:
-  - a instância é individual por restaurante
-  - o número é individual por restaurante
-  - o webhook pode ser compartilhado ou específico, conforme a arquitetura configurada
+7. Ajustar persistência no registro `whatsapp_integrations`
+- Sempre que a sincronização remota identificar desconexão, persistir no banco campos coerentes com o novo estado.
+- Em especial revisar:
+  - `connection_status`
+  - `status`
+  - `connected_phone`
+  - `display_phone_number`
+  - `qr_code_base64`
+  - `qr_expires_at`
+  - `last_error`
+  - `last_status_at`
+  - `last_synced_at`
+- O objetivo é impedir que consultas locais continuem mostrando uma sessão antiga como ativa.
 
-8. Refinar a edge function de configuração se necessário
-- Revisar `supabase/functions/whatsapp-config/index.ts` para retornar metadados mais claros ao frontend, por exemplo:
-  - `webhook_mode: "shared" | "per_instance"`
-  - `webhook_url`
-  - `webhook_explanation`
-  - `can_generate_per_instance_webhook`
-- Se a arquitetura atual for realmente compartilhada, devolver isso explicitamente para a UI.
-- Se houver base para URLs por instância, expor também um template ou URL resolvida por restaurante.
+8. Refinar polling e atualização manual
+- Manter polling mais curto quando a unidade estiver em ativação/desconectada e mais longo quando estiver conectada.
+- Após uma transição de `connected` para desconectado detectada remotamente, forçar atualização dos dados relacionados:
+  - `whatsapp-integration`
+  - `whatsapp-connection-status`
+  - `super-whatsapp-operations`
+  - `super-whatsapp-connection-status`
+- Isso reduz a janela em que uma tela ainda mostra o estado antigo.
 
-9. Validar coerência com a arquitetura atual
-- O sistema atual já indica que o webhook central recebe eventos e resolve o restaurante por `provider_instance_id`.
-- A implementação deve comunicar isso claramente sem mudar o comportamento funcional existente, a menos que seja realmente necessário criar URLs distintas.
-- Ou seja: primeiro corrigir clareza e operação; só depois evoluir para múltiplos webhooks se houver necessidade técnica real.
+9. Melhorar a copy de status para o caso específico
+- Trocar mensagens genéricas por textos operacionais claros:
+  - “Sessão conectada” somente quando houver confirmação remota recente
+  - “Sessão encerrada fora do painel”
+  - “Instância pronta para novo QR”
+  - “QR pendente de leitura”
+- Isso evita a impressão de que o sistema está travado ou desatualizado.
 
-10. Resultado esperado na experiência
-- O superadmin entra na tela e entende imediatamente:
-  - se o webhook é um só para todas as instâncias ou não
-  - qual URL copiar
-  - se aquela unidade já está com o webhook certo
-  - se precisa apenas salvar credenciais ou também revisar webhook
-- O painel deixa de mostrar “Webhook salvo” de forma isolada e passa a mostrar contexto, decisão e ação.
+10. Validação final
+- Validar o fluxo completo em ambos os painéis:
+  - unidade conectada aparece como conectada
+  - desconexão feita diretamente na Z-API
+  - próximo refresh/poll derruba imediatamente o status de conectado
+  - admin passa a ver “pronto para QR” ou equivalente
+  - superadmin mostra a unidade em ativação/desconectada, não conectada
+  - botão principal volta para “Gerar QR”
+- Confirmar também que erros reais do provedor continuam visíveis, sem confundir com desconexão operacional normal.
 
 Detalhes técnicos
-- Arquivos principais:
+- Arquivos principais a ajustar:
+  - `supabase/functions/whatsapp-connection-status/index.ts`
+  - `src/hooks/useWhatsAppIntegration.ts`
+  - `src/pages/admin/WhatsAppApi.tsx`
+  - `src/hooks/useSuperAdmin.ts`
   - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
-  - `supabase/functions/whatsapp-config/index.ts`
-- Ajuste secundário:
-  - possível refino em `src/hooks/useSuperAdmin.ts` apenas se for útil padronizar flags/status de webhook por unidade
-- Aproveitar a estrutura já existente:
-  - `whatsapp-config` já retorna `webhook_url`
-  - `whatsapp-webhook` já roteia por `provider_instance_id`
-  - `whatsapp_integrations.webhook_url` já existe no schema
-- Não parece exigir mudança de banco neste momento; o principal é expor melhor os dados e padronizar o salvamento.
+- Ponto principal do bug atual:
+  - a função de status mistura “não conectado” com tentativa obrigatória de obter QR
+  - quando essa segunda etapa falha, o frontend pode manter dados antigos e continuar parecendo conectado
+- Direção ideal:
+  - separar “estado da sessão” de “disponibilidade imediata do QR”
+  - considerar desconexão remota como estado sincronizado válido, não como exceção fatal
 
-Resultado visual esperado
+Resultado esperado
 ```text
-WhatsApp API > Detalhe da unidade
-├─ Resumo da unidade
-│  ├─ Status
-│  ├─ Instância provisionada
-│  ├─ Número conectado
-│  └─ Status do webhook
-├─ Webhook e diagnóstico
-│  ├─ Modelo do webhook: Compartilhado / Por instância
-│  ├─ Webhook recomendado: [URL] [Copiar]
-│  ├─ Webhook salvo nesta unidade: [URL]
-│  ├─ Status: Alinhado / Divergente / Não salvo
-│  └─ Ações: Aplicar padrão | Validar instância
-└─ Diagnóstico bruto / eventos
+Desconectado direto na Z-API
+├─ Painel admin
+│  ├─ não mostra mais "Sessão conectada"
+│  ├─ mostra "Instância pronta para novo QR" ou "QR pendente"
+│  └─ CTA principal volta para "Gerar QR"
+└─ Painel superadmin
+   ├─ restaurante sai da coluna/estado "Conectado"
+   ├─ volta para "Pronto para QR" ou "QR pendente"
+   └─ próxima ação passa a ser reconectar a unidade
 ```

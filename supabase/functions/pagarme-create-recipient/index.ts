@@ -252,6 +252,7 @@ Deno.serve(async (req) => {
     // Persist documents
     const docs = [
       { type: "identity", url: documents.identity_doc_url },
+      { type: "identity_back", url: documents.identity_doc_back_url },
       { type: "address_proof", url: documents.address_proof_url },
       { type: "selfie", url: documents.selfie_url },
       { type: "social_contract", url: documents.social_contract_url },

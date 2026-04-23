@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import LoadingScreen from "@/components/LoadingScreen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Mail, Lock, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
+import { getAccessDestination } from "@/lib/access-state";
 
 type AuthView = "login" | "forgot";
 
@@ -18,24 +20,16 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const { user, isAdmin, isSuperAdmin, needsOnboarding, requiresPasswordSetup, loading, signIn } = useAuth();
+  const { user, accessState, loading, signIn } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
   useEffect(() => {
     if (loading) return;
-    if (user && isSuperAdmin) {
-      navigate("/superadmin", { replace: true });
-    } else if (user && isAdmin && requiresPasswordSetup) {
-      navigate("/reset-password?setup=1", { replace: true });
-    } else if (user && isAdmin) {
-      navigate("/admin", { replace: true });
-    } else if (user && needsOnboarding) {
-      navigate("/admin", { replace: true });
-    } else if (user) {
-      navigate("/", { replace: true });
+    if (user) {
+      navigate(getAccessDestination(accessState), { replace: true });
     }
-  }, [user, isAdmin, isSuperAdmin, needsOnboarding, requiresPasswordSetup, loading, navigate]);
+  }, [accessState, loading, navigate, user]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +67,7 @@ export default function Auth() {
   };
 
   // Avoid the "Carregando..." flash on first visit — AuthContext handles redirect.
-  if (loading) return null;
+  if (loading) return <LoadingScreen message="Verificando acesso..." />;
 
   return (
     <div className="min-h-screen flex bg-background">

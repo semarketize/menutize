@@ -3,18 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Store, ShoppingBag, Users } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
 import { useAuth } from "@/contexts/AuthContext";
+import { getAccessDestination } from "@/lib/access-state";
 
 export default function Index() {
-  const { user, isAdmin, isSuperAdmin, requiresPasswordSetup, loading } = useAuth();
-  const target = !loading && user
-    ? isSuperAdmin
-      ? "/superadmin"
-      : isAdmin
-        ? requiresPasswordSetup
-          ? "/reset-password?setup=1"
-          : "/admin"
-        : "/auth"
-    : "/auth";
+  const { accessState, loading } = useAuth();
+  const target = getAccessDestination(accessState);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4">
@@ -34,10 +27,10 @@ export default function Index() {
           Sistema de cardápio digital para delivery, retirada e consumo na mesa.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Button asChild size="lg">
+          <Button asChild size="lg" disabled={loading}>
             <Link to={target}>
               <Store className="mr-2 h-5 w-5" />
-              Painel Admin
+              {loading ? "Verificando acesso..." : "Painel Admin"}
             </Link>
           </Button>
         </div>

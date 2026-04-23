@@ -185,7 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accessVersion, authInitialized, user, user?.id, user?.user_metadata?.requires_password_setup]);
+  }, [accessVersion, authInitialized, refreshAccessState, user, user?.id, user?.user_metadata?.requires_password_setup]);
 
   const signIn = async (email: string, password: string) => {
     setAccessState("resolving");

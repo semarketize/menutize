@@ -422,6 +422,14 @@ Deno.serve(async (req) => {
     }
 
     if (action === "sync_access") {
+      if (!authenticated.user.user_metadata?.invited_by_super_admin) {
+        return json(req, 403, {
+          success: false,
+          error: "forbidden",
+          message: "Essa conta não pode sincronizar acesso automaticamente.",
+        });
+      }
+
       const currentUserId = authenticated.user.id;
       const fullName = typeof authenticated.user.user_metadata?.full_name === "string"
         ? authenticated.user.user_metadata.full_name

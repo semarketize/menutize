@@ -271,7 +271,7 @@ export default function SuperUsers() {
                           <Ban className="h-3 w-3" /> Bloqueado
                         </Badge>
                       ) : (
-                        <Badge variant="secondary" className="gap-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                        <Badge variant="secondary" className="gap-1">
                           <CheckCircle className="h-3 w-3" /> Ativo
                         </Badge>
                       )}

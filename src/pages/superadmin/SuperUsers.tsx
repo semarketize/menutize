@@ -185,6 +185,28 @@ export default function SuperUsers() {
     }
   };
 
+  const handleRepairAccess = async (userId: string) => {
+    setActionLoading(userId);
+    try {
+      const { data, error } = await supabase.functions.invoke("admin-users", {
+        method: "POST",
+        body: { action: "repair_admin_access", user_id: userId },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast({ title: data?.message || "Acesso administrativo reparado" });
+      queryClient.invalidateQueries({ queryKey: ["super-users"] });
+    } catch (err) {
+      toast({
+        title: "Erro ao reparar acesso",
+        description: getFunctionErrorMessage(err, "Não foi possível reparar o acesso deste usuário."),
+        variant: "destructive",
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -320,6 +342,16 @@ export default function SuperUsers() {
                               </>
                             )}
                           </Button>
+                          {u.provisioning_inconsistent && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleRepairAccess(u.user_id)}
+                              disabled={isLoading}
+                            >
+                              {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Reparar acesso"}
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="ghost"

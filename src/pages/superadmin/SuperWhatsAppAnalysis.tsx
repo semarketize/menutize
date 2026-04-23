@@ -376,7 +376,7 @@ export default function SuperWhatsAppAnalysis() {
       <div className="space-y-2">
         <h1 className="text-3xl font-bold text-foreground">API WhatsApp</h1>
         <p className="text-muted-foreground">
-          Painel técnico centralizado para separar canal oficial da Meta e canal por QR da Z-API, com estados claros por restaurante.
+          Painel técnico centralizado para preparar instâncias Z-API, validar status e deixar o restaurante pronto para apenas ler o QR.
         </p>
       </div>
 
@@ -452,7 +452,7 @@ export default function SuperWhatsAppAnalysis() {
                 <Alert>
                   <AlertTriangle className="h-4 w-4" />
                   <AlertTitle>Canal por QR ainda não provisionado</AlertTitle>
-                  <AlertDescription>Cadastre Instance ID, Client-Token e Token quando este restaurante for operar via Z-API. Se a escolha for Meta oficial, use o fluxo do painel do restaurante.</AlertDescription>
+                  <AlertDescription>Cadastre Instance ID, Client-Token e Token para liberar a geração do QR deste restaurante.</AlertDescription>
                 </Alert>
               )}
 
@@ -502,7 +502,7 @@ export default function SuperWhatsAppAnalysis() {
 
               <div className="grid gap-3">
                 <StatusLine label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
-                <StatusLine label="Provider" value={resolvedIntegration?.provider || "zapi"} />
+                <StatusLine label="Canal" value="Z-API" />
                 <StatusLine label="Conectado em" value={formatDateTime(resolvedIntegration?.connected_at)} />
                 <StatusLine label="Último status" value={formatDateTime(resolvedIntegration?.last_status_at)} />
               </div>
@@ -539,7 +539,7 @@ export default function SuperWhatsAppAnalysis() {
                 <StatusLine label="Restaurante selecionado" value={selectedRestaurant?.name || "—"} />
                 <StatusLine label="Slug" value={selectedRestaurant?.slug || "—"} />
                 <StatusLine label="Conexão atual" value={getStatusLabel(currentStatus, isConfigured)} />
-                <StatusLine label="Provider" value={resolvedIntegration?.provider || "zapi"} />
+                <StatusLine label="Canal" value="Z-API" />
                 <StatusLine label="Número exibido" value={validatedConnectedPhone || "Ainda não validado"} />
                 <StatusLine label="Webhook salvo" value={resolvedIntegration?.webhook_url || "Não configurado"} />
               </div>
@@ -630,9 +630,9 @@ export default function SuperWhatsAppAnalysis() {
             </div>
 
             <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              <InfoBlock label="access_token" value={resolvedIntegration?.access_token} masked />
-              <InfoBlock label="phone_number_id" value={resolvedIntegration?.phone_number_id} />
-              <InfoBlock label="waba_id" value={resolvedIntegration?.waba_id} />
+              <InfoBlock label="token_operacional" value={resolvedIntegration?.access_token} masked />
+              <InfoBlock label="instance_id_espelhado" value={resolvedIntegration?.phone_number_id} />
+              <InfoBlock label="identificador_interno" value={resolvedIntegration?.waba_id} />
               <InfoBlock label="connected_phone" value={validatedConnectedPhone} />
               <InfoBlock label="display_phone_number" value={validatedConnectedPhone} />
               <InfoBlock label="connected_at" value={formatDateTime(resolvedIntegration?.connected_at)} />
@@ -652,7 +652,7 @@ export default function SuperWhatsAppAnalysis() {
               </div>
               <div className="mt-4 space-y-4">
                 <StatusLine label="Webhook salvo" value={resolvedIntegration?.webhook_url || "Nenhuma URL salva"} />
-                <StatusLine label="Provider" value={resolvedIntegration?.provider || "zapi"} />
+                <StatusLine label="Canal" value="Z-API" />
                 <StatusLine label="Restaurante" value={selectedRestaurant?.name || "—"} />
                 <StatusLine label="Integração preparada" value={isConfigured ? "Sim" : "Não"} />
               </div>

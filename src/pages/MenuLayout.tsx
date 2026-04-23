@@ -2,7 +2,8 @@ import { useParams, useSearchParams, useNavigate, Outlet } from "react-router-do
 import { CartProvider } from "@/contexts/CartContext";
 import { usePublicMenuData } from "@/hooks/usePublicMenuData";
 import { MenuSkeleton } from "@/components/menu/MenuSkeleton";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import RouteContentFallback from "@/components/RouteContentFallback";
 
 function deliveryModeSupports(mode: string | null | undefined, target: "delivery" | "dine_in"): boolean {
   const m = mode || "both";
@@ -88,7 +89,9 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
 
   return (
     <CartProvider orderType={orderType} restaurantId={restaurant.id} slug={restaurant.slug} tableNumber={tableNumber}>
-      <Outlet context={{ menuData: data }} />
+      <Suspense fallback={<RouteContentFallback />}>
+        <Outlet context={{ menuData: data }} />
+      </Suspense>
     </CartProvider>
   );
 }

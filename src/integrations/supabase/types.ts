@@ -802,11 +802,24 @@ export type Database = {
           order_number: number
           order_type: Database["public"]["Enums"]["order_type"]
           paid_at: string | null
+          payment_authorized_at: string | null
+          payment_cancelled_at: string | null
+          payment_captured_at: string | null
+          payment_chargeback_at: string | null
           payment_details: Json | null
           payment_expires_at: string | null
+          payment_external_charge_id: string | null
+          payment_external_checkout_id: string | null
+          payment_external_pix_id: string | null
+          payment_failed_at: string | null
+          payment_gateway_provider:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
           payment_method: Database["public"]["Enums"]["payment_method"] | null
           payment_qr_code: string | null
           payment_qr_code_image: string | null
+          payment_refunded_at: string | null
+          payment_split_snapshot: Json
           payment_status: Database["public"]["Enums"]["payment_status"] | null
           restaurant_id: string
           scheduled_date: string | null
@@ -840,11 +853,24 @@ export type Database = {
           order_number?: number
           order_type: Database["public"]["Enums"]["order_type"]
           paid_at?: string | null
+          payment_authorized_at?: string | null
+          payment_cancelled_at?: string | null
+          payment_captured_at?: string | null
+          payment_chargeback_at?: string | null
           payment_details?: Json | null
           payment_expires_at?: string | null
+          payment_external_charge_id?: string | null
+          payment_external_checkout_id?: string | null
+          payment_external_pix_id?: string | null
+          payment_failed_at?: string | null
+          payment_gateway_provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           payment_qr_code?: string | null
           payment_qr_code_image?: string | null
+          payment_refunded_at?: string | null
+          payment_split_snapshot?: Json
           payment_status?: Database["public"]["Enums"]["payment_status"] | null
           restaurant_id: string
           scheduled_date?: string | null
@@ -878,11 +904,24 @@ export type Database = {
           order_number?: number
           order_type?: Database["public"]["Enums"]["order_type"]
           paid_at?: string | null
+          payment_authorized_at?: string | null
+          payment_cancelled_at?: string | null
+          payment_captured_at?: string | null
+          payment_chargeback_at?: string | null
           payment_details?: Json | null
           payment_expires_at?: string | null
+          payment_external_charge_id?: string | null
+          payment_external_checkout_id?: string | null
+          payment_external_pix_id?: string | null
+          payment_failed_at?: string | null
+          payment_gateway_provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           payment_qr_code?: string | null
           payment_qr_code_image?: string | null
+          payment_refunded_at?: string | null
+          payment_split_snapshot?: Json
           payment_status?: Database["public"]["Enums"]["payment_status"] | null
           restaurant_id?: string
           scheduled_date?: string | null
@@ -910,39 +949,168 @@ export type Database = {
           },
         ]
       }
+      payment_transactions: {
+        Row: {
+          amount_gross: number
+          amount_net: number
+          authorized_at: string | null
+          cancelled_at: string | null
+          captured_at: string | null
+          chargeback_at: string | null
+          created_at: string
+          external_charge_id: string | null
+          external_checkout_id: string | null
+          external_customer_id: string | null
+          external_payment_id: string | null
+          external_pix_id: string | null
+          failed_at: string | null
+          gateway_fee_amount: number
+          id: string
+          order_id: string
+          paid_at: string | null
+          payment_method: Database["public"]["Enums"]["payment_method"] | null
+          platform_fee_amount: number
+          provider: Database["public"]["Enums"]["payment_gateway_provider"]
+          refunded_at: string | null
+          restaurant_id: string
+          split_snapshot: Json
+          transaction_metadata: Json
+          transaction_status: Database["public"]["Enums"]["payment_transaction_status"]
+          updated_at: string
+        }
+        Insert: {
+          amount_gross?: number
+          amount_net?: number
+          authorized_at?: string | null
+          cancelled_at?: string | null
+          captured_at?: string | null
+          chargeback_at?: string | null
+          created_at?: string
+          external_charge_id?: string | null
+          external_checkout_id?: string | null
+          external_customer_id?: string | null
+          external_payment_id?: string | null
+          external_pix_id?: string | null
+          failed_at?: string | null
+          gateway_fee_amount?: number
+          id?: string
+          order_id: string
+          paid_at?: string | null
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
+          platform_fee_amount?: number
+          provider: Database["public"]["Enums"]["payment_gateway_provider"]
+          refunded_at?: string | null
+          restaurant_id: string
+          split_snapshot?: Json
+          transaction_metadata?: Json
+          transaction_status?: Database["public"]["Enums"]["payment_transaction_status"]
+          updated_at?: string
+        }
+        Update: {
+          amount_gross?: number
+          amount_net?: number
+          authorized_at?: string | null
+          cancelled_at?: string | null
+          captured_at?: string | null
+          chargeback_at?: string | null
+          created_at?: string
+          external_charge_id?: string | null
+          external_checkout_id?: string | null
+          external_customer_id?: string | null
+          external_payment_id?: string | null
+          external_pix_id?: string | null
+          failed_at?: string | null
+          gateway_fee_amount?: number
+          id?: string
+          order_id?: string
+          paid_at?: string | null
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
+          platform_fee_amount?: number
+          provider?: Database["public"]["Enums"]["payment_gateway_provider"]
+          refunded_at?: string | null
+          restaurant_id?: string
+          split_snapshot?: Json
+          transaction_metadata?: Json
+          transaction_status?: Database["public"]["Enums"]["payment_transaction_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_transactions_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_webhooks_log: {
         Row: {
           asaas_payment_id: string | null
           created_at: string
+          delivery_attempts: number
           error_message: string | null
           event: string
+          event_metadata: Json
+          external_event_id: string | null
+          external_payment_id: string | null
           id: string
           order_id: string | null
           payload: Json
           processed: boolean
+          processed_at: string | null
+          provider:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
           restaurant_id: string | null
+          signature_valid: boolean | null
         }
         Insert: {
           asaas_payment_id?: string | null
           created_at?: string
+          delivery_attempts?: number
           error_message?: string | null
           event: string
+          event_metadata?: Json
+          external_event_id?: string | null
+          external_payment_id?: string | null
           id?: string
           order_id?: string | null
           payload: Json
           processed?: boolean
+          processed_at?: string | null
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
           restaurant_id?: string | null
+          signature_valid?: boolean | null
         }
         Update: {
           asaas_payment_id?: string | null
           created_at?: string
+          delivery_attempts?: number
           error_message?: string | null
           event?: string
+          event_metadata?: Json
+          external_event_id?: string | null
+          external_payment_id?: string | null
           id?: string
           order_id?: string | null
           payload?: Json
           processed?: boolean
+          processed_at?: string | null
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
           restaurant_id?: string | null
+          signature_valid?: boolean | null
         }
         Relationships: []
       }
@@ -1127,6 +1295,231 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: []
+      }
+      restaurant_payment_documents: {
+        Row: {
+          created_at: string
+          document_type: string
+          file_path: string
+          id: string
+          metadata: Json
+          provider:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          provider_document_id: string | null
+          rejection_reason: string | null
+          restaurant_id: string
+          reviewed_at: string | null
+          status: Database["public"]["Enums"]["payment_document_status"]
+          submitted_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          document_type: string
+          file_path: string
+          id?: string
+          metadata?: Json
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          provider_document_id?: string | null
+          rejection_reason?: string | null
+          restaurant_id: string
+          reviewed_at?: string | null
+          status?: Database["public"]["Enums"]["payment_document_status"]
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          document_type?: string
+          file_path?: string
+          id?: string
+          metadata?: Json
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          provider_document_id?: string | null
+          rejection_reason?: string | null
+          restaurant_id?: string
+          reviewed_at?: string | null
+          status?: Database["public"]["Enums"]["payment_document_status"]
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_payment_documents_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      restaurant_payment_recipients: {
+        Row: {
+          account_holder_name: string | null
+          anticipation_enabled: boolean
+          bank_account_masked: string | null
+          bank_name: string | null
+          created_at: string
+          document_number_masked: string | null
+          external_account_id: string | null
+          external_recipient_id: string | null
+          external_split_rule_id: string | null
+          id: string
+          last_synced_at: string | null
+          legal_name: string | null
+          provider: Database["public"]["Enums"]["payment_gateway_provider"]
+          recipient_metadata: Json
+          recipient_status: Database["public"]["Enums"]["payment_recipient_status"]
+          restaurant_id: string
+          transfer_schedule: string | null
+          updated_at: string
+        }
+        Insert: {
+          account_holder_name?: string | null
+          anticipation_enabled?: boolean
+          bank_account_masked?: string | null
+          bank_name?: string | null
+          created_at?: string
+          document_number_masked?: string | null
+          external_account_id?: string | null
+          external_recipient_id?: string | null
+          external_split_rule_id?: string | null
+          id?: string
+          last_synced_at?: string | null
+          legal_name?: string | null
+          provider: Database["public"]["Enums"]["payment_gateway_provider"]
+          recipient_metadata?: Json
+          recipient_status?: Database["public"]["Enums"]["payment_recipient_status"]
+          restaurant_id: string
+          transfer_schedule?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_holder_name?: string | null
+          anticipation_enabled?: boolean
+          bank_account_masked?: string | null
+          bank_name?: string | null
+          created_at?: string
+          document_number_masked?: string | null
+          external_account_id?: string | null
+          external_recipient_id?: string | null
+          external_split_rule_id?: string | null
+          id?: string
+          last_synced_at?: string | null
+          legal_name?: string | null
+          provider?: Database["public"]["Enums"]["payment_gateway_provider"]
+          recipient_metadata?: Json
+          recipient_status?: Database["public"]["Enums"]["payment_recipient_status"]
+          restaurant_id?: string
+          transfer_schedule?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_payment_recipients_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      restaurant_payment_settings: {
+        Row: {
+          approved_at: string | null
+          card_enabled: boolean
+          card_installments_enabled: boolean
+          card_installments_max: number
+          created_at: string
+          fallback_to_offline: boolean
+          id: string
+          last_submitted_at: string | null
+          last_synced_at: string | null
+          onboarding_payload: Json
+          onboarding_status: Database["public"]["Enums"]["payment_onboarding_status"]
+          onboarding_step: number
+          payment_online_enabled: boolean
+          pix_enabled: boolean
+          platform_fee_fixed_amount: number
+          platform_fee_mode: Database["public"]["Enums"]["payment_fee_mode"]
+          platform_fee_percentage: number
+          provider:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          rejected_at: string | null
+          restaurant_id: string
+          settings_metadata: Json
+          status_reason: string | null
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          card_enabled?: boolean
+          card_installments_enabled?: boolean
+          card_installments_max?: number
+          created_at?: string
+          fallback_to_offline?: boolean
+          id?: string
+          last_submitted_at?: string | null
+          last_synced_at?: string | null
+          onboarding_payload?: Json
+          onboarding_status?: Database["public"]["Enums"]["payment_onboarding_status"]
+          onboarding_step?: number
+          payment_online_enabled?: boolean
+          pix_enabled?: boolean
+          platform_fee_fixed_amount?: number
+          platform_fee_mode?: Database["public"]["Enums"]["payment_fee_mode"]
+          platform_fee_percentage?: number
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          rejected_at?: string | null
+          restaurant_id: string
+          settings_metadata?: Json
+          status_reason?: string | null
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          card_enabled?: boolean
+          card_installments_enabled?: boolean
+          card_installments_max?: number
+          created_at?: string
+          fallback_to_offline?: boolean
+          id?: string
+          last_submitted_at?: string | null
+          last_synced_at?: string | null
+          onboarding_payload?: Json
+          onboarding_status?: Database["public"]["Enums"]["payment_onboarding_status"]
+          onboarding_step?: number
+          payment_online_enabled?: boolean
+          pix_enabled?: boolean
+          platform_fee_fixed_amount?: number
+          platform_fee_mode?: Database["public"]["Enums"]["payment_fee_mode"]
+          platform_fee_percentage?: number
+          provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          rejected_at?: string | null
+          restaurant_id?: string
+          settings_metadata?: Json
+          status_reason?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_payment_settings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       restaurants: {
         Row: {
@@ -1795,13 +2188,42 @@ export type Database = {
         | "delivered"
         | "cancelled"
       order_type: "delivery" | "pickup" | "dine_in" | "counter"
+      payment_document_status: "pending" | "submitted" | "approved" | "rejected"
+      payment_fee_mode: "percentage" | "fixed" | "hybrid"
+      payment_gateway_provider: "pagarme" | "asaas"
       payment_method: "pix" | "credit_card" | "debit_card" | "cash" | "other"
+      payment_onboarding_status:
+        | "not_started"
+        | "draft"
+        | "pending_submission"
+        | "in_review"
+        | "pending_documents"
+        | "approved"
+        | "rejected"
+        | "suspended"
+      payment_recipient_status:
+        | "pending"
+        | "under_review"
+        | "active"
+        | "rejected"
+        | "disabled"
       payment_status:
         | "awaiting_payment"
         | "paid"
         | "expired"
         | "failed"
         | "refunded"
+      payment_transaction_status:
+        | "pending"
+        | "processing"
+        | "authorized"
+        | "awaiting_payment"
+        | "paid"
+        | "failed"
+        | "cancelled"
+        | "refunded"
+        | "partially_refunded"
+        | "chargeback"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1951,13 +2373,45 @@ export const Constants = {
         "cancelled",
       ],
       order_type: ["delivery", "pickup", "dine_in", "counter"],
+      payment_document_status: ["pending", "submitted", "approved", "rejected"],
+      payment_fee_mode: ["percentage", "fixed", "hybrid"],
+      payment_gateway_provider: ["pagarme", "asaas"],
       payment_method: ["pix", "credit_card", "debit_card", "cash", "other"],
+      payment_onboarding_status: [
+        "not_started",
+        "draft",
+        "pending_submission",
+        "in_review",
+        "pending_documents",
+        "approved",
+        "rejected",
+        "suspended",
+      ],
+      payment_recipient_status: [
+        "pending",
+        "under_review",
+        "active",
+        "rejected",
+        "disabled",
+      ],
       payment_status: [
         "awaiting_payment",
         "paid",
         "expired",
         "failed",
         "refunded",
+      ],
+      payment_transaction_status: [
+        "pending",
+        "processing",
+        "authorized",
+        "awaiting_payment",
+        "paid",
+        "failed",
+        "cancelled",
+        "refunded",
+        "partially_refunded",
+        "chargeback",
       ],
     },
   },

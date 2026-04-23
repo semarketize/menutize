@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useResolvedRestaurant } from "@/hooks/useResolvedRestaurant";
+import { useRestaurant } from "@/hooks/useRestaurant";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ interface E2EReport {
 }
 
 export default function PaymentsE2ETest() {
-  const { restaurant } = useResolvedRestaurant();
+  const { data: restaurant } = useRestaurant();
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<E2EReport | null>(null);
   const [error, setError] = useState<string | null>(null);

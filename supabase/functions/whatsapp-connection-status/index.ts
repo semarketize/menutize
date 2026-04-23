@@ -254,7 +254,7 @@ async function fetchZApiStatus(integration: any) {
     qr_expires_at: qrExpiresAt,
     last_error: resolvedLastError,
     last_status_at: statusCheckedAt,
-    connected_at: connected ? nowIso() : integration?.connected_at,
+    connected_at: connected ? nowIso() : null,
     connected_phone: resolvedConnectedPhone,
     display_phone_number: resolvedConnectedPhone,
     last_synced_at: syncCheckedAt,

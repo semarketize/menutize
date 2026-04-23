@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import RouteContentFallback from "@/components/RouteContentFallback";
+import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
 
 // Eager-loaded (critical path)
 import AdminLayout from "./components/AdminLayout";
@@ -84,6 +85,8 @@ const idlePrefetchRoutes = [
 
 function RoutePrefetcher() {
   useEffect(() => {
+    if (!canPrefetchOnCurrentConnection()) return;
+
     let cancelled = false;
     let timeoutId: number | null = null;
 

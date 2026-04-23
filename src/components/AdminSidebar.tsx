@@ -206,9 +206,12 @@ export function AdminSidebar() {
           {!loading && isSuperAdmin && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
-                <NavLink to="/superadmin" className="sidebar-item-glow hover:bg-sidebar-accent/50 border-l-2 border-transparent py-2 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary">
+                <NavLink to="/superadmin" className="sidebar-item-glow border border-sidebar-border bg-sidebar-accent/30 hover:bg-sidebar-accent/60 border-l-2 border-transparent py-2 px-3 rounded-md text-[13px]" activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary border-sidebar-primary/20">
                   <Shield className="mr-3 h-[18px] w-[18px]" />
-                  <span>Super Admin</span>
+                  <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                    <span>Super Admin</span>
+                    <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">Trocar</Badge>
+                  </div>
                 </NavLink>
               </SidebarMenuButton>
             </SidebarMenuItem>

@@ -4,10 +4,12 @@ import { Step1CompanyData, type Step1Values } from "./Step1CompanyData";
 import { Step2Documents, type Step2Values } from "./Step2Documents";
 import { Step3BankAccount, type Step3Values } from "./Step3BankAccount";
 import { Step4ReviewFees } from "./Step4ReviewFees";
+import { LinkExistingRecipient } from "./LinkExistingRecipient";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, FileCheck2, Landmark, Receipt } from "lucide-react";
+import { Building2, FileCheck2, Landmark, Link2, Receipt, Sparkles } from "lucide-react";
 
 interface Props {
   open: boolean;
@@ -27,6 +29,7 @@ const STEPS = [
 export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, platformPct, platformFixed }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const [mode, setMode] = useState<"choose" | "new" | "link">("choose");
   const [step, setStep] = useState(1);
   const [step1, setStep1] = useState<Step1Values | null>(null);
   const [step2, setStep2] = useState<Step2Values | null>(null);
@@ -37,7 +40,7 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
   const close = () => {
     onOpenChange(false);
     setTimeout(() => {
-      setStep(1); setStep1(null); setStep2(null); setStep3(null); setSubmitting(false); setError(null);
+      setMode("choose"); setStep(1); setStep1(null); setStep2(null); setStep3(null); setSubmitting(false); setError(null);
     }, 200);
   };
 
@@ -79,7 +82,58 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
           </DialogDescription>
         </DialogHeader>
 
-        <ol className="flex items-center justify-between gap-2 border-b pb-4 mb-2">
+        {mode === "choose" && (
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">Como você quer ativar o pagamento online?</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setMode("new")}
+                className="text-left rounded-lg border p-4 hover:border-primary hover:bg-primary/5 transition-colors"
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <Sparkles className="h-5 w-5 text-primary" />
+                  <span className="font-medium">Criar nova conta</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Cadastro white-label completo. Análise da Pagar.me leva até 1 dia útil.
+                  Recomendado se você ainda não tem conta na Pagar.me/Stone.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("link")}
+                className="text-left rounded-lg border p-4 hover:border-primary hover:bg-primary/5 transition-colors"
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <Link2 className="h-5 w-5 text-primary" />
+                  <span className="font-medium">Já tenho conta Pagar.me</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Vincule sua conta existente em segundos usando o Recipient ID
+                  (<code>rp_…</code>) — sem refazer KYC.
+                </p>
+              </button>
+            </div>
+            <div className="flex justify-end pt-2">
+              <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
+            </div>
+          </div>
+        )}
+
+        {mode === "link" && (
+          <LinkExistingRecipient
+            restaurantId={restaurantId}
+            platformPct={platformPct}
+            platformFixed={platformFixed}
+            onBack={() => setMode("choose")}
+            onLinked={close}
+          />
+        )}
+
+        {mode === "new" && (
+          <>
+            <ol className="flex items-center justify-between gap-2 border-b pb-4 mb-2">
           {STEPS.map((s) => {
             const Icon = s.icon;
             const active = step === s.id;
@@ -102,7 +156,7 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
         {step === 1 && (
           <Step1CompanyData
             defaultValues={step1 ?? undefined}
-            onCancel={close}
+            onCancel={() => setMode("choose")}
             onNext={(values) => { setStep1(values); setStep(2); }}
           />
         )}
@@ -136,6 +190,8 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
             onBack={() => setStep(3)}
             onSubmit={submit}
           />
+        )}
+          </>
         )}
       </DialogContent>
     </Dialog>

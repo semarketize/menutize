@@ -61,6 +61,17 @@ export default function PaymentsE2ETest() {
         </AlertDescription>
       </Alert>
 
+      <Alert variant="destructive">
+        <AlertTriangle className="h-4 w-4" />
+        <AlertDescription>
+          <strong>Importante:</strong> esta rotina exige chaves <strong>sandbox</strong> (<code>sk_test_</code> e
+          <code>pk_test_</code>). Se os segredos <code>PAGARME_SECRET_KEY</code> / <code>PAGARME_PUBLIC_KEY</code>{" "}
+          estiverem com chaves <strong>live</strong> (<code>sk_live_</code> / <code>pk_live_</code>), o teste é
+          bloqueado automaticamente — caso contrário geraria <strong>cobranças reais</strong> de R$ 50 (PIX) e R$ 100 (cartão).
+          Troque para a chave de sandbox no Dashboard Pagar.me → Configurações → Chaves de API → Sandbox antes de rodar.
+        </AlertDescription>
+      </Alert>
+
       <Card>
         <CardHeader>
           <CardTitle>Disparar teste</CardTitle>

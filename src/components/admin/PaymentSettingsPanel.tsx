@@ -1,0 +1,234 @@
+import { useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CreditCard, Landmark, Loader2, QrCode, ShieldCheck, Wallet } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { useToast } from "@/hooks/use-toast";
+
+type Props = { restaurantId?: string };
+
+const statusLabels: Record<string, string> = {
+  not_started: "Não iniciado",
+  draft: "Rascunho",
+  pending_submission: "Pronto para envio",
+  in_review: "Em análise",
+  pending_documents: "Pendente de documentos",
+  approved: "Aprovado",
+  rejected: "Reprovado",
+  suspended: "Suspenso",
+};
+
+export function PaymentSettingsPanel({ restaurantId }: Props) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["restaurant-payment-settings", restaurantId],
+    enabled: !!restaurantId,
+    queryFn: async () => {
+      const client = supabase as any;
+      const [settingsRes, recipientRes] = await Promise.all([
+        client.from("restaurant_payment_settings").select("*").eq("restaurant_id", restaurantId).maybeSingle(),
+        client.from("restaurant_payment_recipients").select("*").eq("restaurant_id", restaurantId).maybeSingle(),
+      ]);
+      if (settingsRes.error) throw settingsRes.error;
+      if (recipientRes.error && recipientRes.error.code !== "PGRST116") throw recipientRes.error;
+      return {
+        settings: settingsRes.data,
+        recipient: recipientRes.data,
+      };
+    },
+  });
+
+  const settings = data?.settings;
+  const recipient = data?.recipient;
+
+  const summary = useMemo(() => {
+    const pct = Number(settings?.platform_fee_percentage ?? 0);
+    const fixed = Number(settings?.platform_fee_fixed_amount ?? 0);
+    if ((settings?.platform_fee_mode ?? "percentage") === "fixed") return `R$ ${fixed.toFixed(2)} por pedido`;
+    if ((settings?.platform_fee_mode ?? "percentage") === "hybrid") return `${pct.toFixed(2)}% + R$ ${fixed.toFixed(2)}`;
+    return `${pct.toFixed(2)}% por transação`;
+  }, [settings]);
+
+  const saveMutation = useMutation({
+    mutationFn: async (payload: Record<string, unknown>) => {
+      const client = supabase as any;
+      const { error } = await client.from("restaurant_payment_settings").upsert({
+        restaurant_id: restaurantId,
+        ...payload,
+      }, { onConflict: "restaurant_id" });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["restaurant-payment-settings", restaurantId] });
+      toast({ title: "Configuração financeira salva" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const seedDraft = () => saveMutation.mutate({
+    provider: settings?.provider ?? "pagarme",
+    onboarding_status: settings?.onboarding_status ?? "draft",
+    onboarding_step: settings?.onboarding_step ?? 1,
+    pix_enabled: settings?.pix_enabled ?? true,
+    card_enabled: settings?.card_enabled ?? true,
+    card_installments_enabled: settings?.card_installments_enabled ?? true,
+    card_installments_max: settings?.card_installments_max ?? 6,
+    fallback_to_offline: settings?.fallback_to_offline ?? true,
+    platform_fee_mode: settings?.platform_fee_mode ?? "percentage",
+    platform_fee_percentage: settings?.platform_fee_percentage ?? 1.5,
+    platform_fee_fixed_amount: settings?.platform_fee_fixed_amount ?? 0,
+  });
+
+  const toggleOnline = (checked: boolean) => saveMutation.mutate({
+    provider: settings?.provider ?? "pagarme",
+    onboarding_status: settings?.onboarding_status ?? "draft",
+    payment_online_enabled: checked,
+  });
+
+  if (!restaurantId) return null;
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5" /> Receber online</CardTitle>
+              <CardDescription>Onboarding white-label, split automático e fallback offline no mesmo painel.</CardDescription>
+            </div>
+            <Badge variant={settings?.onboarding_status === "approved" ? "default" : "secondary"}>
+              {statusLabels[settings?.onboarding_status ?? "not_started"]}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {isLoading ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando configuração financeira...</div>
+          ) : settings ? (
+            <>
+              <div className="grid gap-3 md:grid-cols-3">
+                <div className="rounded-md border p-3">
+                  <p className="text-xs text-muted-foreground">Gateway principal</p>
+                  <p className="mt-1 font-medium capitalize">{settings.provider ?? "pagarme"}</p>
+                </div>
+                <div className="rounded-md border p-3">
+                  <p className="text-xs text-muted-foreground">Taxa da plataforma</p>
+                  <p className="mt-1 font-medium">{summary}</p>
+                </div>
+                <div className="rounded-md border p-3">
+                  <p className="text-xs text-muted-foreground">Conta para repasse</p>
+                  <p className="mt-1 font-medium">{recipient?.bank_account_masked || "Ainda não vinculada"}</p>
+                </div>
+              </div>
+
+              <div className="rounded-md border p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <Label className="text-sm font-medium">Ativar pagamento online</Label>
+                    <p className="text-xs text-muted-foreground">Só aparece no checkout depois que a análise financeira for aprovada.</p>
+                  </div>
+                  <Switch
+                    checked={!!settings.payment_online_enabled}
+                    disabled={settings.onboarding_status !== "approved" || saveMutation.isPending}
+                    onCheckedChange={toggleOnline}
+                  />
+                </div>
+                <Separator />
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-md border p-3">
+                    <div className="flex items-center gap-2 text-sm font-medium"><QrCode className="h-4 w-4" /> PIX online</div>
+                    <p className="mt-1 text-xs text-muted-foreground">{settings.pix_enabled ? "Liberado para cobrança com split." : "Desativado."}</p>
+                  </div>
+                  <div className="rounded-md border p-3">
+                    <div className="flex items-center gap-2 text-sm font-medium"><CreditCard className="h-4 w-4" /> Cartão online</div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {settings.card_enabled ? `Liberado${settings.card_installments_enabled ? ` • até ${settings.card_installments_max}x` : ""}` : "Desativado."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-md border border-dashed p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="h-5 w-5 text-primary mt-0.5" />
+                <div>
+                  <p className="font-medium">Configuração financeira ainda não iniciada</p>
+                  <p className="text-sm text-muted-foreground mt-1">Crie o rascunho do onboarding para começar a configurar split, repasse e meios online sem sair do sistema.</p>
+                </div>
+              </div>
+              <Button onClick={seedDraft} disabled={saveMutation.isPending}>
+                {saveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Iniciar onboarding financeiro
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Landmark className="h-5 w-5" /> Checklist operacional</CardTitle>
+          <CardDescription>Base inicial para o fluxo white-label do Pagar.me com fallback futuro para Asaas.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-md border p-3 text-sm">
+            <p className="font-medium">1. Dados da empresa</p>
+            <p className="mt-1 text-muted-foreground">Razão social, documento, contato e faturamento estimado.</p>
+          </div>
+          <div className="rounded-md border p-3 text-sm">
+            <p className="font-medium">2. Documentos KYC</p>
+            <p className="mt-1 text-muted-foreground">Contrato, documento do titular e comprovantes para análise.</p>
+          </div>
+          <div className="rounded-md border p-3 text-sm">
+            <p className="font-medium">3. Conta para repasse</p>
+            <p className="mt-1 text-muted-foreground">Banco, titularidade e conta mascarada exibida no painel.</p>
+          </div>
+          <div className="rounded-md border p-3 text-sm">
+            <p className="font-medium">4. Split e ativação</p>
+            <p className="mt-1 text-muted-foreground">Definição da taxa da plataforma, fallback offline e meios liberados.</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {settings && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Configuração rápida</CardTitle>
+            <CardDescription>Ajustes iniciais até a conclusão completa do wizard financeiro.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label>Taxa percentual da plataforma</Label>
+              <Input
+                type="number"
+                step="0.01"
+                defaultValue={Number(settings.platform_fee_percentage ?? 1.5)}
+                onBlur={(e) => saveMutation.mutate({ platform_fee_percentage: Number(e.target.value || 0) })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Máximo de parcelas</Label>
+              <Input
+                type="number"
+                min={1}
+                max={12}
+                defaultValue={Number(settings.card_installments_max ?? 6)}
+                onBlur={(e) => saveMutation.mutate({ card_installments_max: Number(e.target.value || 1) })}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

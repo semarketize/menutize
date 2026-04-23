@@ -44,7 +44,7 @@ const zapiStatusMeta = {
   ready_for_qr: {
     badge: "Pronto para gerar QR",
     title: "A instância está pronta para leitura",
-    description: "As credenciais da Z-API já foram preparadas. Gere o QR quando o restaurante estiver com o celular em mãos.",
+    description: "As credenciais da Z-API já foram preparadas. Se a sessão foi encerrada fora do painel, este estado confirma que a unidade já pode gerar um novo QR.",
     icon: QrCode,
   },
   pending_qr: {
@@ -91,6 +91,7 @@ export default function WhatsAppApi() {
     connectionError,
     validatedConnectedPhone,
     zapiSetupState,
+    isExternallyDisconnected,
   } = useWhatsAppIntegration();
 
   const busy = integrationLoading || connectionStatusLoading;
@@ -231,6 +232,14 @@ export default function WhatsAppApi() {
                   O QR fica indisponível até o superadministrador cadastrar a instância Z-API deste restaurante. Depois disso, o botão de gerar QR é liberado automaticamente.
                 </AlertDescription>
               </Alert>
+            ) : isExternallyDisconnected ? (
+              <Alert>
+                <ShieldCheck className="h-4 w-4" />
+                <AlertTitle>Sessão encerrada fora do painel</AlertTitle>
+                <AlertDescription>
+                  A instância continua provisionada e sincronizada com a Z-API. Gere um novo QR para reconectar o número desta unidade.
+                </AlertDescription>
+              </Alert>
             ) : isConnected ? (
               <div className="space-y-4 rounded-md border border-border bg-muted/10 p-5">
                 <div className="flex items-start gap-3">
@@ -260,7 +269,7 @@ export default function WhatsAppApi() {
                   <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
                     <li>Abra o WhatsApp no celular do restaurante.</li>
                     <li>Escaneie o QR Code com o número que será usado no atendimento.</li>
-                    <li>Aguarde o painel mudar para <strong className="text-foreground">Sessão conectada</strong>.</li>
+                    <li>Aguarde o painel mudar para <strong className="text-foreground">Sessão conectada</strong> após a nova sincronização.</li>
                   </ol>
                 </div>
               </div>

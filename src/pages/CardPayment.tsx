@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useResolvedRestaurant } from "@/hooks/useResolvedRestaurant";
+import { isPagarmePaymentApproved, useRestaurantPaymentPublic } from "@/hooks/useRestaurantPaymentPublic";
 import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,7 +26,9 @@ export default function CardPayment() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const navigate = useNavigate();
   const { data: restaurant } = useResolvedRestaurant(slugOrId);
+  const { data: paymentConfig } = useRestaurantPaymentPublic(restaurant?.id);
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
+  const maxInstallments = Math.min(Math.max(paymentConfig?.card_installments_max ?? 1, 1), 12);
 
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [brickReady, setBrickReady] = useState(false);
@@ -51,6 +54,7 @@ export default function CardPayment() {
   });
 
   const lastStatusDetail = (order?.payment_details as any)?.mp_status_detail as string | undefined;
+  const onlineApproved = isPagarmePaymentApproved(paymentConfig);
   const isHighRisk =
     lastStatusDetail === "cc_rejected_high_risk" ||
     lastStatusDetail === "rejected_high_risk" ||
@@ -74,9 +78,15 @@ export default function CardPayment() {
     return () => { supabase.removeChannel(channel); };
   }, [orderId, refetch]);
 
-  // Busca a public key do MP
+  // Busca a chave pública do checkout
+  useEffect(() => {
+    if (!order || onlineApproved) return;
+    navigate(`/menu/${slugOrId}/pedido/${orderId}`, { replace: true });
+  }, [onlineApproved, navigate, order, orderId, slugOrId]);
+
   useEffect(() => {
     let active = true;
+    if (!onlineApproved) return () => { active = false; };
     (async () => {
       try {
         const { data, error } = await supabase.functions.invoke("mercadopago-public-key");
@@ -93,11 +103,11 @@ export default function CardPayment() {
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [onlineApproved]);
 
   // Inicializa o Card Brick
   useEffect(() => {
-    if (!publicKey || !order || brickReady || resultStatus) return;
+    if (!onlineApproved || !publicKey || !order || brickReady || resultStatus) return;
     if (order.payment_status === "paid") return;
 
     let cancelled = false;
@@ -168,7 +178,7 @@ export default function CardPayment() {
             },
             paymentMethods: {
               minInstallments: 1,
-              maxInstallments: 12,
+              maxInstallments,
             },
           },
           callbacks: {
@@ -272,7 +282,7 @@ export default function CardPayment() {
       } catch { /* ignore */ }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publicKey, order?.id, primaryColor]);
+  }, [maxInstallments, onlineApproved, publicKey, order?.id, primaryColor]);
 
   if (!order) {
     return (
@@ -280,6 +290,10 @@ export default function CardPayment() {
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
     );
+  }
+
+  if (!onlineApproved) {
+    return null;
   }
 
   const isPaid = order.payment_status === "paid" || resultStatus === "approved";
@@ -342,7 +356,7 @@ export default function CardPayment() {
               {isHighRisk ? (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">
-                    O Mercado Pago bloqueou esta transação por análise de risco (anti-fraude),
+                    O emissor bloqueou esta transação por análise de risco,
                     mesmo que o cartão esteja válido.
                   </p>
                   <p className="text-sm text-muted-foreground">
@@ -387,14 +401,14 @@ export default function CardPayment() {
                 </div>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                   <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
-                  Seguro
+                  Checkout seguro
                 </div>
               </Card>
 
               {!publicKey && !errorMsg && (
                 <Card className="p-8 text-center space-y-3">
                   <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">Carregando pagamento seguro...</p>
+                  <p className="text-sm text-muted-foreground">Carregando checkout seguro...</p>
                 </Card>
               )}
 
@@ -428,7 +442,7 @@ export default function CardPayment() {
               {brickReady && (
                 <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
                   <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
-                  Seus dados são processados com segurança pelo Mercado Pago
+                  Seus dados são processados com segurança no ambiente de pagamento do restaurante
                 </div>
               )}
             </>

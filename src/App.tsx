@@ -50,6 +50,8 @@ const SuperAdoption = lazy(() => import("./pages/superadmin/SuperAdoption"));
 const SuperDocs = lazy(() => import("./pages/superadmin/SuperDocs"));
 const SuperWhatsAppAnalysis = lazy(() => import("./pages/superadmin/SuperWhatsAppAnalysis"));
 const Checkout = lazy(() => import("./pages/Checkout"));
+const PixPayment = lazy(() => import("./pages/PixPayment"));
+const CardPayment = lazy(() => import("./pages/CardPayment"));
 const OrderTracking = lazy(() => import("./pages/OrderTracking"));
 const MyOrders = lazy(() => import("./pages/MyOrders"));
 const WaiterPublic = lazy(() => import("./pages/WaiterPublic"));
@@ -162,12 +164,16 @@ const App = () => (
             <Route path="/menu/:slugOrId/delivery" element={withRouteSuspense(<MenuLayout orderType="delivery" />)}>
               <Route index element={<PublicMenu />} />
               <Route path="checkout" element={<Checkout />} />
+              <Route path="pagamento/:orderId" element={withRouteSuspense(<PixPayment />)} />
+              <Route path="pagamento-cartao/:orderId" element={withRouteSuspense(<CardPayment />)} />
             </Route>
 
             {/* Public menu routes - mesa */}
             <Route path="/menu/:slugOrId/mesa" element={withRouteSuspense(<MenuLayout orderType="dine_in" />)}>
               <Route index element={<PublicMenu />} />
               <Route path="checkout" element={<Checkout />} />
+              <Route path="pagamento/:orderId" element={withRouteSuspense(<PixPayment />)} />
+              <Route path="pagamento-cartao/:orderId" element={withRouteSuspense(<CardPayment />)} />
             </Route>
 
             {/* Order tracking (no online payment) */}

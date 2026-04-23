@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -38,7 +39,7 @@ import { cn } from "@/lib/utils";
 type SuperMenuItem = {
   title: string;
   url: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string }>;
   badge?: string;
   superOnly?: boolean;
 };

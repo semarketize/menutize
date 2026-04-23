@@ -265,7 +265,9 @@ Deno.serve(async (req) => {
         provider_status_detail_pt: providerDetailPt,
         installments: Number(body.installments),
         last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+        split: splitCtx.snapshot,
       },
+      payment_split_snapshot: splitCtx.snapshot,
     };
 
     if (mapped.order_status) update.status = mapped.order_status;
@@ -274,6 +276,50 @@ Deno.serve(async (req) => {
 
     const { error: updateError } = await supabase.from("orders").update(update).eq("id", order.id);
     if (updateError) throw new Error(updateError.message);
+
+    // Upsert payment_transactions
+    const totalGross = Number(order.total_amount || 0);
+    const platformFeeReais = splitCtx.platformFeeAmount / 100;
+    const merchantNetReais = splitCtx.merchantAmount / 100;
+    const txStatus: "pending" | "paid" | "failed" =
+      mapped.payment_status === "paid" ? "paid" : mapped.payment_status === "failed" ? "failed" : "pending";
+
+    const { data: existingTx } = await supabase
+      .from("payment_transactions")
+      .select("id")
+      .eq("order_id", order.id)
+      .eq("provider", "pagarme")
+      .maybeSingle();
+
+    const txPayload: Record<string, unknown> = {
+      restaurant_id: order.restaurant_id,
+      order_id: order.id,
+      provider: "pagarme",
+      payment_method: "credit_card",
+      transaction_status: txStatus,
+      amount_gross: totalGross,
+      amount_net: splitCtx.splits.length > 0 ? merchantNetReais : totalGross,
+      platform_fee_amount: splitCtx.splits.length > 0 ? platformFeeReais : 0,
+      gateway_fee_amount: 0,
+      external_checkout_id: pagarmeOrder?.id || null,
+      external_charge_id: charge?.id || null,
+      split_snapshot: splitCtx.snapshot,
+      transaction_metadata: {
+        provider_status: providerStatus,
+        provider_status_detail: providerDetail,
+        provider_status_detail_pt: providerDetailPt,
+        installments: Number(body.installments),
+        last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+      },
+      ...(txStatus === "paid" ? { paid_at: new Date().toISOString(), captured_at: new Date().toISOString() } : {}),
+      ...(txStatus === "failed" ? { failed_at: new Date().toISOString() } : {}),
+    };
+
+    if (existingTx) {
+      await supabase.from("payment_transactions").update(txPayload).eq("id", existingTx.id);
+    } else {
+      await supabase.from("payment_transactions").insert(txPayload);
+    }
 
     return new Response(JSON.stringify({
       success: true,

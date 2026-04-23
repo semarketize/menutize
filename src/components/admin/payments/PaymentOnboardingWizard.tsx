@@ -5,11 +5,13 @@ import { Step2Documents, type Step2Values } from "./Step2Documents";
 import { Step3BankAccount, type Step3Values } from "./Step3BankAccount";
 import { Step4ReviewFees } from "./Step4ReviewFees";
 import { LinkExistingRecipient } from "./LinkExistingRecipient";
+import { RequestActivationWizard } from "./RequestActivationWizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, FileCheck2, Landmark, Link2, Receipt, Sparkles } from "lucide-react";
+import { Building2, FileCheck2, Landmark, Link2, Receipt, Sparkles, BadgeCheck, AlertTriangle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface Props {
   open: boolean;
@@ -29,7 +31,7 @@ const STEPS = [
 export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, platformPct, platformFixed }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [mode, setMode] = useState<"choose" | "new" | "link">("choose");
+  const [mode, setMode] = useState<"choose" | "request" | "new" | "link">("choose");
   const [step, setStep] = useState(1);
   const [step1, setStep1] = useState<Step1Values | null>(null);
   const [step2, setStep2] = useState<Step2Values | null>(null);

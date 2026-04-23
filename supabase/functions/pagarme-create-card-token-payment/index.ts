@@ -177,6 +177,12 @@ Deno.serve(async (req) => {
     const document = onlyDigits(body.holder_document || order.customer_cpf);
     const phone = splitPhone(order.customer_phone);
 
+    const [{ data: settings }, { data: recipient }] = await Promise.all([
+      supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+    ]);
+    const splitCtx = buildSplit(amount, settings, recipient);
+
     const payload = {
       code: order.id,
       items: Array.isArray(order.items) && order.items.length > 0
@@ -207,6 +213,7 @@ Deno.serve(async (req) => {
             statement_descriptor: "MARKETIZE",
             card_token: body.card_token,
           },
+          ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },
       ],
       metadata: {

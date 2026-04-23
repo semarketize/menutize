@@ -29,6 +29,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
+import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
 
 type Order = Tables<"orders">;
 
@@ -927,6 +928,14 @@ export default function Orders() {
                 <Separator />
                 <div className="flex justify-between font-bold"><span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span></div>
                 {selected.notes && <><Separator /><p className="text-sm"><span className="text-muted-foreground">Obs:</span> {selected.notes}</p></>}
+
+                {(selected.payment_method === "pix" || selected.payment_method === "credit_card" || selected.payment_method === "debit_card") && (
+                  <PaymentSplitPanel
+                    orderId={selected.id}
+                    paymentSnapshot={selected.payment_split_snapshot}
+                    paymentDetails={selected.payment_details}
+                  />
+                )}
               </div>
               <DialogFooter className="flex-col gap-2 sm:flex-col">
                 {nextStatus[selected.status] && (

@@ -229,6 +229,7 @@ export default function Orders() {
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
+  const [evidenceTarget, setEvidenceTarget] = useState<Order | null>(null);
   const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
   const [deletingOrderIds, setDeletingOrderIds] = useState<string[]>([]);
   const [driverDialogOrder, setDriverDialogOrder] = useState<Order | null>(null);

@@ -26,7 +26,7 @@ export type SuperRestaurantRecord = {
   delivery_mode?: string | null;
 };
 
-export type SuperDashboardPeriodPreset = "7d" | "30d" | "60d" | "90d" | "max" | "custom";
+export type SuperDashboardPeriodPreset = "today" | "yesterday" | "7d" | "14d" | "30d" | "60d" | "90d" | "max" | "custom";
 
 export type SuperDashboardPeriodFilter =
   | { preset: Exclude<SuperDashboardPeriodPreset, "custom"> }
@@ -49,8 +49,9 @@ type ResolvedDashboardPeriod = {
   isMax: boolean;
 };
 
-const DASHBOARD_PRESET_DAYS: Record<Exclude<SuperDashboardPeriodPreset, "max" | "custom">, number> = {
+const DASHBOARD_PRESET_DAYS: Record<Exclude<SuperDashboardPeriodPreset, "max" | "custom" | "today" | "yesterday">, number> = {
   "7d": 7,
+  "14d": 14,
   "30d": 30,
   "60d": 60,
   "90d": 90,
@@ -98,6 +99,12 @@ function resolveDashboardPeriod(filter: SuperDashboardPeriodFilter, earliestOrde
   if (filter.preset === "custom") {
     startDate = normalizeStartDate(filter.startDate);
     endDate = normalizeEndDate(filter.endDate);
+  } else if (filter.preset === "today") {
+    startDate = startOfDay(now);
+    endDate = endOfDay(now);
+  } else if (filter.preset === "yesterday") {
+    startDate = startOfDay(subDays(now, 1));
+    endDate = endOfDay(subDays(now, 1));
   } else {
     const days = DASHBOARD_PRESET_DAYS[filter.preset];
     endDate = endOfDay(now);
@@ -109,7 +116,25 @@ function resolveDashboardPeriod(filter: SuperDashboardPeriodFilter, earliestOrde
   const previousStartDate = startOfDay(subDays(startDate, durationDays));
   const summaryLabel = filter.preset === "custom"
     ? formatRangeLabel(startDate, endDate)
-    : `Últimos ${durationDays} dias`;
+    : filter.preset === "today"
+      ? "Hoje"
+      : filter.preset === "yesterday"
+        ? "Ontem"
+        : `Últimos ${durationDays} dias`;
+  const previousLabel = filter.preset === "custom"
+    ? "Período anterior equivalente"
+    : filter.preset === "today"
+      ? "Ontem"
+      : filter.preset === "yesterday"
+        ? "Anteontem"
+        : `${durationDays} dias anteriores`;
+  const comparisonLabel = filter.preset === "custom"
+    ? "Comparado à janela anterior equivalente"
+    : filter.preset === "today"
+      ? "Comparado a ontem"
+      : filter.preset === "yesterday"
+        ? "Comparado a anteontem"
+        : `Comparado aos ${durationDays} dias anteriores`;
 
   return {
     startDate,
@@ -120,8 +145,8 @@ function resolveDashboardPeriod(filter: SuperDashboardPeriodFilter, earliestOrde
     hasComparison: true,
     granularity: durationDays > 120 ? "month" : "day",
     currentLabel: summaryLabel,
-    previousLabel: filter.preset === "custom" ? "Período anterior equivalente" : `${durationDays} dias anteriores`,
-    comparisonLabel: filter.preset === "custom" ? "Comparado à janela anterior equivalente" : `Comparado aos ${durationDays} dias anteriores`,
+    previousLabel,
+    comparisonLabel,
     summaryLabel,
     isMax: false,
   };

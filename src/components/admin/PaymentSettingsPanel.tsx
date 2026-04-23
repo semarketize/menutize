@@ -95,6 +95,44 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
     payment_online_enabled: checked,
   });
 
+  const isApproved = settings?.onboarding_status === "approved";
+  const pixOn = !!settings?.pix_enabled;
+  const cardOn = !!settings?.card_enabled;
+
+  const togglePix = (checked: boolean) => {
+    if (!checked && !cardOn) {
+      toast({
+        title: "Mantenha pelo menos um método ativo",
+        description: "Ative o cartão antes de desligar o PIX, ou desative o pagamento online no switch acima.",
+        variant: "destructive",
+      });
+      return;
+    }
+    saveMutation.mutate({ pix_enabled: checked });
+  };
+
+  const toggleCard = (checked: boolean) => {
+    if (!checked && !pixOn) {
+      toast({
+        title: "Mantenha pelo menos um método ativo",
+        description: "Ative o PIX antes de desligar o cartão, ou desative o pagamento online no switch acima.",
+        variant: "destructive",
+      });
+      return;
+    }
+    saveMutation.mutate({ card_enabled: checked });
+  };
+
+  const handleInstallmentsChange = (value: string) => {
+    const max = Math.max(1, Math.min(12, Number(value) || 1));
+    saveMutation.mutate({
+      card_installments_max: max,
+      card_installments_enabled: max > 1,
+    });
+  };
+
+  const cardFixedFees = PAGARME_FEES.processingFixed + PAGARME_FEES.antifraudFixed;
+
   if (!restaurantId) return null;
 
   return (

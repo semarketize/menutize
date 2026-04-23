@@ -19,11 +19,16 @@ export function useSuperDashboard() {
   const totalRestaurants = useQuery({
     queryKey: ["super-total-restaurants"],
     queryFn: async () => {
-      const { count, error } = await supabase
+      const { data, error } = await supabase
         .from("restaurants")
-        .select("*", { count: "exact", head: true });
+        .select("id, is_active");
       if (error) throw error;
-      return count || 0;
+
+      const restaurants = data || [];
+      return {
+        total: restaurants.length,
+        active: restaurants.filter((restaurant) => restaurant.is_active).length,
+      };
     },
   });
 
@@ -32,8 +37,9 @@ export function useSuperDashboard() {
     queryFn: async () => {
       const today = startOfDay(new Date()).toISOString();
       const monthStart = startOfMonth(new Date()).toISOString();
+      const previousMonthStart = startOfMonth(subDays(new Date(), 31)).toISOString();
 
-      const [todayRes, monthRes] = await Promise.all([
+      const [todayRes, monthRes, previousMonthRes] = await Promise.all([
         supabase
           .from("orders")
           .select("total_amount")
@@ -44,16 +50,38 @@ export function useSuperDashboard() {
           .select("total_amount")
           .gte("created_at", monthStart)
           .neq("status", "cancelled"),
+        supabase
+          .from("orders")
+          .select("total_amount")
+          .gte("created_at", previousMonthStart)
+          .lt("created_at", monthStart)
+          .neq("status", "cancelled"),
       ]);
 
       if (todayRes.error) throw todayRes.error;
       if (monthRes.error) throw monthRes.error;
+      if (previousMonthRes.error) throw previousMonthRes.error;
+
+      const todayRevenue = (todayRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0);
+      const monthRevenue = (monthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0);
+      const previousMonthRevenue = (previousMonthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0);
+      const todayCount = todayRes.data?.length || 0;
+      const monthCount = monthRes.data?.length || 0;
+      const previousMonthCount = previousMonthRes.data?.length || 0;
 
       return {
-        todayCount: todayRes.data?.length || 0,
-        todayRevenue: (todayRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
-        monthCount: monthRes.data?.length || 0,
-        monthRevenue: (monthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
+        todayCount,
+        todayRevenue,
+        monthCount,
+        monthRevenue,
+        previousMonthCount,
+        previousMonthRevenue,
+        averageTicket: monthCount > 0 ? monthRevenue / monthCount : 0,
+        growthRate: previousMonthRevenue > 0
+          ? ((monthRevenue - previousMonthRevenue) / previousMonthRevenue) * 100
+          : monthRevenue > 0
+            ? 100
+            : 0,
       };
     },
   });
@@ -62,33 +90,46 @@ export function useSuperDashboard() {
     queryKey: ["super-chart"],
     queryFn: async () => {
       const thirtyDaysAgo = startOfDay(subDays(new Date(), 29)).toISOString();
-      const { data, error } = await supabase
+        const { data, error } = await supabase
         .from("orders")
-        .select("total_amount, created_at")
+          .select("total_amount, created_at")
         .gte("created_at", thirtyDaysAgo)
         .neq("status", "cancelled");
       if (error) throw error;
 
-      const days: Record<string, number> = {};
+      const days: Record<string, { total: number; orders: number }> = {};
       for (let i = 29; i >= 0; i--) {
-        days[format(subDays(new Date(), i), "dd/MM")] = 0;
+        days[format(subDays(new Date(), i), "dd/MM")] = { total: 0, orders: 0 };
       }
       for (const order of data || []) {
         const d = format(new Date(order.created_at), "dd/MM");
-        if (days[d] !== undefined) days[d] += Number(order.total_amount);
+        if (days[d] !== undefined) {
+          days[d].total += Number(order.total_amount);
+          days[d].orders += 1;
+        }
       }
-      return Object.entries(days).map(([date, total]) => ({ date, total }));
+
+      return Object.entries(days).map(([date, values]) => ({
+        date,
+        total: values.total,
+        orders: values.orders,
+      }));
     },
   });
 
   return {
-    totalRestaurants: totalRestaurants.data ?? 0,
+    totalRestaurants: totalRestaurants.data?.total ?? 0,
+    activeRestaurants: totalRestaurants.data?.active ?? 0,
     ordersToday: totalOrders.data?.todayCount ?? 0,
     revenueToday: totalOrders.data?.todayRevenue ?? 0,
     ordersMonth: totalOrders.data?.monthCount ?? 0,
     revenueMonth: totalOrders.data?.monthRevenue ?? 0,
+    previousMonthRevenue: totalOrders.data?.previousMonthRevenue ?? 0,
+    previousMonthOrders: totalOrders.data?.previousMonthCount ?? 0,
+    averageTicket: totalOrders.data?.averageTicket ?? 0,
+    growthRate: totalOrders.data?.growthRate ?? 0,
     chartData: chartData.data ?? [],
-    isLoading: totalRestaurants.isLoading || totalOrders.isLoading,
+    isLoading: totalRestaurants.isLoading || totalOrders.isLoading || chartData.isLoading,
   };
 }
 

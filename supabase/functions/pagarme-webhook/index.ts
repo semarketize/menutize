@@ -1,0 +1,368 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-signature, x-hub-signature, x-hub-signature-256",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const PAGARME_WEBHOOK_SECRET = Deno.env.get("PAGARME_WEBHOOK_SECRET") || "";
+
+type InternalPaymentStatus = "awaiting_payment" | "paid" | "failed" | "expired" | "refunded";
+
+function safeJsonParse(text: string) {
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return {};
+  }
+}
+
+function normalizeSignature(value: string | null) {
+  if (!value) return "";
+  return value.replace(/^sha256=/i, "").trim();
+}
+
+async function signPayload(payload: string, secret: string) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
+  const bytes = new Uint8Array(signature);
+  const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const base64 = btoa(String.fromCharCode(...bytes));
+  return { hex, base64 };
+}
+
+async function verifySignature(req: Request, rawBody: string) {
+  if (!PAGARME_WEBHOOK_SECRET) {
+    return { valid: true, reason: "secret not configured" };
+  }
+
+  const received = normalizeSignature(
+    req.headers.get("x-hub-signature-256") ||
+      req.headers.get("x-hub-signature") ||
+      req.headers.get("x-signature"),
+  );
+
+  if (!received) {
+    return { valid: false, reason: "missing signature header" };
+  }
+
+  const { hex, base64 } = await signPayload(rawBody, PAGARME_WEBHOOK_SECRET);
+  const valid = received === hex || received === base64;
+
+  return {
+    valid,
+    reason: valid ? undefined : "signature mismatch",
+    received,
+  };
+}
+
+function collectStrings(value: unknown, results = new Set<string>()): Set<string> {
+  if (typeof value === "string" && value.trim()) {
+    results.add(value.trim());
+    return results;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectStrings(item, results);
+    return results;
+  }
+  if (value && typeof value === "object") {
+    for (const entry of Object.values(value as Record<string, unknown>)) {
+      collectStrings(entry, results);
+    }
+  }
+  return results;
+}
+
+function extractEvent(payload: Record<string, unknown>) {
+  return String(payload.event || payload.type || payload.action || "unknown");
+}
+
+function extractStatus(payload: Record<string, unknown>) {
+  const candidates = [
+    payload.current_status,
+    payload.status,
+    payload?.data && (payload.data as Record<string, unknown>).current_status,
+    payload?.data && (payload.data as Record<string, unknown>).status,
+    payload?.order && (payload.order as Record<string, unknown>).status,
+    payload?.charge && (payload.charge as Record<string, unknown>).status,
+    payload?.invoice && (payload.invoice as Record<string, unknown>).status,
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim().toLowerCase();
+  }
+
+  return null;
+}
+
+function mapStatus(event: string, providerStatus: string | null): { payment_status?: InternalPaymentStatus; order_status?: string; timestampField?: string } {
+  const status = providerStatus?.toLowerCase() || "";
+  const normalizedEvent = event.toLowerCase();
+
+  if (
+    normalizedEvent.includes("paid") ||
+    ["paid", "captured", "succeeded", "success"].includes(status)
+  ) {
+    return { payment_status: "paid", order_status: "confirmed", timestampField: "paid_at" };
+  }
+
+  if (
+    normalizedEvent.includes("refunded") ||
+    ["refunded", "refund", "chargedback", "chargeback"].includes(status)
+  ) {
+    return { payment_status: "refunded", timestampField: "payment_refunded_at" };
+  }
+
+  if (
+    normalizedEvent.includes("canceled") ||
+    normalizedEvent.includes("cancelled") ||
+    ["canceled", "cancelled", "voided"].includes(status)
+  ) {
+    return { payment_status: "failed", order_status: "cancelled", timestampField: "payment_cancelled_at" };
+  }
+
+  if (
+    normalizedEvent.includes("expired") ||
+    ["expired", "overdue"].includes(status)
+  ) {
+    return { payment_status: "expired", order_status: "cancelled", timestampField: "payment_failed_at" };
+  }
+
+  if (
+    normalizedEvent.includes("failed") ||
+    normalizedEvent.includes("rejected") ||
+    ["failed", "declined", "refused", "rejected", "denied"].includes(status)
+  ) {
+    return { payment_status: "failed", order_status: "cancelled", timestampField: "payment_failed_at" };
+  }
+
+  if (
+    normalizedEvent.includes("pending") ||
+    normalizedEvent.includes("created") ||
+    normalizedEvent.includes("processing") ||
+    ["pending", "processing", "waiting_payment", "generated"].includes(status)
+  ) {
+    return { payment_status: "awaiting_payment" };
+  }
+
+  return {};
+}
+
+function extractIds(payload: Record<string, unknown>) {
+  const data = (payload.data as Record<string, unknown> | undefined) || {};
+  const order = (payload.order as Record<string, unknown> | undefined) || {};
+  const charge = (payload.charge as Record<string, unknown> | undefined) || {};
+  const invoice = (payload.invoice as Record<string, unknown> | undefined) || {};
+  const metadata = {
+    ...(payload.metadata && typeof payload.metadata === "object" ? payload.metadata as Record<string, unknown> : {}),
+    ...(data.metadata && typeof data.metadata === "object" ? data.metadata as Record<string, unknown> : {}),
+    ...(order.metadata && typeof order.metadata === "object" ? order.metadata as Record<string, unknown> : {}),
+    ...(charge.metadata && typeof charge.metadata === "object" ? charge.metadata as Record<string, unknown> : {}),
+  };
+
+  const orderId = typeof metadata.order_id === "string"
+    ? metadata.order_id
+    : typeof payload.order_id === "string"
+      ? payload.order_id
+      : typeof order.id === "string"
+        ? order.id
+        : null;
+
+  const externalPaymentId = typeof charge.id === "string"
+    ? charge.id
+    : typeof invoice.id === "string"
+      ? invoice.id
+      : typeof data.id === "string"
+        ? data.id
+        : typeof payload.id === "string"
+          ? payload.id
+          : null;
+
+  const checkoutId = typeof payload.checkout_id === "string"
+    ? payload.checkout_id
+    : typeof data.checkout_id === "string"
+      ? data.checkout_id
+      : typeof metadata.checkout_id === "string"
+        ? metadata.checkout_id
+        : null;
+
+  const pixId = typeof payload.pix_id === "string"
+    ? payload.pix_id
+    : typeof data.pix_id === "string"
+      ? data.pix_id
+      : typeof metadata.pix_id === "string"
+        ? metadata.pix_id
+        : externalPaymentId;
+
+  return {
+    orderId,
+    externalPaymentId,
+    checkoutId,
+    pixId,
+    eventId: typeof payload.id === "string" ? payload.id : externalPaymentId,
+    metadata,
+  };
+}
+
+async function findOrder(supabase: ReturnType<typeof createClient>, payload: Record<string, unknown>) {
+  const { orderId, externalPaymentId, checkoutId, pixId } = extractIds(payload);
+
+  if (orderId) {
+    const byId = await supabase.from("orders").select("*").eq("id", orderId).maybeSingle();
+    if (byId.data) return byId.data;
+  }
+
+  const candidateIds = Array.from(collectStrings({ externalPaymentId, checkoutId, pixId }));
+  for (const candidate of candidateIds) {
+    const queries = [
+      supabase.from("orders").select("*").eq("payment_external_charge_id", candidate).maybeSingle(),
+      supabase.from("orders").select("*").eq("payment_external_checkout_id", candidate).maybeSingle(),
+      supabase.from("orders").select("*").eq("payment_external_pix_id", candidate).maybeSingle(),
+    ];
+
+    for (const query of queries) {
+      const result = await query;
+      if (result.data) return result.data;
+    }
+  }
+
+  return null;
+}
+
+async function logWebhookAttempt(
+  supabase: ReturnType<typeof createClient>,
+  params: {
+    event: string;
+    payload: Record<string, unknown>;
+    signatureValid: boolean | null;
+    errorMessage?: string | null;
+    externalEventId?: string | null;
+    externalPaymentId?: string | null;
+    eventMetadata?: Record<string, unknown>;
+  },
+) {
+  const { data } = await supabase
+    .from("payment_webhooks_log")
+    .insert({
+      event: params.event,
+      payload: params.payload,
+      event_metadata: params.eventMetadata ?? {},
+      external_event_id: params.externalEventId ?? null,
+      external_payment_id: params.externalPaymentId ?? null,
+      provider: "pagarme",
+      processed: false,
+      signature_valid: params.signatureValid,
+      error_message: params.errorMessage ?? null,
+    })
+    .select("id")
+    .maybeSingle();
+
+  return data?.id ?? null;
+}
+
+async function processWebhook(rawBody: string, req: Request) {
+  const payload = safeJsonParse(rawBody) as Record<string, unknown>;
+  const event = extractEvent(payload);
+  const status = extractStatus(payload);
+  const ids = extractIds(payload);
+  const signature = await verifySignature(req, rawBody);
+
+  const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+  const logId = await logWebhookAttempt(supabase, {
+    event,
+    payload,
+    signatureValid: signature.valid,
+    errorMessage: signature.valid ? null : signature.reason,
+    externalEventId: ids.eventId,
+    externalPaymentId: ids.externalPaymentId,
+    eventMetadata: {
+      provider_status: status,
+      order_id: ids.orderId,
+      checkout_id: ids.checkoutId,
+      pix_id: ids.pixId,
+    },
+  });
+
+  if (!signature.valid) {
+    return new Response("invalid signature", { status: 401, headers: corsHeaders });
+  }
+
+  const order = await findOrder(supabase, payload);
+  if (!order) {
+    if (logId) {
+      await supabase.from("payment_webhooks_log").update({
+        error_message: "order not found",
+      }).eq("id", logId);
+    }
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  const mapped = mapStatus(event, status);
+  const update: Record<string, unknown> = {
+    payment_gateway_provider: "pagarme",
+    payment_external_charge_id: ids.externalPaymentId ?? order.payment_external_charge_id,
+    payment_external_checkout_id: ids.checkoutId ?? order.payment_external_checkout_id,
+    payment_external_pix_id: ids.pixId ?? order.payment_external_pix_id,
+    payment_details: {
+      ...((order.payment_details as Record<string, unknown> | null) ?? {}),
+      provider_label: "Pagar.me",
+      provider_status: status,
+      last_webhook_event: event,
+      last_webhook_at: new Date().toISOString(),
+    },
+  };
+
+  if (mapped.payment_status) update.payment_status = mapped.payment_status;
+  if (mapped.order_status && mapped.payment_status !== "awaiting_payment") update.status = mapped.order_status;
+  if (mapped.timestampField && !order[mapped.timestampField as keyof typeof order]) {
+    update[mapped.timestampField] = new Date().toISOString();
+  }
+
+  await supabase.from("orders").update(update).eq("id", order.id);
+
+  if (logId) {
+    await supabase.from("payment_webhooks_log").update({
+      processed: true,
+      processed_at: new Date().toISOString(),
+      order_id: order.id,
+      restaurant_id: order.restaurant_id,
+      external_payment_id: ids.externalPaymentId ?? null,
+    }).eq("id", logId);
+  }
+
+  return new Response("ok", { headers: corsHeaders });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  try {
+    const rawBody = await req.text();
+    return await processWebhook(rawBody, req);
+  } catch (error) {
+    console.error("[pagarme-webhook] unexpected error", error);
+    return new Response(JSON.stringify({ error: "Unexpected webhook error" }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

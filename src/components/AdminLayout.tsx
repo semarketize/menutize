@@ -156,8 +156,9 @@ function AdminHeaderContent() {
 
 export default function AdminLayout() {
   const { user, accessState, isAdmin, isSuperAdmin, loading, needsOnboarding } = useAuth();
+  const hasResolvedUser = !!user && isResolvedAccessState(accessState);
 
-  if (loading || !isResolvedAccessState(accessState)) {
+  if (!hasResolvedUser && (loading || !isResolvedAccessState(accessState))) {
     return <LoadingScreen message="Carregando painel..." />;
   }
 

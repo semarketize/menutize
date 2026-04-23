@@ -12,8 +12,9 @@ import { ArrowLeftRight, Shield, Sparkles, Activity, Workflow } from "lucide-rea
 export default function SuperAdminLayout() {
   const { user, isAdmin, isSuperAdmin, loading, accessState } = useAuth();
   const location = useLocation();
+  const hasResolvedUser = !!user && isResolvedAccessState(accessState);
 
-  if (loading || !isResolvedAccessState(accessState)) {
+  if (!hasResolvedUser && (loading || !isResolvedAccessState(accessState))) {
     return <LoadingScreen message="Verificando acesso..." />;
   }
 

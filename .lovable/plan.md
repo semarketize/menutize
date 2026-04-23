@@ -1,140 +1,120 @@
 
-Objetivo: reorganizar a área de WhatsApp no painel superadministrativo para operar por restaurante/unidade, com provisionamento manual centralizado de instâncias Z-API, lista completa de restaurantes cadastrados, status de pendência/configuração por unidade e reflexo automático no painel admin do restaurante para liberar o QR Code.
+Objetivo: deixar a informação de webhook explícita e operacional no painel Super Admin de WhatsApp API, para que fique claro se o webhook é único/global ou se cada instância/número precisa de um webhook próprio, além de permitir copiar, gerar e validar esse endereço por restaurante.
 
-1. Reestruturar a experiência do SuperAdmin para operar por restaurante
-- Substituir a tela atual de “API WhatsApp” baseada em abas técnicas genéricas por uma central operacional focada em filas e unidades.
-- Transformar a página em dois blocos principais:
-  - Resumo executivo: total de restaurantes, configurados, pendentes, conectados, com erro.
-  - Operação por unidade: lista/tabela de todos os restaurantes com busca, filtros e seleção.
-- Exibir todos os restaurantes cadastrados, inclusive os que ainda não possuem registro em `whatsapp_integrations`.
-- Destacar visualmente estados como:
-  - Pendente de provisionamento
-  - Provisionado / pronto para QR
-  - QR pendente
-  - Aguardando sincronização
-  - Conectado
-  - Erro
-- Renomear textos e navegação para algo mais aderente ao fluxo, como “Provisionamento WhatsApp” ou “Instâncias WhatsApp”.
+1. Tornar o modelo de webhook explícito na interface
+- Adicionar uma seção de arquitetura no detalhe da unidade com resposta objetiva:
+  - “Webhook único da plataforma” quando o endpoint for compartilhado.
+  - “Webhook por instância” quando houver URL distinta por restaurante/instância.
+- Exibir um texto curto explicando a regra atual do sistema:
+  - o endpoint receptor é central
+  - o roteamento da unidade acontece pelo `provider_instance_id`
+  - o que muda por restaurante é a instância, não necessariamente a URL do endpoint
+- Remover a ambiguidade atual do texto “webhook resolvido por instância” e substituir por uma explicação mais direta.
 
-2. Ajustar a camada de dados do superadmin para consolidar restaurantes + integrações
-- Refatorar `useSuperWhatsAppOperations()` para partir da lista completa de restaurantes e fazer merge com `whatsapp_integrations`, criando registros sintéticos para restaurantes sem integração.
-- Incluir no resultado:
-  - status derivado por restaurante
-  - flag `isProvisioned`
-  - flag `isPending`
-  - flag `isConnected`
-  - datas de última atualização
-  - webhook salvo
-  - identificadores da instância
-- Manter contadores consistentes de pendentes/configurados/conectados/erro usando essa visão consolidada, não só os restaurantes já presentes em `whatsapp_integrations`.
+2. Trazer o webhook canônico para a tela do Super Admin
+- Integrar a página `src/pages/superadmin/SuperWhatsAppAnalysis.tsx` com a edge function `whatsapp-config`, que já retorna `webhook_url`.
+- Carregar esse valor no painel superadministrativo para mostrar:
+  - webhook padrão da plataforma
+  - passos de configuração
+  - dica operacional sobre quando usar esse mesmo webhook em múltiplas instâncias
+- Não depender apenas de `resolvedIntegration?.webhook_url`, porque isso mostra só o que foi salvo no registro da unidade e não esclarece qual URL deve ser usada.
 
-3. Reorganizar o layout da página do SuperAdmin
-- Na lateral/esquerda: lista de restaurantes com:
-  - nome
-  - slug
-  - badge de status
-  - indicador de ativo/inativo
-  - filtro “pendentes”, “configurados”, “com erro”, “conectados”
-- Na área principal: painel detalhado do restaurante selecionado com:
-  - dados da unidade
-  - formulário de provisionamento
-  - status operacional
-  - QR técnico/estado da sessão
-  - webhook e diagnósticos apenas como apoio, não como navegação principal
-- Remover a sensação atual de “visão geral global de credenciais do perfil logado” e deixar explícito que o superadmin está gerenciando instâncias por restaurante.
+3. Reorganizar a seção “Webhook e diagnóstico”
+- Transformar essa área em um bloco mais didático com 3 camadas:
+  - Resumo: modelo do webhook (global ou por instância)
+  - URL operacional: endpoint que deve ser cadastrado/copiado
+  - Estado da unidade: webhook salvo no registro daquela integração
+- Mostrar lado a lado:
+  - “Webhook recomendado”
+  - “Webhook salvo nesta unidade”
+  - “Provider Instance ID”
+  - “Status da configuração”
+- Se ambos forem iguais, exibir badge como “Usando webhook padrão”.
+- Se estiver vazio ou divergente, exibir badge como “Precisa revisar” ou “Webhook não salvo”.
 
-4. Adaptar o formulário de provisionamento para o modelo desejado
-- Fazer o formulário gravar credenciais por restaurante:
-  - `provider_instance_id`
-  - `provider_token`
-  - `provider_client_token`
-  - webhook/url técnica associada
-  - telefone/identificação auxiliar se necessário
-- Considerar o `provider_client_token` como valor compartilhado/repetido entre restaurantes no UX, mas continuar permitindo edição manual por segurança operacional.
-- Exibir claramente:
-  - qual campo é compartilhado/global da conta Z-API
-  - quais campos são exclusivos da instância daquele restaurante
-- Melhorar a ação de salvar para criar ou atualizar a integração daquele restaurante sem depender de existir registro prévio.
+4. Adicionar ações práticas de operação
+- Incluir botões no painel do superadmin:
+  - Copiar webhook
+  - Usar webhook padrão nesta unidade
+  - Reaplicar webhook ao salvar credenciais
+- Se o modelo continuar sendo webhook único, o botão principal deve simplesmente copiar/reaplicar a URL padrão.
+- Se no futuro houver necessidade real de webhook distinto por restaurante, a UI já fica preparada para alternar esse comportamento sem redesenho grande.
 
-5. Garantir que restaurantes sem integração apareçam como pendentes e possam ser provisionados
-- Hoje a lógica já permite selecionar restaurantes sem integração, mas a experiência está centrada em abas técnicas.
-- A implementação deve tratar explicitamente o caso “sem linha em `whatsapp_integrations`” como:
-  - restaurante existente
-  - instância ainda não provisionada
-  - pronto para cadastro manual pelo superadmin
-- Após salvar, invalidar queries e refletir imediatamente:
-  - no painel superadmin: status vira “pronto para QR” ou equivalente
-  - no painel admin da unidade: tela passa a liberar geração do QR
+5. Ajustar o fluxo de salvamento da instância
+- Na mutation `saveConfig`, preencher `webhook_url` com o webhook canônico retornado por `whatsapp-config` quando o usuário não informar outro valor.
+- Isso garante consistência:
+  - restaurante novo já fica com o webhook correto salvo
+  - o campo “Webhook salvo” deixa de aparecer vazio sem contexto
+- Se já existir `webhook_url` na integração, preservar quando fizer sentido e destacar visualmente quando ele divergir do padrão.
 
-6. Refinar o vínculo automático com o painel administrativo do restaurante
-- Manter o fluxo já existente em `src/pages/admin/WhatsAppApi.tsx` e `useWhatsAppIntegration`, mas alinhar mensagens/estados com a nova central.
-- Confirmar a regra:
-  - sem credenciais salvas pelo superadmin => admin vê “instância não preparada”
-  - com credenciais válidas => admin vê botão de gerar QR
-  - após leitura => admin vê estado conectado/sincronizando
-- Ajustar textos e possíveis badges para refletir melhor o novo fluxo operacional.
+6. Melhorar copy e UX de entendimento
+- Atualizar textos do painel para perguntas reais do operador:
+  - “Esse número precisa de webhook próprio?”
+  - “Qual URL devo cadastrar na Z-API?”
+  - “A unidade já está usando o webhook correto?”
+- Adicionar alertas contextuais:
+  - sem webhook salvo
+  - webhook divergente do padrão
+  - webhook alinhado
+- Usar linguagem operacional, não técnica demais.
 
-7. Revisar webhook e modelo operacional por instância
-- Validar na UI a origem do webhook por restaurante:
-  - se o webhook for único/plataforma, mostrar isso claramente
-  - se existir necessidade operacional de URL por instância, armazenar/exibir por registro
-- Como o código atual usa `webhook_url` por integração e o webhook público central resolve restaurante por `provider_instance_id`, a interface deve comunicar essa arquitetura de forma clara sem confundir o superadmin.
-- Exibir o webhook salvo da unidade apenas no detalhe do restaurante, não como aba principal da tela.
+7. Melhorar a leitura por unidade
+- No card “Resumo da unidade”, trocar a linha simples de webhook por algo mais útil:
+  - status do webhook
+  - última URL salva
+  - indicação se está alinhado ao padrão
+- No detalhe da unidade, deixar claro que:
+  - a instância é individual por restaurante
+  - o número é individual por restaurante
+  - o webhook pode ser compartilhado ou específico, conforme a arquitetura configurada
 
-8. Melhorar UX para operação em escala
-- Adicionar busca por nome/slug.
-- Adicionar cards de priorização no topo:
-  - “Pendentes de provisionamento”
-  - “Aguardando leitura do QR”
-  - “Com erro”
-  - “Conectados”
-- Adicionar empty states úteis:
-  - nenhum restaurante
-  - nenhum pendente
-  - nenhum com erro
-- Opcional na mesma entrega: ordenar a lista priorizando pendentes e erros antes dos conectados.
+8. Refinar a edge function de configuração se necessário
+- Revisar `supabase/functions/whatsapp-config/index.ts` para retornar metadados mais claros ao frontend, por exemplo:
+  - `webhook_mode: "shared" | "per_instance"`
+  - `webhook_url`
+  - `webhook_explanation`
+  - `can_generate_per_instance_webhook`
+- Se a arquitetura atual for realmente compartilhada, devolver isso explicitamente para a UI.
+- Se houver base para URLs por instância, expor também um template ou URL resolvida por restaurante.
 
-9. Ajustes de copy e navegação
-- Atualizar sidebar/título/subtítulo para deixar claro que esta é uma central de provisionamento por restaurante.
-- Remover/encolher as abas atuais “Visão geral / Credenciais / Webhook / Eventos / Restaurantes configurados” se a nova tela resolver isso numa única experiência operacional.
-- Preservar diagnóstico técnico e eventos, mas em seções secundárias/expansíveis, não como estrutura principal.
+9. Validar coerência com a arquitetura atual
+- O sistema atual já indica que o webhook central recebe eventos e resolve o restaurante por `provider_instance_id`.
+- A implementação deve comunicar isso claramente sem mudar o comportamento funcional existente, a menos que seja realmente necessário criar URLs distintas.
+- Ou seja: primeiro corrigir clareza e operação; só depois evoluir para múltiplos webhooks se houver necessidade técnica real.
 
-10. Validação final
-- Verificar o fluxo completo:
-  - restaurante novo aparece na central como pendente
-  - superadmin seleciona restaurante e salva instância
-  - status muda para provisionado
-  - admin daquela unidade passa a poder gerar QR
-  - geração de QR e status continuam funcionando
-  - contadores de pendentes/configurados/conectados batem com a base total de restaurantes
+10. Resultado esperado na experiência
+- O superadmin entra na tela e entende imediatamente:
+  - se o webhook é um só para todas as instâncias ou não
+  - qual URL copiar
+  - se aquela unidade já está com o webhook certo
+  - se precisa apenas salvar credenciais ou também revisar webhook
+- O painel deixa de mostrar “Webhook salvo” de forma isolada e passa a mostrar contexto, decisão e ação.
 
 Detalhes técnicos
-- Arquivos principais a ajustar:
+- Arquivos principais:
   - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
-  - `src/hooks/useSuperAdmin.ts`
-  - possivelmente `src/components/SuperAdminSidebar.tsx`
-  - ajustes menores em `src/pages/admin/WhatsAppApi.tsx` e `src/hooks/useWhatsAppIntegration.ts`
-- A base atual já suporta o modelo por restaurante:
-  - `whatsapp_integrations` é 1:1 com `restaurant_id`
-  - edge functions já recebem `restaurant_id`
-  - `whatsapp-connection-status`, `whatsapp-direct-connect`, `whatsapp-disconnect` e `whatsapp-instance-diagnostics` já operam por restaurante
-- Não parece necessário mudar schema para o fluxo principal; a maior necessidade é refatoração de UI/queries e consolidação de estados.
-- Se durante a implementação ficar claro que falta um metadado operacional por instância (ex.: nome interno da instância, observação, responsável, ou distinção explícita de webhook por unidade), aí entra uma migração pontual.
+  - `supabase/functions/whatsapp-config/index.ts`
+- Ajuste secundário:
+  - possível refino em `src/hooks/useSuperAdmin.ts` apenas se for útil padronizar flags/status de webhook por unidade
+- Aproveitar a estrutura já existente:
+  - `whatsapp-config` já retorna `webhook_url`
+  - `whatsapp-webhook` já roteia por `provider_instance_id`
+  - `whatsapp_integrations.webhook_url` já existe no schema
+- Não parece exigir mudança de banco neste momento; o principal é expor melhor os dados e padronizar o salvamento.
 
-Resultado esperado
+Resultado visual esperado
 ```text
-SuperAdmin > WhatsApp
-├─ Cards: Total | Pendentes | Provisionados | Conectados | Erro
-├─ Filtros + busca
-├─ Lista de todos os restaurantes
-│  ├─ Restaurante A — Pendente
-│  ├─ Restaurante B — Pronto para QR
-│  ├─ Restaurante C — Conectado
-│  └─ Restaurante D — Erro
-└─ Detalhe do restaurante selecionado
-   ├─ Dados da unidade
-   ├─ Formulário da instância Z-API
-   ├─ Salvar / Provisionar
-   ├─ Atualizar status / Gerar QR / Desconectar
-   └─ Diagnóstico + webhook + eventos (secundário)
+WhatsApp API > Detalhe da unidade
+├─ Resumo da unidade
+│  ├─ Status
+│  ├─ Instância provisionada
+│  ├─ Número conectado
+│  └─ Status do webhook
+├─ Webhook e diagnóstico
+│  ├─ Modelo do webhook: Compartilhado / Por instância
+│  ├─ Webhook recomendado: [URL] [Copiar]
+│  ├─ Webhook salvo nesta unidade: [URL]
+│  ├─ Status: Alinhado / Divergente / Não salvo
+│  └─ Ações: Aplicar padrão | Validar instância
+└─ Diagnóstico bruto / eventos
 ```

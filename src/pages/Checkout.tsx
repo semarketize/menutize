@@ -162,11 +162,9 @@ export default function Checkout() {
       ? "QR e copia e cola com confirmação automática"
       : (method === "credit_card" || method === "debit_card") && onlineCardEnabled
         ? "Checkout seguro white-label via Pagar.me"
-        : method === "cash"
-          ? "Pagamento na entrega ou retirada"
-          : method === "other"
-            ? "Combina direto com o restaurante"
-            : "Pagamento offline no recebimento",
+        : method === "other"
+          ? "Combina direto com o restaurante"
+          : "",
   }));
 
   const minimumOrder = restaurant?.minimum_order_value || 0;
@@ -967,9 +965,11 @@ export default function Checkout() {
                 <FormField control={form.control} name="payment_method" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Forma de pagamento *</FormLabel>
-                    <p className="text-xs text-muted-foreground -mt-1">
-                      {onlinePaymentApproved ? "PIX e cartão podem ser pagos online; demais opções seguem offline." : "Pago na entrega/retirada"}
-                    </p>
+                    {onlinePaymentApproved && (
+                      <p className="text-xs text-muted-foreground -mt-1">
+                        PIX e cartão podem ser pagos online; demais opções seguem offline.
+                      </p>
+                    )}
                     <FormControl>
                       <RadioGroup onValueChange={field.onChange} value={field.value} className="grid grid-cols-2 gap-2">
                         {availablePayments.map(({ value, label, hint }) => (
@@ -985,7 +985,9 @@ export default function Checkout() {
                             <span className="text-muted-foreground">{paymentIcons[value] || <Wallet className="h-4 w-4" />}</span>
                             <span className="min-w-0">
                               <span className="block text-sm font-medium leading-tight">{label}</span>
-                              <span className="block text-xs text-muted-foreground leading-tight mt-0.5">{hint}</span>
+                              {hint && (
+                                <span className="block text-xs text-muted-foreground leading-tight mt-0.5">{hint}</span>
+                              )}
                             </span>
                           </label>
                         ))}

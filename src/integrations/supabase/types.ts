@@ -1731,6 +1731,11 @@ export type Database = {
         }
         Returns: undefined
       }
+      can_manage_restaurant_asset: { Args: { _path: string }; Returns: boolean }
+      can_manage_restaurant_asset_for_user: {
+        Args: { _path: string; _user_id: string }
+        Returns: boolean
+      }
       check_loyalty: {
         Args: { _customer_phone: string; _restaurant_id: string }
         Returns: Json

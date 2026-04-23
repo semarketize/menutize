@@ -1,141 +1,105 @@
 
-Objetivo: eliminar a tela de carregamento em tela cheia durante navegação interna entre páginas do admin, superadmin e cardápio, tornando a transição fluida, previsível e sem “flash” da logo a cada clique.
+Objetivo: adicionar filtros de período no SuperDashboard com opções 7/30/60/90 dias, Máximo e Personalizado, fazendo com que KPIs e gráficos sejam recalculados com base na seleção e no período anterior equivalente para comparativos.
 
-1. Remover a causa principal do “flash” global
-- O problema hoje vem do `Suspense` global em `src/App.tsx`, que envolve toda a árvore de rotas com fallback em `LoadingScreen`.
-- Sempre que uma rota lazy ainda não está carregada, o app inteiro cai nesse fallback de tela cheia.
-- Vou reorganizar isso para que:
-  - o fallback global fique apenas para bootstrap inicial do app;
-  - cada área tenha seu próprio fallback local e discreto;
-  - navegação entre páginas internas não esconda layout, sidebar e header.
+1. Expandir a modelagem de período no hook do superadmin
+- Atualizar `src/hooks/useSuperAdmin.ts` para aceitar um filtro estruturado em vez de usar janelas fixas.
+- Criar tipos para:
+  - presets: `7d`, `30d`, `60d`, `90d`, `max`, `custom`
+  - intervalo resolvido: `startDate`, `endDate`, `previousStartDate`, `previousEndDate`
+- Padronizar a regra de comparação:
+  - 7/30/60/90 dias: comparar com a janela imediatamente anterior de mesmo tamanho
+  - Personalizado: comparar com uma janela anterior de mesma duração
+  - Máximo: exibir acumulado total e desativar/ajustar crescimento comparativo quando não houver base equivalente confiável
 
-2. Separar “loading inicial” de “troca de página”
-- Hoje o mesmo `LoadingScreen` está sendo usado para situações muito diferentes:
-  - inicialização da sessão/autorização;
-  - resolução de acesso;
-  - carregamento de chunks de páginas;
-  - loading de dados.
-- Vou separar esses estados em camadas:
-  - `LoadingScreen`: só para entrada inicial real, autenticação inicial e transições críticas;
-  - `RouteContentFallback`: fallback leve para conteúdo interno;
-  - skeletons/placeholder por página para dados, sem bloquear toda a tela.
+2. Recalcular KPIs com base no filtro selecionado
+- Refazer `useSuperDashboard` para calcular, a partir do período ativo:
+  - restaurantes ativos
+  - GMV no período
+  - pedidos no período
+  - ticket médio no período
+  - crescimento percentual versus período anterior
+  - indicador “hoje” apenas quando fizer sentido visualmente, ou substituir por “Pedidos no período” para manter coerência
+- Ajustar `queryKey` do React Query para incluir o filtro de período e evitar cache incorreto.
 
-3. Tornar o admin persistente durante a navegação
-- Em `src/App.tsx`, as rotas filhas do `/admin` deixarão de depender do fallback global.
-- A navegação interna do admin passará a manter:
-  - sidebar fixa;
-  - header fixo;
-  - conteúdo anterior ou fallback leve apenas na área do `Outlet`.
-- Em `src/components/AdminLayout.tsx`, o `Outlet` será encapsulado com um fallback local de conteúdo, evitando o splash screen da Menutize ao trocar de aba.
+3. Recalcular gráficos de apoio conforme a janela
+- Fazer o gráfico diário usar o período selecionado:
+  - 7/30/60/90 dias: série diária
+  - Personalizado curto: série diária
+  - Máximo: série agregada por mês se necessário para manter legibilidade
+- Recalcular:
+  - `GMV diário`
+  - `Pedidos por dia`
+- Garantir preenchimento de datas sem pedidos para não “quebrar” a linha/colunas.
 
-4. Aplicar a mesma estratégia ao superadmin
-- Em `src/components/SuperAdminLayout.tsx`, a troca entre páginas também será local ao conteúdo.
-- O shell do superadmin continuará renderizado enquanto a próxima tela carrega.
-- Isso mantém sensação de continuidade e reduz percepção de travamento.
+4. Adicionar a UI de filtro no SuperDashboard
+- Atualizar `src/pages/superadmin/SuperDashboard.tsx` para incluir um seletor de período no topo, alinhado ao padrão já usado em `SuperAdoption`.
+- Opções:
+  - Últimos 7 dias
+  - Últimos 30 dias
+  - Últimos 60 dias
+  - Últimos 90 dias
+  - Máximo
+  - Personalizado
 
-5. Melhorar a navegação do cardápio público
-- O cardápio já possui um fallback mais leve em parte das rotas, mas ainda há espaço para eliminar flashes desnecessários.
-- Vou revisar:
-  - `src/App.tsx`
-  - `src/pages/MenuLayout.tsx`
-  - `src/pages/PublicMenu.tsx`
-- A meta é:
-  - manter o layout do cardápio visível;
-  - evitar retorno ao loading de tela cheia em trocas internas;
-  - reutilizar cache e placeholders já existentes.
+5. Implementar o fluxo de período personalizado
+- Quando o usuário escolher “Personalizado”, exibir controles de data inicial e final.
+- Usar componentes já existentes do design system:
+  - `Popover`
+  - `Calendar`
+  - `Button`
+- Aplicar a correção necessária no calendário com `pointer-events-auto` para garantir interação dentro do popover.
+- Validar regras:
+  - data inicial obrigatória
+  - data final obrigatória
+  - fim não pode ser anterior ao início
+  - limitar a seleção para não gerar estado inválido
 
-6. Pré-carregar páginas mais acessadas
-- Para reduzir ainda mais o risco de fallback na primeira navegação, vou adicionar pré-carregamento estratégico de páginas frequentes.
-- Prioridade:
-  - admin: dashboard, pedidos, produtos, configurações, relatórios;
-  - superadmin: dashboard, alertas, restaurantes, usuários, saúde;
-  - cardápio: checkout e modal de produto.
-- O prefetch será feito sem prejudicar o carregamento inicial, usando abordagem ociosa/progressiva.
+6. Ajustar textos e rótulos do dashboard
+- Atualizar descrições dos cards e dos gráficos para refletirem o período ativo.
+- Exemplos:
+  - “GMV 30 dias” passa a ser dinâmico
+  - “Comparado ao período anterior” passa a usar rótulo consistente conforme o filtro
+- Exibir um resumo do intervalo selecionado no topo, especialmente em “Personalizado” e “Máximo”.
 
-7. Padronizar fallbacks visuais por contexto
-- Vou criar um padrão de UX para carregamento:
-  - full-screen apenas para bootstrap/autenticação;
-  - painel interno: skeleton leve ou shimmer no conteúdo;
-  - lista/tabela: placeholder da própria página;
-  - cardápio: skeleton contextual, sem apagar o shell.
-- Isso evita a sensação de “reinício” a cada clique.
+7. Tratar estados especiais e UX
+- Definir comportamento para casos sem dados:
+  - cards zerados
+  - gráficos vazios com mensagem contextual
+- Tratar “Máximo” com UX executiva:
+  - crescimento pode virar “N/D” ou ser comparado contra período anterior equivalente apenas se a base permitir com clareza
+- Manter a experiência fluida sem fallback global pesado.
 
-8. Reduzir remounts e navegações desnecessárias
-- Vou revisar os pontos que podem forçar re-render ou redirecionamento desnecessário:
-  - `src/pages/Index.tsx`
-  - `src/components/AdminLayout.tsx`
-  - `src/components/SuperAdminLayout.tsx`
-  - `src/contexts/AuthContext.tsx`
-- A meta é garantir que:
-  - checagens de acesso não reativem loading visual sem necessidade;
-  - a navegação entre rotas internas não pareça logout/login;
-  - o shell da aplicação permaneça montado.
+8. Validar compatibilidade visual e de arquitetura
+- Seguir o padrão visual do superadmin já presente em `SuperDashboard` e `SuperAdoption`.
+- Garantir que a solução funcione sem alterar arquivos auto-gerados.
+- Confirmar que o hook continue usando apenas dados permitidos pelas políticas atuais de acesso global do superadmin.
 
-9. Introduzir um fallback de conteúdo reutilizável
-- Vou criar um componente reutilizável para transições internas, algo como:
-  - barra/skeleton de conteúdo;
-  - loading discreto sem logo grande;
-  - opcionalmente preservando altura da página.
-- Ele será usado nas áreas admin e superadmin para manter consistência visual.
-
-10. Ajustar a arquitetura de rotas para UX de SaaS
-- O objetivo final é que o sistema funcione como um painel profissional:
-  - clique no menu lateral = troca suave de conteúdo;
-  - sem tela branca;
-  - sem logo reaparecendo;
-  - sem sensação de recarregamento completo.
-- Isso deixará a navegação mais próxima de um produto desktop/web app maduro.
-
-Arquivos principais a revisar
-- `src/App.tsx`
-- `src/components/AdminLayout.tsx`
-- `src/components/SuperAdminLayout.tsx`
-- `src/components/LoadingScreen.tsx`
-- `src/pages/MenuLayout.tsx`
-- `src/pages/PublicMenu.tsx`
-- `src/pages/Index.tsx`
-- `src/contexts/AuthContext.tsx`
-
-Entregáveis
-1. Navegação interna do admin sem splash screen global.
-2. Navegação interna do superadmin sem splash screen global.
-3. Cardápio com transições mais suaves e menos interrupção visual.
-4. Fallbacks contextuais e discretos por área.
-5. Estratégia de prefetch para páginas críticas.
+Arquivos principais
+- `src/hooks/useSuperAdmin.ts`
+- `src/pages/superadmin/SuperDashboard.tsx`
+- `src/components/ui/calendar.tsx` (ajuste de interatividade, se ainda não estiver aplicado)
 
 Resultado esperado
-- Trocar de “Pedidos” para “Produtos”, “Configurações”, “Relatórios” ou qualquer outra aba deixa de mostrar a tela cheia com a logo.
-- O layout permanece estável e apenas o conteúdo interno muda.
-- A percepção de velocidade melhora bastante mesmo quando algum chunk ainda precisa carregar.
-- A experiência deixa de ser irritante e passa a ser fluida, contínua e agradável.
+- O usuário consegue alternar entre 7/30/60/90 dias, Máximo e Personalizado.
+- Todos os KPIs do dashboard passam a refletir exatamente o período selecionado.
+- Os gráficos acompanham a mesma janela temporal.
+- O comparativo de crescimento passa a ser coerente com o período ativo.
+- O dashboard fica mais analítico, flexível e útil para leitura executiva real.
 
 Detalhes técnicos
 ```text
-Problema atual
-App inteiro
-└── Suspense global
-    └── Routes
-        └── rota lazy ainda não carregada
-            => fallback = LoadingScreen full-screen
+Filtro selecionado
+→ resolve janela atual
+→ resolve janela anterior equivalente
+→ recalcula KPIs
+→ recalcula chartData
+→ atualiza labels dinâmicas
 
-Arquitetura proposta
-App
-├── bootstrap/auth fallback global (somente quando realmente necessário)
-└── Routes
-    ├── /admin
-    │   └── AdminLayout persistente
-    │       └── Suspense local no Outlet
-    │           └── fallback leve de conteúdo
-    ├── /superadmin
-    │   └── SuperAdminLayout persistente
-    │       └── Suspense local no Outlet
-    │           └── fallback leve de conteúdo
-    └── /menu
-        └── shell persistente + fallback contextual
-
-Princípios
-- manter shell montado;
-- mover suspense para perto do conteúdo;
-- evitar full-screen loading em navegação interna;
-- usar prefetch nas rotas mais prováveis.
+Presets
+- 7d  => últimos 7 dias vs 7 dias anteriores
+- 30d => últimos 30 dias vs 30 dias anteriores
+- 60d => últimos 60 dias vs 60 dias anteriores
+- 90d => últimos 90 dias vs 90 dias anteriores
+- max => base histórica completa
+- custom => intervalo escolhido vs janela anterior com mesma duração
 ```

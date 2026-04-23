@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
 import { MenuThemeProvider, useMenuTheme } from "@/contexts/MenuThemeContext";
+import { isPagarmePaymentApproved, useRestaurantPaymentPublic } from "@/hooks/useRestaurantPaymentPublic";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -131,6 +132,7 @@ export default function Checkout() {
   const [scheduledTime, setScheduledTime] = useState("");
 
   const restaurant = menuData?.restaurant;
+  const { data: paymentConfig } = useRestaurantPaymentPublic(restaurantId);
 
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
   const secondaryColor = restaurant?.theme_secondary_color || "#fb923c";
@@ -140,13 +142,29 @@ export default function Checkout() {
 
   const deliveryZones = ((restaurant?.delivery_zones as any[]) || []) as DeliveryZone[];
   const hasZones = isDelivery && deliveryZones.length > 0;
+  const onlinePaymentApproved = isPagarmePaymentApproved(paymentConfig);
+  const onlinePixEnabled = onlinePaymentApproved && !!paymentConfig?.pix_enabled;
+  const onlineCardEnabled = onlinePaymentApproved && !!paymentConfig?.card_enabled;
 
   const restaurantPaymentMethods = (restaurant?.payment_methods as string[] | null) || Object.keys(paymentLabels);
   const availablePayments = restaurantPaymentMethods.map((method) => ({
     value: method,
     label: method === "other" && restaurant?.custom_payment_method
       ? restaurant.custom_payment_method
-      : paymentLabels[method] || method,
+      : method === "pix" && onlinePixEnabled
+        ? "PIX online"
+        : (method === "credit_card" || method === "debit_card") && onlineCardEnabled
+          ? "Cartão online"
+          : paymentLabels[method] || method,
+    hint: method === "pix" && onlinePixEnabled
+      ? "QR e copia e cola com confirmação automática"
+      : (method === "credit_card" || method === "debit_card") && onlineCardEnabled
+        ? "Checkout seguro white-label via Pagar.me"
+        : method === "cash"
+          ? "Pagamento na entrega ou retirada"
+          : method === "other"
+            ? "Combina direto com o restaurante"
+            : "Pagamento offline no recebimento",
   }));
 
   const minimumOrder = restaurant?.minimum_order_value || 0;
@@ -420,6 +438,9 @@ export default function Checkout() {
         status: "pending",
       };
 
+      const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix" && onlinePixEnabled;
+      const wantsOnlineCard = (isDelivery || isPickup) && ["credit_card", "debit_card"].includes(values.payment_method) && onlineCardEnabled;
+
       // Scheduling
       if (scheduledDate) orderData.scheduled_date = scheduledDate;
       if (scheduledTime) orderData.scheduled_time = scheduledTime;
@@ -430,6 +451,16 @@ export default function Checkout() {
         if (values.customer_cpf) orderData.customer_cpf = values.customer_cpf.replace(/\D/g, "");
         const pd = buildPaymentDetails();
         if (pd) orderData.payment_details = pd;
+        if (wantsOnlinePix || wantsOnlineCard) {
+          orderData.payment_status = "awaiting_payment";
+          orderData.payment_gateway_provider = "pagarme";
+          orderData.payment_details = {
+            ...(orderData.payment_details || {}),
+            provider_label: "Pagar.me",
+            checkout_mode: "white_label",
+            checkout_type: wantsOnlinePix ? "pix" : "card",
+          };
+        }
         if (isDelivery) {
           orderData.delivery_address = deliveryAddress;
           orderData.delivery_street = values.delivery_street;
@@ -569,8 +600,20 @@ export default function Checkout() {
         localStorage.setItem(storageKey, JSON.stringify([newEntry, ...existing].slice(0, 10)));
       } catch { /* ignore storage errors */ }
 
-      // Pagamento 100% offline → vai direto pro acompanhamento
+      const shouldGoToPix = wantsOnlinePix && paymentConfig?.provider === "pagarme";
+      const shouldGoToCard = wantsOnlineCard && paymentConfig?.provider === "pagarme";
+
       clearCart();
+      if (shouldGoToPix) {
+        navigate(`/menu/${slugOrId}/${isDineIn ? "mesa" : "delivery"}/pagamento/${data.id}`);
+        return;
+      }
+
+      if (shouldGoToCard) {
+        navigate(`/menu/${slugOrId}/${isDineIn ? "mesa" : "delivery"}/pagamento-cartao/${data.id}`);
+        return;
+      }
+
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast.error("Erro ao enviar pedido", { description: err.message });
@@ -913,10 +956,12 @@ export default function Checkout() {
                 <FormField control={form.control} name="payment_method" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Forma de pagamento *</FormLabel>
-                    <p className="text-xs text-muted-foreground -mt-1">Pago na entrega/retirada</p>
+                    <p className="text-xs text-muted-foreground -mt-1">
+                      {onlinePaymentApproved ? "PIX e cartão podem ser pagos online; demais opções seguem offline." : "Pago na entrega/retirada"}
+                    </p>
                     <FormControl>
                       <RadioGroup onValueChange={field.onChange} value={field.value} className="grid grid-cols-2 gap-2">
-                        {availablePayments.map(({ value, label }) => (
+                        {availablePayments.map(({ value, label, hint }) => (
                           <label
                             key={value}
                             htmlFor={`pay-${value}`}
@@ -927,7 +972,10 @@ export default function Checkout() {
                           >
                             <RadioGroupItem value={value} id={`pay-${value}`} className="sr-only" />
                             <span className="text-muted-foreground">{paymentIcons[value] || <Wallet className="h-4 w-4" />}</span>
-                            <span className="text-sm font-medium">{label}</span>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-medium leading-tight">{label}</span>
+                              <span className="block text-xs text-muted-foreground leading-tight mt-0.5">{hint}</span>
+                            </span>
                           </label>
                         ))}
                       </RadioGroup>

@@ -1,0 +1,1 @@
+ALTER VIEW public.restaurant_payment_public SET (security_invoker = true);

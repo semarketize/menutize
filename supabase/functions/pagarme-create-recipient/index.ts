@@ -98,6 +98,32 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Payload incompleto" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    // Validação explícita dos documentos obrigatórios — evita falha silenciosa na Pagar.me.
+    const requiredDocs: { key: string; label: string }[] = [
+      { key: "identity_doc_url", label: "Documento de identidade (frente)" },
+      { key: "identity_doc_back_url", label: "Documento de identidade (verso)" },
+      { key: "address_proof_url", label: "Comprovante de endereço" },
+      { key: "selfie_url", label: "Selfie com documento" },
+    ];
+    if (company.legal_type === "pj") {
+      requiredDocs.push({ key: "social_contract_url", label: "Contrato social" });
+    }
+    const missingDocs = requiredDocs.filter(({ key }) => {
+      const value = (documents as Record<string, unknown>)[key];
+      return typeof value !== "string" || value.trim() === "";
+    });
+    if (missingDocs.length > 0) {
+      const list = missingDocs.map((d) => d.label).join(", ");
+      return new Response(
+        JSON.stringify({
+          error: `Documentos obrigatórios ausentes: ${list}.`,
+          code: "MISSING_DOCUMENTS",
+          missing: missingDocs.map((d) => d.key),
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
 
     const { data: restaurant } = await admin.from("restaurants").select("id, owner_id, name").eq("id", restaurant_id).maybeSingle();
@@ -257,8 +283,9 @@ Deno.serve(async (req) => {
       { type: "selfie", url: documents.selfie_url },
       { type: "social_contract", url: documents.social_contract_url },
     ].filter((d) => d.url);
+    const docInsertErrors: { type: string; message: string }[] = [];
     for (const d of docs) {
-      await admin.from("restaurant_payment_documents").insert({
+      const { error: docInsertError } = await admin.from("restaurant_payment_documents").insert({
         restaurant_id,
         provider: "pagarme",
         document_type: d.type,
@@ -267,6 +294,21 @@ Deno.serve(async (req) => {
         submitted_at: new Date().toISOString(),
         metadata: { source: "wizard" },
       });
+      if (docInsertError) {
+        console.error(`[pagarme-create-recipient] failed to persist document ${d.type}`, docInsertError);
+        docInsertErrors.push({ type: d.type, message: docInsertError.message });
+      }
+    }
+    if (docInsertErrors.length > 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: `Falha ao registrar ${docInsertErrors.length} documento(s). Tente novamente ou contate o suporte.`,
+          code: "DOCUMENT_PERSIST_FAILED",
+          details: docInsertErrors,
+        }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
     // Update settings to in_review

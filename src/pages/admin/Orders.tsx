@@ -648,6 +648,7 @@ export default function Orders() {
               <TableBody>
                 {filteredOrders.map((o) => {
                   const deletingThisOrder = deletingOrderIds.includes(o.id);
+                  const refund = getRefundStatus(o);
 
                   return (
                     <TableRow key={o.id} className="admin-table-row">
@@ -656,24 +657,31 @@ export default function Orders() {
                       <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
                       <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
                       <TableCell>
-                        <Select
-                          value={o.status}
-                          onValueChange={(newStatus) => handleStatusChange(o.id, newStatus, o)}
-                          disabled={isOrderBusy(o.id)}
-                        >
-                          <SelectTrigger className="h-7 w-[130px] text-xs border-none bg-transparent px-1 gap-1 shadow-none">
-                            <span className={`status-dot status-dot-${o.status}`} />
-                            {statusLabels[o.status]}
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Object.entries(statusLabels).map(([key, label]) => (
-                              <SelectItem key={key} value={key} className="text-xs">
-                                <span className={`status-dot status-dot-${key}`} />
-                                {label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <div className="flex flex-col items-start gap-1">
+                          <Select
+                            value={o.status}
+                            onValueChange={(newStatus) => handleStatusChange(o.id, newStatus, o)}
+                            disabled={isOrderBusy(o.id)}
+                          >
+                            <SelectTrigger className="h-7 w-[130px] text-xs border-none bg-transparent px-1 gap-1 shadow-none">
+                              <span className={`status-dot status-dot-${o.status}`} />
+                              {statusLabels[o.status]}
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Object.entries(statusLabels).map(([key, label]) => (
+                                <SelectItem key={key} value={key} className="text-xs">
+                                  <span className={`status-dot status-dot-${key}`} />
+                                  {label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {refund && (
+                            <Badge variant={refund.tone} className="h-4 text-[9px] px-1.5 font-normal" title={refund.description}>
+                              ↩ {refund.label}
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground hidden sm:table-cell">{format(new Date(o.created_at), "dd/MM HH:mm", { locale: ptBR })}</TableCell>
                       <TableCell className="text-right">

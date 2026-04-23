@@ -17,6 +17,14 @@ export interface MenuBanner {
   updated_at: string;
 }
 
+export function filterScheduledBanners(banners: MenuBanner[] | null | undefined, now = Date.now()) {
+  return (banners || []).filter((banner) => {
+    if (banner.starts_at && new Date(banner.starts_at).getTime() > now) return false;
+    if (banner.ends_at && new Date(banner.ends_at).getTime() < now) return false;
+    return true;
+  });
+}
+
 const TABLE = "menu_banners" as const;
 const CLICKS_TABLE = "menu_banner_clicks" as const;
 
@@ -31,7 +39,7 @@ export function trackBannerClick(bannerId: string, restaurantId: string) {
 }
 
 /** Public read of active banners ordered for the carousel. */
-export function useActiveMenuBanners(restaurantId: string | undefined) {
+export function useActiveMenuBanners(restaurantId: string | undefined, enabled = true) {
   return useQuery<MenuBanner[]>({
     queryKey: ["menu-banners", "active", restaurantId],
     queryFn: async () => {
@@ -43,16 +51,9 @@ export function useActiveMenuBanners(restaurantId: string | undefined) {
         .eq("is_active", true)
         .order("order_index", { ascending: true });
       if (error) throw error;
-      // Client-side schedule filter: hide banners outside their starts_at/ends_at window
-      const now = Date.now();
-      const filtered = (data as unknown as MenuBanner[] | null)?.filter((b) => {
-        if (b.starts_at && new Date(b.starts_at).getTime() > now) return false;
-        if (b.ends_at && new Date(b.ends_at).getTime() < now) return false;
-        return true;
-      });
-      return filtered || [];
+      return filterScheduledBanners(data as unknown as MenuBanner[] | null);
     },
-    enabled: !!restaurantId,
+    enabled: !!restaurantId && enabled,
     // Lower staleTime so scheduled banners appear/disappear close to their window
     staleTime: 60 * 1000,
   });

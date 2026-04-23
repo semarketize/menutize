@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.whatsapp-config]
 verify_jwt = false
+
+[functions.pagarme-e2e-test]
+verify_jwt = false

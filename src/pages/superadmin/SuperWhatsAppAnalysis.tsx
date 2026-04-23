@@ -194,6 +194,23 @@ function getHealthLabel(status: SuperWhatsAppOperationStatus) {
   return "Em ativação";
 }
 
+function getLiveStatusLabel(status: SuperWhatsAppOperationStatus) {
+  switch (status) {
+    case "pending":
+      return "Pendente de provisionamento";
+    case "ready_for_qr":
+      return "Pronto para novo QR";
+    case "pending_qr":
+      return "QR pendente";
+    case "awaiting_sync":
+      return "Aguardando sincronização";
+    case "connected":
+      return "Conectado";
+    case "error":
+      return "Erro";
+  }
+}
+
 function getWebhookModeLabel(mode: WebhookMode) {
   return mode === "per_instance" ? "Webhook por instância" : "Webhook único da plataforma";
 }
@@ -835,7 +852,7 @@ export default function SuperWhatsAppAnalysis() {
                 <div className="space-y-6">
                   <SuperAdminSurface title="Resumo da unidade" description="Leitura rápida do estado atual e do que já está habilitado para o restaurante.">
                     <div className="space-y-3">
-                      <StatusRow label="Status da unidade" value={getStatusDescription(selectedStatus) === getStatusDescription(selectedOperation.status) ? selectedOperation.statusLabel : getStatusDescription(selectedStatus)} />
+                      <StatusRow label="Status da unidade" value={getLiveStatusLabel(selectedStatus)} />
                       <StatusRow label="Instância provisionada" value={selectedOperation.isProvisioned ? "Sim" : "Não"} />
                       <StatusRow label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
                       <StatusRow label="Último sync" value={formatDateTime(selectedOperation.lastSyncedAt)} />

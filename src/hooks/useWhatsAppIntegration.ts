@@ -54,7 +54,7 @@ type WhatsAppWebhookEventRow = {
 function getPollingInterval(state: any) {
   if (state?.connection_status === "not_configured") return 30000;
   if (state?.connected) return 15000;
-  if (state?.connection_status === "pending_qr" || state?.connection_status === "awaiting_sync") return 5000;
+  if (state?.connection_status === "ready_for_qr" || state?.connection_status === "pending_qr" || state?.connection_status === "awaiting_sync") return 5000;
   return 10000;
 }
 
@@ -284,11 +284,15 @@ export function useWhatsAppIntegration() {
     resolvedIntegration?.provider_client_token &&
     resolvedIntegration?.provider_token
   );
+  const remoteSessionState = connectionStatus.data?.session_state ?? null;
   const rawConnectionState = connectionStatus.data?.connection_status
     ?? resolvedIntegration?.connection_status
     ?? resolvedIntegration?.status
     ?? "not_configured";
-  const normalizedConnected = !!connectionStatus.data?.connected || rawConnectionState === "connected";
+  const hasRecentRemoteStatus = !!connectionStatus.data;
+  const normalizedConnected = hasRecentRemoteStatus
+    ? !!connectionStatus.data?.connected && rawConnectionState === "connected"
+    : rawConnectionState === "connected";
   const qrCodeSrc =
     connectionStatus.data?.qr_code_data_url
     || buildWhatsAppQrDataUrl(connectionStatus.data?.qr_code_base64_raw)
@@ -301,7 +305,7 @@ export function useWhatsAppIntegration() {
   const isWaitingQr = rawConnectionState === "pending_qr" || rawConnectionState === "awaiting_sync";
   const connectionError = connectionStatus.data?.last_error ?? resolvedIntegration?.last_error ?? null;
   const hasQrCode = !!qrCodeSrc;
-  const canGenerateQr = integrationConfigured && !generateQr.isPending && !disconnect.isPending && !normalizedConnected;
+  const canGenerateQr = integrationConfigured && !generateQr.isPending && !disconnect.isPending && rawConnectionState !== "connected";
   const validatedConnectedPhone = normalizedConnected
     ? connectionStatus.data?.display_phone_number
       || connectionStatus.data?.connected_phone
@@ -309,13 +313,16 @@ export function useWhatsAppIntegration() {
       || resolvedIntegration?.connected_phone
       || null
     : null;
+  const isExternallyDisconnected = remoteSessionState === "disconnected_but_provisioned";
   const zapiSetupState = !integrationConfigured
     ? "not_configured"
     : normalizedConnected
       ? "connected"
       : isWaitingQr
         ? rawConnectionState
-        : rawConnectionState === "error"
+        : rawConnectionState === "ready_for_qr"
+          ? "ready_for_qr"
+          : rawConnectionState === "error"
           ? "error"
           : "ready_for_qr";
 
@@ -334,6 +341,7 @@ export function useWhatsAppIntegration() {
     webhookEventsLoading: webhookEvents.isLoading,
     latestWebhookEvent,
     connectionStatus: connectionStatus.data ?? null,
+    sessionState: remoteSessionState,
     connectionState: rawConnectionState,
     connectionStatusLoading: connectionStatus.isLoading,
     connectionStatusRefreshing: connectionStatus.isFetching,
@@ -356,5 +364,6 @@ export function useWhatsAppIntegration() {
     connectionError,
     webhookReady,
     hasInboundEvents,
+    isExternallyDisconnected,
   };
 }

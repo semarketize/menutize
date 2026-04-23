@@ -253,6 +253,8 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
 
       <SettlementTimeline />
 
+      {settings?.onboarding_status !== "approved" && <PreActivationChecklist />}
+
       <FeesTable
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
         platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}

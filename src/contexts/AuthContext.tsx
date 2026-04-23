@@ -35,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [accessVersion, setAccessVersion] = useState(0);
   const roleUserIdRef = useRef<string | null>(null);
   const resolvedUserIdRef = useRef<string | null>(null);
+  const syncedInvitesRef = useRef<Set<string>>(new Set());
 
   const handleSession = useCallback((newSession: Session | null) => {
     setSession(newSession);
@@ -105,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       try {
         const requiresPasswordSetupNext = !!user?.user_metadata?.requires_password_setup;
+        const invitedBySuperAdmin = !!user?.user_metadata?.invited_by_super_admin;
         const [adminRes, superRes] = await Promise.all([
           supabase.rpc("has_role", { _user_id: currentUserId, _role: "admin" }),
           supabase.rpc("has_role", { _user_id: currentUserId, _role: "super_admin" }),
@@ -125,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if (nextIsAdmin) {
+          syncedInvitesRef.current.delete(currentUserId);
           const { data: restaurant, error: restaurantError } = await supabase
             .from("restaurants")
             .select("id")
@@ -146,6 +149,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
           }
         } else {
+          if (invitedBySuperAdmin && !syncedInvitesRef.current.has(currentUserId)) {
+            syncedInvitesRef.current.add(currentUserId);
+            const { data, error } = await supabase.functions.invoke("admin-users", {
+              method: "POST",
+              body: { action: "sync_access" },
+            });
+
+            if (!cancelled && !error && data?.success) {
+              refreshAccessState();
+              return;
+            }
+          }
+
           setHasRestaurant(false);
           setAccessState("authenticated_without_access");
         }

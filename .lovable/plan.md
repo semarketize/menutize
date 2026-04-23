@@ -1,40 +1,33 @@
 
 
-## Corrigir o teste E2E e garantir que ele use chaves sandbox
+## Restringir `/admin/payments/e2e-test` a superadministradores
 
-Dois problemas independentes:
-
-### 1. Bug no envio do `restaurant_id` (causa do erro atual)
-
-A edge function `pagarme-e2e-test` espera `restaurant_id` na **query string**, mas o componente `PaymentsE2ETest.tsx` manda no **body**. Resultado: a função quebra logo no início com "Passe ?restaurant_id=…", e o supabase-js converte isso no genérico **"Edge Function returned a non-2xx status code"** que você está vendo.
-
-**Correção:** ajustar a edge function para aceitar `restaurant_id` tanto do body quanto da query (mais robusto, e mantém o link direto via URL funcionando).
-
-### 2. Risco real: chave de produção em ambiente de teste
-
-Você está certo de se preocupar. Hoje a função usa um único secret `PAGARME_SECRET_KEY` sem checar se é `sk_test_` ou `sk_live_`. Se você cadastrou a chave **live**:
-- O teste de cartão falha (cartão `4000000000000010` só existe em sandbox).
-- O teste de PIX **gera cobrança real de R$ 50** na sua conta Pagar.me — não é o que queremos num "teste sandbox".
-
-**Correção:** adicionar validação no início da função: se `PAGARME_SECRET_KEY` não começar com `sk_test_`, abortar com mensagem clara orientando a trocar pela chave de teste antes de rodar.
+A página de teste E2E está hoje exposta como rota `admin` (qualquer dono de restaurante autenticado pode abrir), mas ela existe apenas para validação interna da plataforma. Vou movê-la para o painel super admin.
 
 ### Mudanças
 
-- **`supabase/functions/pagarme-e2e-test/index.ts`**
-  - Aceitar `restaurant_id` do body OU da query (parse condicional do `req.json()` quando `Content-Type: application/json`).
-  - Bloquear execução se `PAGARME_SECRET_KEY` não for `sk_test_*`, retornando 400 com mensagem: *"Esta rotina é só para sandbox. Configure `PAGARME_SECRET_KEY` com a chave `sk_test_…` (Dashboard Pagar.me → Configurações → Chaves de API → Sandbox) antes de rodar."*
-  - Mesma checagem para `PAGARME_PUBLIC_KEY` (precisa ser `pk_test_*`) — só avisa, não bloqueia, porque o PIX funciona sem ela.
+**1. Remover do painel admin**
+- Em `src/App.tsx`: remover a rota `/admin/payments/e2e-test` (e o lazy import correspondente).
+- Em `src/components/AdminSidebar.tsx`: remover qualquer link de menu que aponte pra ela (se existir).
 
-- **`src/pages/admin/PaymentsE2ETest.tsx`**
-  - Adicionar um aviso visível acima do botão explicando que o teste exige chaves **sandbox** (`sk_test_` / `pk_test_`) e que rodar com chave **live** geraria cobrança real.
+**2. Adicionar ao painel super admin**
+- Em `src/App.tsx`: registrar nova rota `/superadmin/payments-e2e-test` dentro do bloco protegido por `SuperAdminLayout` (que já valida `isSuperAdmin` e redireciona quem não for).
+- Em `src/components/SuperAdminSidebar.tsx`: adicionar item de menu "Teste E2E Pagar.me" (ícone `FlaskConical`) na seção de governança/operação.
 
-### Como você confirma depois
+**3. Ajustar a página em si**
+- `src/pages/admin/PaymentsE2ETest.tsx` → mover para `src/pages/superadmin/SuperPaymentsE2ETest.tsx` (mesma localização lógica das demais páginas super).
+- A página hoje depende de `useRestaurant()` (restaurante do usuário logado). Como super admin não tem restaurante próprio, trocar por um seletor: dropdown listando todos os restaurantes (via `supabase.from("restaurants").select("id, name").order("name")`) para escolher contra qual rodar o teste sandbox. O `restaurant_id` selecionado é enviado no body da edge function (que já aceita body OU query desde o último ajuste).
 
-Depois das correções, ao clicar "Rodar teste sandbox":
-- Se as chaves forem `sk_live_…`, aparece a mensagem clara pedindo pra trocar pra sandbox.
-- Se forem `sk_test_…`, o relatório completo aparece com PIX + cartão validados.
+**4. Proteção defensiva**
+- Mesmo dentro do `SuperAdminLayout`, adicionar guarda no topo da página (`if (!isSuperAdmin) return <Navigate to="/auth" replace />`) como segunda camada — padrão já usado em outras páginas super.
 
 ### Fora de escopo
 
-- Suportar dois pares de chaves simultâneos (test + live separados). Posso adicionar depois se você quiser alternar sem trocar o secret manualmente.
+- Não mexer na lógica da edge function `pagarme-e2e-test` (já está correta após a última iteração: aceita body+query e bloqueia chaves `sk_live_`).
+- Não mexer no fluxo de pagamento real do checkout do cliente.
+
+### Resultado
+
+- Donos de restaurante deixam de ver e acessar a rota — `/admin/payments/e2e-test` passa a cair no `NotFound`.
+- Superadmin acessa via sidebar do `/superadmin`, escolhe o restaurante de teste e roda a validação sandbox normalmente.
 

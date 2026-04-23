@@ -24,6 +24,24 @@ function splitPhone(phone?: string | null) {
   };
 }
 
+function isValidCPF(value?: string | null) {
+  const cpf = onlyDigits(value);
+  if (cpf.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(cpf)) return false;
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(cpf[i]) * (10 - i);
+  let d1 = 11 - (sum % 11);
+  if (d1 >= 10) d1 = 0;
+  if (d1 !== Number(cpf[9])) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += Number(cpf[i]) * (11 - i);
+  let d2 = 11 - (sum % 11);
+  if (d2 >= 10) d2 = 0;
+  return d2 === Number(cpf[10]);
+}
+
 function authHeader() {
   return `Basic ${btoa(`${PAGARME_SECRET_KEY}:`)}`;
 }
@@ -84,6 +102,9 @@ Deno.serve(async (req) => {
 
     const phone = splitPhone(order.customer_phone);
     const document = onlyDigits(order.customer_cpf);
+    if (!isValidCPF(document)) {
+      throw new Error("CPF inválido para gerar cobrança PIX");
+    }
     const expiresIn = 60 * 30;
     const items = Array.isArray(order.items) && order.items.length > 0
       ? order.items.map((item: any, index: number) => ({

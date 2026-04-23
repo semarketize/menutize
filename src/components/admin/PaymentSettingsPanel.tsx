@@ -269,25 +269,6 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
 
       <Card>
         <CardHeader>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <FlaskConical className="h-5 w-5 text-primary" /> Testar end-to-end (sandbox)
-              </CardTitle>
-              <CardDescription>
-                Antes de ativar em produção, valide PIX, cartão, split e gravação em
-                payment_transactions usando as credenciais sandbox da Pagar.me.
-              </CardDescription>
-            </div>
-            <Button asChild variant="outline">
-              <RouterLink to="/admin/payments/e2e-test">Abrir tela de teste</RouterLink>
-            </Button>
-          </div>
-        </CardHeader>
-      </Card>
-
-      <Card>
-        <CardHeader>
           <CardTitle className="flex items-center gap-2"><Landmark className="h-5 w-5" /> Checklist operacional</CardTitle>
           <CardDescription>Base inicial para o fluxo white-label do Pagar.me com fallback futuro para Asaas.</CardDescription>
         </CardHeader>

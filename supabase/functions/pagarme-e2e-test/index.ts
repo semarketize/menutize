@@ -297,14 +297,14 @@ Deno.serve(async (req) => {
   } finally {
     // Cleanup: restaura settings/recipient e remove pedidos teste
     try {
-      if (createdSettings) {
-        await supabase.from("restaurant_payment_settings").delete().eq("restaurant_id", new URL(req.url).searchParams.get("restaurant_id"));
+      if (createdSettings && resolvedRestaurantId) {
+        await supabase.from("restaurant_payment_settings").delete().eq("restaurant_id", resolvedRestaurantId);
       } else if (restoreSettings) {
         const { id, created_at, ...rest } = restoreSettings;
         await supabase.from("restaurant_payment_settings").update(rest).eq("id", id);
       }
-      if (createdRecipient) {
-        await supabase.from("restaurant_payment_recipients").delete().eq("restaurant_id", new URL(req.url).searchParams.get("restaurant_id"));
+      if (createdRecipient && resolvedRestaurantId) {
+        await supabase.from("restaurant_payment_recipients").delete().eq("restaurant_id", resolvedRestaurantId);
       } else if (restoreRecipient) {
         const { id, created_at, ...rest } = restoreRecipient;
         await supabase.from("restaurant_payment_recipients").update(rest).eq("id", id);

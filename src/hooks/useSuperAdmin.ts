@@ -319,6 +319,8 @@ export function useSuperRestaurants() {
 
 export type SuperWhatsAppOperationStatus = "pending" | "ready_for_qr" | "pending_qr" | "awaiting_sync" | "connected" | "error";
 
+type SuperWhatsAppSessionState = "connected" | "disconnected_but_provisioned" | "qr_pending" | "awaiting_sync" | "not_configured" | "error" | null;
+
 type SuperWhatsAppRestaurantOperation = {
   id: string;
   restaurant_id: string;
@@ -334,6 +336,7 @@ type SuperWhatsAppRestaurantOperation = {
   isConnected: boolean;
   status: SuperWhatsAppOperationStatus;
   statusLabel: string;
+  sessionState: SuperWhatsAppSessionState;
   lastUpdatedAt: string | null;
   lastStatusAt: string | null;
   lastSyncedAt: string | null;
@@ -366,8 +369,16 @@ function getSuperWhatsAppStatusLabel(status: SuperWhatsAppOperationStatus) {
 function deriveSuperWhatsAppStatus(integration: any | null, configured: boolean): SuperWhatsAppOperationStatus {
   if (!integration || !configured) return "pending";
 
+  const sessionState = integration.session_state || null;
+  if (sessionState === "disconnected_but_provisioned") return "ready_for_qr";
+  if (sessionState === "qr_pending") return "pending_qr";
+  if (sessionState === "awaiting_sync") return "awaiting_sync";
+  if (sessionState === "connected") return "connected";
+  if (sessionState === "error") return "error";
+
   const connectionStatus = integration.connection_status || integration.status || "not_configured";
   if (connectionStatus === "connected") return "connected";
+  if (connectionStatus === "ready_for_qr") return "ready_for_qr";
   if (connectionStatus === "pending_qr") return "pending_qr";
   if (connectionStatus === "awaiting_sync") return "awaiting_sync";
   if (connectionStatus === "error") return "error";
@@ -429,17 +440,19 @@ export function useSuperWhatsAppOperations() {
       const restaurantsMap = new Map(restaurants.map((restaurant) => [restaurant.id, restaurant]));
 
       const integrationsWithRestaurant = integrations.map((integration) => {
+        const integrationRecord = integration as typeof integration & { session_state?: SuperWhatsAppSessionState };
         const restaurant = restaurantsMap.get(integration.restaurant_id);
         const configured = !!integration.provider_instance_id && !!integration.provider_client_token && !!integration.provider_token;
         const connectionStatus = integration.connection_status || integration.status || "not_configured";
 
         return {
-          ...integration,
+          ...integrationRecord,
           provider: "zapi",
           restaurant_name: restaurant?.name ?? "Restaurante não encontrado",
           restaurant_slug: restaurant?.slug ?? null,
           restaurant_active: restaurant?.is_active ?? false,
           configured,
+          session_state: integrationRecord.session_state || null,
           connection_status: connectionStatus,
         };
       });
@@ -467,6 +480,7 @@ export function useSuperWhatsAppOperations() {
             isConnected: status === "connected",
             status,
             statusLabel: getSuperWhatsAppStatusLabel(status),
+            sessionState: integration?.session_state ?? null,
             lastUpdatedAt: integration?.updated_at ?? null,
             lastStatusAt: integration?.last_status_at ?? null,
             lastSyncedAt: integration?.last_synced_at ?? null,

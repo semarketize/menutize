@@ -139,6 +139,8 @@ async function fetchZApiStatus(integration: any) {
 
   const statusJson = await statusResponse.json().catch(() => ({}));
   const deviceJson = await deviceResponse.json().catch(() => ({}));
+  const statusCheckedAt = nowIso();
+  const syncCheckedAt = nowIso();
   const statusMessage =
     typeof statusJson?.message === "string"
       ? statusJson.message
@@ -152,6 +154,7 @@ async function fetchZApiStatus(integration: any) {
       provider: "zapi",
       connected: false,
       connection_status: "error",
+      session_state: "error",
       smartphone_connected: false,
       qr_code_base64: integration?.qr_code_base64 || null,
       qr_code_base64_raw: integration?.qr_code_base64 || null,
@@ -169,91 +172,68 @@ async function fetchZApiStatus(integration: any) {
         connection_status: "error",
         status: "error",
         last_error: message,
-        last_status_at: nowIso(),
-        last_synced_at: nowIso(),
+        last_status_at: statusCheckedAt,
+        last_synced_at: syncCheckedAt,
       },
     };
   }
 
   const connected = !!statusJson?.connected;
   const smartphoneConnected = !!statusJson?.smartphoneConnected;
-  const connectionStatus = connected ? "connected" : smartphoneConnected ? "awaiting_sync" : "pending_qr";
+  const wasPreviouslyConnected = (integration?.connection_status || integration?.status) === "connected";
 
   let qrCodeBase64 = integration?.qr_code_base64 || null;
   let qrCodeDataUrl = qrCodeBase64 ? `data:image/png;base64,${qrCodeBase64}` : null;
   let qrCodeUrl = integration?.qr_code_url || null;
   let qrExpiresAt = integration?.qr_expires_at || null;
   let resolvedLastError: string | null = null;
-  const infoMessage = connected && /already connected/i.test(statusMessage || "") ? statusMessage : null;
+  let infoMessage = connected && /already connected/i.test(statusMessage || "") ? statusMessage : null;
+  let sessionState: "connected" | "disconnected_but_provisioned" | "qr_pending" | "awaiting_sync" | "not_configured" | "error" = connected
+    ? "connected"
+    : smartphoneConnected
+      ? "awaiting_sync"
+      : "disconnected_but_provisioned";
+  let connectionStatus: "connected" | "ready_for_qr" | "pending_qr" | "awaiting_sync" | "error" = connected
+    ? "connected"
+    : smartphoneConnected
+      ? "awaiting_sync"
+      : "ready_for_qr";
 
   if (!connected) {
-    const qrResponse = await fetch(`${baseUrl}/qr-code/image`, { headers });
-    if (!qrResponse.ok) {
-      const qrJson = await qrResponse.json().catch(() => ({}));
-      resolvedLastError = qrJson?.error || qrJson?.message || "Não foi possível gerar o QR Code da instância.";
-      return {
-        provider: "zapi",
-        connected: false,
-        connection_status: "error",
-        smartphone_connected: false,
-        qr_code_base64: integration?.qr_code_base64 || null,
-        qr_code_base64_raw: integration?.qr_code_base64 || null,
-        qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
-        qr_code_url: integration?.qr_code_url || null,
-        connected_phone: null,
-        display_phone_number: null,
-        last_error: resolvedLastError,
-        info_message: null,
-        webhook_configured: !!integration?.webhook_url,
-        device: null,
-        phone_source: null,
-        updated_fields: {
-          provider: "zapi",
-          connection_status: "error",
-          status: "error",
-          last_error: resolvedLastError,
-          last_status_at: nowIso(),
-          last_synced_at: nowIso(),
-        },
-      };
-    }
-
-    const rawQrPayload = await qrResponse.text();
-    const normalizedQr = normalizeQrPayload(rawQrPayload);
-
-    if (!normalizedQr) {
-      resolvedLastError = "O provedor retornou um QR inválido para esta instância.";
-      return {
-        provider: "zapi",
-        connected: false,
-        connection_status: "error",
-        smartphone_connected: false,
-        qr_code_base64: integration?.qr_code_base64 || null,
-        qr_code_base64_raw: integration?.qr_code_base64 || null,
-        qr_code_data_url: integration?.qr_code_base64 ? `data:image/png;base64,${integration.qr_code_base64}` : null,
-        qr_code_url: integration?.qr_code_url || null,
-        connected_phone: null,
-        display_phone_number: null,
-        last_error: resolvedLastError,
-        info_message: null,
-        webhook_configured: !!integration?.webhook_url,
-        device: null,
-        phone_source: null,
-        updated_fields: {
-          provider: "zapi",
-          connection_status: "error",
-          status: "error",
-          last_error: resolvedLastError,
-          last_status_at: nowIso(),
-          last_synced_at: nowIso(),
-        },
-      };
-    }
-
-    qrCodeBase64 = normalizedQr.qr_code_base64_raw;
-    qrCodeDataUrl = normalizedQr.qr_code_data_url;
+    qrCodeBase64 = null;
+    qrCodeDataUrl = null;
     qrCodeUrl = null;
-    qrExpiresAt = new Date(Date.now() + 60 * 1000).toISOString();
+    qrExpiresAt = null;
+
+    if (!smartphoneConnected) {
+      const qrResponse = await fetch(`${baseUrl}/qr-code/image`, { headers }).catch(() => null);
+
+      if (qrResponse?.ok) {
+        const rawQrPayload = await qrResponse.text();
+        const normalizedQr = normalizeQrPayload(rawQrPayload);
+
+        if (normalizedQr) {
+          qrCodeBase64 = normalizedQr.qr_code_base64_raw;
+          qrCodeDataUrl = normalizedQr.qr_code_data_url;
+          qrExpiresAt = new Date(Date.now() + 60 * 1000).toISOString();
+          connectionStatus = "pending_qr";
+          sessionState = "qr_pending";
+          infoMessage = wasPreviouslyConnected
+            ? "A sessão foi encerrada fora do painel. O novo QR já está disponível para reconectar a unidade."
+            : "A instância está pronta e o QR já pode ser lido pelo restaurante.";
+        } else {
+          infoMessage = wasPreviouslyConnected
+            ? "A sessão foi encerrada fora do painel. A instância continua provisionada e já pode gerar um novo QR."
+            : "A instância está provisionada e pronta para gerar um novo QR.";
+        }
+      } else {
+        infoMessage = wasPreviouslyConnected
+          ? "A sessão foi encerrada fora do painel. A instância continua provisionada e já pode gerar um novo QR."
+          : "A instância está provisionada e pronta para gerar um novo QR.";
+      }
+    } else {
+      infoMessage = "O QR já foi lido e a Z-API está finalizando a sincronização da sessão.";
+    }
   } else {
     qrCodeBase64 = null;
     qrCodeDataUrl = null;
@@ -273,17 +253,18 @@ async function fetchZApiStatus(integration: any) {
     qr_code_url: qrCodeUrl,
     qr_expires_at: qrExpiresAt,
     last_error: resolvedLastError,
-    last_status_at: nowIso(),
-    connected_at: connected ? nowIso() : integration?.connected_at,
+    last_status_at: statusCheckedAt,
+    connected_at: connected ? nowIso() : null,
     connected_phone: resolvedConnectedPhone,
     display_phone_number: resolvedConnectedPhone,
-    last_synced_at: nowIso(),
+    last_synced_at: syncCheckedAt,
   };
 
   return {
     provider: "zapi",
     connected,
     connection_status: connectionStatus,
+    session_state: sessionState,
     smartphone_connected: smartphoneConnected,
     qr_code_base64: qrCodeBase64,
     qr_code_base64_raw: qrCodeBase64,
@@ -335,6 +316,7 @@ Deno.serve(async (req) => {
         provider: "zapi",
         connected: false,
         connection_status: "not_configured",
+        session_state: "not_configured",
         smartphone_connected: false,
         qr_code_base64: null,
         qr_code_base64_raw: null,
@@ -373,6 +355,7 @@ Deno.serve(async (req) => {
       provider,
       connected: statusPayload.connected,
       connection_status: statusPayload.connection_status,
+      session_state: statusPayload.session_state,
       smartphone_connected: statusPayload.smartphone_connected,
       qr_code_base64: statusPayload.qr_code_base64,
       qr_code_base64_raw: statusPayload.qr_code_base64_raw,

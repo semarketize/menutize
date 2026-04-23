@@ -12,6 +12,8 @@ export interface Step2Values {
   address_proof_url: string | null;
   selfie_url: string | null;
   social_contract_url?: string | null;
+  bank_account_proof_url?: string | null;
+  revenue_proof_url?: string | null;
 }
 
 interface Props {
@@ -22,20 +24,51 @@ interface Props {
   onNext: (values: Step2Values) => void;
 }
 
+function DocCard({
+  title, hint, value, onChange, folder, restaurantId, optional,
+}: {
+  title: string; hint: React.ReactNode; value: string | null;
+  onChange: (v: string | null) => void; folder: string; restaurantId: string; optional?: boolean;
+}) {
+  return (
+    <Card>
+      <CardContent className="space-y-2 pt-5">
+        <div className="flex items-baseline justify-between gap-2">
+          <Label className="text-sm font-medium">{title}</Label>
+          {optional && <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Opcional</span>}
+        </div>
+        <p className="text-xs text-muted-foreground leading-snug">{hint}</p>
+        <ImageUpload
+          value={value}
+          onChange={onChange}
+          folder={folder}
+          pathPrefix={restaurantId}
+          aspectRatio="4/3"
+          label="Enviar arquivo"
+          hint="JPG/PNG até 1MB"
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Step2Documents({ legalType, restaurantId, defaultValues, onBack, onNext }: Props) {
   const [identity, setIdentity] = useState<string | null>(defaultValues?.identity_doc_url ?? null);
   const [identityBack, setIdentityBack] = useState<string | null>(defaultValues?.identity_doc_back_url ?? null);
   const [addressProof, setAddressProof] = useState<string | null>(defaultValues?.address_proof_url ?? null);
   const [selfie, setSelfie] = useState<string | null>(defaultValues?.selfie_url ?? null);
   const [socialContract, setSocialContract] = useState<string | null>(defaultValues?.social_contract_url ?? null);
+  const [bankProof, setBankProof] = useState<string | null>(defaultValues?.bank_account_proof_url ?? null);
+  const [revenueProof, setRevenueProof] = useState<string | null>(defaultValues?.revenue_proof_url ?? null);
   const [error, setError] = useState<string | null>(null);
 
   const submit = () => {
-    if (!identity) return setError("Envie a frente do documento do titular.");
-    if (!identityBack) return setError("Envie o verso do documento do titular.");
+    if (!identity) return setError("Envie a frente do documento de identidade.");
+    if (!identityBack) return setError("Envie o verso do documento de identidade.");
+    if (!selfie) return setError("Envie a selfie segurando o documento.");
     if (!addressProof) return setError("Envie o comprovante de endereço.");
-    if (!selfie) return setError("Envie a selfie com o documento.");
-    if (legalType === "pj" && !socialContract) return setError("Envie o contrato social.");
+    if (legalType === "pj" && !socialContract) return setError("Envie o contrato social ou Certificado MEI.");
+    if (!bankProof) return setError("Envie o comprovante da conta bancária.");
     setError(null);
     onNext({
       identity_doc_url: identity,
@@ -43,6 +76,8 @@ export function Step2Documents({ legalType, restaurantId, defaultValues, onBack,
       address_proof_url: addressProof,
       selfie_url: selfie,
       social_contract_url: socialContract,
+      bank_account_proof_url: bankProof,
+      revenue_proof_url: revenueProof,
     });
   };
 
@@ -52,95 +87,57 @@ export function Step2Documents({ legalType, restaurantId, defaultValues, onBack,
     <div className="space-y-4">
       <Alert>
         <ShieldCheck className="h-4 w-4" />
-        <AlertDescription>
-          Os documentos são enviados de forma criptografada para análise da Pagar.me. Aceitamos JPG, PNG ou foto do documento.
+        <AlertDescription className="text-xs">
+          Tire fotos nítidas, sem reflexos e com todas as bordas visíveis. Os documentos são armazenados de forma criptografada e usados exclusivamente para validação cadastral. Aceitamos JPG ou PNG, até 1MB cada.
         </AlertDescription>
       </Alert>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardContent className="space-y-2 pt-5">
-            <Label className="text-sm font-medium">{legalType === "pf" ? "RG ou CNH — Frente" : "Documento do sócio (frente)"}</Label>
-            <ImageUpload
-              value={identity}
-              onChange={setIdentity}
-              folder={folder}
-              pathPrefix={restaurantId}
-              aspectRatio="4/3"
-              label="Enviar frente"
-              hint="JPG/PNG até 1MB"
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="space-y-2 pt-5">
-            <Label className="text-sm font-medium">{legalType === "pf" ? "RG ou CNH — Verso" : "Documento do sócio (verso)"}</Label>
-            <ImageUpload
-              value={identityBack}
-              onChange={setIdentityBack}
-              folder={folder}
-              pathPrefix={restaurantId}
-              aspectRatio="4/3"
-              label="Enviar verso"
-              hint="JPG/PNG até 1MB"
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="space-y-2 pt-5">
-            <Label className="text-sm font-medium">Comprovante de endereço (até 90 dias)</Label>
-            <ImageUpload
-              value={addressProof}
-              onChange={setAddressProof}
-              folder={folder}
-              pathPrefix={restaurantId}
-              aspectRatio="4/3"
-              label="Enviar comprovante"
-              hint="Conta de luz, água ou telefone"
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="space-y-2 pt-5">
-            <Label className="text-sm font-medium">Selfie segurando documento</Label>
-            <ImageUpload
-              value={selfie}
-              onChange={setSelfie}
-              folder={folder}
-              pathPrefix={restaurantId}
-              aspectRatio="4/3"
-              label="Enviar selfie"
-              hint="Rosto e documento visíveis"
-            />
-          </CardContent>
-        </Card>
-
+        <DocCard
+          title={legalType === "pf" ? "Identidade — Frente" : "Identidade do sócio responsável — Frente"}
+          hint="RG, CNH ou RNE. Mostre a foto e os dados pessoais legíveis. Não cubra com dedos nem reflexos."
+          value={identity} onChange={setIdentity} folder={folder} restaurantId={restaurantId}
+        />
+        <DocCard
+          title={legalType === "pf" ? "Identidade — Verso" : "Identidade do sócio responsável — Verso"}
+          hint="Verso do mesmo documento da frente. Para CNH, mostre a parte com a assinatura."
+          value={identityBack} onChange={setIdentityBack} folder={folder} restaurantId={restaurantId}
+        />
+        <DocCard
+          title="Selfie segurando o documento"
+          hint="Tire uma selfie segurando o mesmo documento aberto ao lado do rosto. Boa iluminação, sem óculos escuros, rosto e documento totalmente visíveis."
+          value={selfie} onChange={setSelfie} folder={folder} restaurantId={restaurantId}
+        />
+        <DocCard
+          title="Comprovante de endereço"
+          hint="Conta de luz, água, telefone, internet ou gás emitida nos últimos 90 dias. Precisa estar no nome do titular ou ser possível comprovar relação (ex.: cônjuge)."
+          value={addressProof} onChange={setAddressProof} folder={folder} restaurantId={restaurantId}
+        />
         {legalType === "pj" && (
-          <Card>
-            <CardContent className="space-y-2 pt-5">
-              <Label className="text-sm font-medium">Contrato social ou MEI</Label>
-              <ImageUpload
-                value={socialContract}
-                onChange={setSocialContract}
-                folder={folder}
-                pathPrefix={restaurantId}
-                aspectRatio="4/3"
-                label="Enviar contrato social"
-                hint="Última alteração consolidada"
-              />
-            </CardContent>
-          </Card>
+          <DocCard
+            title="Contrato social ou Certificado MEI"
+            hint="Última alteração consolidada do contrato social, ou Certificado de Condição de Microempreendedor Individual atualizado (baixe em gov.br/mei)."
+            value={socialContract} onChange={setSocialContract} folder={folder} restaurantId={restaurantId}
+          />
         )}
+        <DocCard
+          title="Comprovante da conta bancária"
+          hint="Print/foto do extrato bancário, cartão da conta ou tela do app, mostrando: nome do titular, banco, agência e número da conta."
+          value={bankProof} onChange={setBankProof} folder={folder} restaurantId={restaurantId}
+        />
+        <DocCard
+          optional
+          title="Comprovante de faturamento"
+          hint="Extrato bancário recente, faturamento contábil ou comprovante de vendas dos últimos meses. Acelera a aprovação se você tem faturamento elevado."
+          value={revenueProof} onChange={setRevenueProof} folder={folder} restaurantId={restaurantId}
+        />
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="flex justify-between pt-2">
         <Button type="button" variant="ghost" onClick={onBack}>Voltar</Button>
-        <Button type="button" onClick={submit}>Avançar</Button>
+        <Button type="button" onClick={submit}>Enviar solicitação</Button>
       </div>
     </div>
   );

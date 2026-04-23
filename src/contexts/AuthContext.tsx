@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { AccessState } from "@/lib/access-state";
 
 interface AuthContextType {
   session: Session | null;
   user: User | null;
+  accessState: AccessState;
   isAdmin: boolean;
   isSuperAdmin: boolean;
   hasRestaurant: boolean;
@@ -24,6 +26,7 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [accessState, setAccessState] = useState<AccessState>("resolving");
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [hasRestaurant, setHasRestaurant] = useState(false);
@@ -37,8 +40,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(newSession?.user ?? null);
   }, []);
 
-  const requiresPasswordSetup = !!user?.user_metadata?.requires_password_setup;
-  const needsOnboarding = !!user && isAdmin && !hasRestaurant;
+  const requiresPasswordSetup = accessState === "admin_requires_password_setup";
+  const needsOnboarding = accessState === "admin_onboarding";
   const refreshAccessState = useCallback(() => {
     setAccessVersion((current) => current + 1);
   }, []);
@@ -84,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAdmin(false);
         setIsSuperAdmin(false);
         setHasRestaurant(false);
+        setAccessState("anonymous");
         setLoading(false);
         return;
       }
@@ -93,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       try {
+        const requiresPasswordSetupNext = !!user?.user_metadata?.requires_password_setup;
         const [adminRes, superRes] = await Promise.all([
           supabase.rpc("has_role", { _user_id: currentUserId, _role: "admin" }),
           supabase.rpc("has_role", { _user_id: currentUserId, _role: "super_admin" }),
@@ -106,6 +111,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAdmin(nextIsAdmin);
         setIsSuperAdmin(nextIsSuperAdmin);
 
+        if (nextIsSuperAdmin) {
+          setHasRestaurant(false);
+          setAccessState("super_admin");
+          return;
+        }
+
         if (nextIsAdmin) {
           const { data: restaurant, error: restaurantError } = await supabase
             .from("restaurants")
@@ -117,11 +128,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           if (restaurantError) {
             setHasRestaurant(false);
+            setAccessState(requiresPasswordSetupNext ? "admin_requires_password_setup" : "admin_onboarding");
           } else {
-            setHasRestaurant(!!restaurant?.id);
+            const nextHasRestaurant = !!restaurant?.id;
+            setHasRestaurant(nextHasRestaurant);
+            if (requiresPasswordSetupNext) {
+              setAccessState("admin_requires_password_setup");
+            } else {
+              setAccessState(nextHasRestaurant ? "admin_ready" : "admin_onboarding");
+            }
           }
         } else {
           setHasRestaurant(false);
+          setAccessState("authenticated_without_access");
         }
       } catch {
         if (cancelled) return;
@@ -129,6 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAdmin(false);
         setIsSuperAdmin(false);
         setHasRestaurant(false);
+        setAccessState(user ? "authenticated_without_access" : "anonymous");
       } finally {
         if (cancelled) return;
 
@@ -142,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accessVersion, authInitialized, user?.id]);
+  }, [accessVersion, authInitialized, user, user?.id, user?.user_metadata?.requires_password_setup]);
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -163,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading, refreshAccessState, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, user, accessState, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading, refreshAccessState, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

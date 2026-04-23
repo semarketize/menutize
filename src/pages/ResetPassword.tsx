@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/hooks/use-toast";
 import { Lock, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
+import { getAccessDestination } from "@/lib/access-state";
 
 export default function ResetPassword() {
   const [password, setPassword] = useState("");
@@ -19,7 +20,7 @@ export default function ResetPassword() {
   const [checking, setChecking] = useState(true);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, refreshAccessState } = useAuth();
   const { toast } = useToast();
   const isSetupFlow = searchParams.get("setup") === "1";
 
@@ -80,9 +81,10 @@ export default function ResetPassword() {
       });
       if (error) throw error;
       await supabase.auth.refreshSession();
+      refreshAccessState();
       setSuccess(true);
       toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
-      navigate(isSetupFlow ? "/admin" : "/auth", { replace: true });
+      navigate(isSetupFlow ? "/admin" : getAccessDestination("anonymous"), { replace: true });
     } catch (error: any) {
       toast({ title: "Erro ao redefinir senha", description: error.message, variant: "destructive" });
     } finally {

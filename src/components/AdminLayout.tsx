@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import LoadingScreen from "@/components/LoadingScreen";
 import { Onboarding } from "@/components/admin/Onboarding";
+import { getAccessDestination } from "@/lib/access-state";
 
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, ChefHat, Menu as MenuIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -150,15 +151,17 @@ function AdminHeaderContent() {
 }
 
 export default function AdminLayout() {
-  const { user, isAdmin, loading, needsOnboarding, requiresPasswordSetup } = useAuth();
+  const { user, accessState, loading, needsOnboarding } = useAuth();
 
   if (loading) {
     return <LoadingScreen message="Carregando painel..." />;
   }
 
   if (!user) return <Navigate to="/auth" replace />;
-  if (requiresPasswordSetup) return <Navigate to="/reset-password?setup=1" replace />;
-  if (!isAdmin) return <Navigate to="/" replace />;
+  if (accessState === "admin_requires_password_setup") return <Navigate to="/reset-password?setup=1" replace />;
+  if (accessState === "super_admin" || accessState === "authenticated_without_access" || accessState === "anonymous") {
+    return <Navigate to={getAccessDestination(accessState)} replace />;
+  }
 
   if (needsOnboarding) {
     return (

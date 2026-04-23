@@ -1,143 +1,175 @@
 
-Objetivo: corrigir a sincronização do status do WhatsApp quando a sessão for desconectada diretamente na Z-API, para que o painel admin e superadmin deixem de exibir “conectado” indevidamente e passem a mostrar um estado coerente como “pronto para QR” ou “QR pendente”, sem ficar presos em cache/stale state.
+Objetivo: fazer o cardápio público abrir com percepção de instantaneidade, reduzir flashes de carregamento, manter navegação estável em rede móvel e aumentar a resiliência para que praticamente todo clique resulte em cardápio visível em até ~2s em condições normais.
 
-1. Fortalecer a leitura do status real vindo da Z-API
-- Ajustar `supabase/functions/whatsapp-connection-status/index.ts` para tratar a desconexão remota como um estado operacional válido, não como erro fatal.
-- Regra desejada:
-  - se não há credenciais: `not_configured`
-  - se há credenciais e `connected = true`: `connected`
-  - se há credenciais e `connected = false`:
-    - `pending_qr` quando o QR já puder ser regenerado/obtido
-    - `ready_for_qr` quando a unidade está provisionada, mas ainda precisa solicitar/renovar QR
-    - `awaiting_sync` apenas quando houver sinal real de leitura/sincronização
-- Ao detectar desconexão remota, limpar qualquer resquício inconsistente de sessão anterior:
-  - `connected_phone`
-  - `display_phone_number`
-  - `connected_at` quando fizer sentido no payload de status atual
-  - QR expirado ou dados obsoletos que façam parecer sessão ativa
+1. Definir meta operacional e instrumentar o fluxo do cardápio
+- Medir e acompanhar no frontend os pontos críticos:
+  - tempo até primeiro conteúdo visível do cardápio
+  - tempo até banner/logo aparecerem
+  - tempo até lista de produtos ficar interativa
+  - taxa de erro de carregamento por rota `/menu/:slugOrId/*`
+- Adicionar métricas e logs leves para separar:
+  - falha de rede
+  - restaurante inexistente/inativo
+  - timeout
+  - erro de query isolada (ex.: banners)
+- Meta prática:
+  - cardápio útil visível em <= 2s em conexão boa
+  - sem tela “piscar” entre skeleton, fallback e conteúdo
+  - falhas secundárias não derrubam a tela principal
 
-2. Evitar que “falha ao buscar QR” mascare uma desconexão válida
-- Hoje a função de status tenta consultar `/qr-code/image` quando não está conectado; se isso falhar, o fluxo cai em `error`.
-- Ajustar esse comportamento para não transformar toda desconexão em erro técnico.
-- Nova lógica:
-  - primeiro confirmar estado base via `/status`
-  - se o número não está conectado, esse fato já deve derrubar imediatamente o estado “connected”
-  - a busca do QR deve ser complementar; se falhar, a UI continua mostrando “pronto para gerar QR” ou “desconectado / pronto”, com aviso secundário sobre QR indisponível no momento
-- Isso evita que o React Query preserve o último estado “connected” só porque a função falhou depois.
+2. Consolidar o carregamento crítico em um único pacote de dados
+- Evoluir `usePublicMenuData` para incluir também os dados que hoje chegam depois e causam interrupções visuais, principalmente:
+  - banners do cardápio
+  - flags mínimas usadas logo na primeira dobra
+- Assim o `PublicMenu` renderiza com um snapshot único, evitando:
+  - primeiro carregar restaurante/produtos
+  - depois carregar banners separadamente e mudar layout
+- Onde não for viável unificar tudo, transformar dados secundários em “non-blocking”, sem mexer no topo já renderizado.
 
-3. Padronizar o significado dos estados entre backend e frontend
-- Hoje existem estados como `not_configured`, `pending_qr`, `awaiting_sync`, `connected`, `error`, e no superadmin também `ready_for_qr`.
-- Consolidar a interpretação em todos os pontos:
-  - `src/hooks/useWhatsAppIntegration.ts`
-  - `src/hooks/useSuperAdmin.ts`
-  - `src/pages/admin/WhatsAppApi.tsx`
-  - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
-- Regra funcional desejada:
-  - desconectou diretamente no provedor mas a instância ainda existe = nunca continuar como “connected”
-  - deve cair em estado “instância pronta / pronta para QR” ou “QR pendente”, dependendo do que a API devolver no momento
-- Se necessário, fazer `whatsapp-connection-status` retornar explicitamente um campo como:
-  - `session_state: "connected" | "disconnected_but_provisioned" | "qr_pending" | "awaiting_sync" | "not_configured" | "error"`
-para simplificar a UI.
+3. Eliminar flashes de loading e trocas bruscas de estado
+- Manter o skeleton apenas no cold start real.
+- Evitar fallback redundante entre:
+  - splash inicial do `index.html`
+  - `MenuSkeleton`
+  - `RouteContentFallback`
+- Criar transição estável:
+  - splash HTML cobre bootstrap
+  - skeleton do cardápio só aparece se os dados críticos ainda não chegaram
+  - revisitas e mudanças leves usam cache anterior sem voltar para tela vazia
+- Ajustar o `MenuLayout` e o `PublicMenu` para nunca desmontarem o conteúdo principal por causa de partes secundárias.
 
-4. Eliminar stale state no admin quando a query de status falhar
-- Em `src/hooks/useWhatsAppIntegration.ts`, revisar a composição entre:
-  - query da tabela `whatsapp_integrations`
-  - query da edge function `whatsapp-connection-status`
-- Hoje, se a edge function falha e a query base ainda está com `connection_status = connected`, a tela pode continuar aparentando conexão.
-- Ajustar a lógica para que:
-  - uma falha de sincronização não mantenha automaticamente o estado “connected”
-  - se a última validação remota falhou após detectar mudança, o painel priorize o estado mais conservador
-- Opções de implementação:
-  - invalidar e refetch da integração de tabela junto com o status remoto
-  - guardar `last_status_at`/`last_synced_at` e considerar “conectado” apenas quando o status remoto recente confirmar
-  - ou retornar da edge function um payload consistente mesmo em cenários degradados, evitando throw desnecessário
+4. Reduzir consultas duplicadas e waterfalls nas rotas públicas
+- Remover/encapsular fetches paralelos que hoje repetem dados já disponíveis:
+  - checkout volta a consultar restaurante por `restaurantId`
+  - carrinho busca produto novamente ao editar item
+  - sugestões/upsell dependem do mesmo catálogo já carregado
+- Reaproveitar o catálogo já presente em cache/contexto da rota pública para:
+  - checkout
+  - edição de item no carrinho
+  - sugestões complementares
+- Resultado: menos roundtrips, menos chance de falha em rede instável e transição mais rápida entre menu/carrinho/checkout.
 
-5. Melhorar a derivação visual no painel admin
-- Ajustar `src/pages/admin/WhatsAppApi.tsx` para deixar mais claro quando ocorreu desconexão externa.
-- Exemplo de copy:
-  - “A sessão foi encerrada fora do painel. A instância continua provisionada e já pode gerar um novo QR.”
-- Adicionar um estado visual intermediário específico para isso, em vez de reaproveitar somente “conectado” ou “erro”.
-- Manter o CTA principal coerente:
-  - se a instância está provisionada e sem sessão => mostrar “Gerar QR”
-  - se conectada => mostrar “Desconectar”
-  - se houve inconsistência recente => mostrar alerta informativo + “Atualizar status”/“Gerar novo QR”
+5. Tornar partes secundárias verdadeiramente opcionais
+- O cardápio principal não deve falhar nem parecer travado se houver problema em:
+  - banners promocionais
+  - tracking de clique
+  - módulos auxiliares
+- `PromoBannerCarousel` deve entrar como aprimoramento progressivo:
+  - se carregar, ótimo
+  - se falhar, o cardápio continua íntegro sem lacuna confusa
+- O mesmo princípio vale para componentes acessórios como FAB, promo sheet e sugestões.
 
-6. Melhorar a sincronização no painel superadmin
-- Em `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`, refletir a mesma regra operacional:
-  - desconectou na Z-API = unidade não pode seguir como “Conectado”
-  - precisa voltar para “Pronto para QR” ou “QR pendente”
-- Atualizar os badges, workflow e “Próxima ação” para esse caso:
-  - próxima ação: “Gerar novo QR da unidade”
-  - saúde operacional: “Sessão encerrada, instância ainda provisionada”
-- Se houver `last_error`, diferenciar:
-  - erro real do provedor
-  - sessão desconectada/removida
-  - QR indisponível temporariamente
+6. Otimizar o peso visual da primeira dobra
+- Priorizar apenas os assets realmente críticos:
+  - banner principal
+  - logo
+  - 1-2 imagens dos primeiros produtos em destaque
+- Revisar política de imagem:
+  - tamanhos responsivos mais agressivos
+  - reduzir resolução inicial em mobile
+  - manter lazy load abaixo da dobra
+  - garantir `sizes` coerentes em todas as imagens principais
+- Revisar o topo do cardápio para que a primeira dobra fique utilizável mesmo antes das imagens secundárias terminarem.
 
-7. Ajustar persistência no registro `whatsapp_integrations`
-- Sempre que a sincronização remota identificar desconexão, persistir no banco campos coerentes com o novo estado.
-- Em especial revisar:
-  - `connection_status`
-  - `status`
-  - `connected_phone`
-  - `display_phone_number`
-  - `qr_code_base64`
-  - `qr_expires_at`
-  - `last_error`
-  - `last_status_at`
-  - `last_synced_at`
-- O objetivo é impedir que consultas locais continuem mostrando uma sessão antiga como ativa.
+7. Melhorar a experiência em rede móvel/instável
+- Aproveitar a política de rede já existente e expandi-la:
+  - prefetch apenas quando a conexão permitir
+  - nunca depender de prefetch para a experiência funcionar bem
+- Implementar estratégia de tolerância:
+  - retry controlado para queries públicas críticas
+  - timeout amigável com mensagem clara e ação de recarregar
+  - uso de cache anterior quando disponível
+- Diferenciar UX de:
+  - primeira visita sem cache
+  - revisita com cache local
+  - perda temporária de conexão
 
-8. Refinar polling e atualização manual
-- Manter polling mais curto quando a unidade estiver em ativação/desconectada e mais longo quando estiver conectada.
-- Após uma transição de `connected` para desconectado detectada remotamente, forçar atualização dos dados relacionados:
-  - `whatsapp-integration`
-  - `whatsapp-connection-status`
-  - `super-whatsapp-operations`
-  - `super-whatsapp-connection-status`
-- Isso reduz a janela em que uma tela ainda mostra o estado antigo.
+8. Preparar “instant reopen” para revisitas e navegação interna
+- Reforçar o cache do catálogo público para que voltar do checkout, abrir carrinho ou reentrar no menu não regenere loading perceptível.
+- Pré-aquecer apenas o que dá ganho real:
+  - checkout
+  - modal do produto
+  - carrinho
+- Evitar prefetch excessivo de tudo, para não piorar dados móveis nem atrasar o essencial.
 
-9. Melhorar a copy de status para o caso específico
-- Trocar mensagens genéricas por textos operacionais claros:
-  - “Sessão conectada” somente quando houver confirmação remota recente
-  - “Sessão encerrada fora do painel”
-  - “Instância pronta para novo QR”
-  - “QR pendente de leitura”
-- Isso evita a impressão de que o sistema está travado ou desatualizado.
+9. Melhorar a robustez visual do carrinho e do checkout
+- Hoje o carrinho ainda depende de busca pontual do produto ao editar item; isso adiciona latência e risco.
+- A edição do item deve usar o catálogo já carregado do restaurante sempre que possível.
+- O checkout deve aproveitar dados já resolvidos do menu para abrir imediatamente com:
+  - tema
+  - nome do restaurante
+  - métodos e informações básicas
+- Só consultas estritamente necessárias devem continuar isoladas.
 
-10. Validação final
-- Validar o fluxo completo em ambos os painéis:
-  - unidade conectada aparece como conectada
-  - desconexão feita diretamente na Z-API
-  - próximo refresh/poll derruba imediatamente o status de conectado
-  - admin passa a ver “pronto para QR” ou equivalente
-  - superadmin mostra a unidade em ativação/desconectada, não conectada
-  - botão principal volta para “Gerar QR”
-- Confirmar também que erros reais do provedor continuam visíveis, sem confundir com desconexão operacional normal.
+10. Adicionar uma camada de resiliência para taxa de visualização próxima de 100%
+- Criar UX de contingência para cenários em que o carregamento crítico falhe:
+  - manter estado anterior em cache se existir
+  - botão claro de tentar novamente
+  - mensagem que não pareça “site quebrado”
+- Avaliar uma estratégia offline/light cache para assets e catálogo público recente, para melhorar revisitas e absorver oscilações curtas de rede.
+- O objetivo não é prometer 100% matemático, mas maximizar a disponibilidade percebida mesmo sob instabilidade real.
+
+11. Polir a percepção de fluidez
+- Reduzir mudanças bruscas de layout no topo:
+  - reservar espaço fixo
+  - evitar entrada tardia de blocos
+  - manter navegação de categorias estável
+- Garantir que pesquisa, scroll e abertura de produto não causem travadas perceptíveis com catálogos grandes.
+- Se necessário, aplicar otimizações extras em listas e seções renderizadas abaixo da dobra.
+
+12. Validação final focada em experiência real
+- Testar os fluxos mais importantes:
+  - abrir cardápio frio
+  - revisitar cardápio
+  - abrir produto
+  - abrir carrinho
+  - ir ao checkout e voltar
+  - rede rápida
+  - rede móvel mais limitada
+- Confirmar:
+  - sem flash entre loaders
+  - sem telas vazias intermediárias
+  - sem regressão no modo `/mesa`
+  - sem aumento indevido de consumo de dados móveis
+
+Arquivos principais a evoluir
+- `src/hooks/usePublicMenuData.ts`
+- `src/pages/MenuLayout.tsx`
+- `src/pages/PublicMenu.tsx`
+- `src/hooks/useMenuBanners.ts`
+- `src/components/menu/PromoBannerCarousel.tsx`
+- `src/components/menu/MenuSkeleton.tsx`
+- `src/components/menu/ProductCard.tsx`
+- `src/components/menu/CartSidebar.tsx`
+- `src/pages/Checkout.tsx`
+- `index.html`
 
 Detalhes técnicos
-- Arquivos principais a ajustar:
-  - `supabase/functions/whatsapp-connection-status/index.ts`
-  - `src/hooks/useWhatsAppIntegration.ts`
-  - `src/pages/admin/WhatsAppApi.tsx`
-  - `src/hooks/useSuperAdmin.ts`
-  - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
-- Ponto principal do bug atual:
-  - a função de status mistura “não conectado” com tentativa obrigatória de obter QR
-  - quando essa segunda etapa falha, o frontend pode manter dados antigos e continuar parecendo conectado
-- Direção ideal:
-  - separar “estado da sessão” de “disponibilidade imediata do QR”
-  - considerar desconexão remota como estado sincronizado válido, não como exceção fatal
+- O projeto já tem boa base:
+  - fetch paralelo do cardápio em `usePublicMenuData`
+  - prefetch condicionado à rede em `network-prefetch`
+  - preload do banner e prioridade alta para banner/logo
+  - cache do React Query com `keepPreviousData`
+- Os gargalos mais prováveis agora são:
+  - carregamentos secundários separados do snapshot principal
+  - refetches redundantes em checkout/carrinho
+  - excesso de loaders/fallbacks em camadas diferentes
+  - imagens e blocos secundários interferindo na primeira percepção de carregamento
+- A meta de “2 segundos ou menos” será tratada como soma de:
+  - menos requests críticos
+  - payload inicial menor
+  - cache e reuso melhores
+  - UI sem remount/flicker
+  - tratamento resiliente de falhas
 
 Resultado esperado
 ```text
-Desconectado direto na Z-API
-├─ Painel admin
-│  ├─ não mostra mais "Sessão conectada"
-│  ├─ mostra "Instância pronta para novo QR" ou "QR pendente"
-│  └─ CTA principal volta para "Gerar QR"
-└─ Painel superadmin
-   ├─ restaurante sai da coluna/estado "Conectado"
-   ├─ volta para "Pronto para QR" ou "QR pendente"
-   └─ próxima ação passa a ser reconectar a unidade
+Abertura do cardápio
+├─ Splash inicial curto e estável
+├─ Primeira dobra útil aparece rápido
+├─ Banner/logo sem piscar
+├─ Produtos principais renderizam sem interrupção
+├─ Banners/promos entram sem travar o resto
+├─ Carrinho e checkout abrem sem refetch desnecessário
+└─ Revisitas ficam quase instantâneas
 ```

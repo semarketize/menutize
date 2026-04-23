@@ -15,6 +15,7 @@ import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
 import { FeesTable } from "@/components/admin/payments/FeesTable";
 import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
+import { RefundPolicyFAQ } from "@/components/admin/payments/RefundPolicyFAQ";
 import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";
 import { SettlementTimeline } from "@/components/admin/payments/SettlementTimeline";
 import pagarmeLogo from "@/assets/pagarme-logo.png";
@@ -258,6 +259,8 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
       />
 
       <PaymentSecurityFAQ />
+
+      <RefundPolicyFAQ />
 
       <Card>
         <CardHeader>

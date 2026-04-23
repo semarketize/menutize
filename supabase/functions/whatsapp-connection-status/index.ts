@@ -5,8 +5,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const BASE64_PATTERN = /^[A-Za-z0-9+/=
-\s_-]+$/;
+const BASE64_PATTERN = /^[A-Za-z0-9+/=\r\n\s_-]+$/;
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

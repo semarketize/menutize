@@ -172,6 +172,13 @@ export function PaymentOnboardingWizard({ open, onOpenChange, restaurantId, plat
 
         {mode === "new" && (
           <>
+            <Alert variant="default" className="border-amber-500/30 bg-amber-500/10">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <AlertDescription className="text-xs">
+                <strong>Modo avançado.</strong> Esse caminho tenta criar a conta direto na Pagar.me e pode ser recusado se algum dado divergir do exigido.
+                Se possível, prefira <button type="button" className="underline font-medium" onClick={() => setMode("request")}>Solicitar ativação</button>.
+              </AlertDescription>
+            </Alert>
             <ol className="flex items-center justify-between gap-2 border-b pb-4 mb-2">
           {STEPS.map((s) => {
             const Icon = s.icon;

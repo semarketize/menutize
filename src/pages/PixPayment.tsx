@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useResolvedRestaurant } from "@/hooks/useResolvedRestaurant";
+import { isPagarmePaymentApproved, useRestaurantPaymentPublic } from "@/hooks/useRestaurantPaymentPublic";
 import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -32,6 +33,7 @@ export default function PixPayment() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const navigate = useNavigate();
   const { data: restaurant } = useResolvedRestaurant(slugOrId);
+  const { data: paymentConfig } = useRestaurantPaymentPublic(restaurant?.id);
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const [copied, setCopied] = useState(false);
@@ -72,7 +74,7 @@ export default function PixPayment() {
     return () => { supabase.removeChannel(channel); };
   }, [orderId, refetch]);
 
-  // Polling backup via Asaas (a cada 4s, só enquanto awaiting)
+  // Polling backup (a cada 4s, só enquanto awaiting)
   useEffect(() => {
     if (!orderId || !order) return;
     if (order.payment_status !== "awaiting_payment") return;
@@ -87,6 +89,7 @@ export default function PixPayment() {
   }, [orderId, order?.payment_status, refetch]);
 
   const { label: countdown, remaining } = useCountdown(order?.payment_expires_at);
+  const onlineApproved = isPagarmePaymentApproved(paymentConfig);
 
   // Quando confirmado, redireciona pra tracking
   useEffect(() => {
@@ -116,6 +119,11 @@ export default function PixPayment() {
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
     );
+  }
+
+  if (!onlineApproved) {
+    navigate(`/menu/${slugOrId}/pedido/${orderId}`, { replace: true });
+    return null;
   }
 
   const isPaid = order.payment_status === "paid";

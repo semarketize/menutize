@@ -431,19 +431,30 @@ export default function Checkout() {
 
       // Pagamento offline: monta payment_details com info de troco quando dinheiro
       const buildPaymentDetails = () => {
-        if (values.payment_method !== "cash") return null;
-        const raw = (values.change_for || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
-        const changeFor = parseFloat(raw);
-        if (!raw || isNaN(changeFor) || changeFor <= 0) {
-          return { method_description: "Dinheiro - Sem troco", needs_change: false };
+        if (values.payment_method === "cash") {
+          const raw = (values.change_for || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
+          const changeFor = parseFloat(raw);
+          if (!raw || isNaN(changeFor) || changeFor <= 0) {
+            return { method_description: "Dinheiro - Sem troco", needs_change: false };
+          }
+          const changeAmount = Math.max(0, changeFor - totalAmount);
+          return {
+            method_description: "Dinheiro - Na entrega",
+            needs_change: true,
+            change_for: changeFor,
+            change_amount: changeAmount,
+          };
         }
-        const changeAmount = Math.max(0, changeFor - totalAmount);
-        return {
-          method_description: "Dinheiro - Na entrega",
-          needs_change: true,
-          change_for: changeFor,
-          change_amount: changeAmount,
-        };
+        if (values.payment_method === "other") {
+          const note = (values.payment_other_note || "").toString().trim();
+          const customLabel = restaurant?.custom_payment_method?.trim();
+          return {
+            method_description: customLabel ? `Outro - ${customLabel}` : "Outro",
+            custom_payment_label: customLabel || null,
+            customer_note: note || null,
+          };
+        }
+        return null;
       };
 
       const orderData: any = {

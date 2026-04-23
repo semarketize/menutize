@@ -86,6 +86,35 @@ Deno.serve(async (req) => {
 
     await supabase.from("orders").update(update).eq("id", order.id);
 
+    // Sincroniza payment_transactions
+    const txStatus =
+      mapped.payment_status === "paid"
+        ? "paid"
+        : mapped.payment_status === "failed"
+          ? "failed"
+          : mapped.payment_status === "refunded"
+            ? "refunded"
+            : "pending";
+    const nowIso = new Date().toISOString();
+    const txUpdate: Record<string, unknown> = {
+      transaction_status: txStatus,
+      external_charge_id: charge?.id || order.payment_external_charge_id,
+      external_pix_id: transaction?.id || order.payment_external_pix_id,
+      transaction_metadata: {
+        provider_status: providerStatus,
+        last_checked_at: nowIso,
+      },
+    };
+    if (txStatus === "paid") txUpdate.paid_at = nowIso;
+    if (txStatus === "failed") txUpdate.failed_at = nowIso;
+    if (txStatus === "refunded") txUpdate.refunded_at = nowIso;
+
+    await supabase
+      .from("payment_transactions")
+      .update(txUpdate)
+      .eq("order_id", order.id)
+      .eq("provider", "pagarme");
+
     return new Response(JSON.stringify({
       success: true,
       provider_status: providerStatus,

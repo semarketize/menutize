@@ -110,12 +110,13 @@ function mapStatus(event: string, providerStatus: string | null): { payment_stat
 
   if (
     normalizedEvent.includes("paid") ||
-    ["paid", "captured", "succeeded", "success"].includes(status)
+    ["paid", "captured", "succeeded", "success", "authorized", "authorizing"].includes(status)
   ) {
     return { payment_status: "paid", order_status: "confirmed", timestampField: "paid_at" };
   }
 
   if (
+    normalizedEvent.includes("chargeback") ||
     normalizedEvent.includes("refunded") ||
     ["refunded", "refund", "chargedback", "chargeback"].includes(status)
   ) {
@@ -328,7 +329,20 @@ async function processWebhook(rawBody: string, req: Request) {
     update[mapped.timestampField] = new Date().toISOString();
   }
 
-  await supabase.from("orders").update(update).eq("id", order.id);
+  const { error: updateError } = await supabase.from("orders").update(update).eq("id", order.id);
+
+  if (updateError) {
+    if (logId) {
+      await supabase.from("payment_webhooks_log").update({
+        error_message: updateError.message,
+      }).eq("id", logId);
+    }
+
+    return new Response("update failed", {
+      status: 500,
+      headers: corsHeaders,
+    });
+  }
 
   if (logId) {
     await supabase.from("payment_webhooks_log").update({

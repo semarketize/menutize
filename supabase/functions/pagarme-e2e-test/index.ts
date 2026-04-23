@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
       subtotal: pixTotal,
       total_amount: pixTotal,
       delivery_fee: 0,
-      items: [{ product_id: "test", id: "test", name: "Item teste PIX", price: pixTotal, quantity: 1 }],
+      items: [{ product_id: crypto.randomUUID(), id: crypto.randomUUID(), name: "Item teste PIX", price: pixTotal, quantity: 1 }],
       notes: "[E2E TEST]",
     }).select().single();
     if (pixOrdErr || !pixOrder) throw new Error(`Falha criar order PIX: ${pixOrdErr?.message}`);
@@ -220,7 +220,7 @@ Deno.serve(async (req) => {
         subtotal: cardTotal,
         total_amount: cardTotal,
         delivery_fee: 0,
-        items: [{ product_id: "test", id: "test", name: "Item teste cartão", price: cardTotal, quantity: 1 }],
+      items: [{ product_id: crypto.randomUUID(), id: crypto.randomUUID(), name: "Item teste cartão", price: cardTotal, quantity: 1 }],
         notes: "[E2E TEST]",
       }).select().single();
       if (cardOrder) {

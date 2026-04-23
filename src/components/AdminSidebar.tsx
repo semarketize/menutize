@@ -17,9 +17,9 @@ import {
   Package,
   ChefHat,
   Receipt,
-  MessageSquare,
 } from "lucide-react";
 import { HelmetIcon } from "@/components/icons/HelmetIcon";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
@@ -74,7 +74,7 @@ const menuGroups = [
       { title: "Clientes (CRM)", url: "/admin/crm", icon: Users },
       { title: "Fiado", url: "/admin/fiado", icon: Receipt },
       { title: "Cupons", url: "/admin/coupons", icon: Ticket },
-      { title: "WhatsApp", url: "/admin/whatsapp-api", icon: MessageSquare },
+      { title: "WhatsApp", url: "/admin/whatsapp-api", icon: WhatsAppIcon },
       { title: "CMV", url: "/admin/cmv", icon: Package },
       { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
       { title: "Avaliações", url: "/admin/reviews", icon: Star },

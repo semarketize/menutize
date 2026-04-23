@@ -151,9 +151,9 @@ export function SplitExplainer({
         <div className="rounded-lg border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Exemplo numérico • pedido de {fmt(gross)} no PIX
+              Exemplo numérico • pedido de {fmt(gross)} {method === "pix" ? "no PIX" : "no cartão à vista"}
             </p>
-            <Badge variant="outline" className="text-[10px]">D+0 (mesmo dia)</Badge>
+            <Badge variant="outline" className="text-[10px]">{settlement}</Badge>
           </div>
 
           <ol className="space-y-2.5 text-sm">
@@ -162,7 +162,9 @@ export function SplitExplainer({
               <div className="flex-1 flex items-baseline justify-between gap-2 pb-2 border-b border-dashed">
                 <div>
                   <p className="font-medium">Cliente paga o pedido</p>
-                  <p className="text-xs text-muted-foreground">QR Code PIX gerado pelo checkout</p>
+                  <p className="text-xs text-muted-foreground">
+                    {method === "pix" ? "QR Code PIX gerado pelo checkout" : "Cartão tokenizado no checkout seguro"}
+                  </p>
                 </div>
                 <p className="font-semibold">{fmt(gross)}</p>
               </div>
@@ -174,7 +176,7 @@ export function SplitExplainer({
                 <div>
                   <p className="font-medium">Pagar.me desconta a taxa de processamento</p>
                   <p className="text-xs text-muted-foreground">
-                    {pagarmePct.toFixed(2)}% + R$ {pagarmeFixed.toFixed(2)} fixos
+                    {feeDescription}
                   </p>
                 </div>
                 <p className="font-semibold text-muted-foreground">− {fmt(pagarmeFee)}</p>

@@ -149,6 +149,18 @@ async function ensureProfileAndAdminRole(
       throw new Error("Não foi possível liberar o acesso administrativo do usuário.");
     }
   }
+
+  const { error: metadataError } = await serviceClient.auth.admin.updateUserById(userId, {
+    user_metadata: {
+      full_name: fullName,
+      invited_by_super_admin: true,
+      requires_password_setup: true,
+    },
+  });
+
+  if (metadataError) {
+    throw new Error("Não foi possível preparar o primeiro acesso do usuário.");
+  }
 }
 
 Deno.serve(async (req) => {

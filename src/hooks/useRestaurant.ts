@@ -11,6 +11,7 @@ export function useRestaurant() {
   const { user, loading, isAdmin, refreshAccessState } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const authReady = !loading && !!user;
 
   const query = useQuery({
     queryKey: ["restaurant", user?.id],
@@ -24,7 +25,7 @@ export function useRestaurant() {
       if (error) throw error;
       return data;
     },
-    enabled: !loading && !!user && isAdmin,
+    enabled: authReady && isAdmin,
   });
 
   const upsertMutation = useMutation({

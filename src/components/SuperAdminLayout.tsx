@@ -3,12 +3,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { SuperAdminSidebar } from "@/components/SuperAdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import LoadingScreen from "@/components/LoadingScreen";
+import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
 
 export default function SuperAdminLayout() {
-  const { user, isSuperAdmin, loading } = useAuth();
+  const { user, isSuperAdmin, loading, accessState } = useAuth();
   const location = useLocation();
 
-  if (loading) {
+  if (loading || !isResolvedAccessState(accessState)) {
     return <LoadingScreen message="Verificando acesso..." />;
   }
 
@@ -25,7 +26,7 @@ export default function SuperAdminLayout() {
       </div>
     );
   }
-  if (!isSuperAdmin) return <Navigate to="/" replace />;
+  if (!isSuperAdmin) return <Navigate to={getAccessDestination(accessState)} replace />;
 
   return (
     <SidebarProvider>

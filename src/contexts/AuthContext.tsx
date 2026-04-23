@@ -34,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authInitialized, setAuthInitialized] = useState(false);
   const [accessVersion, setAccessVersion] = useState(0);
   const roleUserIdRef = useRef<string | null>(null);
+  const resolvedUserIdRef = useRef<string | null>(null);
 
   const handleSession = useCallback((newSession: Session | null) => {
     setSession(newSession);
@@ -77,21 +78,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!authInitialized) return;
 
+    const currentUserId = user?.id ?? null;
+
+    if (resolvedUserIdRef.current !== currentUserId) {
+      resolvedUserIdRef.current = currentUserId;
+      roleUserIdRef.current = null;
+      setAccessState("resolving");
+      setLoading(true);
+      setIsAdmin(false);
+      setIsSuperAdmin(false);
+      setHasRestaurant(false);
+    }
+
+    if (!currentUserId) {
+      setAccessState("anonymous");
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
 
     const syncRoles = async () => {
-      const currentUserId = user?.id ?? null;
-
-      if (!currentUserId) {
-        roleUserIdRef.current = null;
-        setIsAdmin(false);
-        setIsSuperAdmin(false);
-        setHasRestaurant(false);
-        setAccessState("anonymous");
-        setLoading(false);
-        return;
-      }
-
       if (roleUserIdRef.current !== currentUserId) {
         setLoading(true);
       }
@@ -148,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAdmin(false);
         setIsSuperAdmin(false);
         setHasRestaurant(false);
-        setAccessState(user ? "authenticated_without_access" : "anonymous");
+        setAccessState("authenticated_without_access");
       } finally {
         if (cancelled) return;
 
@@ -165,6 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [accessVersion, authInitialized, user, user?.id, user?.user_metadata?.requires_password_setup]);
 
   const signIn = async (email: string, password: string) => {
+    setAccessState("resolving");
+    setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
   };
@@ -179,6 +188,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    setAccessState("resolving");
+    setLoading(true);
     await supabase.auth.signOut();
   };
 

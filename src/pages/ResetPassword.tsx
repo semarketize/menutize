@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Lock, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
 import { getAccessDestination } from "@/lib/access-state";
+import LoadingScreen from "@/components/LoadingScreen";
 
 export default function ResetPassword() {
   const [password, setPassword] = useState("");
@@ -84,7 +85,9 @@ export default function ResetPassword() {
       refreshAccessState();
       setSuccess(true);
       toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
-      navigate(isSetupFlow ? "/admin" : getAccessDestination("anonymous"), { replace: true });
+      window.setTimeout(() => {
+        navigate(isSetupFlow ? "/admin" : getAccessDestination("anonymous"), { replace: true });
+      }, 300);
     } catch (error: any) {
       toast({ title: "Erro ao redefinir senha", description: error.message, variant: "destructive" });
     } finally {
@@ -93,11 +96,7 @@ export default function ResetPassword() {
   };
 
   if (checking) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-pulse text-primary text-lg">Verificando...</div>
-      </div>
-    );
+    return <LoadingScreen message="Verificando acesso..." />;
   }
 
   if (!isRecovery && !checking) {

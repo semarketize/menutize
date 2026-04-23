@@ -44,6 +44,7 @@ function MenuContent() {
   const restaurant = ctx?.menuData?.restaurant;
   const categories = ctx?.menuData?.categories ?? [];
   const products = ctx?.menuData?.products ?? [];
+  const banners = ctx?.menuData?.banners ?? [];
   const loadingRestaurant = !restaurant;
 
   const [activeCategory, setActiveCategory] = useState<string | null>("__all__");
@@ -343,6 +344,7 @@ function MenuContent() {
       {!isDineIn && (
         <PromoBannerCarousel
           restaurantId={restaurant.id}
+          initialBanners={banners}
           onProductClick={(productId) => {
             const product = products.find((p) => p.id === productId);
             if (product) setSelectedProduct(product);
@@ -439,7 +441,7 @@ function MenuContent() {
       />
 
       {/* Cart + WhatsApp FABs - hide in dine_in mode */}
-      {!isDineIn && <CartSidebar />}
+      {!isDineIn && <CartSidebar products={products} categories={categories} />}
       {!isDineIn && restaurant && <WhatsAppFAB phone={restaurant.phone} />}
 
       {/* Footer */}

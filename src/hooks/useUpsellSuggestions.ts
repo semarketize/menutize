@@ -3,6 +3,10 @@ import { usePublicMenuData } from "@/hooks/usePublicMenuData";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import type { CartItem } from "@/contexts/CartContext";
 import type { Tables } from "@/integrations/supabase/types";
+interface UpsellMenuData {
+  products: Product[];
+  categories: Category[];
+}
 
 type Product = Tables<"products">;
 type Category = Tables<"categories">;
@@ -44,8 +48,10 @@ const MAX_SUGGESTIONS = 5;
 export function useUpsellSuggestions(
   slugOrId: string | undefined,
   cartItems: CartItem[],
+  menuData?: UpsellMenuData | null,
 ): UpsellSuggestion[] {
-  const { data } = usePublicMenuData(slugOrId);
+  const { data: queriedData } = usePublicMenuData(slugOrId);
+  const data = menuData ?? queriedData;
 
   return useMemo(() => {
     if (!data) return [];

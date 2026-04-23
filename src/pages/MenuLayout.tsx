@@ -20,8 +20,49 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
   const tableNumber = searchParams.get("table") || undefined;
   const navigate = useNavigate();
 
-  const { data, isPending } = usePublicMenuData(slugOrId);
+  const { data, isPending, error, refetch, isFetching } = usePublicMenuData(slugOrId);
   const restaurant = data?.restaurant;
+
+  useEffect(() => {
+    if (!slugOrId) return;
+    performance.mark(`menu-route-start:${slugOrId}`);
+    return () => performance.clearMarks(`menu-route-start:${slugOrId}`);
+  }, [slugOrId]);
+
+  useEffect(() => {
+    if (!slugOrId || !restaurant) return;
+    const startMark = `menu-route-start:${slugOrId}`;
+    const endMark = `menu-route-ready:${slugOrId}`;
+    const measureName = `menu-route-duration:${slugOrId}`;
+    performance.mark(endMark);
+    try {
+      performance.measure(measureName, startMark, endMark);
+      const [entry] = performance.getEntriesByName(measureName).slice(-1);
+      if (entry) {
+        console.info("[menu-performance] route ready", {
+          slugOrId,
+          duration_ms: Math.round(entry.duration),
+          products: data?.products.length ?? 0,
+          categories: data?.categories.length ?? 0,
+          banners: data?.banners.length ?? 0,
+        });
+      }
+    } catch {
+      // noop
+    }
+    return () => {
+      performance.clearMarks(endMark);
+      performance.clearMeasures(measureName);
+    };
+  }, [slugOrId, restaurant, data]);
+
+  useEffect(() => {
+    if (!error) return;
+    console.warn("[menu-performance] route load failed", {
+      slugOrId,
+      message: error.message,
+    });
+  }, [error, slugOrId]);
 
   // Redirect if route is incompatible with delivery_mode
   useEffect(() => {
@@ -82,8 +123,20 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center space-y-2">
-          <h1 className="text-2xl font-bold">Restaurante não encontrado</h1>
-          <p className="text-muted-foreground">Este cardápio não está disponível.</p>
+          <h1 className="text-2xl font-bold">Não foi possível abrir o cardápio</h1>
+          <p className="text-muted-foreground">
+            {error ? "Verifique a conexão e tente novamente." : "Este cardápio não está disponível."}
+          </p>
+          {error && (
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="inline-flex h-10 items-center justify-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              disabled={isFetching}
+            >
+              {isFetching ? "Atualizando..." : "Tentar novamente"}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -91,7 +144,7 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
 
   return (
     <CartProvider orderType={orderType} restaurantId={restaurant.id} slug={restaurant.slug} tableNumber={tableNumber}>
-      <Suspense fallback={<RouteContentFallback compact />}>
+      <Suspense fallback={data ? null : <RouteContentFallback compact />}>
         <Outlet context={{ menuData: data }} />
       </Suspense>
     </CartProvider>

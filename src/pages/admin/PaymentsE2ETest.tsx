@@ -22,7 +22,7 @@ interface E2EReport {
 }
 
 export default function PaymentsE2ETest() {
-  const { data: restaurant } = useRestaurant();
+  const { restaurant } = useRestaurant();
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<E2EReport | null>(null);
   const [error, setError] = useState<string | null>(null);

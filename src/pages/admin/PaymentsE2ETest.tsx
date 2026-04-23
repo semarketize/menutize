@@ -1,0 +1,182 @@
+import { useState } from "react";
+import { useRestaurant } from "@/hooks/useRestaurant";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { Loader2, PlayCircle, CheckCircle2, XCircle, AlertTriangle, FlaskConical } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+type ReportStep = { step: string; ok?: boolean; [k: string]: unknown };
+
+interface E2EReport {
+  started_at: string;
+  finished_at?: string;
+  pagarme_master_recipient_id_set?: boolean;
+  steps: ReportStep[];
+  pix_result?: Record<string, unknown>;
+  card_result?: Record<string, unknown>;
+  fatal_error?: string;
+}
+
+export default function PaymentsE2ETest() {
+  const { restaurant } = useRestaurant();
+  const [running, setRunning] = useState(false);
+  const [report, setReport] = useState<E2EReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const runTest = async () => {
+    if (!restaurant?.id) return;
+    setRunning(true);
+    setError(null);
+    setReport(null);
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("pagarme-e2e-test", {
+        body: { restaurant_id: restaurant.id },
+      });
+      if (invokeError) throw new Error(invokeError.message);
+      setReport(data as E2EReport);
+    } catch (e: any) {
+      setError(e?.message || "Falha ao executar teste E2E.");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Teste End-to-End — Pagar.me"
+        description="Valida o fluxo completo (sandbox) de PIX, cartão, split e gravação em payment_transactions."
+      />
+
+      <Alert>
+        <FlaskConical className="h-4 w-4" />
+        <AlertDescription>
+          <strong>Ambiente sandbox.</strong> Este teste usa as chaves <code>sk_test_</code>/<code>pk_test_</code> da Pagar.me
+          configuradas em segredos. Nenhum valor real é movimentado. Para testar em produção, gere
+          um pedido real de R$ 1,00 no checkout depois de aprovação do recipient.
+        </AlertDescription>
+      </Alert>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Disparar teste</CardTitle>
+          <CardDescription>
+            Cria um pedido de teste, gera cobrança PIX e cobrança no cartão de teste,
+            valida split e payment_transactions. Restaurante: <strong>{restaurant?.name || "—"}</strong>
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex items-center gap-3">
+          <Button onClick={runTest} disabled={running || !restaurant?.id} size="lg">
+            {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
+            {running ? "Executando…" : "Rodar teste sandbox"}
+          </Button>
+          {report?.finished_at && (
+            <span className="text-xs text-muted-foreground">
+              Concluído em {new Date(report.finished_at).toLocaleTimeString()}
+            </span>
+          )}
+        </CardContent>
+      </Card>
+
+      {error && (
+        <Alert variant="destructive">
+          <XCircle className="h-4 w-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {report && <ReportView report={report} />}
+    </div>
+  );
+}
+
+function ReportView({ report }: { report: E2EReport }) {
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="text-base">Relatório da execução</CardTitle>
+            <CardDescription>
+              Início: {new Date(report.started_at).toLocaleString()} —
+              Master recipient configurado:{" "}
+              <Badge variant={report.pagarme_master_recipient_id_set ? "default" : "destructive"}>
+                {report.pagarme_master_recipient_id_set ? "Sim" : "Não"}
+              </Badge>
+            </CardDescription>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Tabs defaultValue="steps">
+          <TabsList>
+            <TabsTrigger value="steps">Passos ({report.steps?.length ?? 0})</TabsTrigger>
+            <TabsTrigger value="pix">PIX</TabsTrigger>
+            <TabsTrigger value="card">Cartão</TabsTrigger>
+            <TabsTrigger value="raw">JSON bruto</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="steps" className="space-y-2">
+            {(report.steps || []).map((s, i) => (
+              <StepRow key={i} step={s} />
+            ))}
+            {report.fatal_error && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription>{report.fatal_error}</AlertDescription>
+              </Alert>
+            )}
+          </TabsContent>
+
+          <TabsContent value="pix">
+            <ResultBlock label="PIX" data={report.pix_result} />
+          </TabsContent>
+          <TabsContent value="card">
+            <ResultBlock label="Cartão" data={report.card_result} />
+          </TabsContent>
+          <TabsContent value="raw">
+            <pre className="text-[11px] bg-muted p-3 rounded-md overflow-auto max-h-[500px]">
+              {JSON.stringify(report, null, 2)}
+            </pre>
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+  );
+}
+
+function StepRow({ step }: { step: ReportStep }) {
+  const ok = step.ok !== false && !step.error;
+  return (
+    <div className="flex items-start gap-3 rounded-md border p-3">
+      {ok ? (
+        <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+      ) : (
+        <XCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
+      )}
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium">{step.step}</p>
+        <pre className="text-[10px] text-muted-foreground mt-1 overflow-x-auto">
+          {JSON.stringify(
+            Object.fromEntries(Object.entries(step).filter(([k]) => k !== "step")),
+            null,
+            2,
+          )}
+        </pre>
+      </div>
+    </div>
+  );
+}
+
+function ResultBlock({ label, data }: { label: string; data?: Record<string, unknown> }) {
+  if (!data) return <p className="text-sm text-muted-foreground">Sem dados de {label}.</p>;
+  return (
+    <pre className="text-[11px] bg-muted p-3 rounded-md overflow-auto max-h-[400px]">
+      {JSON.stringify(data, null, 2)}
+    </pre>
+  );
+}

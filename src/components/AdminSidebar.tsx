@@ -25,6 +25,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
+import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
 import {
   Sidebar,
   SidebarContent,
@@ -51,6 +52,7 @@ const criticalAdminImports: Record<string, () => Promise<unknown>> = {
 };
 
 function prefetchAdminRoute(path: string) {
+  if (!canPrefetchOnCurrentConnection()) return;
   void criticalAdminImports[path]?.().catch(() => undefined);
 }
 

@@ -4,6 +4,7 @@ import { usePublicMenuData } from "@/hooks/usePublicMenuData";
 import { MenuSkeleton } from "@/components/menu/MenuSkeleton";
 import { Suspense, useEffect } from "react";
 import RouteContentFallback from "@/components/RouteContentFallback";
+import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
 
 function deliveryModeSupports(mode: string | null | undefined, target: "delivery" | "dine_in"): boolean {
   const m = mode || "both";
@@ -53,7 +54,8 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
 
   // Prefetch heavy chunks during browser idle so navigation/cart open feels instant.
   useEffect(() => {
-    if (!restaurant) return;
+    if (!restaurant || !canPrefetchOnCurrentConnection()) return;
+
     const prefetch = () => {
       import("@/pages/Checkout").catch(() => {});
       import("@/components/menu/ProductModal").catch(() => {});

@@ -13,6 +13,7 @@ import LoadingScreen from "@/components/LoadingScreen";
 import { Onboarding } from "@/components/admin/Onboarding";
 import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
 import RouteContentFallback from "@/components/RouteContentFallback";
+import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
 
 import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, ChefHat, Menu as MenuIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -62,6 +63,7 @@ const criticalAdminImports: Record<string, () => Promise<unknown>> = {
 };
 
 function prefetchAdminRoute(path: string) {
+  if (!canPrefetchOnCurrentConnection()) return;
   void criticalAdminImports[path]?.().catch(() => undefined);
 }
 
@@ -74,6 +76,8 @@ function AdminHeaderContent() {
   const { pendingCount } = useOrderNotifications();
 
   useEffect(() => {
+    if (!canPrefetchOnCurrentConnection()) return;
+
     const warmRoutes = ["/admin", "/admin/orders", "/admin/products", "/admin/restaurant", "/admin/reports"];
     const nextRoutes = warmRoutes.filter((path) => path !== location.pathname).slice(0, 3);
 

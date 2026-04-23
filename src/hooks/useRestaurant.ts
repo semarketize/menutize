@@ -24,7 +24,7 @@ export function useRestaurant() {
       if (error) throw error;
       return data;
     },
-    enabled: !!user && !loading && isAdmin,
+    enabled: !loading && !!user && isAdmin,
   });
 
   const upsertMutation = useMutation({

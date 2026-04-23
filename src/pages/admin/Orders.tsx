@@ -16,7 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -30,6 +30,7 @@ import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
 import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
+import { ChargebackEvidenceManager } from "@/components/admin/payments/ChargebackEvidenceManager";
 
 type Order = Tables<"orders">;
 
@@ -228,6 +229,7 @@ export default function Orders() {
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
+  const [evidenceTarget, setEvidenceTarget] = useState<Order | null>(null);
   const [updatingOrderIds, setUpdatingOrderIds] = useState<string[]>([]);
   const [deletingOrderIds, setDeletingOrderIds] = useState<string[]>([]);
   const [driverDialogOrder, setDriverDialogOrder] = useState<Order | null>(null);
@@ -968,11 +970,31 @@ export default function Orders() {
                   {deletingOrderIds.includes(selected.id) ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
                   Excluir Pedido
                 </Button>
+                {(selected.payment_method === "pix" || selected.payment_method === "credit_card" || selected.payment_method === "debit_card") && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setEvidenceTarget(selected)}
+                  >
+                    <ShieldAlert className="h-4 w-4 mr-2" />
+                    Anexar evidências para contestação
+                  </Button>
+                )}
               </DialogFooter>
             </>
           )}
         </DialogContent>
       </Dialog>
+
+      {evidenceTarget && (
+        <ChargebackEvidenceManager
+          open={!!evidenceTarget}
+          onOpenChange={(open) => !open && setEvidenceTarget(null)}
+          orderId={evidenceTarget.id}
+          restaurantId={evidenceTarget.restaurant_id}
+          orderNumber={evidenceTarget.order_number}
+        />
+      )}
 
       <AlertDialog
         open={!!deleteTarget}

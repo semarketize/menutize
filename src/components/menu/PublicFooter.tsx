@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { RefundPolicyDialog } from "./RefundPolicyDialog";
 
 export function PublicFooter() {
   return (
@@ -13,16 +12,9 @@ export function PublicFooter() {
           Política de Privacidade
         </Link>
         <span>·</span>
-        <RefundPolicyDialog
-          trigger={
-            <button
-              type="button"
-              className="hover:text-foreground transition-colors underline underline-offset-2"
-            >
-              Reembolso
-            </button>
-          }
-        />
+        <Link to="/trocas-e-reembolsos" className="hover:text-foreground transition-colors underline underline-offset-2">
+          Trocas e reembolsos
+        </Link>
       </div>
       <p>Powered by <span className="font-medium text-foreground/60">Marketize</span></p>
     </footer>

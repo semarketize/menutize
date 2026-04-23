@@ -22,7 +22,7 @@ import {
   ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
 } from "lucide-react";
 import { toast } from "sonner";
-import { maskPhone, maskCEP, maskCPF } from "@/lib/masks";
+import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
 import { CheckoutScarcityTimer } from "@/components/menu/CheckoutScarcityTimer";
 import { UpsellSuggestions } from "@/components/menu/UpsellSuggestions";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
@@ -34,7 +34,9 @@ const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", c
 
 /* ── Schemas ── */
 
-const cpfField = z.string().trim().optional();
+const cpfField = z.string().trim().optional().refine((value) => !value || isValidCPF(value), {
+  message: "Informe um CPF válido",
+});
 
 // Pagamento 100% offline (na entrega/retirada). CPF opcional só para nota.
 // "change_for" só faz sentido quando payment_method === "cash"; salvo em payment_details.
@@ -204,6 +206,7 @@ export default function Checkout() {
 
   const selectedPayment = form.watch("payment_method");
   const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
+  const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix" && onlinePixEnabled;
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 
@@ -442,7 +445,8 @@ export default function Checkout() {
       const wantsOnlineCard = (isDelivery || isPickup) && ["credit_card", "debit_card"].includes(values.payment_method) && onlineCardEnabled;
 
       const customerCpfDigits = values.customer_cpf?.replace(/\D/g, "") || "";
-      if (wantsOnlinePix && customerCpfDigits.length !== 11) {
+      if (wantsOnlinePix && !isValidCPF(customerCpfDigits)) {
+        form.setError("customer_cpf", { message: "Informe um CPF válido para gerar o PIX online." });
         throw new Error("Informe um CPF válido para gerar o PIX online.");
       }
 
@@ -858,7 +862,9 @@ export default function Checkout() {
 
             <FormField control={form.control} name="customer_cpf" render={({ field }) => (
               <FormItem>
-                <FormLabel>CPF <span className="text-xs text-muted-foreground font-normal">(opcional, para nota fiscal)</span></FormLabel>
+                <FormLabel>
+                  CPF {isOnlinePixSelected ? "*" : <span className="text-xs text-muted-foreground font-normal">(opcional, para nota fiscal)</span>}
+                </FormLabel>
                 <FormControl>
                   <Input
                     placeholder="000.000.000-00"

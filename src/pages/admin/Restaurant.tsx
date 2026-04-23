@@ -26,6 +26,7 @@ import { DeliveryZonesEditor, type DeliveryZone } from "@/components/admin/Deliv
 import { PrinterSettings } from "@/components/admin/PrinterSettings";
 import { MenuBannersTab } from "@/components/admin/MenuBannersTab";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
+import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
 
 const paymentOptions = [
   { value: "pix", label: "PIX" },
@@ -397,25 +398,7 @@ export default function Restaurant() {
 
             {/* PAYMENT TAB */}
             <TabsContent value="payment" className="space-y-6 mt-6">
-              <Card className="border-dashed border-primary/30 bg-primary/5">
-                <CardHeader>
-                  <div className="flex items-start gap-3">
-                    <div className="rounded-xl bg-primary/10 p-2.5 text-primary ring-1 ring-primary/20">
-                      <Sparkles className="h-5 w-5" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <CardTitle className="text-base">Pagamentos online dentro do app</CardTitle>
-                        <Badge variant="secondary" className="text-[10px] h-5">Em breve</Badge>
-                      </div>
-                      <CardDescription>
-                        Em breve seus clientes poderão pagar PIX e cartão direto no checkout, sem maquininha.
-                        Estamos construindo a integração para liberar nas próximas semanas.
-                      </CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-              </Card>
+              <PaymentSettingsPanel restaurantId={restaurant?.id} />
 
               <Card>
                 <CardHeader>

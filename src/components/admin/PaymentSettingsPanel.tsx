@@ -10,6 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
+import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
+import { FeesTable } from "@/components/admin/payments/FeesTable";
 
 type Props = { restaurantId?: string };
 
@@ -27,6 +30,7 @@ const statusLabels: Record<string, string> = {
 export function PaymentSettingsPanel({ restaurantId }: Props) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["restaurant-payment-settings", restaurantId],
@@ -75,19 +79,7 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
     },
   });
 
-  const seedDraft = () => saveMutation.mutate({
-    provider: settings?.provider ?? "pagarme",
-    onboarding_status: settings?.onboarding_status ?? "draft",
-    onboarding_step: settings?.onboarding_step ?? 1,
-    pix_enabled: settings?.pix_enabled ?? true,
-    card_enabled: settings?.card_enabled ?? true,
-    card_installments_enabled: settings?.card_installments_enabled ?? true,
-    card_installments_max: settings?.card_installments_max ?? 6,
-    fallback_to_offline: settings?.fallback_to_offline ?? true,
-    platform_fee_mode: settings?.platform_fee_mode ?? "percentage",
-    platform_fee_percentage: settings?.platform_fee_percentage ?? 1.5,
-    platform_fee_fixed_amount: settings?.platform_fee_fixed_amount ?? 0,
-  });
+  const openWizard = () => setWizardOpen(true);
 
   const toggleOnline = (checked: boolean) => saveMutation.mutate({
     provider: settings?.provider ?? "pagarme",
@@ -99,6 +91,13 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
 
   return (
     <div className="space-y-6">
+      <PaymentOnboardingWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        restaurantId={restaurantId}
+        platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
+        platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
+      />
       <Card>
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
@@ -114,8 +113,25 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
         <CardContent className="space-y-4">
           {isLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando configuração financeira...</div>
-          ) : settings ? (
+          ) : settings && settings.onboarding_status && settings.onboarding_status !== "not_started" ? (
             <>
+              {settings.onboarding_status === "in_review" && (
+                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                  <strong>Em análise pela Pagar.me.</strong> Costuma levar até 1 dia útil. Você verá o status atualizado automaticamente aqui.
+                </div>
+              )}
+              {settings.onboarding_status === "rejected" && (
+                <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm">
+                  <strong>Cadastro recusado.</strong> {settings.status_reason || "Revise os dados e reenvie."}
+                  <div className="mt-2"><Button size="sm" onClick={openWizard}>Refazer cadastro</Button></div>
+                </div>
+              )}
+              {settings.onboarding_status === "pending_documents" && (
+                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                  <strong>Documentos pendentes.</strong> {settings.status_reason || "Reenvie os documentos solicitados."}
+                  <div className="mt-2"><Button size="sm" onClick={openWizard}>Reenviar documentos</Button></div>
+                </div>
+              )}
               <div className="grid gap-3 md:grid-cols-3">
                 <div className="rounded-md border p-3">
                   <p className="text-xs text-muted-foreground">Gateway principal</p>
@@ -163,17 +179,25 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
               <div className="flex items-start gap-3">
                 <ShieldCheck className="h-5 w-5 text-primary mt-0.5" />
                 <div>
-                  <p className="font-medium">Configuração financeira ainda não iniciada</p>
-                  <p className="text-sm text-muted-foreground mt-1">Crie o rascunho do onboarding para começar a configurar split, repasse e meios online sem sair do sistema.</p>
+                  <p className="font-medium">Receba PIX e cartão direto no checkout</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Sem maquininha, com split automático da taxa Marketize. Cadastro 100% white-label
+                    via Pagar.me — análise leva até 1 dia útil.
+                  </p>
                 </div>
               </div>
-              <Button onClick={seedDraft} disabled={saveMutation.isPending}>
-                {saveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Iniciar onboarding financeiro
+              <Button onClick={openWizard}>
+                Ativar pagamento online
               </Button>
             </div>
           )}
         </CardContent>
       </Card>
+
+      <FeesTable
+        platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
+        platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
+      />
 
       <Card>
         <CardHeader>

@@ -42,6 +42,18 @@ import { Badge } from "@/components/ui/badge";
 
 import logo from "@/assets/logo-menutize.png";
 
+const criticalAdminImports: Record<string, () => Promise<unknown>> = {
+  "/admin": () => import("@/pages/admin/Dashboard"),
+  "/admin/orders": () => import("@/pages/admin/Orders"),
+  "/admin/products": () => import("@/pages/admin/Products"),
+  "/admin/restaurant": () => import("@/pages/admin/Restaurant"),
+  "/admin/reports": () => import("@/pages/admin/Reports"),
+};
+
+function prefetchAdminRoute(path: string) {
+  void criticalAdminImports[path]?.().catch(() => undefined);
+}
+
 const menuGroups = [
   {
     label: "Principal",
@@ -106,6 +118,8 @@ export function AdminSidebar() {
         <NavLink
           to={item.url}
           end={item.url === "/admin"}
+          onPointerEnter={() => prefetchAdminRoute(item.url)}
+          onFocus={() => prefetchAdminRoute(item.url)}
           className="sidebar-item-glow hover:bg-sidebar-accent/50 relative border-l-2 border-transparent py-2 px-3 rounded-md text-[13px] tracking-wide transition-all duration-200"
           activeClassName="bg-sidebar-accent text-sidebar-primary font-semibold !border-l-2 !border-primary shadow-[inset_0_0_0_1px_hsl(var(--sidebar-primary)/0.1)]"
         >

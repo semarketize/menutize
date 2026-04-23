@@ -17,10 +17,10 @@ export function RefundPolicyDialog({ trigger }: RefundPolicyDialogProps) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="h-4 w-4 text-primary" />
-            Política de Reembolso e Cancelamento
+            Reembolso e cancelamento
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Entenda os prazos e como solicitar o estorno do seu pedido.
+            Prazos e como pedir a devolução.
           </DialogDescription>
         </DialogHeader>
 
@@ -28,46 +28,45 @@ export function RefundPolicyDialog({ trigger }: RefundPolicyDialogProps) {
           <div className="space-y-4 text-sm">
             <div className="rounded-md border bg-muted/30 p-3 space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Resumo dos prazos
+                Prazos
               </p>
               <ul className="space-y-1.5 text-xs">
                 <li className="flex justify-between gap-2">
                   <span>PIX</span>
-                  <span className="text-muted-foreground">Estorno em até 60 minutos</span>
+                  <span className="text-muted-foreground">Até 1 hora</span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span>Cartão de crédito</span>
-                  <span className="text-muted-foreground">1 a 2 faturas (até 90 dias)</span>
+                  <span className="text-muted-foreground">1 a 2 faturas</span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span>Cartão de débito</span>
                   <span className="text-muted-foreground">Até 7 dias úteis</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span>Pagamento na entrega</span>
-                  <span className="text-muted-foreground">Resolvido com o restaurante</span>
+                  <span>Pago na entrega</span>
+                  <span className="text-muted-foreground">Direto com o restaurante</span>
                 </li>
               </ul>
             </div>
 
             <Accordion type="single" collapsible className="w-full">
               <AccordionItem value="cancelar">
-                <AccordionTrigger className="text-sm">Como cancelar um pedido?</AccordionTrigger>
+                <AccordionTrigger className="text-sm">Como cancelar?</AccordionTrigger>
                 <AccordionContent className="text-xs text-muted-foreground space-y-2">
                   <p>
-                    Pedidos podem ser cancelados antes de entrarem em preparo. Entre em contato com o restaurante
-                    pelo WhatsApp informando o número do pedido. Após o início do preparo, o cancelamento depende
-                    da análise do restaurante.
+                    Fale com o restaurante pelo WhatsApp informando o número do pedido. Antes do preparo
+                    começar, o cancelamento é direto. Depois, depende do restaurante.
                   </p>
                 </AccordionContent>
               </AccordionItem>
 
               <AccordionItem value="prazo-pix">
-                <AccordionTrigger className="text-sm">Paguei no PIX. Quando recebo o estorno?</AccordionTrigger>
+                <AccordionTrigger className="text-sm">Paguei no PIX. E agora?</AccordionTrigger>
                 <AccordionContent className="text-xs text-muted-foreground space-y-2">
                   <p>
-                    O estorno via PIX é processado automaticamente e cai na sua conta em até <strong>60 minutos</strong>
-                    após a aprovação. Em casos raros, pode levar algumas horas dependendo do seu banco.
+                    O dinheiro volta na sua conta em até <strong>1 hora</strong>. Em alguns casos pode
+                    levar um pouco mais, dependendo do banco.
                   </p>
                 </AccordionContent>
               </AccordionItem>
@@ -76,46 +75,29 @@ export function RefundPolicyDialog({ trigger }: RefundPolicyDialogProps) {
                 <AccordionTrigger className="text-sm">Paguei no cartão. Como funciona?</AccordionTrigger>
                 <AccordionContent className="text-xs text-muted-foreground space-y-2">
                   <p>
-                    Estornos no cartão de crédito aparecem em <strong>1 a 2 faturas</strong> (podendo levar até 90 dias),
-                    conforme o ciclo do seu cartão. No débito, o valor retorna em até 7 dias úteis.
-                  </p>
-                  <p>
-                    O prazo é definido pela operadora do cartão — não pelo restaurante nem pela plataforma.
+                    No crédito, a devolução aparece em <strong>1 ou 2 faturas</strong>, conforme o
+                    fechamento do seu cartão. No débito, em até 7 dias úteis. Quem define o prazo é o
+                    seu banco.
                   </p>
                 </AccordionContent>
               </AccordionItem>
 
               <AccordionItem value="parcial">
-                <AccordionTrigger className="text-sm">Posso ter reembolso parcial?</AccordionTrigger>
+                <AccordionTrigger className="text-sm">Posso receber só uma parte de volta?</AccordionTrigger>
                 <AccordionContent className="text-xs text-muted-foreground space-y-2">
                   <p>
-                    Sim. Se um item do pedido veio errado ou faltou, o restaurante pode realizar o estorno apenas
-                    da diferença, mantendo o restante da venda. Combine com o restaurante pelo WhatsApp.
-                  </p>
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem value="arrependimento">
-                <AccordionTrigger className="text-sm">Direito de arrependimento (CDC)</AccordionTrigger>
-                <AccordionContent className="text-xs text-muted-foreground space-y-2">
-                  <p>
-                    O Art. 49 do Código de Defesa do Consumidor garante 7 dias para arrependimento em compras online.
-                    Para alimentação preparada, esse direito se aplica antes do início do preparo, já que o produto
-                    é perecível.
+                    Sim. Se faltou ou veio errado um item, o restaurante pode devolver só o valor da
+                    diferença. Combine pelo WhatsApp.
                   </p>
                 </AccordionContent>
               </AccordionItem>
 
               <AccordionItem value="problema">
-                <AccordionTrigger className="text-sm">Tive um problema com o pedido. O que faço?</AccordionTrigger>
+                <AccordionTrigger className="text-sm">Tive um problema. O que faço?</AccordionTrigger>
                 <AccordionContent className="text-xs text-muted-foreground space-y-2">
                   <p>
-                    Fale primeiro com o restaurante pelo WhatsApp informando o número do pedido e descrevendo o
-                    problema (item errado, atraso, qualidade). A maioria dos casos é resolvida diretamente com a loja.
-                  </p>
-                  <p>
-                    Se não houver solução, registre uma contestação junto à operadora do seu cartão (chargeback).
-                    Mantenha comprovantes da conversa para acelerar a análise.
+                    Fale com o restaurante pelo WhatsApp com o número do pedido e o que aconteceu. A
+                    maioria dos casos se resolve direto com a loja.
                   </p>
                 </AccordionContent>
               </AccordionItem>
@@ -126,13 +108,9 @@ export function RefundPolicyDialog({ trigger }: RefundPolicyDialogProps) {
                 to="/reembolso"
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
-                Ler versão completa em tela cheia
+                Ver versão completa
                 <ExternalLink className="h-3 w-3" />
               </Link>
-              <p className="text-[11px] text-muted-foreground">
-                Pagamentos online são processados pela Pagar.me (Grupo Stone), instituição regulada pelo Banco Central
-                do Brasil com certificação PCI DSS Nível 1.
-              </p>
             </div>
           </div>
         </ScrollArea>

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, Landmark, Loader2, QrCode, ShieldCheck, Wallet } from "lucide-react";
+import { CheckCircle2, CreditCard, Landmark, Loader2, Lock, QrCode, ShieldCheck, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
 import { FeesTable } from "@/components/admin/payments/FeesTable";
+import pagarmeLogo from "@/assets/pagarme-logo.png";
 
 type Props = { restaurantId?: string };
 
@@ -175,20 +176,65 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
               </div>
             </>
           ) : (
-            <div className="rounded-md border border-dashed p-5 space-y-4">
-              <div className="flex items-start gap-3">
-                <ShieldCheck className="h-5 w-5 text-primary mt-0.5" />
-                <div>
-                  <p className="font-medium">Receba PIX e cartão direto no checkout</p>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Sem maquininha, com split automático da taxa Marketize. Cadastro 100% white-label
-                    via Pagar.me — análise leva até 1 dia útil.
-                  </p>
+            <div className="rounded-lg border border-dashed bg-gradient-to-br from-primary/5 via-background to-background p-6 space-y-5">
+              <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                <div className="flex items-start gap-3 flex-1">
+                  <div className="rounded-md bg-primary/10 p-2">
+                    <ShieldCheck className="h-5 w-5 text-primary" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-semibold text-base">Receba PIX e cartão direto no checkout</p>
+                    <p className="text-sm text-muted-foreground">
+                      Sem maquininha, com split automático da taxa Marketize.
+                      Cadastro 100% white-label — análise leva até 1 dia útil.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col items-start md:items-end gap-1 shrink-0">
+                  <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Processado por
+                  </span>
+                  <img
+                    src={pagarmeLogo}
+                    alt="Pagar.me — Stone"
+                    className="h-8 w-auto object-contain"
+                    loading="lazy"
+                  />
                 </div>
               </div>
-              <Button onClick={openWizard}>
-                Ativar pagamento online
-              </Button>
+
+              <div className="rounded-md border bg-card/60 p-4 space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Por que confiar?
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="flex items-start gap-2 text-sm">
+                    <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                    <span>Pagar.me é uma instituição de pagamento do <strong>Grupo Stone</strong>, regulada pelo Banco Central.</span>
+                  </div>
+                  <div className="flex items-start gap-2 text-sm">
+                    <Lock className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                    <span>Certificação <strong>PCI DSS Nível 1</strong> — o mais alto padrão de segurança para dados de cartão.</span>
+                  </div>
+                  <div className="flex items-start gap-2 text-sm">
+                    <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                    <span>Antifraude integrado em todas as transações de cartão.</span>
+                  </div>
+                  <div className="flex items-start gap-2 text-sm">
+                    <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                    <span>Repasse direto para a sua conta bancária via split automático.</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <Button onClick={openWizard} size="lg">
+                  Ativar pagamento online
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Você concluirá o cadastro em poucos minutos. Nenhuma cobrança é feita sem a sua aprovação.
+                </p>
+              </div>
             </div>
           )}
         </CardContent>

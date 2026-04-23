@@ -2,8 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   CheckSquare,
+  ChevronRight,
+  Eye,
+  EyeOff,
   Loader2,
   QrCode,
   RefreshCw,
@@ -27,7 +31,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { SuperAdminEmptyState, SuperAdminMetricCard, SuperAdminStatusBadge, SuperAdminSurface } from "@/components/superadmin/SuperAdminPrimitives";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -135,6 +139,53 @@ function getAdminReadinessCopy(isProvisioned: boolean, status: SuperWhatsAppOper
   return "Painel admin já está pronto para gerar o QR.";
 }
 
+function getNextAction(status: SuperWhatsAppOperationStatus, isProvisioned: boolean) {
+  if (!isProvisioned || status === "pending") {
+    return {
+      title: "Salvar credenciais da instância",
+      description: "Cadastre Instance ID, Client-Token e Token para liberar o fluxo no painel do restaurante.",
+      icon: CheckSquare,
+    };
+  }
+
+  if (status === "ready_for_qr") {
+    return {
+      title: "Gerar o QR da unidade",
+      description: "Após o provisionamento, gere o QR para que o restaurante conecte o número dele.",
+      icon: QrCode,
+    };
+  }
+
+  if (status === "pending_qr" || status === "awaiting_sync") {
+    return {
+      title: "Acompanhar leitura e sincronização",
+      description: "Confirme a leitura do QR e acompanhe a transição até a conexão estável.",
+      icon: RefreshCw,
+    };
+  }
+
+  if (status === "error") {
+    return {
+      title: "Revalidar ou reconectar a instância",
+      description: "Revise o diagnóstico e, se necessário, gere um novo QR ou reprovisione a unidade.",
+      icon: AlertTriangle,
+    };
+  }
+
+  return {
+    title: "Monitorar operação",
+    description: "A sessão está ativa. Valide eventos, webhook e consistência da instância por unidade.",
+    icon: CheckCircle2,
+  };
+}
+
+function getHealthLabel(status: SuperWhatsAppOperationStatus) {
+  if (status === "connected") return "Operação estável";
+  if (status === "error") return "Ação imediata";
+  if (status === "pending") return "Aguardando provisionamento";
+  return "Em ativação";
+}
+
 export default function SuperWhatsAppAnalysis() {
   const { isSuperAdmin, loading } = useAuth();
   const operationsQuery = useSuperWhatsAppOperations();
@@ -216,9 +267,9 @@ export default function SuperWhatsAppAnalysis() {
   const currentStatus = statusQuery.data;
   const resolvedIntegration = currentStatus?.integration ?? selectedOperation?.integration ?? null;
   const integrationConfigured = !!(
-    resolvedIntegration?.provider_instance_id &&
-    resolvedIntegration?.provider_client_token &&
-    resolvedIntegration?.provider_token
+    resolvedIntegration?.provider_instance_id
+    && resolvedIntegration?.provider_client_token
+    && resolvedIntegration?.provider_token
   );
   const qrCodeSrc = currentStatus?.qr_code_data_url
     || buildWhatsAppQrDataUrl(currentStatus?.qr_code_base64_raw)
@@ -349,6 +400,11 @@ export default function SuperWhatsAppAnalysis() {
     setVisibleSecrets((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const selectedEvents = useMemo(
+    () => recentEvents.filter((event) => event.restaurant_id === selectedRestaurantId).slice(0, 6),
+    [recentEvents, selectedRestaurantId],
+  );
+
   if (!loading && !isSuperAdmin) {
     return (
       <div className="mx-auto max-w-xl">
@@ -365,16 +421,31 @@ export default function SuperWhatsAppAnalysis() {
   const summaryCards = [
     { title: "Total", value: String(counts?.total || 0), description: "Restaurantes monitorados", icon: <Store className="h-4 w-4" /> },
     { title: "Pendentes", value: String(counts?.pending || 0), description: "Sem instância provisionada", icon: <AlertTriangle className="h-4 w-4" />, tone: (counts?.pending || 0) > 0 ? "warning" as const : "success" as const },
-    { title: "Prontos para QR", value: String((counts?.readyForQr || 0) + (counts?.qrPending || 0) + (counts?.syncing || 0)), description: "Provisionados e aguardando conexão", icon: <QrCode className="h-4 w-4" /> },
+    { title: "Em ativação", value: String((counts?.readyForQr || 0) + (counts?.qrPending || 0) + (counts?.syncing || 0)), description: "Provisionados aguardando conexão", icon: <QrCode className="h-4 w-4" /> },
     { title: "Conectados", value: String(counts?.connected || 0), description: "Sessões já ativas", icon: <Wifi className="h-4 w-4" />, tone: (counts?.connected || 0) > 0 ? "success" as const : "muted" as const },
     { title: "Com erro", value: String(counts?.error || 0), description: "Exigem revisão manual", icon: <Unplug className="h-4 w-4" />, tone: (counts?.error || 0) > 0 ? "danger" as const : "success" as const },
+  ];
+
+  const selectedStatus = selectedOperation?.status ?? "pending";
+  const statusTone = getStatusTone(selectedStatus);
+  const nextAction = getNextAction(selectedStatus, !!selectedOperation?.isProvisioned);
+  const NextActionIcon = nextAction.icon;
+
+  const filterOptions: Array<{ value: StatusFilter; label: string; count?: number }> = [
+    { value: "all", label: "Todos", count: operations.length },
+    { value: "pending", label: "Pendentes", count: counts?.pending || 0 },
+    { value: "ready_for_qr", label: "Prontos", count: counts?.readyForQr || 0 },
+    { value: "pending_qr", label: "QR pendente", count: counts?.qrPending || 0 },
+    { value: "awaiting_sync", label: "Sincronizando", count: counts?.syncing || 0 },
+    { value: "connected", label: "Conectados", count: counts?.connected || 0 },
+    { value: "error", label: "Com erro", count: counts?.error || 0 },
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Provisionamento WhatsApp"
-        description="Central por restaurante para provisionar instâncias Z-API, acompanhar pendências e liberar o QR no painel admin da unidade."
+        description="Organize a operação por restaurante, priorize pendências e acompanhe a ativação de cada instância com mais clareza."
         icon={<ShieldCheck className="h-5 w-5 text-primary" />}
       />
 
@@ -391,77 +462,109 @@ export default function SuperWhatsAppAnalysis() {
         ))}
       </div>
 
+      <SuperAdminSurface
+        title="Central operacional"
+        description="A tela foi reorganizada para guiar a operação em ordem natural: selecionar a unidade, provisionar, gerar QR e acompanhar a conexão."
+        action={<SuperAdminStatusBadge label={`${counts?.pending || 0} pendências prioritárias`} tone={(counts?.pending || 0) > 0 ? "warning" : "success"} />}
+      >
+        <div className="grid gap-4 lg:grid-cols-3">
+          <HighlightPanel
+            icon={<AlertTriangle className="h-4 w-4" />}
+            title="Fila de ação"
+            description="Pendentes e erros aparecem primeiro para reduzir retrabalho e acelerar o onboarding das unidades."
+          />
+          <HighlightPanel
+            icon={<QrCode className="h-4 w-4" />}
+            title="Próximo passo visível"
+            description="Cada restaurante mostra claramente em que etapa está: provisionamento, QR, sincronização ou conexão."
+          />
+          <HighlightPanel
+            icon={<ShieldCheck className="h-4 w-4" />}
+            title="Contexto por unidade"
+            description="Credenciais, webhook, QR e eventos ficam agrupados no mesmo detalhe, sem misturar contas ou perfis logados."
+          />
+        </div>
+      </SuperAdminSurface>
+
       <div className="grid gap-6 xl:grid-cols-[360px,minmax(0,1fr)]">
-        <SuperAdminSurface title="Fila por restaurante" description="Prioridade para pendentes, erros e unidades aguardando leitura de QR.">
-          <div className="space-y-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por restaurante ou slug" className="pl-9" />
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {[
-                ["all", "Todos"],
-                ["pending", "Pendentes"],
-                ["ready_for_qr", "Prontos para QR"],
-                ["pending_qr", "QR pendente"],
-                ["awaiting_sync", "Sincronizando"],
-                ["connected", "Conectados"],
-                ["error", "Com erro"],
-              ].map(([value, label]) => (
-                <Button
-                  key={value}
-                  type="button"
-                  variant={statusFilter === value ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setStatusFilter(value as StatusFilter)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-
-            {operationsQuery.isLoading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-24 w-full" />)}
+        <div className="space-y-6 xl:sticky xl:top-4 xl:self-start">
+          <SuperAdminSurface
+            title="Restaurantes"
+            description="Busque, filtre e selecione a próxima unidade a ser tratada."
+            action={<SuperAdminStatusBadge label={`${filteredOperations.length} visíveis`} tone="muted" />}
+          >
+            <div className="space-y-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por restaurante, slug ou número" className="pl-9" />
               </div>
-            ) : filteredOperations.length === 0 ? (
-              <SuperAdminEmptyState title="Nenhum restaurante encontrado" description="Ajuste a busca ou os filtros para localizar a unidade desejada." />
-            ) : (
-              <div className="space-y-3">
-                {filteredOperations.map((operation) => {
-                  const StatusIcon = getStatusIcon(operation.status);
-                  return (
-                    <button
-                      key={operation.restaurant_id}
-                      type="button"
-                      onClick={() => setSelectedRestaurantId(operation.restaurant_id)}
-                      className={cn(
-                        "w-full rounded-lg border px-4 py-4 text-left transition-colors hover:bg-muted/20",
-                        selectedRestaurantId === operation.restaurant_id ? "border-primary bg-primary/5" : "border-border bg-card",
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-medium text-foreground">{operation.restaurant_name}</p>
-                            <SuperAdminStatusBadge label={operation.statusLabel} tone={getStatusTone(operation.status)} />
-                            <SuperAdminStatusBadge label={operation.restaurant_active ? "Ativo" : "Inativo"} tone={operation.restaurant_active ? "success" : "muted"} />
+
+              <div className="flex flex-wrap gap-2">
+                {filterOptions.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    active={statusFilter === option.value}
+                    label={option.label}
+                    count={option.count}
+                    onClick={() => setStatusFilter(option.value)}
+                  />
+                ))}
+              </div>
+
+              {operationsQuery.isLoading ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-28 w-full rounded-xl" />)}
+                </div>
+              ) : filteredOperations.length === 0 ? (
+                <SuperAdminEmptyState title="Nenhum restaurante encontrado" description="Ajuste a busca ou os filtros para localizar a unidade desejada." />
+              ) : (
+                <div className="space-y-3">
+                  {filteredOperations.map((operation) => {
+                    const StatusIcon = getStatusIcon(operation.status);
+                    const isSelected = selectedRestaurantId === operation.restaurant_id;
+                    return (
+                      <button
+                        key={operation.restaurant_id}
+                        type="button"
+                        onClick={() => setSelectedRestaurantId(operation.restaurant_id)}
+                        className={cn(
+                          "w-full rounded-xl border px-4 py-4 text-left transition-all",
+                          isSelected
+                            ? "border-primary bg-primary/5 shadow-sm"
+                            : "border-border bg-card hover:border-primary/30 hover:bg-muted/15",
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="truncate text-sm font-semibold text-foreground">{operation.restaurant_name}</p>
+                              <SuperAdminStatusBadge label={operation.statusLabel} tone={getStatusTone(operation.status)} />
+                              <SuperAdminStatusBadge label={operation.restaurant_active ? "Ativo" : "Inativo"} tone={operation.restaurant_active ? "success" : "muted"} />
+                            </div>
+
+                            <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+                              <span className="truncate">/{operation.restaurant_slug || "sem-slug"}</span>
+                              <span className="truncate">{operation.display_phone_number || operation.connected_phone || "Sem número conectado"}</span>
+                            </div>
+
+                            <p className="text-xs leading-relaxed text-muted-foreground">{getStatusDescription(operation.status)}</p>
                           </div>
-                          <p className="text-sm text-muted-foreground">{operation.restaurant_slug || "Sem slug"}</p>
-                          <p className="text-xs text-muted-foreground">{getStatusDescription(operation.status)}</p>
+
+                          <div className="flex flex-col items-end gap-3">
+                            <div className="rounded-lg border border-border bg-background p-2 text-muted-foreground">
+                              <StatusIcon className="h-4 w-4" />
+                            </div>
+                            <ChevronRight className={cn("h-4 w-4 text-muted-foreground transition-transform", isSelected && "translate-x-0.5 text-primary")} />
+                          </div>
                         </div>
-                        <div className="rounded-md border border-border bg-background p-2 text-muted-foreground">
-                          <StatusIcon className="h-4 w-4" />
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </SuperAdminSurface>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </SuperAdminSurface>
+        </div>
 
         <div className="space-y-6">
           {!selectedOperation ? (
@@ -470,29 +573,46 @@ export default function SuperWhatsAppAnalysis() {
             <>
               <SuperAdminSurface
                 title={selectedOperation.restaurant_name}
-                description="Provisionamento manual da instância por unidade com reflexo automático no painel admin do restaurante."
-                action={
-                  <SuperAdminStatusBadge
-                    label={selectedOperation.statusLabel}
-                    tone={getStatusTone(selectedOperation.status)}
-                  />
-                }
+                description="Painel único da unidade com contexto operacional, próxima ação e reflexo imediato no admin do restaurante."
+                action={<SuperAdminStatusBadge label={selectedOperation.statusLabel} tone={statusTone} />}
               >
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                  <InfoTile label="Slug" value={selectedOperation.restaurant_slug || "Sem slug"} />
-                  <InfoTile label="Canal" value="Z-API" />
-                  <InfoTile label="Última atualização" value={formatDateTime(selectedOperation.lastUpdatedAt)} />
-                  <InfoTile label="Painel admin" value={getAdminReadinessCopy(selectedOperation.isProvisioned, selectedOperation.status)} />
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr),minmax(320px,0.9fr)]">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <InfoTile label="Slug" value={selectedOperation.restaurant_slug || "Sem slug"} />
+                    <InfoTile label="Canal" value="Z-API" />
+                    <InfoTile label="Última atualização" value={formatDateTime(selectedOperation.lastUpdatedAt)} />
+                    <InfoTile label="Painel admin" value={getAdminReadinessCopy(selectedOperation.isProvisioned, selectedOperation.status)} />
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-muted/15 p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="rounded-lg border border-border bg-background p-2 text-primary">
+                        <NextActionIcon className={cn("h-4 w-4", selectedStatus === "awaiting_sync" && "animate-spin")} />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Próxima ação</p>
+                        <p className="text-sm font-semibold text-foreground">{nextAction.title}</p>
+                        <p className="text-sm leading-relaxed text-muted-foreground">{nextAction.description}</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 grid gap-2">
+                      <WorkflowStep label="Provisionamento" active={selectedOperation.isProvisioned} current={selectedStatus === "pending"} />
+                      <WorkflowStep label="QR liberado" active={selectedStatus !== "pending" && selectedStatus !== "error"} current={selectedStatus === "ready_for_qr" || selectedStatus === "pending_qr"} />
+                      <WorkflowStep label="Sincronização" active={selectedStatus === "awaiting_sync" || selectedStatus === "connected"} current={selectedStatus === "awaiting_sync"} />
+                      <WorkflowStep label="Sessão conectada" active={selectedStatus === "connected"} current={selectedStatus === "connected"} />
+                    </div>
+                  </div>
                 </div>
               </SuperAdminSurface>
 
-              <div className="grid gap-6 2xl:grid-cols-[minmax(0,1.05fr),380px]">
-                <SuperAdminSurface title="Provisionamento da instância" description="Campos compartilhados e exclusivos por restaurante com salvamento direto na unidade selecionada.">
+              <div className="grid gap-6 2xl:grid-cols-[minmax(0,1.08fr),380px]">
+                <SuperAdminSurface title="Provisionar instância" description="Preencha os dados desta unidade e salve para liberar o fluxo de QR no painel administrativo do restaurante.">
                   <div className="space-y-6">
-                    <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="grid gap-4 lg:grid-cols-3">
                       <CredentialField
                         label="Instance ID"
-                        helper="Exclusivo desta instância/restaurante"
+                        helper="Identificador exclusivo desta unidade"
                         value={form.instance_id}
                         visible={visibleSecrets.instance_id}
                         onToggle={() => toggleSecret("instance_id")}
@@ -500,7 +620,7 @@ export default function SuperWhatsAppAnalysis() {
                       />
                       <CredentialField
                         label="Client-Token"
-                        helper="Geralmente compartilhado pela conta principal Z-API"
+                        helper="Token da conta principal, normalmente compartilhado"
                         value={form.client_token}
                         visible={visibleSecrets.client_token}
                         onToggle={() => toggleSecret("client_token")}
@@ -508,7 +628,7 @@ export default function SuperWhatsAppAnalysis() {
                       />
                       <CredentialField
                         label="Token da instância"
-                        helper="Exclusivo desta instância/restaurante"
+                        helper="Segredo exclusivo desta instância"
                         value={form.token}
                         visible={visibleSecrets.token}
                         onToggle={() => toggleSecret("token")}
@@ -516,22 +636,68 @@ export default function SuperWhatsAppAnalysis() {
                       />
                     </div>
 
-                    <div className="grid gap-4 rounded-md border border-border bg-muted/10 p-4 md:grid-cols-3">
-                      <div className="space-y-2">
-                        <Label>DDI</Label>
-                        <Input value={form.country_code} onChange={(e) => setForm((prev) => ({ ...prev, country_code: normalizeDigits(e.target.value) }))} />
+                    <div className="rounded-xl border border-border bg-muted/10 p-4">
+                      <div className="mb-4 flex items-start gap-3">
+                        <div className="rounded-lg border border-border bg-background p-2 text-primary">
+                          <Smartphone className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Número operacional da instância</p>
+                          <p className="text-sm text-muted-foreground">Esses campos ajudam a identificar a unidade correta durante o provisionamento e suporte.</p>
+                        </div>
                       </div>
-                      <div className="space-y-2">
-                        <Label>DDD</Label>
-                        <Input value={form.area_code} onChange={(e) => setForm((prev) => ({ ...prev, area_code: normalizeDigits(e.target.value) }))} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Número</Label>
-                        <Input value={form.local_number} onChange={(e) => setForm((prev) => ({ ...prev, local_number: normalizeDigits(e.target.value) }))} />
+
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label>DDI</Label>
+                          <Input value={form.country_code} onChange={(e) => setForm((prev) => ({ ...prev, country_code: normalizeDigits(e.target.value) }))} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>DDD</Label>
+                          <Input value={form.area_code} onChange={(e) => setForm((prev) => ({ ...prev, area_code: normalizeDigits(e.target.value) }))} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Número</Label>
+                          <Input value={form.local_number} onChange={(e) => setForm((prev) => ({ ...prev, local_number: normalizeDigits(e.target.value) }))} />
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-3">
+                    <div className="grid gap-3 xl:grid-cols-2">
+                      {!integrationConfigured ? (
+                        <Alert>
+                          <AlertTriangle className="h-4 w-4" />
+                          <AlertTitle>Provisionamento pendente</AlertTitle>
+                          <AlertDescription>
+                            Salve as credenciais desta unidade para liberar automaticamente o QR no painel administrativo do restaurante.
+                          </AlertDescription>
+                        </Alert>
+                      ) : (
+                        <Alert>
+                          <CheckCircle2 className="h-4 w-4" />
+                          <AlertTitle>Unidade pronta para ativação</AlertTitle>
+                          <AlertDescription>
+                            As credenciais já estão salvas. Agora você pode validar a instância, gerar o QR e acompanhar a conexão.
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      {currentStatus?.last_error && !currentStatus?.connected ? (
+                        <Alert variant="destructive">
+                          <AlertTriangle className="h-4 w-4" />
+                          <AlertTitle>Último erro do provedor</AlertTitle>
+                          <AlertDescription>{currentStatus.last_error}</AlertDescription>
+                        </Alert>
+                      ) : (
+                        <Alert>
+                          <ShieldCheck className="h-4 w-4" />
+                          <AlertTitle>Saúde da operação</AlertTitle>
+                          <AlertDescription>{getHealthLabel(selectedStatus)} · revise webhook e diagnóstico sempre que houver troca de sessão.</AlertDescription>
+                        </Alert>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-3 border-t border-border pt-2">
                       <Button onClick={() => saveConfig.mutate()} disabled={saveConfig.isPending}>
                         {saveConfig.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckSquare className="h-4 w-4" />}
                         Salvar instância
@@ -553,30 +719,12 @@ export default function SuperWhatsAppAnalysis() {
                         Desconectar
                       </Button>
                     </div>
-
-                    {!integrationConfigured && (
-                      <Alert>
-                        <AlertTriangle className="h-4 w-4" />
-                        <AlertTitle>Provisionamento pendente</AlertTitle>
-                        <AlertDescription>
-                          Salve as credenciais desta unidade para liberar automaticamente o QR no painel administrativo do restaurante.
-                        </AlertDescription>
-                      </Alert>
-                    )}
-
-                    {currentStatus?.last_error && !currentStatus?.connected && (
-                      <Alert variant="destructive">
-                        <AlertTriangle className="h-4 w-4" />
-                        <AlertTitle>Último erro do provedor</AlertTitle>
-                        <AlertDescription>{currentStatus.last_error}</AlertDescription>
-                      </Alert>
-                    )}
                   </div>
                 </SuperAdminSurface>
 
                 <div className="space-y-6">
-                  <SuperAdminSurface title="Status operacional" description="Leitura rápida do que a unidade já pode fazer no painel admin.">
-                    <div className="space-y-4">
+                  <SuperAdminSurface title="Resumo da unidade" description="Leitura rápida do estado atual e do que já está habilitado para o restaurante.">
+                    <div className="space-y-3">
                       <StatusRow label="Status da unidade" value={selectedOperation.statusLabel} />
                       <StatusRow label="Instância provisionada" value={selectedOperation.isProvisioned ? "Sim" : "Não"} />
                       <StatusRow label="Número conectado" value={validatedConnectedPhone || "Ainda não validado"} />
@@ -585,17 +733,19 @@ export default function SuperWhatsAppAnalysis() {
                     </div>
                   </SuperAdminSurface>
 
-                  <SuperAdminSurface title="QR e sessão" description="A sessão desta instância é individual por restaurante.">
+                  <SuperAdminSurface title="QR e sessão" description="A instância é individual por restaurante e o QR refletirá automaticamente no painel admin da unidade.">
                     {qrCodeSrc ? (
-                      <div className="space-y-3">
-                        <div className="mx-auto w-full max-w-[240px] rounded-md border border-border bg-background p-3">
+                      <div className="space-y-4">
+                        <div className="mx-auto w-full max-w-[240px] rounded-xl border border-border bg-background p-4">
                           <img src={qrCodeSrc} alt="QR Code técnico da integração" className="h-full w-full" />
                         </div>
-                        <p className="text-xs text-muted-foreground">Este QR aparece automaticamente também no painel admin da unidade.</p>
+                        <div className="rounded-lg border border-border bg-muted/15 px-4 py-3 text-sm text-muted-foreground">
+                          Assim que este QR for lido, a unidade entra em sincronização e passa a refletir o status também no painel administrativo dela.
+                        </div>
                       </div>
                     ) : (
-                      <div className="rounded-md border border-dashed border-border bg-muted/10 p-8 text-center text-sm text-muted-foreground">
-                        Nenhum QR disponível no momento.
+                      <div className="rounded-xl border border-dashed border-border bg-muted/10 p-8 text-center text-sm text-muted-foreground">
+                        Nenhum QR disponível no momento. Salve as credenciais e use a ação de gerar QR quando a unidade estiver pronta para ativação.
                       </div>
                     )}
                   </SuperAdminSurface>
@@ -603,13 +753,13 @@ export default function SuperWhatsAppAnalysis() {
               </div>
 
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr),360px]">
-                <SuperAdminSurface title="Webhook e diagnóstico" description="Apoio técnico por unidade sem ocupar a navegação principal.">
+                <SuperAdminSurface title="Webhook e diagnóstico" description="Detalhes técnicos ficam acessíveis como apoio, sem competir com o fluxo principal da operação.">
                   <div className="space-y-4">
                     <Alert>
                       <Webhook className="h-4 w-4" />
                       <AlertTitle>Arquitetura do webhook</AlertTitle>
                       <AlertDescription>
-                        O webhook é resolvido por instância/restaurante. Exiba e valide a URL salva desta unidade sem misturar credenciais do perfil logado.
+                        O webhook é resolvido por instância e restaurante. Aqui você valida o contexto técnico da unidade sem misturar credenciais do perfil logado.
                       </AlertDescription>
                     </Alert>
 
@@ -618,11 +768,11 @@ export default function SuperWhatsAppAnalysis() {
                       <InfoTile label="Provider Instance ID" value={resolvedIntegration?.provider_instance_id || "—"} />
                     </div>
 
-                    <Collapsible className="rounded-lg border border-border bg-card px-4 py-3">
+                    <Collapsible className="rounded-xl border border-border bg-card px-4 py-3">
                       <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 text-left">
                         <div>
                           <p className="font-medium text-foreground">Diagnóstico bruto da instância</p>
-                          <p className="text-sm text-muted-foreground">Expanda para revisar retorno técnico da validação.</p>
+                          <p className="text-sm text-muted-foreground">Expanda para revisar o retorno técnico da validação.</p>
                         </div>
                         <Button type="button" variant="outline" size="sm">Ver detalhes</Button>
                       </CollapsibleTrigger>
@@ -633,21 +783,22 @@ export default function SuperWhatsAppAnalysis() {
                   </div>
                 </SuperAdminSurface>
 
-                <SuperAdminSurface title="Eventos da unidade" description="Últimos registros filtrados pelo restaurante selecionado.">
+                <SuperAdminSurface title="Atividade recente" description="Últimos registros da unidade selecionada para diagnóstico e acompanhamento operacional.">
                   <div className="space-y-3">
-                    {recentEvents.filter((event) => event.restaurant_id === selectedRestaurantId).slice(0, 6).map((event) => (
-                      <div key={event.id} className="rounded-lg border border-border bg-card px-4 py-3">
+                    {selectedEvents.map((event) => (
+                      <div key={event.id} className="rounded-xl border border-border bg-card px-4 py-3">
                         <div className="flex items-start justify-between gap-3">
-                          <div>
+                          <div className="space-y-1">
                             <p className="text-sm font-medium text-foreground">{event.summary || event.status || "Evento"}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(event.created_at)} · {event.direction || "—"}</p>
+                            <p className="text-xs text-muted-foreground">{formatDateTime(event.created_at)} · {event.direction || "—"}</p>
+                            <p className="text-xs text-muted-foreground">{event.phone || "Sem número associado"}</p>
                           </div>
                           <SuperAdminStatusBadge label={event.status || "Sem status"} tone={event.error_message ? "danger" : "muted"} />
                         </div>
                       </div>
                     ))}
-                    {!recentEvents.some((event) => event.restaurant_id === selectedRestaurantId) && (
-                      <div className="rounded-md border border-dashed border-border bg-muted/10 p-6 text-sm text-muted-foreground">
+                    {selectedEvents.length === 0 && (
+                      <div className="rounded-xl border border-dashed border-border bg-muted/10 p-6 text-sm text-muted-foreground">
                         Nenhum evento recente para esta unidade.
                       </div>
                     )}
@@ -658,6 +809,57 @@ export default function SuperWhatsAppAnalysis() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function FilterChip({
+  active,
+  label,
+  count,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  count?: number;
+  onClick: () => void;
+}) {
+  return (
+    <Button type="button" variant={active ? "default" : "outline"} size="sm" onClick={onClick} className="gap-2 rounded-full">
+      <span>{label}</span>
+      <span className="rounded-full border border-current/15 px-2 py-0.5 text-[11px] leading-none">{count ?? 0}</span>
+    </Button>
+  );
+}
+
+function HighlightPanel({ icon, title, description }: { icon: React.ReactNode; title: string; description: string }) {
+  return (
+    <div className="rounded-xl border border-border bg-muted/15 p-4">
+      <div className="flex items-start gap-3">
+        <div className="rounded-lg border border-border bg-background p-2 text-primary">{icon}</div>
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-foreground">{title}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WorkflowStep({ label, active, current }: { label: string; active: boolean; current?: boolean }) {
+  return (
+    <div className={cn(
+      "flex items-center gap-3 rounded-lg border px-3 py-2 text-sm",
+      active ? "border-primary/30 bg-primary/5 text-foreground" : "border-border bg-background text-muted-foreground",
+    )}>
+      <div className={cn(
+        "flex h-6 w-6 items-center justify-center rounded-full border",
+        active ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-muted/40 text-muted-foreground",
+      )}>
+        {active ? <CheckCircle2 className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
+      </div>
+      <span className="flex-1">{label}</span>
+      {current ? <span className="text-xs font-medium text-primary">Agora</span> : null}
     </div>
   );
 }
@@ -678,35 +880,41 @@ function CredentialField({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-md border border-border bg-card p-4">
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <Label>{label}</Label>
-          <p className="mt-1 text-xs text-muted-foreground">{helper}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{helper}</p>
         </div>
-        <Button type="button" size="sm" variant="ghost" onClick={onToggle}>
-          {visible ? "Ocultar" : "Mostrar"}
+        <Button type="button" size="icon" variant="ghost" onClick={onToggle} aria-label={visible ? `Ocultar ${label}` : `Mostrar ${label}`}>
+          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </Button>
       </div>
-      <Input value={visible ? value : maskSecret(value)} onChange={(event) => onChange(event.target.value)} />
+      <Input
+        value={visible ? value : maskSecret(value)}
+        readOnly={!visible}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={label}
+      />
+      {!visible && value ? <p className="text-[11px] text-muted-foreground">Mostre o campo para editar o valor real.</p> : null}
     </div>
   );
 }
 
 function InfoTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-4 py-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-2 text-sm font-medium text-foreground">{value}</p>
+    <div className="rounded-xl border border-border bg-card px-4 py-4">
+      <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">{label}</p>
+      <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">{value}</p>
     </div>
   );
 }
 
 function StatusRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="text-sm font-medium text-foreground text-right">{value}</span>
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-3">
+      <span className="text-xs uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium text-right text-foreground">{value}</span>
     </div>
   );
 }

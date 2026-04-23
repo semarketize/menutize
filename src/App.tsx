@@ -73,38 +73,67 @@ function withRouteSuspense(element: ReactNode, fallback: ReactNode = <RouteConte
   return <Suspense fallback={fallback}>{element}</Suspense>;
 }
 
-const preloadAdminPages = [
+const idlePrefetchRoutes = [
   () => import("./pages/admin/Dashboard"),
   () => import("./pages/admin/Orders"),
   () => import("./pages/admin/Products"),
   () => import("./pages/admin/Restaurant"),
   () => import("./pages/admin/Reports"),
-];
-
-const preloadSuperAdminPages = [
   () => import("./pages/superadmin/SuperDashboard"),
-  () => import("./pages/superadmin/SuperAlerts"),
-  () => import("./pages/superadmin/SuperRestaurants"),
-  () => import("./pages/superadmin/SuperUsers"),
-  () => import("./pages/superadmin/SuperHealth"),
 ];
 
 function RoutePrefetcher() {
   useEffect(() => {
-    const preload = () => {
-      [...preloadAdminPages, ...preloadSuperAdminPages].forEach((loadPage) => {
+    let cancelled = false;
+    let timeoutId: number | null = null;
+
+    const queue = [...idlePrefetchRoutes];
+    const runNext = () => {
+      if (cancelled || queue.length === 0) return;
+
+      const loadPage = queue.shift();
+      if (loadPage) {
         void loadPage().catch(() => undefined);
-      });
+      }
+
+      if (queue.length > 0) {
+        schedule();
+      }
     };
 
     const ric = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
-    if (ric) {
-      const id = ric(preload);
-      return () => window.cancelIdleCallback?.(id);
-    }
+    const schedule = () => {
+      if (ric) {
+        const id = ric(() => runNext());
+        return () => window.cancelIdleCallback?.(id);
+      }
 
-    const timeoutId = window.setTimeout(preload, 1200);
-    return () => window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(runNext, 250);
+      return () => {
+        if (timeoutId) {
+          window.clearTimeout(timeoutId);
+        }
+      };
+    };
+
+    const cleanup = schedule();
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden && queue.length > 0) {
+        runNext();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
+    };
   }, []);
 
   return null;

@@ -138,8 +138,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setHasRestaurant(nextHasRestaurant);
             if (requiresPasswordSetupNext) {
               setAccessState("admin_requires_password_setup");
-            } else if (nextIsSuperAdmin) {
-              setAccessState("admin_ready");
             } else {
               setAccessState(nextHasRestaurant ? "admin_ready" : "admin_onboarding");
             }

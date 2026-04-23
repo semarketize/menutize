@@ -80,11 +80,39 @@ Deno.serve(async (req) => {
   let createdRecipient = false;
   let testOrderPixId: string | null = null;
   let testOrderCardId: string | null = null;
+  let resolvedRestaurantId: string | null = null;
 
   try {
+    // Validar que estamos usando chaves sandbox antes de qualquer coisa
+    if (!PAGARME_SECRET_KEY || !PAGARME_SECRET_KEY.startsWith("sk_test_")) {
+      throw new Error(
+        "Esta rotina é só para sandbox. Configure PAGARME_SECRET_KEY com a chave sk_test_… " +
+        "(Dashboard Pagar.me → Configurações → Chaves de API → Sandbox) antes de rodar. " +
+        "Rodar com chave sk_live_ geraria cobranças reais.",
+      );
+    }
+    const publicKey = Deno.env.get("PAGARME_PUBLIC_KEY") || "";
+    if (publicKey && !publicKey.startsWith("pk_test_")) {
+      log("public_key_warning", {
+        message: "PAGARME_PUBLIC_KEY não parece ser sandbox (pk_test_). O teste de cartão pode falhar.",
+      });
+    }
+
+    // Aceitar restaurant_id tanto do body quanto da query
     const url = new URL(req.url);
-    const restaurantId = url.searchParams.get("restaurant_id");
-    if (!restaurantId) throw new Error("Passe ?restaurant_id=<uuid> na query");
+    let restaurantId = url.searchParams.get("restaurant_id");
+    if (!restaurantId && req.headers.get("content-type")?.includes("application/json")) {
+      try {
+        const body = await req.json();
+        if (body && typeof body.restaurant_id === "string") {
+          restaurantId = body.restaurant_id;
+        }
+      } catch {
+        // body vazio ou inválido — ignora
+      }
+    }
+    if (!restaurantId) throw new Error("Passe restaurant_id no body ou ?restaurant_id=<uuid> na query");
+    resolvedRestaurantId = restaurantId;
 
     if (!PAGARME_MASTER_RECIPIENT_ID) {
       throw new Error("PAGARME_MASTER_RECIPIENT_ID não configurado — configure o secret antes de testar split.");
@@ -269,14 +297,14 @@ Deno.serve(async (req) => {
   } finally {
     // Cleanup: restaura settings/recipient e remove pedidos teste
     try {
-      if (createdSettings) {
-        await supabase.from("restaurant_payment_settings").delete().eq("restaurant_id", new URL(req.url).searchParams.get("restaurant_id"));
+      if (createdSettings && resolvedRestaurantId) {
+        await supabase.from("restaurant_payment_settings").delete().eq("restaurant_id", resolvedRestaurantId);
       } else if (restoreSettings) {
         const { id, created_at, ...rest } = restoreSettings;
         await supabase.from("restaurant_payment_settings").update(rest).eq("id", id);
       }
-      if (createdRecipient) {
-        await supabase.from("restaurant_payment_recipients").delete().eq("restaurant_id", new URL(req.url).searchParams.get("restaurant_id"));
+      if (createdRecipient && resolvedRestaurantId) {
+        await supabase.from("restaurant_payment_recipients").delete().eq("restaurant_id", resolvedRestaurantId);
       } else if (restoreRecipient) {
         const { id, created_at, ...rest } = restoreRecipient;
         await supabase.from("restaurant_payment_recipients").update(rest).eq("id", id);

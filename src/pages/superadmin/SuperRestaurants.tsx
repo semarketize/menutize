@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSuperRestaurants } from "@/hooks/useSuperAdmin";
+import { useSuperRestaurants, type SuperRestaurantRecord } from "@/hooks/useSuperAdmin";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -29,14 +29,11 @@ import {
 } from "@/components/ui/select";
 import { format } from "date-fns";
 import { Eye, ToggleLeft, ToggleRight } from "lucide-react";
-import type { Tables } from "@/integrations/supabase/types";
-
-type Restaurant = Tables<"restaurants">;
 
 export default function SuperRestaurants() {
   const { data: restaurants, isLoading } = useSuperRestaurants();
   const [filter, setFilter] = useState<string>("all");
-  const [selected, setSelected] = useState<Restaurant | null>(null);
+  const [selected, setSelected] = useState<SuperRestaurantRecord | null>(null);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -46,7 +43,7 @@ export default function SuperRestaurants() {
     return true;
   });
 
-  const toggleActive = async (restaurant: Restaurant) => {
+  const toggleActive = async (restaurant: SuperRestaurantRecord) => {
     const { error } = await supabase
       .from("restaurants")
       .update({ is_active: !restaurant.is_active })

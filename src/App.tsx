@@ -40,6 +40,10 @@ const SuperDashboard = lazy(() => import("./pages/superadmin/SuperDashboard"));
 const SuperRestaurants = lazy(() => import("./pages/superadmin/SuperRestaurants"));
 const SuperUsers = lazy(() => import("./pages/superadmin/SuperUsers"));
 const SuperOrders = lazy(() => import("./pages/superadmin/SuperOrders"));
+const SuperAlerts = lazy(() => import("./pages/superadmin/SuperAlerts"));
+const SuperMetrics = lazy(() => import("./pages/superadmin/SuperMetrics"));
+const SuperHealth = lazy(() => import("./pages/superadmin/SuperHealth"));
+const SuperAdoption = lazy(() => import("./pages/superadmin/SuperAdoption"));
 const SuperDocs = lazy(() => import("./pages/superadmin/SuperDocs"));
 const SuperWhatsAppAnalysis = lazy(() => import("./pages/superadmin/SuperWhatsAppAnalysis"));
 const MenuLayout = lazy(() => import("./pages/MenuLayout"));
@@ -136,9 +140,13 @@ const App = () => (
               </Route>
               <Route path="/superadmin" element={<SuperAdminLayout />}>
                 <Route index element={<SuperDashboard />} />
+                <Route path="alerts" element={<SuperAlerts />} />
                 <Route path="restaurants" element={<SuperRestaurants />} />
                 <Route path="users" element={<SuperUsers />} />
                 <Route path="orders" element={<SuperOrders />} />
+                <Route path="metrics" element={<SuperMetrics />} />
+                <Route path="health" element={<SuperHealth />} />
+                <Route path="adoption" element={<SuperAdoption />} />
                 <Route path="whatsapp-strategy" element={<SuperWhatsAppAnalysis />} />
                 <Route path="docs" element={<SuperDocs />} />
                 <Route path="profile" element={<Profile />} />

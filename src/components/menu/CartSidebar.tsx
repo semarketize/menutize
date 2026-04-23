@@ -8,15 +8,22 @@ import { ShoppingBag, Plus, Minus, Trash2, Truck, Store, Loader2, Pencil, Clipbo
 import { Badge } from "@/components/ui/badge";
 import { useNavigate, useParams } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { ProductModal } from "@/components/menu/ProductModal";
 import { UpsellSuggestions } from "@/components/menu/UpsellSuggestions";
 import type { Product } from "@/hooks/useProducts";
+import type { Tables } from "@/integrations/supabase/types";
 import { useMenuTheme, hexToRgb } from "@/contexts/MenuThemeContext";
+
+type Category = Tables<"categories">;
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
-export function CartSidebar() {
+interface CartSidebarProps {
+  products?: Product[];
+  categories?: Category[];
+}
+
+export function CartSidebar({ products = [], categories = [] }: CartSidebarProps) {
   const { items, subtotal, totalItems, updateQuantity, removeItem, orderType } = useCart();
   const navigate = useNavigate();
   const { slugOrId } = useParams<{ slugOrId: string }>();
@@ -35,13 +42,9 @@ export function CartSidebar() {
   const handleEditItem = useCallback(async (item: CartItem) => {
     setLoadingEdit(item.id);
     try {
-      const { data } = await supabase
-        .from("products")
-        .select("*")
-        .eq("id", item.productId)
-        .maybeSingle();
-      if (data) {
-        setEditProduct(data as Product);
+      const product = products.find((entry) => entry.id === item.productId) || null;
+      if (product) {
+        setEditProduct(product);
         setEditingItem(item);
         setEditModalOpen(true);
       } else {
@@ -51,7 +54,7 @@ export function CartSidebar() {
     } finally {
       setLoadingEdit(null);
     }
-  }, [removeItem]);
+  }, [products, removeItem]);
 
   const handleCheckout = () => {
     if (navigating) return;
@@ -216,7 +219,7 @@ export function CartSidebar() {
                 })}
               </div>
               <div className="pb-4">
-                <UpsellSuggestions onAdded={() => { /* keep sheet open */ }} />
+                <UpsellSuggestions menuData={{ restaurant: null as any, products, categories, banners: [], fetchedAt: "" }} onAdded={() => { /* keep sheet open */ }} />
               </div>
             </ScrollArea>
             <div className="flex flex-col gap-3 px-6 py-4 border-t bg-gray-50">

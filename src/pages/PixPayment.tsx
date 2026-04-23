@@ -7,7 +7,7 @@ import { isPagarmePaymentApproved, useRestaurantPaymentPublic } from "@/hooks/us
 import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Loader2, Copy, Check, ArrowLeft, QrCode, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { Loader2, Copy, Check, ArrowLeft, QrCode, Clock, CheckCircle2, XCircle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -55,6 +55,7 @@ export default function PixPayment() {
   const primaryColor = restaurant?.theme_primary_color || "#ea580c";
 
   const [copied, setCopied] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const pollRef = useRef<number | null>(null);
 
   // Realtime + initial fetch
@@ -137,6 +138,13 @@ export default function PixPayment() {
 
   const { label: countdown, remaining } = useCountdown(order?.payment_expires_at);
   const onlineApproved = isPagarmePaymentApproved(paymentConfig);
+  const expirationDateLabel = useMemo(() => {
+    if (!order?.payment_expires_at) return null;
+    return new Intl.DateTimeFormat("pt-BR", {
+      dateStyle: "short",
+      timeStyle: "short",
+    }).format(new Date(order.payment_expires_at));
+  }, [order?.payment_expires_at]);
 
   useEffect(() => {
     if (!order || onlineApproved) return;
@@ -162,6 +170,23 @@ export default function PixPayment() {
       setTimeout(() => setCopied(false), 2500);
     } catch {
       toast.error("Não foi possível copiar");
+    }
+  };
+
+  const handleRegeneratePix = async () => {
+    if (!orderId || regenerating) return;
+    try {
+      setRegenerating(true);
+      const { error } = await supabase.functions.invoke("pagarme-create-pix-payment", {
+        body: { order_id: orderId, force: true },
+      });
+      if (error) throw error;
+      await refetch();
+      toast.success("Nova cobrança PIX gerada com sucesso.");
+    } catch {
+      toast.error("Não foi possível gerar uma nova cobrança agora.");
+    } finally {
+      setRegenerating(false);
     }
   };
 

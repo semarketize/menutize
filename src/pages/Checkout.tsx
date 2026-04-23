@@ -51,7 +51,16 @@ const deliverySchema = z.object({
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   change_for: z.string().trim().optional(),
+  payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+}).superRefine((data, ctx) => {
+  if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["payment_other_note"],
+      message: "Descreva como vai pagar (mín. 3 caracteres).",
+    });
+  }
 });
 
 const pickupSchema = z.object({
@@ -60,7 +69,16 @@ const pickupSchema = z.object({
   customer_cpf: cpfField,
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
   change_for: z.string().trim().optional(),
+  payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+}).superRefine((data, ctx) => {
+  if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["payment_other_note"],
+      message: "Descreva como vai pagar (mín. 3 caracteres).",
+    });
+  }
 });
 
 const dineInSchema = z.object({
@@ -185,6 +203,7 @@ export default function Checkout() {
           delivery_complement: savedCustomer?.delivery_complement || "",
           delivery_neighborhood: savedCustomer?.delivery_neighborhood || "",
           payment_method: availablePayments[0]?.value || "pix",
+          payment_other_note: "",
           notes: "",
         }
       : isPickup
@@ -193,6 +212,7 @@ export default function Checkout() {
             customer_phone: savedCustomer?.customer_phone || "",
             customer_cpf: savedCustomer?.customer_cpf || "",
             payment_method: availablePayments[0]?.value || "pix",
+            payment_other_note: "",
             notes: "",
           }
         : {
@@ -204,6 +224,7 @@ export default function Checkout() {
 
   const selectedPayment = form.watch("payment_method");
   const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
+  const isOtherSelected = (isDelivery || isPickup) && selectedPayment === "other";
   const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix" && onlinePixEnabled;
 
   const numberInputRef = useRef<HTMLInputElement>(null);
@@ -412,19 +433,30 @@ export default function Checkout() {
 
       // Pagamento offline: monta payment_details com info de troco quando dinheiro
       const buildPaymentDetails = () => {
-        if (values.payment_method !== "cash") return null;
-        const raw = (values.change_for || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
-        const changeFor = parseFloat(raw);
-        if (!raw || isNaN(changeFor) || changeFor <= 0) {
-          return { method_description: "Dinheiro - Sem troco", needs_change: false };
+        if (values.payment_method === "cash") {
+          const raw = (values.change_for || "").toString().replace(/[^\d,.-]/g, "").replace(",", ".");
+          const changeFor = parseFloat(raw);
+          if (!raw || isNaN(changeFor) || changeFor <= 0) {
+            return { method_description: "Dinheiro - Sem troco", needs_change: false };
+          }
+          const changeAmount = Math.max(0, changeFor - totalAmount);
+          return {
+            method_description: "Dinheiro - Na entrega",
+            needs_change: true,
+            change_for: changeFor,
+            change_amount: changeAmount,
+          };
         }
-        const changeAmount = Math.max(0, changeFor - totalAmount);
-        return {
-          method_description: "Dinheiro - Na entrega",
-          needs_change: true,
-          change_for: changeFor,
-          change_amount: changeAmount,
-        };
+        if (values.payment_method === "other") {
+          const note = (values.payment_other_note || "").toString().trim();
+          const customLabel = restaurant?.custom_payment_method?.trim();
+          return {
+            method_description: customLabel ? `Outro - ${customLabel}` : "Outro",
+            custom_payment_label: customLabel || null,
+            customer_note: note || null,
+          };
+        }
+        return null;
       };
 
       const orderData: any = {
@@ -1026,6 +1058,33 @@ export default function Checkout() {
                       <FormMessage />
                     </FormItem>
                   )} />
+                )}
+
+                {isOtherSelected && (
+                  <FormField control={form.control} name="payment_other_note" render={({ field }) => {
+                    const customLabel = restaurant?.custom_payment_method?.trim();
+                    return (
+                      <FormItem>
+                        <FormLabel>
+                          {customLabel ? `Como você vai pagar com ${customLabel}? *` : "Descreva como vai pagar *"}
+                        </FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={2}
+                            maxLength={200}
+                            placeholder={customLabel ? `Ex: vou pagar com ${customLabel} na entrega` : "Ex: ticket alimentação, vale-refeição, transferência..."}
+                            className="menu-focus-ring"
+                            {...field}
+                            value={field.value || ""}
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground">
+                          Essa informação ajuda o restaurante a se preparar e evita ligações.
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }} />
                 )}
               </>
             )}

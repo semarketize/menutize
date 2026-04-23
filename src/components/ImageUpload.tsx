@@ -17,7 +17,22 @@ interface ImageUploadProps {
   maxWidth?: number;
   hint?: string;
   pathPrefix?: string;
+  upsert?: boolean;
 }
+
+const getUploadErrorMessage = (error: { message?: string; statusCode?: string } | null | undefined) => {
+  const rawMessage = error?.message?.toLowerCase() || "";
+
+  if (rawMessage.includes("row-level security") || rawMessage.includes("violates row-level security")) {
+    return "Você não tem permissão para enviar imagem nesse campo com a conta atual.";
+  }
+
+  if (rawMessage.includes("duplicate") || rawMessage.includes("already exists")) {
+    return "Já existe um arquivo com esse nome. Tente enviar novamente.";
+  }
+
+  return error?.message || "Tente novamente.";
+};
 
 export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(function ImageUpload({
   value,
@@ -29,6 +44,7 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(function
   maxWidth = 800,
   hint,
   pathPrefix,
+  upsert = false,
 }, ref) {
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -41,6 +57,8 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(function
     if (restaurant?.id) return restaurant.id;
     return null;
   }, [pathPrefix, restaurant?.id]);
+
+  const resolvedFolder = useMemo(() => folder.replace(/^\/+|\/+$/g, ""), [folder]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -74,12 +92,16 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(function
         useWebWorker: false,
       });
 
-      const ext = file.name.split(".").pop();
-      const fileName = `${resolvedPathPrefix}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const ext = file.name.split(".").pop() || file.type.split("/").pop() || "jpg";
+      const fileName = [
+        resolvedPathPrefix,
+        resolvedFolder,
+        `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`,
+      ].join("/");
 
       const { error: uploadError } = await supabase.storage
         .from(bucket)
-        .upload(fileName, compressed, { upsert: true });
+        .upload(fileName, compressed, { upsert });
 
       if (uploadError) throw uploadError;
 
@@ -91,7 +113,11 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(function
       toast({ title: "Imagem enviada!" });
     } catch (err: any) {
       console.error("Upload error:", err);
-      toast({ title: "Erro no upload", description: err?.message || "Tente novamente.", variant: "destructive" });
+      toast({
+        title: "Erro no upload",
+        description: getUploadErrorMessage(err),
+        variant: "destructive",
+      });
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";

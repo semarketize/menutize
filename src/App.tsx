@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import RouteContentFallback from "@/components/RouteContentFallback";
 import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
@@ -162,7 +162,7 @@ const App = () => (
             <Route path="/termos" element={withRouteSuspense(<TermsOfUse />)} />
             <Route path="/privacidade" element={withRouteSuspense(<PrivacyPolicy />)} />
             <Route path="/reembolso" element={withRouteSuspense(<RefundPolicy />)} />
-            <Route path="/trocas-e-reembolsos" element={withRouteSuspense(<RefundPolicy />)} />
+            <Route path="/trocas-e-reembolsos" element={<Navigate to="/reembolso" replace />} />
 
             {/* Public menu routes - delivery */}
             <Route path="/menu/:slugOrId/delivery" element={withRouteSuspense(<MenuLayout orderType="delivery" />)}>

@@ -1006,6 +1006,54 @@ export type Database = {
           },
         ]
       }
+      payment_activation_requests: {
+        Row: {
+          created_at: string
+          documents: Json
+          id: string
+          linked_recipient_id: string | null
+          notes_admin: string | null
+          payload: Json
+          rejection_reason: string | null
+          requested_by: string
+          restaurant_id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: Database["public"]["Enums"]["payment_activation_request_status"]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          documents?: Json
+          id?: string
+          linked_recipient_id?: string | null
+          notes_admin?: string | null
+          payload?: Json
+          rejection_reason?: string | null
+          requested_by: string
+          restaurant_id: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: Database["public"]["Enums"]["payment_activation_request_status"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          documents?: Json
+          id?: string
+          linked_recipient_id?: string | null
+          notes_admin?: string | null
+          payload?: Json
+          rejection_reason?: string | null
+          requested_by?: string
+          restaurant_id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: Database["public"]["Enums"]["payment_activation_request_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       payment_transactions: {
         Row: {
           amount_gross: number
@@ -2306,6 +2354,11 @@ export type Database = {
         | "delivered"
         | "cancelled"
       order_type: "delivery" | "pickup" | "dine_in" | "counter"
+      payment_activation_request_status:
+        | "pending"
+        | "in_creation"
+        | "linked"
+        | "rejected"
       payment_document_status: "pending" | "submitted" | "approved" | "rejected"
       payment_fee_mode: "percentage" | "fixed" | "hybrid"
       payment_gateway_provider: "pagarme" | "asaas"
@@ -2319,6 +2372,7 @@ export type Database = {
         | "approved"
         | "rejected"
         | "suspended"
+        | "awaiting_manual_review"
       payment_recipient_status:
         | "pending"
         | "under_review"
@@ -2491,6 +2545,12 @@ export const Constants = {
         "cancelled",
       ],
       order_type: ["delivery", "pickup", "dine_in", "counter"],
+      payment_activation_request_status: [
+        "pending",
+        "in_creation",
+        "linked",
+        "rejected",
+      ],
       payment_document_status: ["pending", "submitted", "approved", "rejected"],
       payment_fee_mode: ["percentage", "fixed", "hybrid"],
       payment_gateway_provider: ["pagarme", "asaas"],
@@ -2504,6 +2564,7 @@ export const Constants = {
         "approved",
         "rejected",
         "suspended",
+        "awaiting_manual_review",
       ],
       payment_recipient_status: [
         "pending",

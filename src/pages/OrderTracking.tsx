@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, AlertTriangle, ExternalLink, Check } from "lucide-react";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, AlertTriangle, Check, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { hexToRgb } from "@/contexts/MenuThemeContext";
@@ -41,6 +41,34 @@ const orderTypeLabels: Record<string, string> = {
   delivery: "Delivery",
   pickup: "Retirada",
   dine_in: "Mesa",
+};
+
+const paymentStatusConfig: Record<string, { label: string; tone: "default" | "secondary" | "destructive" | "outline"; description: string }> = {
+  awaiting_payment: {
+    label: "Aguardando pagamento",
+    tone: "secondary",
+    description: "Estamos aguardando a confirmação do pagamento para seguir com o pedido.",
+  },
+  paid: {
+    label: "Pagamento aprovado",
+    tone: "default",
+    description: "Pagamento confirmado no backend. O restaurante já pode seguir com a preparação.",
+  },
+  failed: {
+    label: "Pagamento recusado",
+    tone: "destructive",
+    description: "O pagamento não foi autorizado. Você pode tentar novamente com outra forma de pagamento.",
+  },
+  expired: {
+    label: "Pagamento expirado",
+    tone: "destructive",
+    description: "O tempo do pagamento terminou antes da confirmação.",
+  },
+  refunded: {
+    label: "Pagamento estornado",
+    tone: "outline",
+    description: "O pagamento foi estornado pela operadora.",
+  },
 };
 
 function EstimatedTimeCard({ order, restaurant, primaryColor }: { order: Order; restaurant: any; primaryColor: string }) {
@@ -257,6 +285,7 @@ export default function OrderTracking() {
   const StatusIcon = config.icon;
   const currentStep = config.step;
   const items = (order.items as any[]) || [];
+  const paymentConfig = order.payment_status ? paymentStatusConfig[order.payment_status] : null;
 
   return (
     <div className="min-h-screen bg-[#fafafa] p-4">
@@ -305,6 +334,23 @@ export default function OrderTracking() {
             </div>
           );
         })()}
+
+        {paymentConfig && (
+          <Card>
+            <CardContent className="py-4 px-5 flex items-start gap-3">
+              <div className="mt-0.5 inline-flex h-9 w-9 items-center justify-center rounded-full bg-muted text-foreground">
+                <Wallet className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold">Status do pagamento</p>
+                  <Badge variant={paymentConfig.tone}>{paymentConfig.label}</Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">{paymentConfig.description}</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Estimated Time */}
         {restaurant && <EstimatedTimeCard order={order} restaurant={restaurant} primaryColor={primaryColor} />}

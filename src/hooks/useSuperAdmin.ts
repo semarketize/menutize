@@ -6,6 +6,7 @@ export type SuperRestaurantRecord = {
   id: string;
   name: string;
   phone: string;
+  slug?: string;
   created_at: string;
   is_active: boolean | null;
   cnpj?: string | null;

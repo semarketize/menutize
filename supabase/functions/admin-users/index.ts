@@ -21,7 +21,12 @@ type ApiResponse = {
   message?: string;
   users?: unknown[];
   total?: number;
-   user?: { id: string; email: string | null; requires_password_setup?: boolean };
+  user?: {
+    id: string;
+    email: string | null;
+    requires_password_setup?: boolean;
+    invited_by_super_admin?: boolean;
+  };
 };
 
 function getAllowedOrigin(origin: string | null) {
@@ -84,6 +89,31 @@ async function verifySuperAdmin(authHeader: string) {
   }
 
   return { userId, error: null, status: 200 };
+}
+
+async function getAuthenticatedUser(authHeader: string) {
+  const anonClient = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: authHeader } } }
+  );
+
+  const token = authHeader.replace("Bearer ", "").trim();
+  if (!token) {
+    return { userId: null, user: null, error: "Sessão inválida", status: 401 };
+  }
+
+  const { data: claimsData, error: claimsError } = await anonClient.auth.getClaims(token);
+  if (claimsError || !claimsData?.claims?.sub) {
+    return { userId: null, user: null, error: "Sessão expirada ou inválida", status: 401 };
+  }
+
+  const { data: authUser, error: userError } = await anonClient.auth.getUser(token);
+  if (userError || !authUser.user) {
+    return { userId: null, user: null, error: "Não foi possível carregar a sessão atual", status: 401 };
+  }
+
+  return { userId: claimsData.claims.sub, user: authUser.user, error: null, status: 200 };
 }
 
 function getServiceClient() {
@@ -161,6 +191,15 @@ async function ensureProfileAndAdminRole(
   if (metadataError) {
     throw new Error("Não foi possível preparar o primeiro acesso do usuário.");
   }
+}
+
+async function rollbackProvisionedUser(
+  serviceClient: ReturnType<typeof getServiceClient>,
+  userId: string,
+) {
+  await serviceClient.from("user_roles").delete().eq("user_id", userId).eq("role", "admin");
+  await serviceClient.from("profiles").delete().eq("user_id", userId);
+  await serviceClient.auth.admin.deleteUser(userId);
 }
 
 Deno.serve(async (req) => {

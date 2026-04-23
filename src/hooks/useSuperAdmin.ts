@@ -270,6 +270,10 @@ export function useSuperDashboard(filter: SuperDashboardPeriodFilter = { preset:
     hasComparison: totalOrders.data?.period.hasComparison ?? true,
     isMaxPeriod: totalOrders.data?.period.isMax ?? false,
     hasOrderData: totalOrders.data?.hasOrderData ?? false,
+    ordersToday: totalOrders.data?.currentCount ?? 0,
+    revenueToday: totalOrders.data?.currentRevenue ?? 0,
+    ordersMonth: totalOrders.data?.currentCount ?? 0,
+    revenueMonth: totalOrders.data?.currentRevenue ?? 0,
     isLoading: totalRestaurants.isLoading || totalOrders.isLoading,
   };
 }

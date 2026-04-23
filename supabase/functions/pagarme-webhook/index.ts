@@ -10,6 +10,15 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const PAGARME_WEBHOOK_SECRET = Deno.env.get("PAGARME_WEBHOOK_SECRET") || "";
 
 type InternalPaymentStatus = "awaiting_payment" | "paid" | "failed" | "expired" | "refunded";
+type TransactionStatus =
+  | "pending"
+  | "authorized"
+  | "paid"
+  | "captured"
+  | "refunded"
+  | "cancelled"
+  | "failed"
+  | "chargeback";
 
 function safeJsonParse(text: string) {
   try {
@@ -104,7 +113,13 @@ function extractStatus(payload: Record<string, unknown>) {
   return null;
 }
 
-function mapStatus(event: string, providerStatus: string | null): { payment_status?: InternalPaymentStatus; order_status?: string; timestampField?: string } {
+function mapStatus(event: string, providerStatus: string | null): {
+  payment_status?: InternalPaymentStatus;
+  order_status?: string;
+  timestampField?: string;
+  transaction_status?: TransactionStatus;
+  transaction_timestampField?: string;
+} {
   const status = providerStatus?.toLowerCase() || "";
   const normalizedEvent = event.toLowerCase();
 
@@ -112,15 +127,39 @@ function mapStatus(event: string, providerStatus: string | null): { payment_stat
     normalizedEvent.includes("paid") ||
     ["paid", "captured", "succeeded", "success", "authorized", "authorizing"].includes(status)
   ) {
-    return { payment_status: "paid", order_status: "confirmed", timestampField: "paid_at" };
+    const isAuthorized = ["authorized", "authorizing"].includes(status);
+    return {
+      payment_status: "paid",
+      order_status: "confirmed",
+      timestampField: "paid_at",
+      transaction_status: isAuthorized ? "authorized" : "paid",
+      transaction_timestampField: isAuthorized ? "authorized_at" : "paid_at",
+    };
   }
 
   if (
     normalizedEvent.includes("chargeback") ||
-    normalizedEvent.includes("refunded") ||
-    ["refunded", "refund", "chargedback", "chargeback"].includes(status)
+    ["chargedback", "chargeback"].includes(status)
   ) {
-    return { payment_status: "refunded", timestampField: "payment_refunded_at" };
+    return {
+      payment_status: "refunded",
+      timestampField: "payment_chargeback_at",
+      transaction_status: "chargeback",
+      transaction_timestampField: "chargeback_at",
+    };
+  }
+
+  if (
+    normalizedEvent.includes("refunded") ||
+    normalizedEvent.includes("refund") ||
+    ["refunded", "refund", "partial_refunded", "partially_refunded"].includes(status)
+  ) {
+    return {
+      payment_status: "refunded",
+      timestampField: "payment_refunded_at",
+      transaction_status: "refunded",
+      transaction_timestampField: "refunded_at",
+    };
   }
 
   if (
@@ -128,14 +167,26 @@ function mapStatus(event: string, providerStatus: string | null): { payment_stat
     normalizedEvent.includes("cancelled") ||
     ["canceled", "cancelled", "voided"].includes(status)
   ) {
-    return { payment_status: "failed", order_status: "cancelled", timestampField: "payment_cancelled_at" };
+    return {
+      payment_status: "failed",
+      order_status: "cancelled",
+      timestampField: "payment_cancelled_at",
+      transaction_status: "cancelled",
+      transaction_timestampField: "cancelled_at",
+    };
   }
 
   if (
     normalizedEvent.includes("expired") ||
     ["expired", "overdue"].includes(status)
   ) {
-    return { payment_status: "expired", order_status: "cancelled", timestampField: "payment_failed_at" };
+    return {
+      payment_status: "expired",
+      order_status: "cancelled",
+      timestampField: "payment_failed_at",
+      transaction_status: "failed",
+      transaction_timestampField: "failed_at",
+    };
   }
 
   if (
@@ -143,7 +194,13 @@ function mapStatus(event: string, providerStatus: string | null): { payment_stat
     normalizedEvent.includes("rejected") ||
     ["failed", "declined", "refused", "rejected", "denied"].includes(status)
   ) {
-    return { payment_status: "failed", order_status: "cancelled", timestampField: "payment_failed_at" };
+    return {
+      payment_status: "failed",
+      order_status: "cancelled",
+      timestampField: "payment_failed_at",
+      transaction_status: "failed",
+      transaction_timestampField: "failed_at",
+    };
   }
 
   if (
@@ -152,7 +209,7 @@ function mapStatus(event: string, providerStatus: string | null): { payment_stat
     normalizedEvent.includes("processing") ||
     ["pending", "processing", "waiting_payment", "generated"].includes(status)
   ) {
-    return { payment_status: "awaiting_payment" };
+    return { payment_status: "awaiting_payment", transaction_status: "pending" };
   }
 
   return {};
@@ -342,6 +399,67 @@ async function processWebhook(rawBody: string, req: Request) {
       status: 500,
       headers: corsHeaders,
     });
+  }
+
+  // Sync payment_transactions row (refunds, chargebacks, status timestamps).
+  try {
+    const { data: existingTx } = await supabase
+      .from("payment_transactions")
+      .select("*")
+      .eq("order_id", order.id)
+      .eq("provider", "pagarme")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const txUpdate: Record<string, unknown> = {
+      external_charge_id: ids.externalPaymentId ?? existingTx?.external_charge_id ?? null,
+      external_checkout_id: ids.checkoutId ?? existingTx?.external_checkout_id ?? null,
+      external_pix_id: ids.pixId ?? existingTx?.external_pix_id ?? null,
+      transaction_metadata: {
+        ...((existingTx?.transaction_metadata as Record<string, unknown> | null) ?? {}),
+        last_webhook_event: event,
+        last_webhook_at: new Date().toISOString(),
+        provider_status: status,
+      },
+    };
+
+    if (mapped.transaction_status) {
+      txUpdate.transaction_status = mapped.transaction_status;
+    }
+
+    if (
+      mapped.transaction_timestampField &&
+      !existingTx?.[mapped.transaction_timestampField as keyof typeof existingTx]
+    ) {
+      txUpdate[mapped.transaction_timestampField] = new Date().toISOString();
+    }
+
+    if (existingTx) {
+      const { error: txErr } = await supabase
+        .from("payment_transactions")
+        .update(txUpdate)
+        .eq("id", existingTx.id);
+      if (txErr) console.error("[pagarme-webhook] failed to update payment_transactions", txErr);
+    } else if (mapped.transaction_status) {
+      // Insert minimal row if cobrança chegou direto via webhook sem registro prévio.
+      const { error: txErr } = await supabase.from("payment_transactions").insert({
+        order_id: order.id,
+        restaurant_id: order.restaurant_id,
+        provider: "pagarme",
+        amount_gross: Number(order.total_amount) || 0,
+        amount_net: Number(order.total_amount) || 0,
+        platform_fee_amount: 0,
+        gateway_fee_amount: 0,
+        payment_method: order.payment_method ?? null,
+        transaction_status: mapped.transaction_status,
+        split_snapshot: (order.payment_split_snapshot as Record<string, unknown> | null) ?? {},
+        ...txUpdate,
+      });
+      if (txErr) console.error("[pagarme-webhook] failed to insert payment_transactions", txErr);
+    }
+  } catch (txCatch) {
+    console.error("[pagarme-webhook] payment_transactions sync error", txCatch);
   }
 
   if (logId) {

@@ -18,6 +18,7 @@ import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityF
 import { RefundPolicyFAQ } from "@/components/admin/payments/RefundPolicyFAQ";
 import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";
 import { SettlementTimeline } from "@/components/admin/payments/SettlementTimeline";
+import { PreActivationChecklist } from "@/components/admin/payments/PreActivationChecklist";
 import pagarmeLogo from "@/assets/pagarme-logo.png";
 
 type Props = { restaurantId?: string };
@@ -251,6 +252,8 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
       />
 
       <SettlementTimeline />
+
+      {settings?.onboarding_status !== "approved" && <PreActivationChecklist />}
 
       <FeesTable
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}

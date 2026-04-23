@@ -98,6 +98,32 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Payload incompleto" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    // Validação explícita dos documentos obrigatórios — evita falha silenciosa na Pagar.me.
+    const requiredDocs: { key: string; label: string }[] = [
+      { key: "identity_doc_url", label: "Documento de identidade (frente)" },
+      { key: "identity_doc_back_url", label: "Documento de identidade (verso)" },
+      { key: "address_proof_url", label: "Comprovante de endereço" },
+      { key: "selfie_url", label: "Selfie com documento" },
+    ];
+    if (company.legal_type === "pj") {
+      requiredDocs.push({ key: "social_contract_url", label: "Contrato social" });
+    }
+    const missingDocs = requiredDocs.filter(({ key }) => {
+      const value = (documents as Record<string, unknown>)[key];
+      return typeof value !== "string" || value.trim() === "";
+    });
+    if (missingDocs.length > 0) {
+      const list = missingDocs.map((d) => d.label).join(", ");
+      return new Response(
+        JSON.stringify({
+          error: `Documentos obrigatórios ausentes: ${list}.`,
+          code: "MISSING_DOCUMENTS",
+          missing: missingDocs.map((d) => d.key),
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
 
     const { data: restaurant } = await admin.from("restaurants").select("id, owner_id, name").eq("id", restaurant_id).maybeSingle();

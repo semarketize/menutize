@@ -1,140 +1,130 @@
 
-Objetivo: reconstruir o fluxo de acesso admin para eliminar o “clique que não faz nada”, o pisca-pisca entre `/`, `/auth` e `/admin`, e garantir que usuários criados pelo Super Admin caiam sempre no destino correto: definir senha, fazer onboarding e então usar o painel.
+Objetivo: eliminar de vez o loop entre `/`, `/auth` e `/admin`, remover a dependência da home atual e reconstruir o fluxo de acesso para que o sistema sempre resolva o destino correto antes de navegar.
 
-1. Corrigir a causa real do bug na entrada do painel
-- O problema principal não está só no botão da home.
-- Hoje o fluxo depende de estados transitórios (`user`, `loading`, `isAdmin`, `hasRestaurant`) que mudam em momentos diferentes.
-- Resultado atual:
-  - na home, o botão pode apontar para `/auth` enquanto o acesso ainda está sendo resolvido
-  - em `/auth`, a tela retorna `null` enquanto `loading` é `true`
-  - quando o usuário já está logado, a rota pode oscilar entre `/auth`, `/` e `/admin`
-- Isso explica o sintoma descrito: “a logo some”, parece que vai redirecionar, mas no fim nada conclui.
-
-2. Reestruturar o AuthContext para expor um estado de acesso realmente resolvido
+1. Corrigir a causa raiz no estado de autenticação
 - Refatorar `src/contexts/AuthContext.tsx` para separar claramente:
   - sessão restaurada
-  - papéis carregados
-  - restaurante carregado
-  - destino final do usuário
-- Em vez de espalhar decisões por várias páginas, o contexto deve produzir um estado único, por exemplo:
-  - `anonymous`
-  - `super_admin`
-  - `admin_requires_password_setup`
-  - `admin_onboarding`
-  - `admin_ready`
-  - `authenticated_without_access`
-- Também ajustar o ciclo de carregamento para não permitir renderização/redirect antes da conclusão desse estado.
-- A lógica deve seguir o padrão seguro:
-  - assinar `onAuthStateChange`
-  - restaurar sessão
-  - só depois liberar rotas e queries autenticadas
+  - acesso resolvido
+  - estado transitório de troca de usuário
+- Hoje o bug principal é que, ao fazer login, o `user` muda antes de `accessState` ser recalculado. Nesse intervalo, o app reaproveita um estado velho (`anonymous` ou `authenticated_without_access`) e manda o usuário para o destino errado.
+- A correção será:
+  - ao detectar mudança de `user.id`, resetar imediatamente o acesso para `resolving`
+  - subir `loading = true`
+  - limpar flags derivadas (`isAdmin`, `isSuperAdmin`, `hasRestaurant`) até a nova resolução terminar
+  - só liberar navegação depois que roles + restaurante forem resolvidos
 
-3. Parar de usar `/auth` como rota intermediária para usuário já autenticado
-- Revisar `src/pages/Index.tsx`.
-- O botão “Painel Admin” não deve depender de um `target` calculado com `loading` de forma que mande para `/auth` por padrão.
-- Novo comportamento:
-  - se a autenticação ainda estiver resolvendo, mostrar estado de carregamento/desabilitar o botão
-  - se não estiver logado, ir para `/auth`
-  - se estiver logado, ir direto para a rota final correta com base no estado resolvido
-- Isso elimina a sensação de clique “sem efeito”.
+2. Tratar eventos de auth sem derrubar a UI
+- Manter o padrão seguro de escutar `onAuthStateChange` antes de `getSession()`.
+- Não fazer navegação imediata dentro do callback de auth.
+- Diferenciar:
+  - troca real de usuário/sessão -> recomeça resolução completa
+  - refresh/background auth event do mesmo usuário -> não desmonta a interface inteira
+- Isso preserva a estabilidade do preview e remove o “pisca-pisca”.
 
-4. Transformar `/auth` em página estável, sem tela em branco
-- Revisar `src/pages/Auth.tsx`.
-- Remover o padrão atual de `if (loading) return null`, porque isso gera tela vazia durante o momento mais sensível do fluxo.
-- Em vez disso:
-  - mostrar loader visual consistente
-  - só redirecionar quando o estado de acesso estiver resolvido
-- Também simplificar a ordem de redirect:
-  - super admin -> `/superadmin`
-  - admin com troca de senha -> `/reset-password?setup=1`
-  - admin sem restaurante -> `/admin`
-  - admin pronto -> `/admin`
-  - autenticado sem acesso administrativo -> `/`
-- Centralizar essa decisão numa função utilitária compartilhada com a home para evitar divergência.
+3. Remover a home atual da equação principal
+- Substituir `src/pages/Index.tsx` por uma rota de acesso, não por uma landing page com botão.
+- Como você pediu, a página inicial deixará de ser um intermediário do fluxo.
+- Novo comportamento da rota `/`:
+  - `anonymous` -> redireciona para `/auth`
+  - `admin_requires_password_setup` -> `/reset-password?setup=1`
+  - `admin_onboarding` e `admin_ready` -> `/admin`
+  - `super_admin` -> `/superadmin`
+  - `authenticated_without_access` -> tela/rota de acesso negado ou volta controlada para `/auth`
+- Se depois você quiser uma landing institucional, ela pode voltar em outra rota separada, sem interferir no login.
 
-5. Blindar `AdminLayout` para onboarding ser um estado oficial, não um fallback frágil
-- Revisar `src/components/AdminLayout.tsx`.
-- Manter o onboarding dentro do painel, mas somente depois do estado de acesso estar resolvido.
-- Regras:
-  - sem usuário -> `/auth`
-  - admin com senha temporária -> `/reset-password?setup=1`
-  - admin sem restaurante -> renderizar `Onboarding`
-  - admin pronto -> renderizar layout normal
-  - usuário autenticado sem role admin -> voltar para `/`
-- Isso evita cair na home e voltar para `/auth` em loop.
+4. Centralizar toda a decisão de destino em um único guard
+- Evoluir `src/lib/access-state.ts` para virar a fonte única de verdade do roteamento.
+- Em vez de cada página decidir para onde mandar o usuário, criar uma regra compartilhada usada por:
+  - `/`
+  - `/auth`
+  - `/admin`
+  - `/superadmin`
+  - `/reset-password`
+- Isso evita divergência entre botão, home, tela de login e layouts protegidos.
 
-6. Ajustar a resolução de restaurante para não derrubar o fluxo no primeiro acesso
-- Revisar `src/hooks/useRestaurant.ts`.
-- Hoje `restaurant = null` é esperado no primeiro acesso, mas precisa ser tratado como estado válido.
-- Ajustes:
-  - manter query habilitada apenas após auth pronta
-  - distinguir “não existe restaurante ainda” de “erro ao consultar”
-  - após salvar o onboarding, sincronizar imediatamente o contexto de acesso
-- Isso evita atrasos onde o restaurante já foi criado, mas a UI ainda se comporta como se não existisse.
+5. Parar de depender de redirects renderizados no meio da árvore
+- Revisar `src/pages/Auth.tsx`, `src/components/AdminLayout.tsx` e `src/components/SuperAdminLayout.tsx`.
+- Trocar o padrão atual de múltiplos `return <Navigate ... />` espalhados por um guard mais estável:
+  - enquanto o acesso estiver resolvendo -> loader consistente
+  - quando o destino for conhecido -> navegação controlada
+  - quando o estado for válido para renderização -> render normal
+- Isso reduz tela vazia, remount desnecessário e os sintomas visuais de “sumiu a logo e nada aconteceu”.
 
-7. Revalidar o provisioning do usuário criado pelo Super Admin
-- Revisar `supabase/functions/admin-users/index.ts`.
-- Garantir que o usuário criado saia com:
-  - perfil existente em `profiles`
-  - role `admin` em `user_roles`
-  - metadata de `requires_password_setup: true`
-- Também verificar se a função continua consistente com os fluxos já implementados e não está criando conta “válida no auth” mas “incompleta” para o painel.
-- Se necessário, padronizar melhor a resposta da função para o frontend refletir esse estado de “primeiro acesso”.
+6. Reconstruir o acesso ao painel admin como fluxo oficial
+- `src/components/AdminLayout.tsx` passará a aceitar explicitamente estes estados:
+  - `admin_requires_password_setup` -> envia para `/reset-password?setup=1`
+  - `admin_onboarding` -> renderiza `Onboarding`
+  - `admin_ready` -> renderiza painel completo
+  - qualquer outro -> bloqueia acesso de forma previsível
+- Admin sem restaurante não será mais tratado como erro ou ausência de acesso, e sim como onboarding pendente.
+
+7. Ajustar o login para nunca usar estado velho
+- Revisar `src/pages/Auth.tsx` para que, após login:
+  - não use destino baseado em `accessState` antigo
+  - espere o `accessState` resolvido
+  - só então encaminhe o usuário
+- Resultado esperado para usuário novo criado pelo super admin:
+  - login com senha temporária
+  - vai para definir senha
+  - depois onboarding
+  - depois painel
 
 8. Revisar o fluxo de definição de senha inicial
-- Revisar `src/pages/ResetPassword.tsx`.
-- O primeiro acesso precisa funcionar como etapa obrigatória antes do onboarding.
-- Ajustes:
-  - garantir que o usuário autenticado com senha temporária consiga abrir a rota de setup sem depender de estados instáveis
-  - ao concluir a troca de senha, atualizar a sessão e o metadata
-  - depois redirecionar diretamente para `/admin`, onde o onboarding aparecerá se ainda não houver restaurante
-- Isso precisa ser deterministicamente encadeado: login -> definir senha -> onboarding -> painel.
+- Ajustar `src/pages/ResetPassword.tsx` para funcionar como etapa obrigatória e estável do primeiro acesso.
+- Após salvar a senha:
+  - atualizar sessão
+  - forçar revalidação do acesso
+  - navegar diretamente para `/admin`
+- Assim o onboarding aparece logo em seguida, sem depender da home.
 
-9. Padronizar o destino de navegação em um único helper
-- Criar uma pequena camada utilitária de roteamento de acesso usada por:
-  - `Index.tsx`
-  - `Auth.tsx`
-  - `AdminLayout.tsx`
-  - possivelmente `SuperAdminLayout.tsx`
-- Exemplo de responsabilidade desse helper:
-  - receber o estado resolvido do auth
-  - devolver a rota correta e se deve renderizar loader, redirect ou tela atual
-- Isso reduz regressões, porque hoje cada arquivo toma decisões próprias.
+9. Blindar a resolução do restaurante
+- Revisar `src/hooks/useRestaurant.ts` para manter a regra:
+  - só consulta com auth pronta
+  - `restaurant = null` para admin é onboarding, não erro
+  - após salvar o onboarding, sincroniza imediatamente o estado de acesso
+- Isso fecha o buraco onde o restaurante já foi criado, mas a UI ainda age como se não existisse.
 
-10. Melhorar a experiência visual do botão “Painel Admin”
-- Ajustar a home para o botão não parecer quebrado:
-  - estado “Verificando acesso...” enquanto o auth resolve
-  - desabilitado temporariamente se necessário
-  - nunca mandar silenciosamente para uma tela vazia
-- Se o usuário já estiver logado, o clique deve ter resposta previsível imediata.
+10. Revalidar o provisioning do usuário criado pelo Super Admin
+- Revisar `supabase/functions/admin-users/index.ts` para confirmar e endurecer o contrato:
+  - cria `profiles`
+  - garante role `admin` em `user_roles`
+  - define `requires_password_setup: true`
+- O fluxo de criação precisa continuar coerente com o frontend refatorado.
 
-11. Verificação completa após reconstrução
+11. Corrigir o ponto de entrada que hoje “parece clicar e não faz nada”
+- Como a home deixará de ser intermediária, o problema do botão “Painel Admin” desaparece por desenho.
+- Se houver algum CTA restante com roteamento, ele deve usar navegação determinística após estado resolvido, sem depender de um `target` calculado com estado ainda incompleto.
+
+12. Tratar o caso “usuário autenticado sem acesso”
+- Hoje esse caso cai em `/`, que é justamente a rota problemática.
+- Após a refatoração, esse estado deve ir para um destino explícito:
+  - `/auth` com mensagem de acesso não liberado, ou
+  - uma rota dedicada de “sem permissão”
+- Isso impede loops silenciosos.
+
+13. Verificação final
 - Testar estes cenários:
-  - visitante deslogado clicando em “Painel Admin” -> vai para `/auth`
-  - admin recém-criado fazendo login -> vai para `/reset-password?setup=1`
-  - após definir senha -> vai para `/admin` e vê onboarding
+  - visitante abre `/` -> vai para `/auth`
+  - admin recém-criado faz login -> vai para `/reset-password?setup=1`
+  - após definir senha -> entra em `/admin` com onboarding
   - após concluir onboarding -> entra no painel completo
-  - admin já configurado clicando em “Painel Admin” na home -> entra direto no painel
-  - super admin clicando em “Painel Admin” -> entra em `/superadmin`
-  - usuário autenticado sem permissão admin -> permanece fora do painel sem loop
-- Também revalidar refresh de página em `/admin`, `/auth` e `/reset-password`.
+  - admin já configurado abre `/admin` ou `/` -> entra direto no painel
+  - super admin abre `/` -> entra em `/superadmin`
+  - usuário sem permissão -> vê destino de acesso negado, sem voltar para a home
+  - refresh em `/admin`, `/auth`, `/reset-password` e `/superadmin` sem flicker nem bounce indevido
 
-12. Arquivos principais para ajustar
-- `src/contexts/AuthContext.tsx`
-- `src/pages/Index.tsx`
-- `src/pages/Auth.tsx`
-- `src/components/AdminLayout.tsx`
-- `src/hooks/useRestaurant.ts`
-- `src/pages/ResetPassword.tsx`
-- `supabase/functions/admin-users/index.ts`
-- possivelmente um novo utilitário compartilhado de decisão de rota
-
-Resultado esperado
-- O clique em “Painel Admin” volta a funcionar sempre.
-- Não haverá mais tela em branco nem pisca-pisca entre rotas.
-- Usuários criados pelo Super Admin seguirão um fluxo consistente:
-  - login
-  - definir senha definitiva
-  - onboarding do restaurante
-  - painel admin
-- A lógica de acesso ficará centralizada e previsível, em vez de distribuída e sujeita a estados intermediários.
+Detalhes técnicos
+- Arquivos principais:
+  - `src/contexts/AuthContext.tsx`
+  - `src/lib/access-state.ts`
+  - `src/pages/Index.tsx`
+  - `src/pages/Auth.tsx`
+  - `src/components/AdminLayout.tsx`
+  - `src/components/SuperAdminLayout.tsx`
+  - `src/pages/ResetPassword.tsx`
+  - `src/hooks/useRestaurant.ts`
+  - `supabase/functions/admin-users/index.ts`
+- Decisão estrutural:
+  - a rota `/` deixa de ser landing operacional e vira gateway de acesso
+  - o destino `authenticated_without_access` não deve mais voltar para `/`
+  - toda navegação passa a depender de estado resolvido, nunca de estado antigo

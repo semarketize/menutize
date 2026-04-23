@@ -1,7 +1,8 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, ExternalLink } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 
 interface RefundPolicyDialogProps {
@@ -120,10 +121,19 @@ export function RefundPolicyDialog({ trigger }: RefundPolicyDialogProps) {
               </AccordionItem>
             </Accordion>
 
-            <p className="text-[11px] text-muted-foreground border-t pt-3">
-              Pagamentos online são processados pela Pagar.me (Grupo Stone), instituição regulada pelo Banco Central
-              do Brasil com certificação PCI DSS Nível 1.
-            </p>
+            <div className="border-t pt-3 space-y-2">
+              <Link
+                to="/reembolso"
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                Ler versão completa em tela cheia
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+              <p className="text-[11px] text-muted-foreground">
+                Pagamentos online são processados pela Pagar.me (Grupo Stone), instituição regulada pelo Banco Central
+                do Brasil com certificação PCI DSS Nível 1.
+              </p>
+            </div>
           </div>
         </ScrollArea>
       </DialogContent>

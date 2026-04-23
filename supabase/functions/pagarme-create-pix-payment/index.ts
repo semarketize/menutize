@@ -8,6 +8,7 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const PAGARME_SECRET_KEY = Deno.env.get("PAGARME_SECRET_KEY")!;
+const PAGARME_MASTER_RECIPIENT_ID = Deno.env.get("PAGARME_MASTER_RECIPIENT_ID") || "";
 
 function onlyDigits(value?: string | null) {
   return (value || "").replace(/\D/g, "");
@@ -66,6 +67,63 @@ async function pagarmeFetch(path: string, init: RequestInit = {}) {
   return json;
 }
 
+type SplitContext = {
+  splits: Array<Record<string, unknown>>;
+  snapshot: Record<string, unknown>;
+  platformFeeAmount: number; // cents
+  merchantAmount: number; // cents
+  merchantRecipientId: string | null;
+};
+
+function buildSplit(amountCents: number, settings: any, recipient: any): SplitContext {
+  const merchantRecipientId = recipient?.external_recipient_id || null;
+  if (
+    !merchantRecipientId ||
+    !PAGARME_MASTER_RECIPIENT_ID ||
+    settings?.onboarding_status !== "approved" ||
+    !settings?.payment_online_enabled
+  ) {
+    return { splits: [], snapshot: { applied: false }, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
+  }
+  const pct = Number(settings?.platform_fee_percentage || 0);
+  const fixed = Number(settings?.platform_fee_fixed_amount || 0);
+  const platformFeeAmount = Math.max(0, Math.round((amountCents * pct) / 100 + fixed * 100));
+  const merchantAmount = Math.max(0, amountCents - platformFeeAmount);
+  if (platformFeeAmount === 0 || merchantAmount === 0) {
+    return { splits: [], snapshot: { applied: false, reason: "fee_zero" }, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
+  }
+  const splits = [
+    {
+      amount: merchantAmount,
+      recipient_id: merchantRecipientId,
+      type: "flat",
+      options: { charge_processing_fee: true, charge_remainder_fee: true, liable: true },
+    },
+    {
+      amount: platformFeeAmount,
+      recipient_id: PAGARME_MASTER_RECIPIENT_ID,
+      type: "flat",
+      options: { charge_processing_fee: false, charge_remainder_fee: false, liable: false },
+    },
+  ];
+  return {
+    splits,
+    snapshot: {
+      applied: true,
+      master_recipient_id: PAGARME_MASTER_RECIPIENT_ID,
+      merchant_recipient_id: merchantRecipientId,
+      platform_fee_percentage: pct,
+      platform_fee_fixed_amount: fixed,
+      platform_fee_amount_cents: platformFeeAmount,
+      merchant_amount_cents: merchantAmount,
+      total_amount_cents: amountCents,
+    },
+    platformFeeAmount,
+    merchantAmount,
+    merchantRecipientId,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -100,12 +158,20 @@ Deno.serve(async (req) => {
       }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    const [{ data: settings }, { data: recipient }] = await Promise.all([
+      supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+    ]);
+
     const phone = splitPhone(order.customer_phone);
     const document = onlyDigits(order.customer_cpf);
     if (!isValidCPF(document)) {
       throw new Error("CPF inválido para gerar cobrança PIX");
     }
     const expiresIn = 60 * 30;
+    const totalCents = Math.round(Number(order.total_amount) * 100);
+    const splitCtx = buildSplit(totalCents, settings, recipient);
+
     const items = Array.isArray(order.items) && order.items.length > 0
       ? order.items.map((item: any, index: number) => ({
           amount: Math.round(Number(item.price ?? 0) * 100),
@@ -114,7 +180,7 @@ Deno.serve(async (req) => {
           code: String(item.product_id || item.id || `item_${index + 1}`),
         }))
       : [{
-          amount: Math.round(Number(order.total_amount) * 100),
+          amount: totalCents,
           description: `Pedido #${order.order_number}`,
           quantity: 1,
           code: order.id,
@@ -139,6 +205,7 @@ Deno.serve(async (req) => {
               { name: "Pedido", value: `#${order.order_number}` },
             ],
           },
+          ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },
       ],
       metadata: {
@@ -171,6 +238,7 @@ Deno.serve(async (req) => {
       qr_code_url: qrCodeUrl,
       transaction_id: transaction?.id || null,
       pagarme_order_id: pagarmeOrder?.id || null,
+      split: splitCtx.snapshot,
     };
 
     const { error: updateError } = await supabase
@@ -186,10 +254,49 @@ Deno.serve(async (req) => {
         payment_external_charge_id: charge?.id || order.payment_external_charge_id,
         payment_external_pix_id: transaction?.id || order.payment_external_pix_id,
         payment_details: paymentDetails,
+        payment_split_snapshot: splitCtx.snapshot,
       })
       .eq("id", order.id);
 
     if (updateError) throw new Error(updateError.message);
+
+    // Upsert payment_transactions (one per order/provider)
+    const totalGross = Number(order.total_amount || 0);
+    const platformFeeReais = splitCtx.platformFeeAmount / 100;
+    const merchantNetReais = splitCtx.merchantAmount / 100;
+    const { data: existingTx } = await supabase
+      .from("payment_transactions")
+      .select("id")
+      .eq("order_id", order.id)
+      .eq("provider", "pagarme")
+      .maybeSingle();
+
+    const txPayload = {
+      restaurant_id: order.restaurant_id,
+      order_id: order.id,
+      provider: "pagarme" as const,
+      payment_method: "pix" as const,
+      transaction_status: "pending" as const,
+      amount_gross: totalGross,
+      amount_net: splitCtx.splits.length > 0 ? merchantNetReais : totalGross,
+      platform_fee_amount: splitCtx.splits.length > 0 ? platformFeeReais : 0,
+      gateway_fee_amount: 0,
+      external_checkout_id: pagarmeOrder?.id || null,
+      external_charge_id: charge?.id || null,
+      external_pix_id: transaction?.id || null,
+      split_snapshot: splitCtx.snapshot,
+      transaction_metadata: {
+        provider_status: charge?.status || pagarmeOrder?.status || "pending",
+        qr_code_url: qrCodeUrl,
+        expires_at: expiresAt,
+      },
+    };
+
+    if (existingTx) {
+      await supabase.from("payment_transactions").update(txPayload).eq("id", existingTx.id);
+    } else {
+      await supabase.from("payment_transactions").insert(txPayload);
+    }
 
     return new Response(JSON.stringify({
       success: true,
@@ -197,6 +304,7 @@ Deno.serve(async (req) => {
       qr_code: qrCode,
       qr_code_image: qrCodeUrl,
       expires_at: expiresAt,
+      split_applied: splitCtx.splits.length > 0,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (error: any) {
     console.error("[pagarme-create-pix-payment]", error);

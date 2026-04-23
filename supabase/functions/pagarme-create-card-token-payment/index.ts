@@ -8,6 +8,7 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const PAGARME_SECRET_KEY = Deno.env.get("PAGARME_SECRET_KEY")!;
+const PAGARME_MASTER_RECIPIENT_ID = Deno.env.get("PAGARME_MASTER_RECIPIENT_ID") || "";
 
 type Payload = {
   order_id: string;
@@ -95,6 +96,55 @@ function mapStatus(status?: string | null) {
   return { payment_status: "awaiting_payment" };
 }
 
+function buildSplit(amountCents: number, settings: any, recipient: any) {
+  const merchantRecipientId = recipient?.external_recipient_id || null;
+  if (
+    !merchantRecipientId ||
+    !PAGARME_MASTER_RECIPIENT_ID ||
+    settings?.onboarding_status !== "approved" ||
+    !settings?.payment_online_enabled
+  ) {
+    return { splits: [] as Array<Record<string, unknown>>, snapshot: { applied: false } as Record<string, unknown>, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
+  }
+  const pct = Number(settings?.platform_fee_percentage || 0);
+  const fixed = Number(settings?.platform_fee_fixed_amount || 0);
+  const platformFeeAmount = Math.max(0, Math.round((amountCents * pct) / 100 + fixed * 100));
+  const merchantAmount = Math.max(0, amountCents - platformFeeAmount);
+  if (platformFeeAmount === 0 || merchantAmount === 0) {
+    return { splits: [], snapshot: { applied: false, reason: "fee_zero" }, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
+  }
+  const splits = [
+    {
+      amount: merchantAmount,
+      recipient_id: merchantRecipientId,
+      type: "flat",
+      options: { charge_processing_fee: true, charge_remainder_fee: true, liable: true },
+    },
+    {
+      amount: platformFeeAmount,
+      recipient_id: PAGARME_MASTER_RECIPIENT_ID,
+      type: "flat",
+      options: { charge_processing_fee: false, charge_remainder_fee: false, liable: false },
+    },
+  ];
+  return {
+    splits,
+    snapshot: {
+      applied: true,
+      master_recipient_id: PAGARME_MASTER_RECIPIENT_ID,
+      merchant_recipient_id: merchantRecipientId,
+      platform_fee_percentage: pct,
+      platform_fee_fixed_amount: fixed,
+      platform_fee_amount_cents: platformFeeAmount,
+      merchant_amount_cents: merchantAmount,
+      total_amount_cents: amountCents,
+    },
+    platformFeeAmount,
+    merchantAmount,
+    merchantRecipientId,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -127,6 +177,12 @@ Deno.serve(async (req) => {
     const document = onlyDigits(body.holder_document || order.customer_cpf);
     const phone = splitPhone(order.customer_phone);
 
+    const [{ data: settings }, { data: recipient }] = await Promise.all([
+      supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+    ]);
+    const splitCtx = buildSplit(amount, settings, recipient);
+
     const payload = {
       code: order.id,
       items: Array.isArray(order.items) && order.items.length > 0
@@ -157,6 +213,7 @@ Deno.serve(async (req) => {
             statement_descriptor: "MARKETIZE",
             card_token: body.card_token,
           },
+          ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },
       ],
       metadata: {
@@ -208,7 +265,9 @@ Deno.serve(async (req) => {
         provider_status_detail_pt: providerDetailPt,
         installments: Number(body.installments),
         last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+        split: splitCtx.snapshot,
       },
+      payment_split_snapshot: splitCtx.snapshot,
     };
 
     if (mapped.order_status) update.status = mapped.order_status;
@@ -217,6 +276,50 @@ Deno.serve(async (req) => {
 
     const { error: updateError } = await supabase.from("orders").update(update).eq("id", order.id);
     if (updateError) throw new Error(updateError.message);
+
+    // Upsert payment_transactions
+    const totalGross = Number(order.total_amount || 0);
+    const platformFeeReais = splitCtx.platformFeeAmount / 100;
+    const merchantNetReais = splitCtx.merchantAmount / 100;
+    const txStatus: "pending" | "paid" | "failed" =
+      mapped.payment_status === "paid" ? "paid" : mapped.payment_status === "failed" ? "failed" : "pending";
+
+    const { data: existingTx } = await supabase
+      .from("payment_transactions")
+      .select("id")
+      .eq("order_id", order.id)
+      .eq("provider", "pagarme")
+      .maybeSingle();
+
+    const txPayload: Record<string, unknown> = {
+      restaurant_id: order.restaurant_id,
+      order_id: order.id,
+      provider: "pagarme",
+      payment_method: "credit_card",
+      transaction_status: txStatus,
+      amount_gross: totalGross,
+      amount_net: splitCtx.splits.length > 0 ? merchantNetReais : totalGross,
+      platform_fee_amount: splitCtx.splits.length > 0 ? platformFeeReais : 0,
+      gateway_fee_amount: 0,
+      external_checkout_id: pagarmeOrder?.id || null,
+      external_charge_id: charge?.id || null,
+      split_snapshot: splitCtx.snapshot,
+      transaction_metadata: {
+        provider_status: providerStatus,
+        provider_status_detail: providerDetail,
+        provider_status_detail_pt: providerDetailPt,
+        installments: Number(body.installments),
+        last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+      },
+      ...(txStatus === "paid" ? { paid_at: new Date().toISOString(), captured_at: new Date().toISOString() } : {}),
+      ...(txStatus === "failed" ? { failed_at: new Date().toISOString() } : {}),
+    };
+
+    if (existingTx) {
+      await supabase.from("payment_transactions").update(txPayload).eq("id", existingTx.id);
+    } else {
+      await supabase.from("payment_transactions").insert(txPayload);
+    }
 
     return new Response(JSON.stringify({
       success: true,

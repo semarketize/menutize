@@ -7,17 +7,37 @@ export type AccessState =
   | "admin_ready"
   | "authenticated_without_access";
 
-export function getAccessDestination(accessState: AccessState): string {
+interface AccessDestinationOptions {
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
+}
+
+export function getAccessDestination(
+  accessState: AccessState,
+  options: AccessDestinationOptions = {},
+): string {
+  const { isAdmin = false, isSuperAdmin = false } = options;
+
+  if (accessState === "admin_requires_password_setup") {
+    return "/reset-password?setup=1";
+  }
+
+  if (accessState === "authenticated_without_access") {
+    return "/auth?denied=1";
+  }
+
+  if (isAdmin) {
+    return "/admin";
+  }
+
+  if (isSuperAdmin || accessState === "super_admin") {
+    return "/superadmin";
+  }
+
   switch (accessState) {
-    case "super_admin":
-      return "/superadmin";
-    case "admin_requires_password_setup":
-      return "/reset-password?setup=1";
     case "admin_onboarding":
     case "admin_ready":
       return "/admin";
-    case "authenticated_without_access":
-      return "/auth?denied=1";
     case "anonymous":
     case "resolving":
     default:

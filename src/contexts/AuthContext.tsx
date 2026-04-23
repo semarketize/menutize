@@ -120,12 +120,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAdmin(nextIsAdmin);
         setIsSuperAdmin(nextIsSuperAdmin);
 
-        if (nextIsSuperAdmin) {
-          setHasRestaurant(false);
-          setAccessState("super_admin");
-          return;
-        }
-
         if (nextIsAdmin) {
           syncedInvitesRef.current.delete(currentUserId);
           const { data: restaurant, error: restaurantError } = await supabase
@@ -163,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
 
           setHasRestaurant(false);
-          setAccessState("authenticated_without_access");
+          setAccessState(nextIsSuperAdmin ? "super_admin" : "authenticated_without_access");
         }
       } catch {
         if (cancelled) return;

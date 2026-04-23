@@ -151,7 +151,7 @@ function AdminHeaderContent() {
 }
 
 export default function AdminLayout() {
-  const { user, accessState, loading, needsOnboarding } = useAuth();
+  const { user, accessState, isAdmin, isSuperAdmin, loading, needsOnboarding } = useAuth();
 
   if (loading || !isResolvedAccessState(accessState)) {
     return <LoadingScreen message="Carregando painel..." />;
@@ -159,8 +159,8 @@ export default function AdminLayout() {
 
   if (!user) return <Navigate to="/auth" replace />;
   if (accessState === "admin_requires_password_setup") return <Navigate to="/reset-password?setup=1" replace />;
-  if (accessState === "super_admin" || accessState === "authenticated_without_access" || accessState === "anonymous") {
-    return <Navigate to={getAccessDestination(accessState)} replace />;
+  if (!isAdmin) {
+    return <Navigate to={getAccessDestination(accessState, { isAdmin, isSuperAdmin })} replace />;
   }
 
   if (accessState === "admin_onboarding" || needsOnboarding) {

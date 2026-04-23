@@ -35,7 +35,29 @@ export default function SuperDashboard() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-foreground">Dashboard Global</h1>
+      <section className="rounded-lg border border-border bg-card px-5 py-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-primary">Visão central da operação</p>
+            <h1 className="text-2xl font-bold text-foreground">Dashboard Global</h1>
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              Acompanhe a rede inteira, identifique crescimento e troque para o painel do restaurante quando precisar atuar localmente.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:min-w-[320px]">
+            <div className="rounded-md border border-border bg-background px-4 py-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Hoje</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">{ordersToday} pedidos</p>
+              <p className="text-sm text-muted-foreground">{fmt(revenueToday)}</p>
+            </div>
+            <div className="rounded-md border border-border bg-background px-4 py-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Últimos 30 dias</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">{ordersMonth} pedidos</p>
+              <p className="text-sm text-muted-foreground">{fmt(revenueMonth)}</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>

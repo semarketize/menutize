@@ -1,190 +1,186 @@
+Objetivo: simplificar o módulo de WhatsApp para operar somente com Z-API, esconder o fluxo oficial da Meta por enquanto, e deixar o superadministrador responsável por preparar a instância para que o restaurante apenas leia o QR Code.
 
-Objetivo: transformar o módulo de WhatsApp em um fluxo coerente e autoexplicativo, deixando claro o que é possível automatizar com Z-API, o que exige preparação prévia, e qual arquitetura adotar para que o dono do restaurante não fique bloqueado por um botão inativo sem entender o motivo.
+1. Remover o fluxo da Meta da experiência do produto
 
-1. Corrigir a confusão entre os dois modelos hoje misturados
-- Hoje o projeto tem dois caminhos diferentes no código:
-  - `/admin/whatsapp-api` está operando com Z-API via QR Code.
-  - existe também um componente de Embedded Signup da Meta (`WhatsAppEmbeddedSignup.tsx`) e funções da Cloud API.
-- Esses dois fluxos têm pré-requisitos completamente diferentes, mas a interface atual mistura conceitos e gera expectativa errada.
-- A refatoração deve separar explicitamente:
-  - Conexão por QR Code (Z-API)
-  - Integração oficial da Meta (Embedded Signup / Cloud API)
-- O restaurante precisa ver qual modo está ativo e o que é necessário em cada um.
+- Retirar da tela `/admin/whatsapp-api` toda referência a:
+  - “Meta oficial”
+  - “Embedded Signup”
+  - comparação entre provedores
+  - estados e CTAs de conexão oficial
+- A página do restaurante passará a comunicar um único fluxo:
+  - instância preparada pelo superadministrador
+  - geração de QR
+  - leitura do QR
+  - sessão conectada
 
-2. Explicar o comportamento atual e removê-lo da UX final
-- Hoje o botão “Gerar QR” só habilita quando já existem:
-  - `provider_instance_id`
-  - `provider_client_token`
-  - `provider_token`
-- Ou seja: o QR não nasce sozinho.
-- No modelo atual com Z-API, alguém ainda precisa preparar a instância antes.
-- Isso explica a mensagem “precisa preparar as instâncias”.
-- A interface deve deixar de esconder isso atrás de um botão desabilitado e passar a mostrar um estado explícito:
-  - “Instância ainda não provisionada”
-  - “Instância provisionada, pronta para gerar QR”
-  - “Sessão conectada”
-  - “Falha de provisionamento”
+2. Refatorar `src/pages/admin/WhatsAppApi.tsx` para Z-API only
 
-3. Definir os 3 modelos possíveis e escolher o padrão do produto
-- Modelo A — Z-API manual por restaurante
-  - Super Admin cria a instância fora da plataforma.
-  - Depois cadastra `instance_id`, `client_token` e `token`.
-  - Só então o restaurante gera o QR.
-  - Vantagem: simples de manter tecnicamente.
-  - Desvantagem: exige operação manual sua a cada novo restaurante.
-- Modelo B — Z-API com provisionamento automatizado
-  - O sistema cria/prepara a instância ao criar restaurante ou ao abrir a tela pela primeira vez.
-  - Depois o dono do restaurante só vê “Gerar QR”.
-  - Vantagem: UX muito melhor.
-  - Desvantagem: depende de a Z-API oferecer endpoint estável para criar instância automaticamente com segurança.
-- Modelo C — Cloud API oficial da Meta
-  - Não usa QR de sessão da Z-API.
-  - O restaurante conecta a própria conta oficial pelo onboarding da Meta.
-  - Vantagem: solução oficial, mais escalável, melhor para automações reais.
-  - Desvantagem: onboarding mais exigente e depende de conta Business válida.
-- Recomendação estrutural:
-  - curto prazo: melhorar Z-API com provisionamento automático ou semi-automático
-  - médio prazo: promover Cloud API oficial como caminho principal
-  - manter Z-API como fallback/manual
-
-4. Implementar um fluxo Z-API coerente para o restaurante
-- Se o produto continuar usando Z-API para onboarding rápido, o fluxo ideal deve ser:
-  - restaurante abre a página
-  - sistema verifica se já existe instância provisionada
-  - se não existir, oferece “Preparar conexão”
-  - ao concluir, habilita “Gerar QR”
-  - ao gerar, mostra QR imediatamente
-- Isso elimina a sensação de erro absurdo ou bloqueio misterioso.
-- Mesmo que a preparação continue sendo necessária, ela deve virar uma ação clara do sistema, não um pré-requisito oculto.
-
-5. Investigar se a Z-API permite provisionamento automático real
-- Revisar a capacidade do provedor para:
-  - criar instância por API
-  - renovar sessão
-  - configurar webhook
-  - nomear instância por restaurante
-  - retornar credenciais de forma segura
-- Se a API suportar isso, implementar um backend de provisionamento:
-  - criar registro em `whatsapp_integrations`
-  - pedir à Z-API a nova instância
-  - salvar credenciais no backend
-  - já deixar o restaurante pronto para gerar QR
-- Se a API não suportar criação automática confiável, implementar um fluxo semi-automático:
-  - super admin prepara em um clique
-  - restaurante só faz leitura do QR
-
-6. Transformar o painel admin em um onboarding orientado por estado
-- Refatorar `src/pages/admin/WhatsAppApi.tsx` para usar estados reais do processo, por exemplo:
-  - `not_provisioned`
-  - `provisioning`
+- Remover import e uso de `WhatsAppEmbeddedSignup`.
+- Trocar os blocos atuais de “dois caminhos” por uma UI focada em um único provider.
+- Ajustar os textos para refletir a operação real:
+  - “Este canal usa Z-API”
+  - “Cada número precisa de uma instância própria”
+  - “O superadministrador prepara a instância e o restaurante apenas escaneia o QR”
+- Manter estados claros:
+  - `not_configured`
   - `ready_for_qr`
   - `pending_qr`
   - `awaiting_sync`
   - `connected`
   - `error`
-- Cada estado precisa ter:
-  - título claro
-  - explicação simples
-  - CTA correto
-- Exemplo:
-  - “Seu canal ainda não foi preparado” → botão “Preparar conexão”
-  - “Canal preparado” → botão “Gerar QR”
-  - “QR pronto” → mostrar QR
-- Isso resolve a confusão sem depender de conhecimento técnico do restaurante.
 
-7. Dar autonomia ao Super Admin sem obrigar operação linha por linha
-- Revisar `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`.
-- Hoje o super admin precisa preencher manualmente os três campos da instância.
-- Melhorias propostas:
-  - botão “Provisionar instância”
-  - botão “Reprovisionar”
-  - status por restaurante
-  - indicador de restaurantes sem canal preparado
-- Assim, se o provisionamento automático total não for possível, ainda dá para reduzir muito o trabalho manual.
+3. Simplificar `src/hooks/useWhatsAppIntegration.ts`
 
-8. Tornar a arquitetura visível dentro do produto
-- Adicionar uma seção explicativa no painel:
-  - “Como funciona esta conexão”
-  - “Esse canal usa QR Code da Z-API”
-  - “Para cada número é necessária uma instância própria”
-- Se a resposta for “sim, cada número precisa de instância própria” no modelo atual, isso deve estar claro na UI.
-- Se houver suporte a reaproveitamento ou provisionamento em lote, isso também deve aparecer.
-- O problema hoje não é só técnico; é falta de transparência do fluxo.
+- Remover toda a lógica de provider híbrido:
+  - `meta_cloud`
+  - `connectOfficial`
+  - `isMetaProvider`
+  - fallback por `phone_number_id`
+  - polling e mensagens específicas da Meta
+- Padronizar o hook para sempre tratar a integração como Z-API.
+- Manter apenas os dados necessários para:
+  - detectar se a instância está configurada
+  - gerar QR
+  - atualizar status
+  - desconectar
+  - exibir QR e número conectado
 
-9. Integrar ou aposentar o fluxo oficial da Meta de forma consciente
-- O componente `WhatsAppEmbeddedSignup.tsx` existe, mas não está conectado à página do restaurante atual.
-- É preciso decidir uma dessas direções:
-  - Direção 1: manter Z-API como produto ativo e esconder o fluxo da Meta até ficar pronto
-  - Direção 2: ativar a Meta como modo principal e deixar Z-API como alternativo
-  - Direção 3: suportar ambos com um seletor de provedor
-- Recomendação:
-  - não deixar código de dois fluxos coexistindo de forma implícita
-  - escolher um provider ativo por restaurante em `whatsapp_integrations`
-  - renderizar a UI de acordo com esse provider
+4. Ajustar o backend de configuração para retornar somente dados úteis da Z-API
 
-10. Ajustar o modelo de dados para suportar múltiplos provedores de forma limpa
-- Hoje o registro de integração está fortemente orientado ao modelo Z-API.
-- A estrutura deve evoluir para algo como:
-  - `provider = 'zapi' | 'meta_cloud'`
-  - status de provisionamento
-  - status de conexão
-  - credenciais específicas por provedor
-- Isso evita gambiarras como reutilizar `waba_id` ou `phone_number_id` em campos que nasceram para outro fluxo.
-- Também deixa mais fácil migrar restaurantes de um modo para outro.
+- Em `supabase/functions/whatsapp-config/index.ts`:
+  - remover payload público relacionado à Meta
+  - manter somente:
+    - `provider: "zapi"`
+    - `webhook_url`
+    - instruções de preparo da instância
+    - `restaurant_id`
+- Isso evita que a UI continue inferindo que existe um segundo modo ativo.
 
-11. Implementar as capacidades de backend necessárias
-- Se a escolha for automatizar Z-API:
-  - criar função backend para provisionar instância
-  - persistir credenciais com segurança
-  - registrar webhook automaticamente
-  - retornar status pronto para QR
-- Se a escolha for Cloud API oficial:
-  - conectar de fato `WhatsAppEmbeddedSignup.tsx` ao `/admin/whatsapp-api`
-  - concluir exchange code, sync de templates e estados de onboarding
-  - remover dependência de QR nesse modo
-- Em ambos os casos, a tela do restaurante não deve depender de intervenção manual invisível.
+5. Padronizar status e respostas das edge functions em Z-API only
 
-12. Resultado esperado do produto
-- Ao criar um restaurante novo, o dono não verá mais um botão travado sem contexto.
-- O sistema mostrará exatamente uma destas situações:
-  - “Seu canal ainda será preparado”
-  - “Seu canal já está pronto para gerar QR”
-  - “Seu canal oficial será conectado pela Meta”
-- Se continuar com Z-API:
-  - cada número continuará exigindo uma instância própria, mas isso poderá ser provisionado automaticamente ou pelo menos em um clique do super admin.
-- Se migrar para Cloud API oficial:
-  - o dono do restaurante não dependerá desse modelo de instância/QR da Z-API.
-- O fluxo inteiro ficará inteligível, operacional e escalável.
+- Revisar:
+  - `supabase/functions/whatsapp-connection-status/index.ts`
+  - `supabase/functions/whatsapp-disconnect/index.ts`
+- Remover branches de `meta_cloud`.
+- Garantir que as respostas tenham contrato coerente para um único provider:
+  - `connected`
+  - `connection_status`
+  - `qr_code_*`
+  - `connected_phone`
+  - `display_phone_number`
+  - `last_error`
+  - `info_message`
+
+6. Aposentar o fluxo `whatsapp-exchange-code` da experiência ativa
+
+- O código da função pode:
+  - ser mantido no repositório mas sem uso na UI, ou
+  - ser deixado explicitamente como desativado/legado
+- O importante é:
+  - nenhuma tela do restaurante
+  - nenhum hook ativo
+  - nenhum CTA visível
+  usar esse fluxo por enquanto.
+
+7. Reorganizar o painel do superadministrador para preparo técnico da instância
+
+- Em `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`:
+  - remover linguagem de múltiplos provedores
+  - remover métricas e badges da Meta
+  - focar nos campos que o superadmin precisa preencher:
+    - Instance ID
+    - Client-Token
+    - Token
+    - dados auxiliares do número, se aplicável
+- Deixar explícito que essa área é onde o canal é preparado para o restaurante.
+
+8. Ajustar os dados agregados do superadmin
+
+- Em `src/hooks/useSuperAdmin.ts`:
+  - remover contadores e flags de `meta_cloud`
+  - tratar toda integração como Z-API
+  - recalcular métricas para algo como:
+    - restaurantes configurados
+    - restaurantes pendentes de configuração
+    - restaurantes conectados
+    - restaurantes com erro
+- Isso limpa o dashboard e evita lógica herdada do modo híbrido.
+
+9. Atualizar a comunicação da UI para o fluxo operacional real
+
+- Textos do restaurante:
+  - o restaurante não configura credenciais
+  - o restaurante apenas escaneia o QR quando a instância já estiver pronta
+- Textos do superadmin:
+  - preparar instância
+  - salvar credenciais
+  - validar instância
+  - gerar QR para conferência
+- Remover qualquer menção a:
+  - Meta oficial
+  - conta Business da Meta
+  - Embedded Signup
+  - “escolher provedor”
+
+10. Revisar persistência da tabela `whatsapp_integrations`
+
+- Sem exigir mudança estrutural imediata no banco, o código deve passar a considerar que:
+  - o provider operacional do produto é Z-API
+  - os campos relevantes são os da instância Z-API
+- Se existir conteúdo legado da Meta na tabela, o frontend não deve mais exibi-lo nem derivar estado a partir dele.
+
+11. Componentes e arquivos principais a ajustar
+
+- `src/pages/admin/WhatsAppApi.tsx`
+- `src/hooks/useWhatsAppIntegration.ts`
+- `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
+- `src/hooks/useSuperAdmin.ts`
+- `supabase/functions/whatsapp-config/index.ts`
+- `supabase/functions/whatsapp-connection-status/index.ts`
+- `supabase/functions/whatsapp-disconnect/index.ts`
+- opcionalmente marcar como legado:
+  - `src/components/admin/WhatsAppEmbeddedSignup.tsx`
+  - `src/components/admin/whatsappEmbeddedSignup.types.ts`
+  - `supabase/functions/whatsapp-exchange-code/index.ts`
+
+12. Validação após a implementação
+
+- Restaurante comum:
+  - entra em `/admin/whatsapp-api`
+  - não vê nenhum bloco da Meta
+  - vê apenas o fluxo Z-API
+  - se a instância não estiver pronta, recebe instrução clara
+  - se estiver pronta, consegue ler o QR code que é gerado
+- Superadministrador:
+  - vê os campos técnicos para preparar a instância
+  - salva credenciais
+  - atualiza status
+  - gera QR / valida sessão
+- Fluxos críticos:
+  - restaurante novo sem instância
+  - restaurante com instância pronta
+  - restaurante com QR pendente
+  - restaurante conectado
+  - desconexão e reconexão
 
 Detalhes técnicos
-- Arquivos principais a revisar:
-  - `src/pages/admin/WhatsAppApi.tsx`
-  - `src/hooks/useWhatsAppIntegration.ts`
-  - `src/pages/superadmin/SuperWhatsAppAnalysis.tsx`
-  - `supabase/functions/whatsapp-direct-connect/index.ts`
-  - `supabase/functions/whatsapp-connection-status/index.ts`
-  - `supabase/functions/whatsapp-config/index.ts`
-  - `supabase/functions/whatsapp-exchange-code/index.ts`
-  - `src/components/admin/WhatsAppEmbeddedSignup.tsx`
-- Estado atual identificado no código:
-  - a página do restaurante usa Z-API e só habilita QR se já houver credenciais gravadas
-  - o fluxo oficial da Meta existe no projeto, mas não é o fluxo ativo dessa tela
-  - o painel do super admin já funciona como ponto manual de cadastro das credenciais Z-API
-- Decisão técnica crítica:
-  - escolher se o produto quer operar “Z-API provisionada” ou “Cloud API oficial” como caminho principal, porque a UX depende disso
 
-Arquitetura recomendada
+- Hoje a mistura de `providerMode`, `meta_cloud`, `connectOfficial` e `WhatsAppEmbeddedSignup` está espalhada entre página admin, hook e funções backend.
+- A refatoração ideal é de simplificação, não de adaptação parcial: remover o modo híbrido do caminho ativo.
+- O banco pode continuar aceitando dados legados por compatibilidade, mas a aplicação deve parar de renderizar e inferir comportamento com base nisso.
+- O resultado final precisa ser um fluxo único e legível:
+
 ```text
-Opção recomendada agora
-Restaurante novo
-  -> sistema provisiona canal automaticamente (ou super admin em 1 clique)
-  -> painel do restaurante mostra "Gerar QR"
-  -> leitura do QR
-  -> conectado
-
-Evolução recomendada
-Restaurante novo
-  -> escolher provedor
-     -> Z-API: provisiona instância + QR
-     -> Meta oficial: Embedded Signup
+Superadmin prepara instância Z-API
+  -> restaurante abre tela
+  -> gera QR
+  -> escaneia QR
+  -> canal conectado
 ```
+
+Resultado esperado
+
+- O produto passa a operar somente com Z-API.
+- O restaurante vê um fluxo simples e coerente.
+- O superadministrador vê os campos técnicos necessários para deixar a instância pronta.
+- Some toda a confusão visual e lógica da integração oficial da Meta, pelo menos por enquanto.

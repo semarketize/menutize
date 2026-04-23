@@ -148,6 +148,14 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
         platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
       />
+      {activation && activation.status !== "linked" && (
+        <ActivationPendingCard
+          status={activation.status}
+          rejectionReason={activation.rejection_reason}
+          notesAdmin={activation.notes_admin}
+          createdAt={activation.created_at}
+        />
+      )}
       <Card>
         <CardHeader>
           <div className="flex items-start justify-between gap-3">

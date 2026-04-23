@@ -386,7 +386,7 @@ export default function SuperWhatsAppAnalysis() {
             <Settings2 className="h-5 w-5 text-primary" />
             <CardTitle>Operação técnica</CardTitle>
           </div>
-          <CardDescription>Selecione um restaurante e administre toda a integração por aqui.</CardDescription>
+          <CardDescription>Selecione um restaurante e prepare toda a integração Z-API por aqui.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr),minmax(320px,0.8fr)]">

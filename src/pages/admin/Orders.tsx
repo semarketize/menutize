@@ -804,6 +804,28 @@ export default function Orders() {
                   );
                 })()}
 
+                {(() => {
+                  const refund = getRefundStatus(selected);
+                  if (!refund) return null;
+                  return (
+                    <div className={`rounded-lg border p-3 flex items-start gap-2 ${refund.className}`}>
+                      <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-xs font-semibold">Status do reembolso</p>
+                          <Badge variant={refund.tone} className="text-[10px] h-5">{refund.label}</Badge>
+                        </div>
+                        <p className="text-[11px] leading-snug opacity-90">{refund.description}</p>
+                        {refund.occurredAt && (
+                          <p className="text-[10px] opacity-75">
+                            Atualizado em {format(new Date(refund.occurredAt), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Status</span><Badge variant={statusVariant[selected.status]}>{statusLabels[selected.status]}</Badge></div>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Tipo</span><span>{orderTypeLabels[selected.order_type]}</span></div>
                 {selected.customer_name && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Cliente</span><span>{selected.customer_name}</span></div>}

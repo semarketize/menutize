@@ -49,15 +49,25 @@ async function upsertIntegrationState(
 ) {
   const payload = {
     restaurant_id: body.restaurant_id,
+    provider: "meta_cloud",
     waba_id: body.waba_id,
     phone_number_id: body.phone_number_id,
     access_token: accessToken,
     display_phone_number: metadata?.display_phone_number ?? null,
+    connected_phone: metadata?.display_phone_number ?? null,
     business_name: metadata?.verified_name ?? rest.name,
     status,
+    connection_status: status,
     last_error: lastError,
     connected_at: new Date().toISOString(),
+    last_status_at: new Date().toISOString(),
     last_synced_at: status === "connected" ? new Date().toISOString() : null,
+    qr_code_base64: null,
+    qr_code_url: null,
+    qr_expires_at: null,
+    provider_instance_id: null,
+    provider_client_token: null,
+    provider_token: null,
   };
 
   const { error } = await admin
@@ -122,7 +132,6 @@ Deno.serve(async (req) => {
     const tokenJson = await tokenRes.json();
 
     if (!tokenRes.ok || !tokenJson.access_token) {
-      console.error("Token exchange failed", tokenJson);
       return jsonResponse(400, {
         error: "token_exchange_failed",
         message: "A Meta autorizou o login, mas o código de conexão não pôde ser trocado pelo token final.",
@@ -170,15 +179,8 @@ Deno.serve(async (req) => {
       );
 
       if (upsertError) {
-        console.error("Pending state upsert error", upsertError);
         return jsonResponse(500, { error: "db_error", message: upsertError.message });
       }
-
-      console.warn("Phone number not ready", {
-        isCoexistenceFlow,
-        phoneJson,
-        wabaPhonesJson,
-      });
 
       return jsonResponse(409, {
         error: "phone_number_not_ready",
@@ -202,7 +204,6 @@ Deno.serve(async (req) => {
     );
 
     if (upsertErr) {
-      console.error("Upsert error", upsertErr);
       return jsonResponse(500, { error: "db_error", message: upsertErr.message });
     }
 
@@ -213,6 +214,7 @@ Deno.serve(async (req) => {
 
     return jsonResponse(200, {
       success: true,
+      provider: "meta_cloud",
       display_phone_number: resolvedPhone?.display_phone_number,
       business_name: resolvedPhone?.verified_name,
       phone_status: resolvedPhone?.status ?? null,

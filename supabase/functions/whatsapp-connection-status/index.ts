@@ -5,7 +5,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const BASE64_PATTERN = /^[A-Za-z0-9+/=\r\n\s_-]+$/;
+const BASE64_PATTERN = /^[A-Za-z0-9+/=
+\s_-]+$/;
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -110,6 +111,7 @@ function normalizeQrPayload(input: unknown) {
 async function fetchZApiStatus(integration: any) {
   if (!integration?.provider_instance_id || !integration?.provider_token || !integration?.provider_client_token) {
     return {
+      provider: "zapi",
       connected: false,
       connection_status: "not_configured",
       smartphone_connected: false,
@@ -118,6 +120,7 @@ async function fetchZApiStatus(integration: any) {
       qr_code_data_url: null,
       qr_code_url: null,
       last_error: null,
+      info_message: "A instância Z-API ainda não foi provisionada para este restaurante.",
       updated_fields: null,
     };
   }
@@ -141,13 +144,8 @@ async function fetchZApiStatus(integration: any) {
 
   if (!statusResponse.ok) {
     const message = statusMessage || "Não foi possível consultar o status da instância.";
-    console.error("[whatsapp-connection-status] status_error", {
-      restaurantId: integration.restaurant_id,
-      provider_instance_id: integration.provider_instance_id,
-      message,
-    });
-
     return {
+      provider: "zapi",
       connected: false,
       connection_status: "error",
       smartphone_connected: false,
@@ -183,13 +181,8 @@ async function fetchZApiStatus(integration: any) {
     if (!qrResponse.ok) {
       const qrJson = await qrResponse.json().catch(() => ({}));
       resolvedLastError = qrJson?.error || qrJson?.message || "Não foi possível gerar o QR Code da instância.";
-      console.error("[whatsapp-connection-status] qr_generation_failed", {
-        restaurantId: integration.restaurant_id,
-        provider_instance_id: integration.provider_instance_id,
-        message: resolvedLastError,
-      });
-
       return {
+        provider: "zapi",
         connected: false,
         connection_status: "error",
         smartphone_connected: false,
@@ -211,17 +204,11 @@ async function fetchZApiStatus(integration: any) {
 
     const rawQrPayload = await qrResponse.text();
     const normalizedQr = normalizeQrPayload(rawQrPayload);
-    console.info("[whatsapp-connection-status] qr_payload_received", {
-      restaurantId: integration.restaurant_id,
-      provider_instance_id: integration.provider_instance_id,
-      parsed: !!normalizedQr,
-      raw_preview: rawQrPayload.slice(0, 120),
-      qr_length: normalizedQr?.qr_code_base64_raw.length ?? 0,
-    });
 
     if (!normalizedQr) {
       resolvedLastError = "O provedor retornou um QR inválido para esta instância.";
       return {
+        provider: "zapi",
         connected: false,
         connection_status: "error",
         smartphone_connected: false,
@@ -257,6 +244,7 @@ async function fetchZApiStatus(integration: any) {
     : null;
 
   const updatedFields = {
+    provider: "zapi",
     connection_status: connectionStatus,
     status: connected ? "connected" : "pending",
     qr_code_base64: qrCodeBase64,
@@ -271,6 +259,7 @@ async function fetchZApiStatus(integration: any) {
   };
 
   return {
+    provider: "zapi",
     connected,
     connection_status: connectionStatus,
     smartphone_connected: smartphoneConnected,
@@ -286,6 +275,39 @@ async function fetchZApiStatus(integration: any) {
     connected_phone: resolvedConnectedPhone,
     display_phone_number: resolvedConnectedPhone,
     updated_fields: updatedFields,
+  };
+}
+
+function buildMetaStatus(integration: any) {
+  const connectionStatus = integration?.connection_status || integration?.status || "not_configured";
+  const connected = connectionStatus === "connected";
+  const infoMessage = connected
+    ? "Canal oficial conectado pela Meta. Esse fluxo não depende de QR da Z-API."
+    : connectionStatus === "pending_number_selection"
+      ? "A conta foi autenticada, mas a Meta ainda precisa concluir a seleção ou verificação do número."
+      : "O fluxo oficial da Meta está disponível para este restaurante.";
+
+  return {
+    provider: "meta_cloud",
+    connected,
+    connection_status: connectionStatus,
+    smartphone_connected: false,
+    qr_code_base64: null,
+    qr_code_base64_raw: null,
+    qr_code_data_url: null,
+    qr_code_url: null,
+    last_error: integration?.last_error || null,
+    info_message: infoMessage,
+    webhook_configured: !!integration?.webhook_url,
+    device: null,
+    phone_source: connected ? "meta_cloud" : null,
+    connected_phone: integration?.connected_phone || integration?.display_phone_number || null,
+    display_phone_number: integration?.display_phone_number || integration?.connected_phone || null,
+    updated_fields: {
+      provider: "meta_cloud",
+      last_status_at: nowIso(),
+      last_synced_at: connected ? nowIso() : integration?.last_synced_at,
+    },
   };
 }
 
@@ -319,8 +341,9 @@ Deno.serve(async (req) => {
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
 
-    if (!integration || !integration.provider_instance_id || !integration.provider_client_token || !integration.provider_token) {
+    if (!integration) {
       return jsonResponse({
+        provider: "zapi",
         connected: false,
         connection_status: "not_configured",
         smartphone_connected: false,
@@ -329,11 +352,24 @@ Deno.serve(async (req) => {
         qr_code_data_url: null,
         can_send_messages: false,
         can_use_automation: false,
-        integration: integration ?? null,
+        info_message: "Nenhum canal foi preparado ainda para este restaurante.",
+        integration: null,
       });
     }
 
-    const statusPayload = await fetchZApiStatus(integration);
+    const provider = integration.provider === "meta_cloud"
+      ? "meta_cloud"
+      : integration.provider === "zapi"
+        ? "zapi"
+        : integration.provider_instance_id
+          ? "zapi"
+          : integration.phone_number_id
+            ? "meta_cloud"
+            : "zapi";
+
+    const statusPayload = provider === "meta_cloud"
+      ? buildMetaStatus(integration)
+      : await fetchZApiStatus({ ...integration, provider: "zapi" });
 
     if (statusPayload.updated_fields) {
       await admin
@@ -345,9 +381,11 @@ Deno.serve(async (req) => {
     const mergedIntegration = {
       ...integration,
       ...(statusPayload.updated_fields || {}),
+      provider,
     };
 
     return jsonResponse({
+      provider,
       connected: statusPayload.connected,
       connection_status: statusPayload.connection_status,
       smartphone_connected: statusPayload.smartphone_connected,
@@ -360,6 +398,8 @@ Deno.serve(async (req) => {
       webhook_configured: statusPayload.webhook_configured,
       device: statusPayload.device,
       phone_source: statusPayload.phone_source,
+      connected_phone: statusPayload.connected_phone,
+      display_phone_number: statusPayload.display_phone_number,
       can_send_messages: statusPayload.connected,
       can_use_automation: statusPayload.connected,
       integration: mergedIntegration,

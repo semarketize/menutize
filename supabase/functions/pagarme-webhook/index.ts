@@ -401,6 +401,67 @@ async function processWebhook(rawBody: string, req: Request) {
     });
   }
 
+  // Sync payment_transactions row (refunds, chargebacks, status timestamps).
+  try {
+    const { data: existingTx } = await supabase
+      .from("payment_transactions")
+      .select("*")
+      .eq("order_id", order.id)
+      .eq("provider", "pagarme")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const txUpdate: Record<string, unknown> = {
+      external_charge_id: ids.externalPaymentId ?? existingTx?.external_charge_id ?? null,
+      external_checkout_id: ids.checkoutId ?? existingTx?.external_checkout_id ?? null,
+      external_pix_id: ids.pixId ?? existingTx?.external_pix_id ?? null,
+      transaction_metadata: {
+        ...((existingTx?.transaction_metadata as Record<string, unknown> | null) ?? {}),
+        last_webhook_event: event,
+        last_webhook_at: new Date().toISOString(),
+        provider_status: status,
+      },
+    };
+
+    if (mapped.transaction_status) {
+      txUpdate.transaction_status = mapped.transaction_status;
+    }
+
+    if (
+      mapped.transaction_timestampField &&
+      !existingTx?.[mapped.transaction_timestampField as keyof typeof existingTx]
+    ) {
+      txUpdate[mapped.transaction_timestampField] = new Date().toISOString();
+    }
+
+    if (existingTx) {
+      const { error: txErr } = await supabase
+        .from("payment_transactions")
+        .update(txUpdate)
+        .eq("id", existingTx.id);
+      if (txErr) console.error("[pagarme-webhook] failed to update payment_transactions", txErr);
+    } else if (mapped.transaction_status) {
+      // Insert minimal row if cobrança chegou direto via webhook sem registro prévio.
+      const { error: txErr } = await supabase.from("payment_transactions").insert({
+        order_id: order.id,
+        restaurant_id: order.restaurant_id,
+        provider: "pagarme",
+        amount_gross: Number(order.total_amount) || 0,
+        amount_net: Number(order.total_amount) || 0,
+        platform_fee_amount: 0,
+        gateway_fee_amount: 0,
+        payment_method: order.payment_method ?? null,
+        transaction_status: mapped.transaction_status,
+        split_snapshot: (order.payment_split_snapshot as Record<string, unknown> | null) ?? {},
+        ...txUpdate,
+      });
+      if (txErr) console.error("[pagarme-webhook] failed to insert payment_transactions", txErr);
+    }
+  } catch (txCatch) {
+    console.error("[pagarme-webhook] payment_transactions sync error", txCatch);
+  }
+
   if (logId) {
     await supabase.from("payment_webhooks_log").update({
       processed: true,

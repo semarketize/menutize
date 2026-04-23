@@ -3,6 +3,8 @@ import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { AccessState } from "@/lib/access-state";
 
+type AuthSyncMode = "blocking" | "background";
+
 interface AuthContextType {
   session: Session | null;
   user: User | null;
@@ -33,9 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [authInitialized, setAuthInitialized] = useState(false);
   const [accessVersion, setAccessVersion] = useState(0);
+  const [isAccessRefreshing, setIsAccessRefreshing] = useState(false);
   const roleUserIdRef = useRef<string | null>(null);
   const resolvedUserIdRef = useRef<string | null>(null);
   const syncedInvitesRef = useRef<Set<string>>(new Set());
+  const syncModeRef = useRef<AuthSyncMode>("blocking");
 
   const handleSession = useCallback((newSession: Session | null) => {
     setSession(newSession);
@@ -53,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!isMounted) return;
+      syncModeRef.current = authInitialized ? "background" : "blocking";
       handleSession(nextSession);
     });
 
@@ -84,8 +89,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (resolvedUserIdRef.current !== currentUserId) {
       resolvedUserIdRef.current = currentUserId;
       roleUserIdRef.current = null;
-      setAccessState("resolving");
-      setLoading(true);
+      const isUserSwitch = resolvedUserIdRef.current !== null && resolvedUserIdRef.current !== currentUserId;
+      if (syncModeRef.current === "blocking" || isUserSwitch) {
+        setAccessState("resolving");
+        setLoading(true);
+      } else {
+        setIsAccessRefreshing(true);
+      }
       setIsAdmin(false);
       setIsSuperAdmin(false);
       setHasRestaurant(false);
@@ -100,8 +110,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     const syncRoles = async () => {
-      if (roleUserIdRef.current !== currentUserId) {
+      const shouldBlock = syncModeRef.current === "blocking" || roleUserIdRef.current !== currentUserId;
+      if (shouldBlock) {
         setLoading(true);
+      } else {
+        setIsAccessRefreshing(true);
       }
 
       try {
@@ -171,6 +184,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         roleUserIdRef.current = currentUserId;
         setLoading(false);
+        setIsAccessRefreshing(false);
+        syncModeRef.current = "background";
       }
     };
 
@@ -182,6 +197,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [accessVersion, authInitialized, refreshAccessState, user, user?.id, user?.user_metadata?.requires_password_setup]);
 
   const signIn = async (email: string, password: string) => {
+    syncModeRef.current = "blocking";
     setAccessState("resolving");
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -198,13 +214,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    syncModeRef.current = "blocking";
     setAccessState("resolving");
     setLoading(true);
     await supabase.auth.signOut();
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, accessState, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading, refreshAccessState, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, user, accessState, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading: loading && !isAccessRefreshing, refreshAccessState, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

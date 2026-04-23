@@ -162,11 +162,9 @@ export default function Checkout() {
       ? "QR e copia e cola com confirmação automática"
       : (method === "credit_card" || method === "debit_card") && onlineCardEnabled
         ? "Checkout seguro white-label via Pagar.me"
-        : method === "cash"
-          ? "Pagamento na entrega ou retirada"
-          : method === "other"
-            ? "Combina direto com o restaurante"
-            : "Pagamento offline no recebimento",
+        : method === "other"
+          ? "Combina direto com o restaurante"
+          : "",
   }));
 
   const minimumOrder = restaurant?.minimum_order_value || 0;

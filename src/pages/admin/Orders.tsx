@@ -29,6 +29,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
+import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
 
 type Order = Tables<"orders">;
 

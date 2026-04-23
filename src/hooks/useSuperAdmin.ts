@@ -460,7 +460,7 @@ export function useSuperWhatsAppOperations() {
             restaurant_active: !!restaurant.is_active,
             restaurant_created_at: restaurant.created_at,
             integration,
-            provider: "zapi",
+            provider: "zapi" as const,
             configured,
             isProvisioned: configured,
             isPending: status === "pending",

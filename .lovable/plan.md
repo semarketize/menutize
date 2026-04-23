@@ -1,114 +1,47 @@
 
 
-# Finalizar pagamento online Pagar.me + onboarding wizard
+## Escolher quais métodos online aceitar (PIX e/ou cartão)
 
-Hoje a infraestrutura técnica do Pagar.me já está pronta (PIX, cartão, webhook, polling, expiração, validação de CPF), mas a tela do administrador é apenas um painel de leitura que faz upsert sem coletar nenhuma informação real. Faltam: o **wizard de onboarding** para o lojista preencher dados, o **cadastro do recipient + split** na Pagar.me, a **mostra explícita das taxas**, **testes ponta-a-ponta** em sandbox e a substituição do card "Em breve" da aba Pagamento.
+Sim, dá para fazer com a tecnologia que já temos. As colunas `pix_enabled` e `card_enabled` já existem em `restaurant_payment_settings` e o checkout já lê cada uma delas separadamente — falta apenas dar o **controle visual** ao restaurante depois que o onboarding é aprovado.
 
-## O que será construído
+### O que muda na experiência do restaurante
 
-### 1. Wizard de onboarding "Receber online" (4 passos)
-Acionado quando o lojista clica em **"Ativar pagamento online"** na aba Pagamento (substitui o card "Em breve"). Componente novo `PaymentOnboardingWizard.tsx` em `src/components/admin/payments/`.
+Hoje, na seção **"Receber online"** (em Configurações → Pagamentos), depois que o cadastro é aprovado, aparecem dois cards informativos: "PIX online" e "Cartão online", mas **somente como texto** ("Liberado" ou "Desativado"). O restaurante não consegue mexer.
 
-- **Passo 1 — Dados da empresa**: tipo (PF/PJ), CNPJ ou CPF (com máscara), razão social/nome, telefone, email, faturamento mensal estimado, endereço completo (CEP autocomplete via ViaCEP, já existe no projeto).
-- **Passo 2 — Documentos KYC**: upload de RG/CNH (PF) ou contrato social (PJ), comprovante de endereço, selfie com documento. Usa o bucket `restaurant-assets` e a compressão de imagem padrão do projeto. Salva em `restaurant_payment_documents`.
-- **Passo 3 — Conta para repasse**: banco (lista BR), agência, conta, dígito, tipo (corrente/poupança), CPF/CNPJ titular (deve bater com Passo 1). Mascarado no painel após salvar.
-- **Passo 4 — Revisão & taxas**: resumo dos dados + tabela explícita de taxas:
-  - Taxa Pagar.me PIX: **0,99%**
-  - Taxa Pagar.me cartão à vista: **3,79% + R$ 0,39**
-  - Taxa Pagar.me cartão parcelado: conforme tabela
-  - Taxa da plataforma Marketize: percentual + fixo configurados (mostra valor de exemplo em R$ 100)
-  - Liquidação D+1 cartão / D+0 PIX
-  - Checkbox "Li e concordo com taxas e termos"
+Vamos transformar esses dois cards em **controles ativos**:
 
-Estados visuais cobertos: `not_started`, `draft`, `pending_submission`, `in_review`, `pending_documents`, `approved`, `rejected`. Cada estado mostra banner próprio (cor + ação).
+```text
+┌─────────────────────────────────────────────────────────┐
+│ Métodos online aceitos                                   │
+├─────────────────────────────────────────────────────────┤
+│ [QR] PIX online                              [ ●——— ON ]│
+│      Confirmação automática • Taxa 0,99%                 │
+│                                                          │
+│ [CC] Cartão online                           [ ———● OFF]│
+│      Crédito e débito • Taxa 3,99% + R$ 0,40             │
+│      └─ Parcelamento até [6 ▾] vezes  (oculto se OFF)    │
+└─────────────────────────────────────────────────────────┘
+```
 
-### 2. Edge function `pagarme-create-recipient` (nova)
-Recebe os dados do wizard e cria o recipient na Pagar.me via `POST /core/v5/recipients` com:
-- `register_information` (PF/PJ, doc, endereço, faturamento)
-- `default_bank_account` (banco/agência/conta)
-- `transfer_settings` (D+1 padrão)
+Cada toggle salva direto no banco (mesmo padrão do `toggleOnline` que já existe). Se o restaurante desativa cartão, o cliente continua vendo PIX online no checkout, mas cartão volta a ser tratado como pagamento offline (na entrega) — **a lógica do checkout já funciona assim hoje**, então não precisa de mudança no fluxo do cliente.
 
-Salva `external_recipient_id`, `external_account_id`, `bank_account_masked`, `legal_name` em `restaurant_payment_recipients`. Atualiza `restaurant_payment_settings.onboarding_status` para `in_review` e `last_submitted_at`.
+### Regras de proteção
 
-### 3. Edge function `pagarme-upload-document` (nova)
-Faz proxy do upload de documentos KYC para `POST /core/v5/recipients/{id}/kyc_links` ou endpoint equivalente da Pagar.me, salvando `provider_document_id` em `restaurant_payment_documents`.
+1. **Pelo menos um precisa ficar ativo** quando "Pagamento online" estiver ligado. Se o restaurante tentar desativar os dois, mostramos um aviso e impedimos. Alternativamente, desligar os dois desativa automaticamente o switch geral "Ativar pagamento online".
+2. **Toggles ficam desabilitados** se o status do onboarding não for `approved` (mesma regra do switch geral hoje).
+3. **Parcelamento** (campo `card_installments_max`, 1 a 12) só aparece quando cartão está ativo. Se o usuário escolher 1x, automaticamente desligamos `card_installments_enabled`.
 
-### 4. Aplicar split nas cobranças (atualização das funções existentes)
-Atualizar `pagarme-create-pix-payment` e `pagarme-create-card-token-payment` para:
-- Buscar `restaurant_payment_recipients` + `restaurant_payment_settings` do restaurante do pedido.
-- Se `payment_online_enabled = true` e `recipient_status = approved`, montar `split` no payload Pagar.me:
-  - Recipient do lojista recebe valor total **menos** taxa da plataforma (% + fixo)
-  - Recipient master Marketize recebe a taxa da plataforma
-- Gravar snapshot do split em `orders.payment_split_snapshot` e em `payment_transactions` (registro completo da transação para auditoria).
-- Se não aprovado, bloquear cobrança online no checkout (já está implementado via `isPagarmePaymentApproved`).
+### Detalhes técnicos
 
-### 5. Webhook estendido para recipient
-Atualizar `pagarme-webhook` para processar eventos do recipient (`recipient.created`, `recipient.updated`, `recipient.kyc_status_changed`) e refletir em `restaurant_payment_recipients.recipient_status` + `restaurant_payment_settings.onboarding_status` (`approved` / `rejected` / `pending_documents` com `status_reason`).
+- **Arquivo principal:** `src/components/admin/PaymentSettingsPanel.tsx` — substituir os dois `<div>` informativos (linhas 170–181) por blocos com `<Switch>` que disparam `saveMutation.mutate({ pix_enabled: ... })` e `{ card_enabled: ... }`.
+- **Mover o controle de parcelamento** que hoje vive no card "Configuração rápida" (linhas 304–320) para junto do toggle de cartão, com `Select` de 1x a 12x em vez de `Input`.
+- **Sem migration necessária** — colunas, view pública e RLS já existem. A view `restaurant_payment_public` já expõe `pix_enabled` e `card_enabled` para o checkout consumir.
+- **Sem mudança no checkout** — `src/pages/Checkout.tsx` já filtra `onlinePixEnabled` e `onlineCardEnabled` separadamente (linhas 166–186).
+- **Mostrar a taxa de cada método** ao lado do toggle, lendo de `useFeesConfig` (mesma fonte da `FeesTable`), para o restaurante decidir com clareza ("aceito PIX a 0,99% mas não quero cartão a 3,99%").
+- **Toast de confirmação** reaproveita o `onSuccess` da `saveMutation` existente.
 
-### 6. Substituir aba Pagamento em `Restaurant.tsx`
-- Remover o card "Em breve" das linhas 400-418.
-- Substituir pelo `PaymentSettingsPanel` aprimorado com botão **"Ativar pagamento online"** que abre o wizard.
-- Card "Tabela de taxas vigentes" sempre visível (mesmo antes de ativar).
-- Quando `onboarding_status = approved`: mostra status, conta mascarada, switches por meio (PIX/cartão/parcelas máx), taxa aplicada.
-- Toggle "Aceitar pagamento online no checkout" liga/desliga `payment_online_enabled` (já implementado, mantém).
+### Fora de escopo
 
-### 7. Testes ponta-a-ponta (sandbox Pagar.me)
-Após implementação, executo via `curl_edge_functions`:
-- **PIX**: criar pedido teste → invocar `pagarme-create-pix-payment` → conferir QR retornado → simular pagamento via webhook de teste → verificar `payment_status=paid` na ordem.
-- **Cartão aprovado**: tokenizar cartão de teste Pagar.me (`4000 0000 0000 0010`) → invocar `pagarme-create-card-token-payment` → conferir aprovação.
-- **Cartão recusado**: usar `4000 0000 0000 0002` → conferir mensagem traduzida e `payment_status=failed`.
-- **Webhook**: enviar payload simulado com assinatura HMAC válida → conferir update do pedido.
-- **Logs**: revisar `edge_function_logs` e `payment_webhooks_log`.
-
-## Arquivos afetados
-
-**Criados:**
-- `src/components/admin/payments/PaymentOnboardingWizard.tsx`
-- `src/components/admin/payments/Step1CompanyData.tsx`
-- `src/components/admin/payments/Step2Documents.tsx`
-- `src/components/admin/payments/Step3BankAccount.tsx`
-- `src/components/admin/payments/Step4ReviewFees.tsx`
-- `src/components/admin/payments/FeesTable.tsx`
-- `supabase/functions/pagarme-create-recipient/index.ts`
-- `supabase/functions/pagarme-upload-document/index.ts`
-- `.lovable/memory/funcionalidades/pagamentos-pagarme.md`
-
-**Modificados:**
-- `src/pages/admin/Restaurant.tsx` (aba Pagamento)
-- `src/components/admin/PaymentSettingsPanel.tsx` (integra wizard + tabela de taxas)
-- `supabase/functions/pagarme-create-pix-payment/index.ts` (split)
-- `supabase/functions/pagarme-create-card-token-payment/index.ts` (split + parcelas conforme `card_installments_max`)
-- `supabase/functions/pagarme-webhook/index.ts` (eventos de recipient)
-- `supabase/config.toml` (registrar `verify_jwt = false` nas duas novas funções públicas? Não — `pagarme-create-recipient` exige JWT do admin)
-
-## Detalhes técnicos
-
-- **Recipient master Marketize**: `PAGARME_MASTER_RECIPIENT_ID` (novo secret) — necessário porque o split precisa de um destino fixo para a taxa da plataforma. **Você precisa criar esse recipient uma única vez no painel da Pagar.me** (passo a passo abaixo) e me passar o ID via `add_secret`.
-- **Split**: usa `split[]` no objeto `payments[].credit_card` / `payments[].pix` da Pagar.me v5, com `recipient_id` + `amount` + `type=flat` para o fee fixo da plataforma e `type=percentage` para o lojista (ou inverso — a função calcula em `amount` exato a cada pedido).
-- **Validação CPF/CNPJ** server-side em `pagarme-create-recipient` (já temos `isValidCPF`; adiciono `isValidCNPJ`).
-- **Storage de documentos**: arquivos vão para `restaurant-assets/{restaurant_id}/payment-docs/{uuid}.{ext}`, RLS já cobre via `can_manage_restaurant_asset`.
-- **RLS**: tabelas `restaurant_payment_settings`, `restaurant_payment_recipients`, `restaurant_payment_documents` já têm policies adequadas (admins do próprio restaurante + super_admin).
-
-## Passo a passo manual seu na Pagar.me (uma vez só)
-
-Após eu implementar, você precisa fazer isto **uma única vez**:
-
-1. **Acessar painel Pagar.me** → https://dash.pagar.me → entrar com sua conta master Marketize.
-2. **Criar recipient master** (destinatário das taxas da plataforma):
-   - Menu **Recebedores → Novo recebedor**
-   - Tipo: **PJ Marketize** com seus dados bancários
-   - Após criar, copiar o **Recipient ID** (formato `rp_xxxxxxxxxx`)
-3. **Me enviar esse ID** → vou pedir via `add_secret` o secret `PAGARME_MASTER_RECIPIENT_ID`.
-4. **Ativar webhooks no painel Pagar.me**:
-   - Menu **Configurações → Webhooks → Adicionar endpoint**
-   - URL: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/pagarme-webhook`
-   - Eventos: marcar **todos** de `order.*`, `charge.*`, `recipient.*`, `transaction.*`
-   - Copiar o **Signing Secret** gerado e confirmar que bate com o já salvo `PAGARME_WEBHOOK_SECRET` (se for diferente, atualizo).
-5. **Confirmar ambiente**: verificar se a `PAGARME_SECRET_KEY` salva é a de **produção** ou **sandbox** (eu peço confirmação antes de testar com cartão real).
-6. **Testar com cartões da Pagar.me sandbox** (eu mesmo executo):
-   - Aprovado: `4000 0000 0000 0010`
-   - Recusado: `4000 0000 0000 0002`
-   - PIX: gerar QR e simular via painel sandbox.
-
-Após esses 6 passos manuais + meus testes automáticos, o fluxo fica 100% operacional para você ativar em qualquer restaurante via wizard.
+- Diferenciar crédito de débito (hoje os dois compartilham `card_enabled`). Posso adicionar depois se você quiser.
+- Mudar taxas — continuam definidas pela plataforma.
 

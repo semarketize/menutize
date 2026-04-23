@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CheckSquare,
   ChevronRight,
+  Copy,
   Eye,
   EyeOff,
   Loader2,
@@ -48,6 +49,7 @@ const defaultForm = {
 
 type SecretFieldKey = "instance_id" | "client_token" | "token";
 type StatusFilter = "all" | SuperWhatsAppOperationStatus;
+type WebhookMode = "shared" | "per_instance";
 
 function normalizeDigits(value: string) {
   return value.replace(/\D/g, "");
@@ -62,6 +64,11 @@ function formatDateTime(value?: string | null) {
 
 function looksLikeUrl(value: string) {
   return /^https?:\/\//i.test(value.trim());
+}
+
+function normalizeUrl(value?: string | null) {
+  if (!value) return null;
+  return value.trim().replace(/\/+$/, "");
 }
 
 function isInvalidCredentialValue(value: string) {
@@ -184,6 +191,37 @@ function getHealthLabel(status: SuperWhatsAppOperationStatus) {
   if (status === "error") return "Ação imediata";
   if (status === "pending") return "Aguardando provisionamento";
   return "Em ativação";
+}
+
+function getWebhookModeLabel(mode: WebhookMode) {
+  return mode === "per_instance" ? "Webhook por instância" : "Webhook único da plataforma";
+}
+
+function getWebhookStatus(savedWebhook?: string | null, recommendedWebhook?: string | null) {
+  const normalizedSaved = normalizeUrl(savedWebhook);
+  const normalizedRecommended = normalizeUrl(recommendedWebhook);
+
+  if (!normalizedSaved) {
+    return {
+      label: "Webhook não salvo",
+      tone: "warning" as const,
+      description: "A unidade ainda não tem um webhook salvo no cadastro da instância.",
+    };
+  }
+
+  if (normalizedRecommended && normalizedSaved === normalizedRecommended) {
+    return {
+      label: "Usando webhook padrão",
+      tone: "success" as const,
+      description: "A unidade já está alinhada com o endpoint recomendado pela plataforma.",
+    };
+  }
+
+  return {
+    label: "Precisa revisar",
+    tone: "warning" as const,
+    description: "O webhook salvo nesta unidade está diferente do endpoint recomendado.",
+  };
 }
 
 export default function SuperWhatsAppAnalysis() {

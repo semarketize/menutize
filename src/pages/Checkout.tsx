@@ -360,6 +360,8 @@ export default function Checkout() {
         if (!data.erro) {
           form.setValue("delivery_street", data.logradouro || "");
           form.setValue("delivery_neighborhood", data.bairro || "");
+          if (data.localidade) form.setValue("delivery_city", data.localidade);
+          if (data.uf) form.setValue("delivery_state", String(data.uf).toUpperCase());
           setTimeout(() => numberInputRef.current?.focus(), 100);
           toast.success("Endereço preenchido pelo CEP");
         }

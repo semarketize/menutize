@@ -278,7 +278,8 @@ function extractIds(payload: Record<string, unknown>) {
   };
 }
 
-async function findOrder(supabase: ReturnType<typeof createClient>, payload: Record<string, unknown>) {
+// deno-lint-ignore no-explicit-any
+async function findOrder(supabase: any, payload: Record<string, unknown>) {
   const { orderId, externalPaymentId, checkoutId, pixId } = extractIds(payload);
 
   if (orderId) {
@@ -304,7 +305,8 @@ async function findOrder(supabase: ReturnType<typeof createClient>, payload: Rec
 }
 
 async function logWebhookAttempt(
-  supabase: ReturnType<typeof createClient>,
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
   params: {
     event: string;
     payload: Record<string, unknown>;
@@ -367,7 +369,8 @@ function mapRecipientStatus(raw: string | null | undefined) {
  * a movimentações financeiras (transfer.* / withdraw.*).
  */
 async function handleAccountEvent(
-  supabase: ReturnType<typeof createClient>,
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
   event: string,
   payload: Record<string, unknown>,
 ) {

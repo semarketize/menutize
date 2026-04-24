@@ -76,7 +76,8 @@ function canWithdraw(status: string) {
 async function syncRecipient(opts: {
   restaurantId: string;
   externalRecipientId: string;
-  admin: ReturnType<typeof createClient>;
+  // deno-lint-ignore no-explicit-any
+  admin: any;
 }) {
   const { restaurantId, externalRecipientId, admin } = opts;
 

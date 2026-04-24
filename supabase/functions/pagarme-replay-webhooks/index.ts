@@ -61,15 +61,25 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const hours = Math.min(Math.max(Number(body.hours) || 168, 1), 720);
     const limit = Math.min(Math.max(Number(body.limit) || 100, 1), 500);
+    const logIds: string[] = Array.isArray(body.log_ids)
+      ? body.log_ids.filter((x: unknown) => typeof x === "string").slice(0, 500)
+      : [];
 
     const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
 
-    const { data: pending, error } = await admin
+    let query = admin
       .from("payment_webhooks_log")
       .select("id, event, payload, signature_valid, error_message")
-      .eq("provider", "pagarme")
-      .eq("processed", false)
-      .gte("created_at", since)
+      .eq("provider", "pagarme");
+
+    if (logIds.length > 0) {
+      // Replay seletivo: ignora janela e flag processed.
+      query = query.in("id", logIds);
+    } else {
+      query = query.eq("processed", false).gte("created_at", since);
+    }
+
+    const { data: pending, error } = await query
       .order("created_at", { ascending: true })
       .limit(limit);
 

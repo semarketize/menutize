@@ -37,14 +37,23 @@ Deno.serve(async (req) => {
     const restaurantId = url.searchParams.get("restaurant_id");
     if (!restaurantId) return jsonResponse({ error: "restaurant_id required" }, { status: 400 });
 
-    // Confere ownership do restaurante (RLS já filtra, mas validamos antes de bater na Pagar.me).
+    // Ownership: dono do restaurante OU super_admin.
     const { data: ownership } = await supabase
       .from("restaurants")
       .select("id")
       .eq("id", restaurantId)
       .eq("owner_id", userData.user.id)
       .maybeSingle();
-    if (!ownership) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+    if (!ownership) {
+      const adminClient = createClient(SUPABASE_URL, SERVICE_KEY);
+      const { data: roleRow } = await adminClient
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userData.user.id)
+        .eq("role", "super_admin")
+        .maybeSingle();
+      if (!roleRow) return jsonResponse({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { data: recipient } = await supabase
       .from("restaurant_payment_recipients")

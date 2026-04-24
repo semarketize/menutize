@@ -71,3 +71,4 @@ Updated: now
 - [Carrinho Abandonado](mem://funcionalidades/carrinho-abandonado) — Salva carrinho ao preencher telefone, automação CRM para recuperação
 - [Estratégia Pagamento Asaas vs Pagar.me](mem://funcionalidades/estrategia-pagamento-asaas-vs-pagarme) — PLANEJAMENTO futuro: Asaas com onboarding self-service via API, split por subconta, PIX→cartão em fases
 - [WhatsApp Cloud API](mem://funcionalidades/whatsapp-cloud-api) — Integração oficial Meta multi-tenant via Embedded Signup. Cada restaurante usa próprio número e paga direto à Meta. Edge functions exchange-code/send/webhook/sync-templates. Página /admin/whatsapp-api
+- [Sincronização Caixa × Pagamentos](mem://funcionalidades/sincronizacao-caixa-pagamentos) — Webhook Pagar.me lança cash_movement automático ao pagar; receita filtrada via helper isRevenueOrder em relatórios/CRM/dashboard

@@ -194,8 +194,10 @@ export type Database = {
           category: string | null
           created_at: string
           id: string
-          operator_id: string
+          operator_id: string | null
+          order_id: string | null
           reason: string | null
+          source: string
           type: Database["public"]["Enums"]["cash_movement_type"]
         }
         Insert: {
@@ -204,8 +206,10 @@ export type Database = {
           category?: string | null
           created_at?: string
           id?: string
-          operator_id: string
+          operator_id?: string | null
+          order_id?: string | null
           reason?: string | null
+          source?: string
           type: Database["public"]["Enums"]["cash_movement_type"]
         }
         Update: {
@@ -214,8 +218,10 @@ export type Database = {
           category?: string | null
           created_at?: string
           id?: string
-          operator_id?: string
+          operator_id?: string | null
+          order_id?: string | null
           reason?: string | null
+          source?: string
           type?: Database["public"]["Enums"]["cash_movement_type"]
         }
         Relationships: [

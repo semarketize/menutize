@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { format, eachDayOfInterval, parseISO, subDays, differenceInDays } from "date-fns";
+import { isRevenueOrder } from "@/lib/order-revenue";
 
 interface OrderItem {
   product_id?: string;
@@ -125,13 +126,15 @@ export function useReports(startDate: Date, endDate: Date, customPrevStart?: Dat
   const orders = query.data || [];
   const prevOrders = prevQuery.data || [];
 
-  // Separate cancelled
-  const activeOrders = orders.filter((o) => o.status !== "cancelled");
+  // Apenas pedidos com receita confirmada (online pago OU offline finalizado).
+  // Pedidos aguardando pagamento, falhos, expirados, estornados ou cancelados
+  // ficam fora dos KPIs financeiros — alinhado ao extrato real do gateway.
+  const activeOrders = orders.filter(isRevenueOrder);
   const cancelledCount = orders.filter((o) => o.status === "cancelled").length;
   const cancelledRate = orders.length > 0 ? (cancelledCount / orders.length) * 100 : 0;
 
   // Previous period basics
-  const prevActive = prevOrders.filter((o) => o.status !== "cancelled");
+  const prevActive = prevOrders.filter(isRevenueOrder);
   const prevRevenue = prevActive.reduce((s, o) => s + Number(o.total_amount), 0);
   const prevAvgTicket = prevActive.length > 0 ? prevRevenue / prevActive.length : 0;
 

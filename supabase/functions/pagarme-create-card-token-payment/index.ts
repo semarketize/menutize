@@ -20,6 +20,10 @@ type Payload = {
   installments: number;
   holder_name?: string;
   holder_document?: string;
+  // Enriquecem o payload do antifraude da Pagar.me e reduzem recusas:
+  customer_email?: string;
+  customer_birthdate?: string; // YYYY-MM-DD
+  session_id?: string; // device fingerprint vindo do frontend
 };
 
 function onlyDigits(value?: string | null) {

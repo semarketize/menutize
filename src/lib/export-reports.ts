@@ -56,6 +56,35 @@ interface ExportData {
     despesasPorCategoria: { label: string; value: number }[];
     saldoFinal: number;
   };
+  onlinePayments?: {
+    summary: {
+      totalGross: number;
+      gatewayFees: number;
+      platformFees: number;
+      netReceived: number;
+      refundedTotal: number;
+      chargebackTotal: number;
+      paidCount: number;
+      refundedCount: number;
+      chargebackCount: number;
+      pendingCount: number;
+      failedCount: number;
+      totalCount: number;
+    };
+    byMethod: { label: string; count: number; total: number }[];
+    transactions: {
+      date: string;
+      orderNumber: string;
+      customer: string;
+      method: string;
+      provider: string;
+      status: string;
+      gross: number;
+      gatewayFee: number;
+      platformFee: number;
+      net: number;
+    }[];
+  };
 }
 
 const fmtBRL = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -356,6 +385,75 @@ export function exportReportsPDF(d: ExportData) {
     });
   }
 
+  // Online payments
+  if (d.onlinePayments) {
+    const op = d.onlinePayments;
+    doc.addPage();
+    y = 15;
+    addTitle("Pagamentos Online");
+    autoTable(doc, {
+      startY: y,
+      head: [["Indicador", "Valor"]],
+      body: [
+        ["Total bruto recebido", `R$ ${fmtBRL(op.summary.totalGross)}`],
+        ["(-) Taxas do gateway", `R$ ${fmtBRL(op.summary.gatewayFees)}`],
+        ["(-) Taxa da plataforma", `R$ ${fmtBRL(op.summary.platformFees)}`],
+        ["= Valor líquido recebido", `R$ ${fmtBRL(op.summary.netReceived)}`],
+        ["", ""],
+        ["Estornos (valor)", `R$ ${fmtBRL(op.summary.refundedTotal)}`],
+        ["Chargebacks (valor)", `R$ ${fmtBRL(op.summary.chargebackTotal)}`],
+        ["", ""],
+        ["Transações pagas", String(op.summary.paidCount)],
+        ["Transações estornadas", String(op.summary.refundedCount)],
+        ["Transações com chargeback", String(op.summary.chargebackCount)],
+        ["Transações pendentes", String(op.summary.pendingCount)],
+        ["Transações com falha", String(op.summary.failedCount)],
+        ["Total de transações", String(op.summary.totalCount)],
+      ],
+      theme: "grid",
+      headStyles: { fillColor: [99, 102, 241], fontSize: 9 },
+      bodyStyles: { fontSize: 9 },
+      margin: { left: 14, right: 14 },
+    });
+    y = (doc as any).lastAutoTable.finalY + 8;
+
+    if (op.byMethod.length > 0) {
+      addTitle("Por método (online)");
+      autoTable(doc, {
+        startY: y,
+        head: [["Método", "Transações", "Total (R$)"]],
+        body: op.byMethod.map((m) => [m.label, String(m.count), fmtBRL(m.total)]),
+        theme: "striped",
+        headStyles: { fillColor: [99, 102, 241], fontSize: 8 },
+        bodyStyles: { fontSize: 8 },
+        margin: { left: 14, right: 14 },
+      });
+      y = (doc as any).lastAutoTable.finalY + 8;
+    }
+
+    if (op.transactions.length > 0) {
+      addTitle(`Transações (${op.transactions.length})`);
+      autoTable(doc, {
+        startY: y,
+        head: [["Data", "Pedido", "Cliente", "Método", "Status", "Bruto", "Taxas", "Líquido"]],
+        body: op.transactions.slice(0, 500).map((t) => [
+          t.date,
+          t.orderNumber,
+          t.customer,
+          t.method,
+          t.status,
+          fmtBRL(t.gross),
+          fmtBRL(t.gatewayFee + t.platformFee),
+          fmtBRL(t.net),
+        ]),
+        theme: "striped",
+        headStyles: { fillColor: [99, 102, 241], fontSize: 7 },
+        bodyStyles: { fontSize: 7 },
+        margin: { left: 14, right: 14 },
+      });
+    }
+  }
+
   // Footer on every page
   const pageCount = doc.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
@@ -540,6 +638,52 @@ export function exportReportsExcel(d: ExportData) {
     const wsFlow = XLSX.utils.aoa_to_sheet(flowData);
     wsFlow["!cols"] = [{ wch: 18 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 40 }];
     XLSX.utils.book_append_sheet(wb, wsFlow, "Fluxo Detalhado");
+  }
+
+  // Online payments
+  if (d.onlinePayments) {
+    const op = d.onlinePayments;
+    const rows: any[][] = [
+      ["Pagamentos Online"],
+      ["Período", d.periodLabel],
+      [],
+      ["Resumo", "Valor"],
+      ["Total bruto recebido", op.summary.totalGross],
+      ["(-) Taxas do gateway", op.summary.gatewayFees],
+      ["(-) Taxa da plataforma", op.summary.platformFees],
+      ["= Valor líquido recebido", op.summary.netReceived],
+      [],
+      ["Estornos (valor)", op.summary.refundedTotal],
+      ["Chargebacks (valor)", op.summary.chargebackTotal],
+      [],
+      ["Transações pagas", op.summary.paidCount],
+      ["Transações estornadas", op.summary.refundedCount],
+      ["Transações com chargeback", op.summary.chargebackCount],
+      ["Transações pendentes", op.summary.pendingCount],
+      ["Transações com falha", op.summary.failedCount],
+      ["Total de transações", op.summary.totalCount],
+    ];
+    if (op.byMethod.length > 0) {
+      rows.push([], ["Por método", "Transações", "Total (R$)"]);
+      op.byMethod.forEach((m) => rows.push([m.label, m.count, m.total]));
+    }
+    if (op.transactions.length > 0) {
+      rows.push(
+        [],
+        ["Transações"],
+        ["Data", "Pedido", "Cliente", "Método", "Provedor", "Status", "Bruto (R$)", "Taxa Gateway (R$)", "Taxa Plataforma (R$)", "Líquido (R$)"],
+      );
+      op.transactions.forEach((t) => rows.push([
+        t.date, t.orderNumber, t.customer, t.method, t.provider, t.status,
+        t.gross, t.gatewayFee, t.platformFee, t.net,
+      ]));
+    }
+    const wsOnline = XLSX.utils.aoa_to_sheet(rows);
+    wsOnline["!cols"] = [
+      { wch: 18 }, { wch: 12 }, { wch: 24 }, { wch: 14 }, { wch: 12 },
+      { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsOnline, "Pagamentos online");
   }
 
   XLSX.writeFile(wb, `relatorio-financeiro-${format(new Date(), "yyyy-MM-dd")}.xlsx`);

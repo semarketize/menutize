@@ -341,9 +341,10 @@ Deno.serve(async (req) => {
     const document = onlyDigits(body.holder_document || order.customer_cpf);
     const phone = splitPhone(order.customer_phone);
 
-    const [{ data: settings }, { data: recipient }] = await Promise.all([
+    const [{ data: settings }, { data: recipient }, { data: restaurant }] = await Promise.all([
       supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
       supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurants").select("id, name, address").eq("id", order.restaurant_id).maybeSingle(),
     ]);
     const splitCtx = buildSplit(amount, settings, recipient);
 
@@ -356,7 +357,24 @@ Deno.serve(async (req) => {
       }
     }
 
-    const billingAddress = buildBillingAddress(order);
+    const { address: billing, source: billingSource, warning: billingWarning } = buildBillingFromOrder(order, restaurant);
+
+    // Endereço no formato v5 (line_1, zip_code, city, state, country) — exigido
+    // dentro de `card.billing_address` quando usamos card_token/card_id.
+    const billingAddressV5 = {
+      line_1: billing.line_1,
+      line_2: billing.line_2,
+      zip_code: billing.zip_code,
+      city: billing.city,
+      state: billing.state,
+      country: billing.country,
+    };
+
+    // IP real do cliente para sinais de antifraude.
+    const xff = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "";
+    const clientIp = xff.split(",")[0]?.trim() || undefined;
+
+    const customerEmail = `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`;
 
     const payload = {
       code: order.id,
@@ -375,10 +393,22 @@ Deno.serve(async (req) => {
           }],
       customer: {
         name: body.holder_name || order.customer_name || "Cliente",
-        email: `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`,
+        email: customerEmail,
         type: "individual",
         document: document || undefined,
+        document_type: document?.length === 14 ? "CNPJ" : "CPF",
         phones: phone ? { mobile_phone: phone } : undefined,
+        // Endereço do comprador no nível de customer — algumas validações de
+        // antifraude/billing só ficam satisfeitas quando o customer também
+        // possui address completo.
+        address: {
+          line_1: billing.line_1,
+          line_2: billing.line_2,
+          zip_code: billing.zip_code,
+          city: billing.city,
+          state: billing.state,
+          country: billing.country,
+        },
       },
       payments: [
         {
@@ -386,21 +416,44 @@ Deno.serve(async (req) => {
           credit_card: {
             installments: Number(body.installments),
             statement_descriptor: "MARKETIZE",
+            operation_type: "auth_and_capture",
             // Pagar.me v5 exige billing_address dentro de `card` quando usamos
             // card_token/card_id (não aceita no nível de credit_card). Veja:
             // https://docs.pagar.me/reference/criar-pedido
             card: {
-              billing_address: billingAddress,
+              billing_address: billingAddressV5,
             },
             ...(body.card_id ? { card_id: body.card_id } : { card_token: body.card_token }),
           },
           ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },
       ],
+      // Shipping ajuda a alimentar o motor de antifraude. Só faz sentido em
+      // pedidos de delivery, onde temos um destinatário real.
+      ...(billingSource === "delivery"
+        ? {
+            shipping: {
+              amount: Math.round(Number(order.delivery_fee || 0) * 100),
+              description: `Entrega pedido #${order.order_number}`,
+              recipient_name: String(order.customer_name || "Cliente").slice(0, 64),
+              recipient_phone: onlyDigits(order.customer_phone) || undefined,
+              address: {
+                line_1: billing.line_1,
+                line_2: billing.line_2,
+                zip_code: billing.zip_code,
+                city: billing.city,
+                state: billing.state,
+                country: billing.country,
+              },
+            },
+          }
+        : {}),
+      ...(clientIp ? { ip: clientIp } : {}),
       metadata: {
         order_id: order.id,
         restaurant_id: order.restaurant_id,
         checkout_type: "card",
+        billing_source: billingSource,
       },
     };
 
@@ -409,10 +462,18 @@ Deno.serve(async (req) => {
       amount_cents: amount,
       installments: Number(body.installments),
       order_type: order.order_type,
-      billing_zip: billingAddress.zip_code,
-      billing_state: billingAddress.state,
+      billing_source: billingSource,
+      billing_warning: billingWarning,
+      billing_line_1: billing.line_1,
+      billing_zip: billing.zip_code,
+      billing_city: billing.city,
+      billing_state: billing.state,
+      has_ip: !!clientIp,
       has_split: splitCtx.splits.length > 0,
     });
+    if (billingWarning) {
+      console.warn("[pagarme-create-card-token-payment] billing warning", billingWarning);
+    }
 
     const pagarmeOrder = await pagarmeFetch("/orders", {
       method: "POST",

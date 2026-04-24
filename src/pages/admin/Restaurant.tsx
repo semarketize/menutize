@@ -398,69 +398,83 @@ export default function Restaurant() {
 
             {/* PAYMENT TAB */}
             <TabsContent value="payment" className="space-y-6 mt-6">
-              <PaymentSettingsPanel restaurantId={restaurant?.id} />
+            <TabsContent value="payment" className="space-y-6 mt-6">
+              <Tabs defaultValue="offline" className="w-full">
+                <TabsList className="w-full grid grid-cols-2">
+                  <TabsTrigger value="offline">Pagamento na entrega</TabsTrigger>
+                  <TabsTrigger value="online">Pagamento online</TabsTrigger>
+                </TabsList>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Formas de Pagamento</CardTitle>
-                  <CardDescription>Selecione os métodos aceitos</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <FormField control={form.control} name="payment_methods" render={() => (
-                    <FormItem>
-                      <div className="grid grid-cols-2 gap-3">
-                        {paymentOptions.map((option) => (
-                          <FormField key={option.value} control={form.control} name="payment_methods" render={({ field }) => {
-                            const isChecked = field.value?.includes(option.value);
-                            const toggle = () => {
-                              const current = field.value || [];
-                              field.onChange(
-                                isChecked
-                                  ? current.filter((v) => v !== option.value)
-                                  : [...current, option.value]
-                              );
-                            };
-                            return (
-                              <FormItem
-                                className={`flex items-center space-x-3 space-y-0 rounded-lg border p-3 cursor-pointer transition-colors ${
-                                  isChecked
-                                    ? "border-primary bg-primary/10 ring-1 ring-primary"
-                                    : "hover:bg-accent/50"
-                                }`}
-                                onClick={toggle}
-                              >
-                                <FormControl>
-                                  <Checkbox
-                                    checked={isChecked}
-                                    onCheckedChange={toggle}
-                                    onClick={(e) => e.stopPropagation()}
-                                  />
-                                </FormControl>
-                                <FormLabel className={`font-normal cursor-pointer ${isChecked ? "font-medium text-foreground" : ""}`}>
-                                  {option.label}
-                                </FormLabel>
-                              </FormItem>
-                            );
-                          }} />
-                        ))}
-                      </div>
-                    </FormItem>
-                  )} />
-                  <FormField control={form.control} name="custom_payment_method" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Método personalizado</FormLabel>
-                      <FormControl><Input placeholder="Ex: VR, Alelo..." {...field} /></FormControl>
-                    </FormItem>
-                  )} />
-                  <Separator />
-                  <FormField control={form.control} name="minimum_order_value" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Pedido mínimo (R$)</FormLabel>
-                      <FormControl><Input type="number" step="0.01" min="0" {...field} /></FormControl>
-                    </FormItem>
-                  )} />
-                </CardContent>
-              </Card>
+                <TabsContent value="offline" className="space-y-6 mt-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Formas de pagamento na entrega</CardTitle>
+                      <CardDescription>
+                        Métodos que o cliente pode pagar diretamente ao receber o pedido (dinheiro, maquininha etc.).
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <FormField control={form.control} name="payment_methods" render={() => (
+                        <FormItem>
+                          <div className="grid grid-cols-2 gap-3">
+                            {paymentOptions.map((option) => (
+                              <FormField key={option.value} control={form.control} name="payment_methods" render={({ field }) => {
+                                const isChecked = field.value?.includes(option.value);
+                                const toggle = () => {
+                                  const current = field.value || [];
+                                  field.onChange(
+                                    isChecked
+                                      ? current.filter((v) => v !== option.value)
+                                      : [...current, option.value]
+                                  );
+                                };
+                                return (
+                                  <FormItem
+                                    className={`flex items-center space-x-3 space-y-0 rounded-lg border p-3 cursor-pointer transition-colors ${
+                                      isChecked
+                                        ? "border-primary bg-primary/10 ring-1 ring-primary"
+                                        : "hover:bg-accent/50"
+                                    }`}
+                                    onClick={toggle}
+                                  >
+                                    <FormControl>
+                                      <Checkbox
+                                        checked={isChecked}
+                                        onCheckedChange={toggle}
+                                        onClick={(e) => e.stopPropagation()}
+                                      />
+                                    </FormControl>
+                                    <FormLabel className={`font-normal cursor-pointer ${isChecked ? "font-medium text-foreground" : ""}`}>
+                                      {option.label}
+                                    </FormLabel>
+                                  </FormItem>
+                                );
+                              }} />
+                            ))}
+                          </div>
+                        </FormItem>
+                      )} />
+                      <FormField control={form.control} name="custom_payment_method" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Método personalizado</FormLabel>
+                          <FormControl><Input placeholder="Ex: VR, Alelo..." {...field} /></FormControl>
+                        </FormItem>
+                      )} />
+                      <Separator />
+                      <FormField control={form.control} name="minimum_order_value" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Pedido mínimo (R$)</FormLabel>
+                          <FormControl><Input type="number" step="0.01" min="0" {...field} /></FormControl>
+                        </FormItem>
+                      )} />
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                <TabsContent value="online" className="space-y-6 mt-6">
+                  <PaymentSettingsPanel restaurantId={restaurant?.id} />
+                </TabsContent>
+              </Tabs>
             </TabsContent>
 
             {/* OPERATIONS TAB */}

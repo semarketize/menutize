@@ -56,6 +56,35 @@ interface ExportData {
     despesasPorCategoria: { label: string; value: number }[];
     saldoFinal: number;
   };
+  onlinePayments?: {
+    summary: {
+      totalGross: number;
+      gatewayFees: number;
+      platformFees: number;
+      netReceived: number;
+      refundedTotal: number;
+      chargebackTotal: number;
+      paidCount: number;
+      refundedCount: number;
+      chargebackCount: number;
+      pendingCount: number;
+      failedCount: number;
+      totalCount: number;
+    };
+    byMethod: { label: string; count: number; total: number }[];
+    transactions: {
+      date: string;
+      orderNumber: string;
+      customer: string;
+      method: string;
+      provider: string;
+      status: string;
+      gross: number;
+      gatewayFee: number;
+      platformFee: number;
+      net: number;
+    }[];
+  };
 }
 
 const fmtBRL = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

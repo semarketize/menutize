@@ -17,8 +17,15 @@ import {
   type TransactionStatusFilter,
 } from "@/hooks/usePaymentTransactions";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRestaurant } from "@/hooks/useRestaurant";
 
 export default function Financeiro() {
+  const { restaurant } = useRestaurant();
+  const restaurantId = restaurant?.id;
+  const queryClient = useQueryClient();
+
   // Saldo
   const { data: balance, isLoading: balanceLoading, isFetching, refetch } = usePagarmeBalance();
   const [withdrawOpen, setWithdrawOpen] = useState(false);
@@ -101,9 +108,25 @@ export default function Financeiro() {
         open={withdrawOpen}
         onOpenChange={setWithdrawOpen}
         availableAmount={balance?.available_amount ?? 0}
-        onConfirm={async () => {
-          // TODO (fase 2): chamar edge function pagarme-withdraw.
-          toast.info("Saques entrarão no ar quando a integração da Pagar.me estiver ativa.");
+        bankAccountMasked={balance?.bank_account_masked}
+        onConfirm={async (amountBRL) => {
+          if (!restaurantId) return;
+          const { data, error } = await supabase.functions.invoke("pagarme-withdraw", {
+            body: { restaurant_id: restaurantId, amount: amountBRL },
+          });
+          if (error) {
+            const msg =
+              (data as { error?: string } | null)?.error ||
+              error.message ||
+              "Falha ao solicitar saque.";
+            toast.error(msg);
+            return;
+          }
+          toast.success("Saque solicitado com sucesso. Acompanhe o status na sua conta.");
+          await Promise.all([
+            refetch(),
+            queryClient.invalidateQueries({ queryKey: ["pagarme-withdrawals", restaurantId] }),
+          ]);
         }}
       />
 

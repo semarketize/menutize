@@ -400,21 +400,6 @@ export default function OrderTracking() {
           };
           const MethodIcon = methodIcons[order.payment_method || ""] || Wallet;
 
-          const methodLabelOnline: Record<string, string> = {
-            credit_card: "Cartão de crédito",
-            debit_card: "Cartão de débito",
-            pix: "PIX",
-            cash: "Dinheiro",
-            other: "Outro",
-          };
-          const methodLabelOffline: Record<string, string> = {
-            credit_card: "Cartão na entrega",
-            debit_card: "Cartão na entrega",
-            pix: "PIX na entrega",
-            cash: "Dinheiro na entrega",
-            other: "Pagamento na entrega",
-          };
-
           const installments = Number(pd.installments || 0);
           const lastFour = pd.last_four || pd.card_last_four;
 

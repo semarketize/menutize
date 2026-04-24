@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isPaid as isOrderPaid } from "@/lib/payment-channel";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -161,7 +162,7 @@ export default function CardPayment() {
   }, [order?.customer_name, order?.customer_cpf]);
 
   useEffect(() => {
-    if (order?.payment_status === "paid") {
+    if (isOrderPaid(order)) {
       const t = setTimeout(() => navigate(`/menu/${slugOrId}/pedido/${orderId}`), 1500);
       return () => clearTimeout(t);
     }
@@ -288,7 +289,7 @@ export default function CardPayment() {
     return null;
   }
 
-  const isPaid = order.payment_status === "paid" || resultStatus === "approved";
+  const isPaid = isOrderPaid(order) || resultStatus === "approved";
 
   return (
     <MenuThemeProvider value={{ primaryColor, secondaryColor: primaryColor }}>

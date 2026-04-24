@@ -32,6 +32,11 @@ import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
 import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
 import { ChargebackEvidenceManager } from "@/components/admin/payments/ChargebackEvidenceManager";
 import { getRefundStatus } from "@/lib/refund-status";
+import {
+  getPaymentChannel,
+  isPaidOnline,
+  getPaymentMethodLabel,
+} from "@/lib/payment-channel";
 
 type Order = Tables<"orders">;
 
@@ -852,6 +857,21 @@ export default function Orders() {
                 {selected.table_number && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mesa</span><span>{selected.table_number}</span></div>}
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
 
+                {/* Pagamento — método + canal padronizados via helper. */}
+                {selected.payment_method && (
+                  <div className="flex justify-between text-sm gap-3">
+                    <span className="text-muted-foreground">Pagamento</span>
+                    <span className="text-right">
+                      <span className="font-medium">{getPaymentMethodLabel(selected)}</span>
+                      {isPaidOnline(selected) && (
+                        <Badge variant="default" className="ml-2 text-[10px] bg-green-100 text-green-800 border-green-200">
+                          Pago online
+                        </Badge>
+                      )}
+                    </span>
+                  </div>
+                )}
+
                 {/* Pagamento na entrega — destaque do troco quando dinheiro */}
                 {selected.payment_method === "cash" && (() => {
                   const pd = (selected.payment_details as any) || {};
@@ -998,7 +1018,8 @@ export default function Orders() {
                 <div className="flex justify-between font-bold"><span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span></div>
                 {selected.notes && <><Separator /><p className="text-sm"><span className="text-muted-foreground">Obs:</span> {selected.notes}</p></>}
 
-                {(selected.payment_method === "pix" || selected.payment_method === "credit_card" || selected.payment_method === "debit_card") && (
+                {/* Painel de split só faz sentido para pedidos pagos via gateway online. */}
+                {getPaymentChannel(selected) === "online" && (
                   <PaymentSplitPanel
                     orderId={selected.id}
                     paymentSnapshot={selected.payment_split_snapshot}
@@ -1037,7 +1058,8 @@ export default function Orders() {
                   {deletingOrderIds.includes(selected.id) ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
                   Excluir Pedido
                 </Button>
-                {(selected.payment_method === "pix" || selected.payment_method === "credit_card" || selected.payment_method === "debit_card") && (
+                {/* Evidências de chargeback só se aplicam a pedidos online. */}
+                {getPaymentChannel(selected) === "online" && (
                   <Button
                     variant="outline"
                     className="w-full"

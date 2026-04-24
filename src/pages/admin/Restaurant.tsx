@@ -405,7 +405,7 @@ export default function Restaurant() {
 
             {/* PAYMENT TAB */}
             <TabsContent value="payment" className="space-y-6 mt-6">
-              <Tabs defaultValue="offline" className="w-full">
+              <Tabs value={paymentSubTab} onValueChange={setPaymentSubTab} className="w-full">
                 <TabsList className="w-full grid grid-cols-2">
                   <TabsTrigger value="offline">Pagamento na entrega</TabsTrigger>
                   <TabsTrigger value="online">Pagamento online</TabsTrigger>

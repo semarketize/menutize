@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, Info } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, Info, Stethoscope } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatBRL } from "@/lib/format";
 import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
@@ -82,9 +82,30 @@ function fmtMoney(v: any): string {
 
 export default function SuperPaymentActivations() {
   const { isSuperAdmin, loading } = useAuth();
+  const { toast } = useToast();
   const [tab, setTab] = useState<Status>("pending");
   const [selected, setSelected] = useState<ActivationRequest | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagResult, setDiagResult] = useState<any>(null);
+  const [diagRecipient, setDiagRecipient] = useState("");
+
+  const runDiagnostics = async (recipientId?: string) => {
+    setDiagLoading(true);
+    setDiagResult(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("pagarme-diagnostics", {
+        body: recipientId ? { recipient_id: recipientId } : {},
+      });
+      if (error) throw new Error(error.message);
+      setDiagResult(data);
+    } catch (e: any) {
+      toast({ title: "Falha no diagnóstico", description: e?.message ?? "Tente novamente.", variant: "destructive" });
+    } finally {
+      setDiagLoading(false);
+    }
+  };
 
   const { data: requests, isLoading } = useQuery({
     queryKey: ["payment-activation-requests", tab],

@@ -52,13 +52,14 @@ type WhatsAppWebhookEventRow = {
 };
 
 function getPollingInterval(state: any) {
-  if (state?.connection_status === "not_configured") return 30000;
-  if (state?.connected) return 15000;
-  if (state?.connection_status === "ready_for_qr" || state?.connection_status === "pending_qr" || state?.connection_status === "awaiting_sync") return 5000;
-  return 10000;
+  if (state?.connection_status === "not_configured") return false as const;
+  if (state?.connected) return 60000;
+  if (state?.connection_status === "ready_for_qr" || state?.connection_status === "pending_qr" || state?.connection_status === "awaiting_sync") return 15000;
+  return 30000;
 }
 
-export function useWhatsAppIntegration() {
+export function useWhatsAppIntegration(options: { pollConnection?: boolean } = {}) {
+  const { pollConnection = false } = options;
   const { restaurant } = useRestaurant();
   const { user, loading } = useAuth();
   const qc = useQueryClient();
@@ -80,8 +81,9 @@ export function useWhatsAppIntegration() {
 
   const connectionStatus = useQuery({
     queryKey: ["whatsapp-connection-status", restaurantId],
-    enabled: !!user && !loading && !!restaurantId,
-    refetchInterval: (query) => getPollingInterval(query.state.data),
+    enabled: !!user && !loading && !!restaurantId && pollConnection,
+    refetchInterval: (query) => (pollConnection ? getPollingInterval(query.state.data) : false),
+    staleTime: 30000,
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("whatsapp-connection-status", {
         body: { restaurant_id: restaurantId },

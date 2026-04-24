@@ -2491,6 +2491,12 @@ export type Database = {
         | "active"
         | "rejected"
         | "disabled"
+        | "registration"
+        | "affiliation"
+        | "refused"
+        | "suspended"
+        | "blocked"
+        | "inactive"
       payment_status:
         | "awaiting_payment"
         | "paid"
@@ -2684,6 +2690,12 @@ export const Constants = {
         "active",
         "rejected",
         "disabled",
+        "registration",
+        "affiliation",
+        "refused",
+        "suspended",
+        "blocked",
+        "inactive",
       ],
       payment_status: [
         "awaiting_payment",

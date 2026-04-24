@@ -76,9 +76,12 @@ Deno.serve(async (req) => {
     }
 
     const cleanRecipientId = String(recipient_id).trim();
-    if (!/^rp_[A-Za-z0-9]+$/.test(cleanRecipientId)) {
+    if (!/^(re|rp)_[A-Za-z0-9]+$/.test(cleanRecipientId)) {
       return new Response(
-        JSON.stringify({ error: "ID inválido. Recipient IDs da Pagar.me começam com 'rp_'." }),
+        JSON.stringify({
+          error:
+            "ID inválido. Recipient IDs da Pagar.me começam com 're_' ou 'rp_'. Não use o ID da conta bancária (ba_…).",
+        }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }

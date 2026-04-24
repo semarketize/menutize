@@ -97,7 +97,7 @@ export function TransactionDetailDrawer({
                 .map(([k, v]) => (
                   <Row
                     key={k}
-                    label={k.replaceAll("_", " ")}
+                    label={k.replace(/_/g, " ")}
                     value={typeof v === "object" ? JSON.stringify(v) : String(v)}
                     mono
                   />

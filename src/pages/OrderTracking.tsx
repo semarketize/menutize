@@ -23,6 +23,7 @@ import {
 } from "@/lib/payment-channel";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { PaymentTimeline } from "@/components/menu/PaymentTimeline";
 
 type Order = Tables<"orders">;
 

@@ -547,6 +547,13 @@ export default function Checkout() {
         orderData.customer_phone = values.customer_phone;
         orderData.payment_method = normalizedPaymentMethod;
         if (customerCpfDigits) orderData.customer_cpf = customerCpfDigits;
+        // E-mail e data de nascimento — opcionais; aumentam o score de antifraude
+        // quando o cliente escolhe pagamento online por cartão.
+        if (values.customer_email) orderData.customer_email = String(values.customer_email).trim().toLowerCase();
+        if (values.customer_birthdate && /^\d{2}\/\d{2}\/\d{4}$/.test(values.customer_birthdate)) {
+          const [d, m, y] = String(values.customer_birthdate).split("/");
+          orderData.customer_birthdate = `${y}-${m}-${d}`;
+        }
         const pd = buildPaymentDetails();
         if (pd) orderData.payment_details = pd;
         if (wantsOnlinePix || wantsOnlineCard) {

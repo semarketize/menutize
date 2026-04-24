@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star } from "lucide-react";
+import { formatBRL } from "@/lib/format";
 
 type Status = "pending" | "in_creation" | "linked" | "rejected";
 
@@ -71,7 +72,6 @@ function formatAddress(o: any): string {
   return parts.join(" • ") || "—";
 }
 
-import { formatBRL } from "@/lib/format";
 function fmtMoney(v: any): string {
   const n = Number(v);
   if (!isFinite(n) || n <= 0) return "—";

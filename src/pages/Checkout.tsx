@@ -175,23 +175,21 @@ export default function Checkout() {
     }
     return true;
   });
-  const availablePayments = filteredPaymentMethods.map((method) => ({
-    value: method,
-    label: method === "other" && restaurant?.custom_payment_method
-      ? restaurant.custom_payment_method
-      : method === "pix" && onlinePixEnabled
-        ? "PIX online"
-        : (method === "credit_card" || method === "debit_card") && onlineCardEnabled
-          ? "Cartão online"
+  const availablePayments = filteredPaymentMethods.map((method) => {
+    const isOnline =
+      (method === "pix" && onlinePixEnabled) ||
+      ((method === "credit_card" || method === "debit_card") && onlineCardEnabled);
+    return {
+      value: method,
+      label:
+        method === "other" && restaurant?.custom_payment_method
+          ? restaurant.custom_payment_method
           : paymentLabels[method] || method,
-    hint: method === "pix" && onlinePixEnabled
-      ? "QR e copia e cola com confirmação automática"
-      : (method === "credit_card" || method === "debit_card") && onlineCardEnabled
-        ? "Checkout seguro white-label via Pagar.me"
-        : method === "other"
-          ? "Combina direto com o restaurante"
-          : "",
-  }));
+      isOnline,
+    };
+  });
+  const onlinePayments = availablePayments.filter((p) => p.isOnline);
+  const offlinePayments = availablePayments.filter((p) => !p.isOnline);
 
   const minimumOrder = restaurant?.minimum_order_value || 0;
   const belowMinimum = isDelivery && minimumOrder > 0 && subtotal < minimumOrder;

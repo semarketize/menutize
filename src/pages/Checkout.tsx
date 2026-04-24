@@ -358,14 +358,18 @@ export default function Checkout() {
         const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
         const data = await res.json();
         if (!data.erro) {
-          form.setValue("delivery_street", data.logradouro || "");
-          form.setValue("delivery_neighborhood", data.bairro || "");
-          if (data.localidade) form.setValue("delivery_city", data.localidade);
-          if (data.uf) form.setValue("delivery_state", String(data.uf).toUpperCase());
+          if (data.logradouro) form.setValue("delivery_street", data.logradouro, { shouldValidate: true });
+          if (data.bairro) form.setValue("delivery_neighborhood", data.bairro, { shouldValidate: true });
+          if (data.localidade) form.setValue("delivery_city", data.localidade, { shouldValidate: true });
+          if (data.uf) form.setValue("delivery_state", String(data.uf).toUpperCase(), { shouldValidate: true });
           setTimeout(() => numberInputRef.current?.focus(), 100);
           toast.success("Endereço preenchido pelo CEP");
+        } else {
+          toast.error("CEP não encontrado. Preencha o endereço manualmente.");
         }
-      } catch { /* ignore */ }
+      } catch {
+        toast.error("Não foi possível consultar o CEP. Preencha o endereço manualmente.");
+      }
       finally { setCepLoading(false); }
     }, 400);
     return () => clearTimeout(timeout);

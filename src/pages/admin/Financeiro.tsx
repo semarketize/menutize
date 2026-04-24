@@ -11,6 +11,7 @@ import { MonthlyExtract } from "@/components/admin/financeiro/MonthlyExtract";
 import { AutoWithdrawSettings } from "@/components/admin/financeiro/AutoWithdrawSettings";
 import { usePagarmeBalance } from "@/hooks/usePagarmeBalance";
 import { useRecipientStatus } from "@/hooks/useRecipientStatus";
+import { useFinanceRealtime } from "@/hooks/useFinanceRealtime";
 import {
   usePaymentTransactions,
   usePendingPaymentOrders,
@@ -27,6 +28,10 @@ export default function Financeiro() {
   const { restaurant } = useRestaurant();
   const restaurantId = restaurant?.id;
   const queryClient = useQueryClient();
+
+  // Atualiza saldo, transações, pendências, extrato e saques em tempo real
+  // conforme o webhook do gateway processa eventos.
+  useFinanceRealtime(restaurantId);
 
   // Saldo
   const { data: balance, isLoading: balanceLoading, isFetching, refetch } = usePagarmeBalance();

@@ -90,6 +90,7 @@ const menuGroups = [
       { title: "Cupons", url: "/admin/coupons", icon: Ticket },
       { title: "WhatsApp", url: "/admin/whatsapp-api", icon: WhatsAppIcon },
       { title: "CMV", url: "/admin/cmv", icon: Package },
+      { title: "Conta Online", url: "/admin/financeiro", icon: Wallet },
       { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
       { title: "Avaliações", url: "/admin/reviews", icon: Star },
     ],

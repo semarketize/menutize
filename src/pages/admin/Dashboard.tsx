@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Package } from "lucide-react";
+import { DashboardBalanceWidget } from "@/components/admin/DashboardBalanceWidget";
 
 const statusLabels: Record<string, string> = {
   pending: "Pendente", confirmed: "Confirmado", preparing: "Preparando",
@@ -275,6 +276,9 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Pagar.me balance mini-widget (only when onboarding approved) */}
+      <DashboardBalanceWidget />
 
       {/* CRM Quick KPIs */}
       <div className="grid grid-cols-2 gap-4">

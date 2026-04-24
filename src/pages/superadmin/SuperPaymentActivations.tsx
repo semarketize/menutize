@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, History } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, History, RefreshCw } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
 
@@ -195,8 +195,19 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
   const [rejectReason, setRejectReason] = useState("");
   const [adminNote, setAdminNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const recipientInputRef = useRef<HTMLInputElement>(null);
 
   if (!request) return null;
+  const focusRecipientInput = (prefill?: string | null) => {
+    if (prefill) setRecipientId(prefill);
+    // Aguarda o próximo tick para garantir que o input já foi renderizado.
+    setTimeout(() => {
+      recipientInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      recipientInputRef.current?.focus();
+      recipientInputRef.current?.select();
+    }, 50);
+  };
+
 
   const payload = request.payload ?? {};
   const isV2 = payload.version === 2;

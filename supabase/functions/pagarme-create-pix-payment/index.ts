@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendWhatsAppInternal, buildPixGeneratedMessage } from "../_shared/whatsapp-internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -171,7 +172,7 @@ Deno.serve(async (req) => {
     // (evita que o cliente veja o nome da empresa master no app do banco).
     const { data: restaurant } = await supabase
       .from("restaurants")
-      .select("name")
+      .select("name, slug")
       .eq("id", order.restaurant_id)
       .maybeSingle();
     const restaurantName = String(restaurant?.name || "Pedido").trim();
@@ -352,6 +353,47 @@ Deno.serve(async (req) => {
       await supabase.from("payment_transactions").update(txPayload).eq("id", existingTx.id);
     } else {
       await supabase.from("payment_transactions").insert(txPayload);
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // WhatsApp: notifica o cliente que o PIX foi gerado e está aguardando.
+    // Falha silenciosa — fluxo de pagamento não pode quebrar por causa disso.
+    // ──────────────────────────────────────────────────────────────────────
+    if (order.customer_phone) {
+      try {
+        // Origin do tracking link: como esta função roda no servidor, usamos o
+        // domínio publicado padrão. Se o restaurante tiver outro app URL custom,
+        // troque aqui. Por ora deixamos relativo (cliente abre via WhatsApp).
+        const trackingLink = restaurant?.slug
+          ? `https://tasty-tables-now.lovable.app/menu/${restaurant.slug}/pedido/${order.id}`
+          : null;
+
+        const message = buildPixGeneratedMessage({
+          customerName: order.customer_name,
+          orderNumber: order.order_number,
+          totalAmount: Number(order.total_amount || 0),
+          qrCode,
+          expiresAt,
+          restaurantName: restaurant?.name || null,
+          trackingLink,
+        });
+
+        const result = await sendWhatsAppInternal({
+          restaurant_id: order.restaurant_id,
+          to_phone: order.customer_phone,
+          customer_name: order.customer_name,
+          message,
+          message_type: "pix_generated",
+          order_id: order.id,
+        });
+        console.info("[pagarme-create-pix-payment] WhatsApp PIX gerado", {
+          order_id: order.id,
+          ok: result.ok,
+          reason: result.reason,
+        });
+      } catch (e) {
+        console.warn("[pagarme-create-pix-payment] falha ao notificar WhatsApp", e);
+      }
     }
 
     return new Response(JSON.stringify({

@@ -37,7 +37,7 @@ export default function SuperPaymentsOverview() {
           {data!.alerts.map((a, i) => (
             <Alert key={i} variant={a.severity === "critical" ? "destructive" : "default"}>
               <AlertTriangle className="h-4 w-4" />
-              <AlertTitle className="capitalize">{a.kind.replaceAll("_", " ")}</AlertTitle>
+              <AlertTitle className="capitalize">{a.kind.split("_").join(" ")}</AlertTitle>
               <AlertDescription>{a.message}</AlertDescription>
             </Alert>
           ))}

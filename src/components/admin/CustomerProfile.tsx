@@ -420,7 +420,25 @@ export function CustomerProfile({ customer, open, onClose, reviews, loyalty, ord
                         {format(new Date(o.created_at), "dd/MM/yyyy HH:mm")} • {orderTypeLabels[o.order_type] || o.order_type}
                       </p>
                     </div>
-                    <Badge variant="outline" className="text-[10px]">{o.status}</Badge>
+                    <div className="flex flex-col items-end gap-1">
+                      <Badge variant="outline" className="text-[10px]">{o.status}</Badge>
+                      {(() => {
+                        const ps = (o.payment_status ?? "").toLowerCase();
+                        if (ps === "refunded" || ps === "chargeback") {
+                          return <Badge variant="destructive" className="text-[10px]">Estornado</Badge>;
+                        }
+                        if (ps === "awaiting_payment") {
+                          return <Badge variant="secondary" className="text-[10px]">Aguardando pgto</Badge>;
+                        }
+                        if (ps === "failed" || ps === "expired") {
+                          return <Badge variant="destructive" className="text-[10px]">Pgto falhou</Badge>;
+                        }
+                        if (ps === "paid") {
+                          return <Badge className="text-[10px] bg-green-600 hover:bg-green-700">Pago</Badge>;
+                        }
+                        return null;
+                      })()}
+                    </div>
                   </div>
                 ))}
               </div>

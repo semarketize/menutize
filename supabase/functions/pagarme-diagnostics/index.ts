@@ -167,6 +167,126 @@ Deno.serve(async (req) => {
       };
     }
 
+    type Issue = {
+      severity: "error" | "warning" | "info";
+      code: string;
+      title: string;
+      detail: string;
+      steps: string[];
+    };
+    const issues: Issue[] = [];
+
+    // 1) Chave inválida
+    if (!list.ok) {
+      issues.push({
+        severity: "error",
+        code: "invalid_key",
+        title: "Chave da Pagar.me rejeitada",
+        detail:
+          list.body?.message ||
+          list.body?.errors?.[0]?.message ||
+          `A Pagar.me devolveu HTTP ${list.status} ao listar recipients.`,
+        steps: [
+          "Acesse o painel da Pagar.me/Stone → Configurações → Chaves de API.",
+          "Copie a Secret Key (sk_…) ativa da conta correta.",
+          "Atualize o secret PAGARME_SECRET_KEY no Lovable Cloud.",
+          "Rode o diagnóstico novamente.",
+        ],
+      });
+    }
+
+    // 2) Mismatch de account_id configurado
+    if (list.ok && accountIdMatchesConfigured === false) {
+      issues.push({
+        severity: "error",
+        code: "account_mismatch",
+        title: "Master account divergente",
+        detail: `A chave atual pertence à conta ${detectedAccountId}, mas o secret PAGARME_ACCOUNT_ID está configurado como ${PAGARME_ACCOUNT_ID}. Tudo o que for criado/consultado será na conta da chave, não na configurada.`,
+        steps: [
+          `Decida qual é a conta correta da plataforma.`,
+          `Se a chave atual está certa: atualize PAGARME_ACCOUNT_ID para ${detectedAccountId}.`,
+          `Se o ID configurado está certo: gere uma nova Secret Key na conta ${PAGARME_ACCOUNT_ID} e atualize PAGARME_SECRET_KEY.`,
+          "Garanta que PAGARME_MASTER_RECIPIENT_ID também pertence à mesma conta.",
+        ],
+      });
+    }
+
+    // 3) Master recipient inacessível
+    if (masterCheck && masterCheck.ok === false) {
+      const isAuth = masterCheck.status === 401 || masterCheck.status === 403 ||
+        /authorization/i.test(String(masterCheck.error || ""));
+      issues.push({
+        severity: "error",
+        code: isAuth ? "master_recipient_wrong_account" : "master_recipient_not_found",
+        title: isAuth
+          ? "Master recipient pertence a outra conta"
+          : "Master recipient não encontrado",
+        detail: isAuth
+          ? `A chave atual não tem permissão para acessar ${masterCheck.recipient_id}. Esse recipient está em outra master account ou outro ambiente (test/live).`
+          : `O recipient ${masterCheck.recipient_id} não existe na conta atual (HTTP ${masterCheck.status}).`,
+        steps: [
+          "Confirme em qual conta da Pagar.me esse recipient foi criado.",
+          "Compare o ambiente: chaves sk_test_… só leem recipients de teste; sk_live_… só leem produção.",
+          "Se necessário, crie um novo master recipient na conta correta e atualize PAGARME_MASTER_RECIPIENT_ID.",
+        ],
+      });
+    }
+
+    // 4) Recipient testado inacessível
+    if (recipientCheck && recipientCheck.ok === false) {
+      const isAuth = recipientCheck.status === 401 || recipientCheck.status === 403 ||
+        /authorization/i.test(String(recipientCheck.error || ""));
+      const expectedEnv = environmentFromKey;
+      const looksLikeTestId = /^(re|rp)_[A-Za-z0-9]{20,}/.test(recipientCheck.recipient_id);
+      issues.push({
+        severity: "error",
+        code: isAuth ? "recipient_wrong_account" : "recipient_not_found",
+        title: isAuth
+          ? "Recipient pertence a outra conta ou outro ambiente"
+          : "Recipient não encontrado nesta conta",
+        detail: isAuth
+          ? `A chave configurada (ambiente ${expectedEnv}) não consegue acessar ${recipientCheck.recipient_id}. As duas causas mais comuns são: (a) o recipient foi criado em outro ambiente (${expectedEnv === "test" ? "live" : "test"}), ou (b) ele pertence a outra master account da Pagar.me.`
+          : `O recipient ${recipientCheck.recipient_id} não existe na conta atual (HTTP ${recipientCheck.status}).`,
+        steps: [
+          `1. Abra o painel da Pagar.me/Stone usando o login da conta onde esse recipient foi criado.`,
+          `2. Verifique no canto superior se o ambiente é ${expectedEnv === "test" ? "Sandbox/Teste" : "Produção"} (mesmo da chave atual).`,
+          `3. Se o ambiente diverge, troque a chave para o ambiente correto (sk_${expectedEnv === "test" ? "live" : "test"}_…) ou peça um recipient do ambiente ${expectedEnv}.`,
+          `4. Se a conta diverge, gere a Secret Key dessa conta e atualize PAGARME_SECRET_KEY.`,
+          `5. Confirme que ${PAGARME_ACCOUNT_ID ? `PAGARME_ACCOUNT_ID (${PAGARME_ACCOUNT_ID})` : "PAGARME_ACCOUNT_ID"} corresponde à mesma conta.`,
+        ],
+      });
+    }
+
+    // 5) Ambiente desconhecido (chave fora do padrão)
+    if (environmentFromKey === "unknown" && list.ok) {
+      issues.push({
+        severity: "warning",
+        code: "unknown_environment",
+        title: "Não foi possível detectar o ambiente da chave",
+        detail:
+          "A PAGARME_SECRET_KEY não começa com sk_test_ nem sk_live_, então não dá pra distinguir test de live só pelo prefixo.",
+        steps: [
+          "Confirme no painel da Pagar.me se a chave é de Sandbox ou Produção.",
+          "Considere regenerar a chave para usar o formato padrão sk_test_… ou sk_live_….",
+        ],
+      });
+    }
+
+    if (issues.length === 0 && list.ok) {
+      issues.push({
+        severity: "info",
+        code: "all_good",
+        title: "Chave válida e sem mismatches detectados",
+        detail: detectedAccountId
+          ? `A chave acessa a conta ${detectedAccountId}.`
+          : "A chave é válida.",
+        steps: [
+          "Você pode prosseguir com criação de recipients e cobranças.",
+          "Se um recipient específico falhar, teste o ID acima para confirmar a qual conta ele pertence.",
+        ],
+      });
+    }
+
     return new Response(
       JSON.stringify({
         ok: list.ok,
@@ -177,6 +297,7 @@ Deno.serve(async (req) => {
         configured_master_recipient_id: PAGARME_MASTER_RECIPIENT_ID || null,
         detected_account_id: detectedAccountId,
         account_id_matches_configured: accountIdMatchesConfigured,
+        issues,
         merchant: merchantMe.ok
           ? {
               id: merchantId,

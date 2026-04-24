@@ -519,6 +519,88 @@ export default function Reports() {
     };
   }, [filteredCashOrders, movements, registers, cashSalesTotal, manualDeposits, manualWithdrawals, totalExpenses, expensesByCategory]);
 
+  // === ONLINE PAYMENT TRANSACTIONS (período) ===
+  const { data: onlineTransactions = [] } = useQuery({
+    queryKey: ["reports-online-transactions", restaurant?.id, rangeStart, rangeEnd],
+    enabled: !!restaurant?.id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data: tx, error } = await supabase
+        .from("payment_transactions")
+        .select("created_at, transaction_status, payment_method, provider, amount_gross, amount_net, gateway_fee_amount, platform_fee_amount, order_id")
+        .eq("restaurant_id", restaurant!.id)
+        .gte("created_at", rangeStart)
+        .lte("created_at", rangeEnd)
+        .order("created_at", { ascending: false })
+        .limit(2000);
+      if (error) throw error;
+      const orderIds = [...new Set((tx || []).map((t) => t.order_id).filter(Boolean))] as string[];
+      let orderMap = new Map<string, { order_number: number | null; customer_name: string | null }>();
+      if (orderIds.length) {
+        const { data: ords } = await supabase
+          .from("orders")
+          .select("id, order_number, customer_name")
+          .in("id", orderIds);
+        (ords || []).forEach((o) => orderMap.set(o.id, { order_number: o.order_number, customer_name: o.customer_name }));
+      }
+      return (tx || []).map((t) => ({ ...t, order: orderMap.get(t.order_id as string) || null }));
+    },
+  });
+
+  const onlinePaymentsExport = useMemo(() => {
+    if (!onlineTransactions.length) return undefined;
+    const statusLabels: Record<string, string> = {
+      paid: "Pago", pending: "Pendente", authorized: "Autorizado", failed: "Falhou",
+      refunded: "Estornado", chargeback: "Chargeback", cancelled: "Cancelado",
+    };
+    const methodLabelsLocal: Record<string, string> = {
+      pix: "PIX", credit_card: "Cartão de crédito", debit_card: "Cartão de débito",
+    };
+    let totalGross = 0, gatewayFees = 0, platformFees = 0, netReceived = 0;
+    let refundedTotal = 0, chargebackTotal = 0;
+    let paidCount = 0, refundedCount = 0, chargebackCount = 0, pendingCount = 0, failedCount = 0;
+    const byMethodMap = new Map<string, { count: number; total: number }>();
+    const transactions = onlineTransactions.map((t: any) => {
+      const status = String(t.transaction_status || "");
+      const gross = Number(t.amount_gross) || 0;
+      const gw = Number(t.gateway_fee_amount) || 0;
+      const pf = Number(t.platform_fee_amount) || 0;
+      const net = Number(t.amount_net) || 0;
+      if (status === "paid") {
+        totalGross += gross; gatewayFees += gw; platformFees += pf; netReceived += net; paidCount++;
+        const methodKey = String(t.payment_method || "other");
+        const cur = byMethodMap.get(methodKey) || { count: 0, total: 0 };
+        cur.count += 1; cur.total += gross;
+        byMethodMap.set(methodKey, cur);
+      } else if (status === "refunded") { refundedTotal += gross; refundedCount++; }
+      else if (status === "chargeback") { chargebackTotal += gross; chargebackCount++; }
+      else if (status === "pending" || status === "authorized") { pendingCount++; }
+      else if (status === "failed" || status === "cancelled") { failedCount++; }
+      return {
+        date: fmtDate(t.created_at),
+        orderNumber: t.order?.order_number ? `#${t.order.order_number}` : "—",
+        customer: t.order?.customer_name || "—",
+        method: methodLabelsLocal[String(t.payment_method)] || String(t.payment_method || "—"),
+        provider: String(t.provider || "—"),
+        status: statusLabels[status] || status || "—",
+        gross, gatewayFee: gw, platformFee: pf, net,
+      };
+    });
+    const byMethod = Array.from(byMethodMap.entries())
+      .map(([k, v]) => ({ label: methodLabelsLocal[k] || k, count: v.count, total: v.total }))
+      .sort((a, b) => b.total - a.total);
+    return {
+      summary: {
+        totalGross, gatewayFees, platformFees, netReceived,
+        refundedTotal, chargebackTotal,
+        paidCount, refundedCount, chargebackCount, pendingCount, failedCount,
+        totalCount: onlineTransactions.length,
+      },
+      byMethod,
+      transactions,
+    };
+  }, [onlineTransactions]);
+
   const buildExportData = () => ({
     restaurantName: restaurant?.name || "",
     periodLabel: `${format(startDate, "dd/MM/yyyy")} a ${format(endDate, "dd/MM/yyyy")}`,

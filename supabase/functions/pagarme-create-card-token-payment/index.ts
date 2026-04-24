@@ -425,7 +425,26 @@ Deno.serve(async (req) => {
     const xff = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "";
     const clientIp = xff.split(",")[0]?.trim() || undefined;
 
-    const customerEmail = `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`;
+    // E-mail real do cliente (vindo do form ou persistido no pedido) tem peso
+    // grande no score do antifraude. Se não houver, usamos o sintético como
+    // último recurso — mas deixamos log para auditoria.
+    const realEmail = String(body.customer_email || (order as any).customer_email || "").trim().toLowerCase();
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(realEmail);
+    const customerEmail = isValidEmail
+      ? realEmail
+      : `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`;
+    if (!isValidEmail) {
+      console.warn("[pagarme-create-card-token-payment] e-mail sintético em uso (sem e-mail real do cliente)", {
+        order_id: order.id,
+      });
+    }
+
+    // Birthdate opcional — formato esperado YYYY-MM-DD.
+    const birthdateRaw = String(body.customer_birthdate || (order as any).customer_birthdate || "").trim();
+    const customerBirthdate = /^\d{4}-\d{2}-\d{2}$/.test(birthdateRaw) ? birthdateRaw : undefined;
+
+    // session_id (device fingerprint) — quando o frontend envia, melhora score.
+    const sessionId = String(body.session_id || "").trim().slice(0, 128) || undefined;
 
     const payload = {
       code: order.id,
@@ -449,6 +468,7 @@ Deno.serve(async (req) => {
         document: document || undefined,
         document_type: document?.length === 14 ? "CNPJ" : "CPF",
         phones: phone ? { mobile_phone: phone } : undefined,
+        ...(customerBirthdate ? { birthdate: customerBirthdate } : {}),
         // Endereço do comprador no nível de customer — algumas validações de
         // antifraude/billing só ficam satisfeitas quando o customer também
         // possui address completo.
@@ -500,11 +520,14 @@ Deno.serve(async (req) => {
           }
         : {}),
       ...(clientIp ? { ip: clientIp } : {}),
+      ...(sessionId ? { session_id: sessionId } : {}),
       metadata: {
         order_id: order.id,
         restaurant_id: order.restaurant_id,
         checkout_type: "card",
         billing_source: billingSource,
+        ...(sessionId ? { session_id: sessionId } : {}),
+        ...(isValidEmail ? { real_email_used: true } : { real_email_used: false }),
       },
     };
 
@@ -520,6 +543,9 @@ Deno.serve(async (req) => {
       billing_city: billing.city,
       billing_state: billing.state,
       has_ip: !!clientIp,
+      has_session_id: !!sessionId,
+      has_real_email: isValidEmail,
+      has_birthdate: !!customerBirthdate,
       has_split: splitCtx.splits.length > 0,
     });
     if (billingWarning) {

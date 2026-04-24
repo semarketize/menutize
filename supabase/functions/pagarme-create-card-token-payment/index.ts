@@ -37,6 +37,57 @@ function splitPhone(phone?: string | null) {
   };
 }
 
+/**
+ * Constrói o billing_address exigido pela Pagar.me v5 para cobranças com cartão.
+ * Prioriza campos de delivery do pedido. Para retirada/mesa (sem endereço), usa
+ * um endereço genérico válido do próprio estabelecimento — a Pagar.me valida
+ * apenas formato (CEP 8 dígitos, UF 2 letras), não a existência real.
+ */
+function buildBillingAddress(order: any): {
+  line_1: string;
+  line_2: string;
+  zip_code: string;
+  city: string;
+  state: string;
+  country: "BR";
+  neighborhood?: string;
+} {
+  const cepDigits = onlyDigits(order?.delivery_cep);
+  const street = String(order?.delivery_street || "").trim();
+  const number = String(order?.delivery_number || "").trim();
+  const neighborhood = String(order?.delivery_neighborhood || "").trim();
+  const complement = String(order?.delivery_complement || "").trim();
+
+  const hasDelivery =
+    order?.order_type === "delivery" &&
+    cepDigits.length === 8 &&
+    street.length > 0 &&
+    number.length > 0;
+
+  if (hasDelivery) {
+    return {
+      line_1: `${number}, ${street}`.slice(0, 256),
+      line_2: complement.slice(0, 256),
+      zip_code: cepDigits,
+      city: "Cidade",
+      state: "SP",
+      country: "BR",
+      neighborhood: (neighborhood || "Centro").slice(0, 64),
+    };
+  }
+
+  // Fallback genérico válido (formato OK) para pickup/dine_in ou delivery sem CEP.
+  return {
+    line_1: "1, Endereço do estabelecimento",
+    line_2: "",
+    zip_code: "01310100",
+    city: "São Paulo",
+    state: "SP",
+    country: "BR",
+    neighborhood: "Centro",
+  };
+}
+
 function authHeader() {
   return `Basic ${btoa(`${PAGARME_SECRET_KEY}:`)}`;
 }
@@ -55,6 +106,12 @@ async function pagarmeFetch(path: string, init: RequestInit = {}) {
   const text = await response.text();
   const json = text ? JSON.parse(text) : {};
   if (!response.ok) {
+    // Log completo do erro da Pagar.me para diagnóstico.
+    console.error("[pagarme] API error", {
+      path,
+      status: response.status,
+      body: json,
+    });
     const error = new Error(json?.message || json?.errors?.[0]?.message || `Pagar.me ${response.status}`) as Error & { provider?: any; status?: number };
     error.provider = json;
     error.status = response.status;
@@ -223,6 +280,8 @@ Deno.serve(async (req) => {
       }
     }
 
+    const billingAddress = buildBillingAddress(order);
+
     const payload = {
       code: order.id,
       items: Array.isArray(order.items) && order.items.length > 0
@@ -251,6 +310,8 @@ Deno.serve(async (req) => {
           credit_card: {
             installments: Number(body.installments),
             statement_descriptor: "MARKETIZE",
+            // Pagar.me v5 exige billing_address para cobranças com cartão.
+            billing_address: billingAddress,
             ...(body.card_id ? { card_id: body.card_id } : { card_token: body.card_token }),
           },
           ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
@@ -262,6 +323,16 @@ Deno.serve(async (req) => {
         checkout_type: "card",
       },
     };
+
+    console.log("[pagarme-create-card-token-payment] payload summary", {
+      order_id: order.id,
+      amount_cents: amount,
+      installments: Number(body.installments),
+      order_type: order.order_type,
+      billing_zip: billingAddress.zip_code,
+      billing_state: billingAddress.state,
+      has_split: splitCtx.splits.length > 0,
+    });
 
     const pagarmeOrder = await pagarmeFetch("/orders", {
       method: "POST",

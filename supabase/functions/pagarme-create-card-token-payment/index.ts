@@ -731,6 +731,10 @@ Deno.serve(async (req) => {
           message,
           message_type: "card_refused",
           order_id: order.id,
+          // Idempotência por tentativa de cobrança: cada nova tentativa de
+          // cartão (charge_id diferente) pode notificar de novo, mas retries
+          // do mesmo charge não duplicam a mensagem.
+          idempotency_key: `card_refused:${order.id}:${charge?.id ?? order.payment_external_charge_id ?? "no_charge"}`,
         });
         console.info("[pagarme-create-card-token-payment] WhatsApp recusa enviada", {
           order_id: order.id,

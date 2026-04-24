@@ -537,6 +537,8 @@ export default function Checkout() {
           orderData.delivery_complement = values.delivery_complement || null;
           orderData.delivery_neighborhood = values.delivery_neighborhood;
           orderData.delivery_cep = values.delivery_cep || null;
+          orderData.delivery_city = values.delivery_city || null;
+          orderData.delivery_state = values.delivery_state ? values.delivery_state.toUpperCase() : null;
         }
       } else {
         orderData.table_number = values.table_number;

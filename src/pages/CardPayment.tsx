@@ -206,6 +206,9 @@ export default function CardPayment() {
           installments: Number(installments),
           holder_name: holderName.trim(),
           holder_document: cpfDigits,
+          customer_email: (order as any)?.customer_email || undefined,
+          customer_birthdate: (order as any)?.customer_birthdate || undefined,
+          session_id: getOrCreateSessionId(),
         },
       });
 
@@ -213,6 +216,12 @@ export default function CardPayment() {
         const rawMsg = data?.error || error?.message || "Não foi possível processar o pagamento.";
         const lower = String(rawMsg).toLowerCase();
         const code = (data as any)?.code || "";
+        if (code === "ANTIFRAUD_REPROVED" || (data as any)?.antifraud_reproved) {
+          setAntifraudReproved(true);
+          throw new Error(
+            "Sua transação foi cancelada por análise de segurança da operadora. Tente outro cartão ou pague via PIX.",
+          );
+        }
         // Erros de validação da Pagar.me (ex: billing/address obrigatório) devem
         // orientar o cliente a revisar o endereço, em vez de aparecer como recusa.
         if (
@@ -231,6 +240,15 @@ export default function CardPayment() {
           );
         }
         throw new Error(rawMsg);
+      }
+
+      // Sucesso na chamada — pode ainda ter sido reprovado pelo antifraude (status approved=false).
+      if ((data as any)?.antifraud_reproved) {
+        setAntifraudReproved(true);
+        setResultStatus("rejected");
+        setErrorMsg("Sua transação foi cancelada por análise de segurança da operadora. Tente outro cartão ou pague via PIX.");
+        toast.error("Recusado pela análise de segurança");
+        return;
       }
 
       if (data.payment_status === "paid") {

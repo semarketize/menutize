@@ -57,14 +57,14 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: authHdr } },
     });
     const token = authHdr.replace("Bearer ", "");
-    const { data: claims, error: claimsErr } = await userClient.auth.getClaims(token);
-    if (claimsErr || !claims?.claims?.sub) {
+    const { data: userData, error: userErr } = await userClient.auth.getUser(token);
+    if (userErr || !userData?.user?.id) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const userId = claims.claims.sub;
+    const userId = userData.user.id;
 
     const body = await req.json();
     const { restaurant_id, recipient_id, accepted_fees } = body || {};

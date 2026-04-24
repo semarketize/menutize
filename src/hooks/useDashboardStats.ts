@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { startOfDay, subDays, format } from "date-fns";
 import { useState, useEffect } from "react";
+import { isRevenueOrder } from "@/lib/order-revenue";
 
 type TopProduct = { name: string; quantity: number; revenue: number };
 type OrdersByType = Record<string, { count: number; total: number }>;
@@ -58,26 +59,23 @@ export function useDashboardStats() {
       const [todayRes, yesterdayRes, monthRes, todayDetailRes] = await Promise.all([
         supabase
           .from("orders")
-          .select("total_amount")
+          .select("total_amount, status, payment_status, payment_method")
           .eq("restaurant_id", restaurantId!)
-          .gte("created_at", today)
-          .neq("status", "cancelled"),
+          .gte("created_at", today),
         supabase
           .from("orders")
-          .select("total_amount")
+          .select("total_amount, status, payment_status, payment_method")
           .eq("restaurant_id", restaurantId!)
           .gte("created_at", yesterday)
-          .lt("created_at", today)
-          .neq("status", "cancelled"),
+          .lt("created_at", today),
         supabase
           .from("orders")
-          .select("total_amount")
+          .select("total_amount, status, payment_status, payment_method")
           .eq("restaurant_id", restaurantId!)
-          .gte("created_at", startOfMonth)
-          .neq("status", "cancelled"),
+          .gte("created_at", startOfMonth),
         supabase
           .from("orders")
-          .select("total_amount, delivery_fee, payment_method, order_type, status")
+          .select("total_amount, delivery_fee, payment_method, order_type, status, payment_status")
           .eq("restaurant_id", restaurantId!)
           .gte("created_at", today),
       ]);
@@ -87,7 +85,8 @@ export function useDashboardStats() {
       if (todayDetailRes.error) throw todayDetailRes.error;
 
       const todayAll = todayDetailRes.data || [];
-      const todayActive = todayAll.filter(o => o.status !== "cancelled");
+      // Receita = pagos online OU pagos offline finalizados.
+      const todayActive = todayAll.filter(isRevenueOrder);
       const todayCancelled = todayAll.filter(o => o.status === "cancelled");
 
       // Today financial summary
@@ -111,8 +110,8 @@ export function useDashboardStats() {
         salesToday: todayGross,
         ordersToday: todayActive.length,
         avgTicket: todayActive.length > 0 ? todayGross / todayActive.length : 0,
-        salesYesterday: (yesterdayRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
-        monthTotal: (monthRes.data || []).reduce((s, o) => s + Number(o.total_amount), 0),
+        salesYesterday: (yesterdayRes.data || []).filter(isRevenueOrder).reduce((s, o) => s + Number(o.total_amount), 0),
+        monthTotal: (monthRes.data || []).filter(isRevenueOrder).reduce((s, o) => s + Number(o.total_amount), 0),
         todayFinancial: {
           gross: todayGross,
           net: todayNet,

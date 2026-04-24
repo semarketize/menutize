@@ -122,7 +122,18 @@ export function getPaymentChannel(order: Order | null | undefined): PaymentChann
 export function isPaidOnline(order: Order | null | undefined): boolean {
   if (!order) return false;
   if (order.payment_status !== "paid") return false;
-  return hasGatewayTrace(order) || Boolean(order.paid_at);
+  // Se tem rastro de gateway, é online aprovado.
+  if (hasGatewayTrace(order)) return true;
+  // Fallback: payment_status=paid + paid_at + qualquer pista no payment_details
+  // de que não foi confirmação manual (operador) significa online.
+  const pd = (order.payment_details as Record<string, any> | null) || null;
+  const manuallyConfirmed = Boolean(
+    pd && (pd.confirmed_manually || pd.manual_confirmation || pd.confirmed_by_operator)
+  );
+  if (manuallyConfirmed) return false;
+  // paid_at sozinho NÃO basta: pedidos offline confirmados também recebem paid_at.
+  // Só consideramos online quando há rastro de gateway.
+  return false;
 }
 
 /** Pago/quitado por qualquer canal (online ou offline confirmado pelo restaurante). */

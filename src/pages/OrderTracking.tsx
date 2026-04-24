@@ -491,6 +491,8 @@ export default function OrderTracking() {
                     )}
                   </div>
                 )}
+
+                <PaymentTimeline order={order} />
               </div>
             </div>
           );

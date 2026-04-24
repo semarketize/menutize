@@ -15,6 +15,7 @@ import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
 import { ActivationPendingCard } from "@/components/admin/payments/ActivationPendingCard";
 import { FeesTable, PAGARME_FEES } from "@/components/admin/payments/FeesTable";
+import { formatBRL, formatPercent } from "@/lib/format";
 import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
 import { RefundPolicyFAQ } from "@/components/admin/payments/RefundPolicyFAQ";
 import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";
@@ -68,9 +69,9 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
   const summary = useMemo(() => {
     const pct = Number(settings?.platform_fee_percentage ?? 0);
     const fixed = Number(settings?.platform_fee_fixed_amount ?? 0);
-    if ((settings?.platform_fee_mode ?? "percentage") === "fixed") return `R$ ${fixed.toFixed(2)} por pedido`;
-    if ((settings?.platform_fee_mode ?? "percentage") === "hybrid") return `${pct.toFixed(2)}% + R$ ${fixed.toFixed(2)}`;
-    return `${pct.toFixed(2)}% por transação`;
+    if ((settings?.platform_fee_mode ?? "percentage") === "fixed") return `${formatBRL(fixed)} por pedido`;
+    if ((settings?.platform_fee_mode ?? "percentage") === "hybrid") return `${formatPercent(pct)} + ${formatBRL(fixed)}`;
+    return `${formatPercent(pct)} por transação`;
   }, [settings]);
 
   const saveMutation = useMutation({

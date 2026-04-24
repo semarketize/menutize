@@ -8,7 +8,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, ExternalLink, Loader2, Inbox } from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Label } from "@/components/ui/label";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Loader2,
+  Inbox,
+  CalendarIcon,
+  X,
+} from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -23,13 +38,25 @@ import type {
   TransactionsResult,
 } from "@/hooks/usePaymentTransactions";
 
+export type DateRangePreset = "all" | "7d" | "30d" | "90d" | "custom";
+
+export interface DateRangeFilter {
+  preset: DateRangePreset;
+  /** YYYY-MM-DD inclusive */
+  from?: string;
+  /** YYYY-MM-DD inclusive */
+  to?: string;
+}
+
 interface TransactionsTableProps {
   data: TransactionsResult | undefined;
   isLoading: boolean;
   status: TransactionStatusFilter;
   method: TransactionMethodFilter;
+  dateRange: DateRangeFilter;
   onStatusChange: (s: TransactionStatusFilter) => void;
   onMethodChange: (m: TransactionMethodFilter) => void;
+  onDateRangeChange: (r: DateRangeFilter) => void;
   onSelect: (tx: PaymentTransactionRow) => void;
   onPageChange: (page: number) => void;
 }
@@ -39,8 +66,10 @@ export function TransactionsTable({
   isLoading,
   status,
   method,
+  dateRange,
   onStatusChange,
   onMethodChange,
+  onDateRangeChange,
   onSelect,
   onPageChange,
 }: TransactionsTableProps) {
@@ -78,6 +107,8 @@ export function TransactionsTable({
               <SelectItem value="debit_card">Cartão débito</SelectItem>
             </SelectContent>
           </Select>
+
+          <DateRangeControl value={dateRange} onChange={onDateRangeChange} />
 
           {data && (
             <div className="ml-auto text-xs text-muted-foreground self-center">

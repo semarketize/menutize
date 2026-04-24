@@ -652,13 +652,19 @@ const SOURCE_LABELS: Record<NonNullable<LinkHistoryEntry["source"]>, string> = {
 function LinkHistorySection({
   currentRecipientId,
   entries,
+  currentStatus,
+  onReprocess,
 }: {
   currentRecipientId: string | null;
   entries: LinkHistoryEntry[];
+  currentStatus: Status;
+  onReprocess: (prefill: string | null) => void;
 }) {
   if (!currentRecipientId && entries.length === 0) return null;
   // Mais recente primeiro
   const sorted = [...entries].sort((a, b) => (a.at < b.at ? 1 : -1));
+  const lastRecipientId = sorted[0]?.recipient_id ?? currentRecipientId ?? null;
+  const isRejected = currentStatus === "rejected";
   return (
     <div>
       <div className="flex items-center gap-2 mb-2">
@@ -668,6 +674,25 @@ function LinkHistorySection({
         </h3>
       </div>
       <div className="rounded-md border p-3 space-y-3 text-sm">
+        {isRejected && (
+          <div className="flex items-start justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 p-2.5">
+            <div className="min-w-0 text-xs">
+              <p className="font-medium text-foreground">Solicitação rejeitada</p>
+              <p className="text-muted-foreground">
+                Reprocesse colando um Recipient ID válido — o status volta para <strong>vinculado</strong> e o motivo de rejeição é removido.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              onClick={() => onReprocess(lastRecipientId)}
+            >
+              <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Reprocessar
+            </Button>
+          </div>
+        )}
         {currentRecipientId && (
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">

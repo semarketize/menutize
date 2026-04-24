@@ -14,7 +14,7 @@ async function hmacSha256(secret: string, body: string): Promise<string> {
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function resolveRestaurant(admin: ReturnType<typeof createClient>, payload: any) {
+async function resolveRestaurant(admin: any, payload: any) {
   const instanceId = payload?.instanceId || payload?.instance_id || payload?.instance?.id || payload?.data?.instanceId;
   if (instanceId) {
     const { data } = await admin
@@ -46,7 +46,7 @@ function normalizePhone(value: unknown) {
   return typeof value === "string" ? value.replace(/\D/g, "") || value : null;
 }
 
-async function logWebhookEvent(admin: ReturnType<typeof createClient>, params: {
+async function logWebhookEvent(admin: any, params: {
   restaurantId: string | null;
   eventType: string;
   direction?: string | null;

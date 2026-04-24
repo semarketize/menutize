@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
 
         // Se virou active, cria notificação in-app.
         if (json?.became_active) {
-          await admin.from("notifications").insert({
+          await admin.from("admin_notifications").insert({
             restaurant_id: r.restaurant_id,
             type: "pagarme_recipient_approved",
             title: "🎉 Sua conta de pagamentos foi aprovada!",

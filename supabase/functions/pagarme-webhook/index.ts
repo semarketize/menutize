@@ -846,6 +846,50 @@ async function processWebhook(rawBody: string, req: Request) {
     console.error("[pagarme-webhook] payment_transactions sync error", txCatch);
   }
 
+  // ---------- Sincronizar com Caixa/PDV ----------
+  // Quando um pagamento online é CONFIRMADO (paid), tentamos lançar
+  // automaticamente um movimento de caixa do tipo "deposit" no caixa
+  // ABERTO do restaurante. A unicidade é garantida pelo índice
+  // (cash_register_id, order_id) — replays do webhook não duplicam.
+  // Se não houver caixa aberto, ignoramos silenciosamente; o pagamento
+  // continua refletido em payment_transactions/extrato Pagar.me.
+  try {
+    const previousStatus = (order.payment_status as string | null) ?? null;
+    const newStatus = mapped.payment_status ?? null;
+    if (newStatus === "paid" && previousStatus !== "paid") {
+      const { data: openRegister } = await supabase
+        .from("cash_registers")
+        .select("id")
+        .eq("restaurant_id", order.restaurant_id)
+        .eq("status", "open")
+        .order("opened_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (openRegister?.id) {
+        const reasonLabel = order.payment_method === "pix"
+          ? `Venda online PIX • Pedido #${order.order_number}`
+          : `Venda online cartão • Pedido #${order.order_number}`;
+
+        const { error: cmErr } = await supabase.from("cash_movements").insert({
+          cash_register_id: openRegister.id,
+          order_id: order.id,
+          type: "deposit",
+          amount: Number(order.total_amount) || 0,
+          category: "venda_online",
+          source: "online_payment",
+          reason: reasonLabel,
+          operator_id: null,
+        });
+        if (cmErr && !/duplicate|unique/i.test(cmErr.message)) {
+          console.error("[pagarme-webhook] cash_movement insert error", cmErr);
+        }
+      }
+    }
+  } catch (cashCatch) {
+    console.error("[pagarme-webhook] cash sync error", cashCatch);
+  }
+
   if (logId) {
     await supabase.from("payment_webhooks_log").update({
       processed: true,

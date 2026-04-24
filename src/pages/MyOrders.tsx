@@ -8,6 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, Search, Loader2, Package, Clock, Truck, Store, UtensilsCrossed } from "lucide-react";
 import { maskPhone } from "@/lib/masks";
 import { useResolvedRestaurant } from "@/hooks/useResolvedRestaurant";
+import { useToast } from "@/hooks/use-toast";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -54,8 +55,10 @@ export default function MyOrders() {
   const [phone, setPhone] = useState("");
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<OrderResult[] | null>(null);
+  const [searchError, setSearchError] = useState(false);
   const [localOrders, setLocalOrders] = useState<OrderResult[]>([]);
   const [loadingLocal, setLoadingLocal] = useState(true);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (!restaurantId) return;
@@ -97,6 +100,7 @@ export default function MyOrders() {
     if (digits.length < 10 || !restaurantId) return;
 
     setSearching(true);
+    setSearchError(false);
     try {
       const { data, error } = await supabase.functions.invoke("search-orders-by-phone", {
         body: { restaurant_id: restaurantId, phone: digits },
@@ -104,8 +108,14 @@ export default function MyOrders() {
       if (error) throw error;
       setSearchResults((data?.orders as OrderResult[]) || []);
     } catch (err) {
-      console.error("Search error:", err);
+      console.error("[MyOrders] Search error:", err);
       setSearchResults([]);
+      setSearchError(true);
+      toast({
+        title: "Erro ao buscar pedidos",
+        description: "Não foi possível consultar agora. Tente novamente em instantes.",
+        variant: "destructive",
+      });
     }
     setSearching(false);
   };
@@ -208,7 +218,19 @@ export default function MyOrders() {
           <div className="space-y-3">
             <Separator />
             <h2 className="text-sm font-semibold text-muted-foreground">Resultados da busca</h2>
-            {searchResults.length === 0 ? (
+            {searchError ? (
+              <div className="text-center py-6 space-y-2">
+                <p className="text-sm text-destructive">Erro ao buscar pedidos.</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSearch}
+                  disabled={searching}
+                >
+                  Tentar novamente
+                </Button>
+              </div>
+            ) : searchResults.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-6">Nenhum pedido encontrado para este telefone.</p>
             ) : (
               <div className="space-y-2">{searchResults.map(renderOrder)}</div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PercentInput } from "@/components/ui/percent-input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -199,10 +200,9 @@ export function PartnerListEditor({ defaultValues, onBack, onNext }: Props) {
                     </div>
                     <div>
                       <Label className="text-xs">Participação societária (%)</Label>
-                      <Input
-                        type="number" min={0} max={100} step="0.01"
+                      <PercentInput
                         value={p.participation_pct}
-                        onChange={(e) => update(idx, { participation_pct: Number(e.target.value) || 0 })}
+                        onChange={(v) => update(idx, { participation_pct: v })}
                       />
                     </div>
                     <PhoneFieldGroup

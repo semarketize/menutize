@@ -71,10 +71,11 @@ function formatAddress(o: any): string {
   return parts.join(" • ") || "—";
 }
 
+import { formatBRL } from "@/lib/format";
 function fmtMoney(v: any): string {
   const n = Number(v);
   if (!isFinite(n) || n <= 0) return "—";
-  return `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatBRL(n);
 }
 
 export default function SuperPaymentActivations() {

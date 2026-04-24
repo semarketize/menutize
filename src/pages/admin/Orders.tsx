@@ -780,18 +780,37 @@ export default function Orders() {
                   const isPending = ["in_process", "pending", "authorized"].includes(last.status);
                   if (isApproved) return null;
                   const reason = last.status_detail_pt || last.error_message || last.status_detail || "Pagamento não autorizado";
+                  const pd = (selected.payment_details as any) || {};
+                  const isAntifraud = !!pd.antifraud_reproved;
                   return (
                     <div className={`rounded-lg border p-3 flex gap-2 ${
                       isPending
                         ? "bg-amber-500/10 border-amber-300 text-amber-900"
+                        : isAntifraud
+                        ? "bg-amber-500/10 border-amber-300 text-amber-900"
                         : "bg-red-500/10 border-red-300 text-red-900"
                     }`}>
-                      <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                      {isAntifraud ? (
+                        <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                      )}
                       <div className="space-y-0.5 min-w-0">
                         <p className="text-xs font-semibold">
-                          {isPending ? "Pagamento em análise pelo Mercado Pago" : "Pagamento com cartão recusado"}
+                          {isPending
+                            ? "Pagamento em análise"
+                            : isAntifraud
+                            ? "Recusado pela análise de segurança (antifraude)"
+                            : "Pagamento com cartão recusado"}
                         </p>
                         <p className="text-xs leading-snug">{reason}</p>
+                        {isAntifraud && (
+                          <p className="text-[10px] leading-snug opacity-80">
+                            O cartão é válido — a transação foi sinalizada como suspeita pelo motor antifraude da Pagar.me.
+                            Não é um erro do sistema. Comum em valores baixos, primeiros pedidos ou self-purchase.
+                            {pd.antifraud_score != null && <> Score: <strong>{pd.antifraud_score}</strong>.</>}
+                          </p>
+                        )}
                         {(last.payment_method_id || last.last_four || last.installments) && (
                           <p className="text-[10px] opacity-80">
                             {last.payment_method_id?.toUpperCase()}

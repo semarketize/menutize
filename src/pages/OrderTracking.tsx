@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, AlertTriangle, Check, Wallet, ShieldCheck, CreditCard, Banknote, QrCode } from "lucide-react";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, AlertTriangle, Check, Wallet, ShieldCheck, CreditCard, Banknote, QrCode, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { hexToRgb } from "@/contexts/MenuThemeContext";

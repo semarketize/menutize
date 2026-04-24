@@ -651,8 +651,8 @@ export default function Checkout() {
       const shouldGoToPix = wantsOnlinePix && paymentConfig?.provider === "pagarme";
       const shouldGoToCard = wantsOnlineCard && paymentConfig?.provider === "pagarme";
 
-      clearCart();
       if (shouldGoToPix) {
+        setGeneratingPix(true);
         // Pré-gera o QR Code antes de navegar, evitando que a tela de PIX
         // mostre estado "expirado" enquanto a Edge Function ainda está processando.
         try {
@@ -663,15 +663,19 @@ export default function Checkout() {
           // Falha silenciosa: a página do PIX vai tentar gerar de novo.
           console.warn("[checkout] falha ao pré-gerar PIX", pixError);
         }
+        clearCart();
         navigate(`/menu/${slugOrId}/${isDineIn ? "mesa" : "delivery"}/pagamento/${data.id}`);
         return;
       }
 
       if (shouldGoToCard) {
+        setGeneratingCard(true);
+        clearCart();
         navigate(`/menu/${slugOrId}/${isDineIn ? "mesa" : "delivery"}/pagamento-cartao/${data.id}`);
         return;
       }
 
+      clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast.error("Erro ao enviar pedido", { description: err.message });

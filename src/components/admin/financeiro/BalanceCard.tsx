@@ -25,17 +25,17 @@ export function BalanceCard({
   const available = balance?.available_amount ?? 0;
   const waiting = balance?.waiting_funds_amount ?? 0;
   const transferred = balance?.transferred_amount ?? 0;
-  const isMock = !!balance?.isMock;
+  const noRecipient = !!balance?.noRecipient;
 
   return (
     <Card className="border-border/40 overflow-hidden">
       <CardContent className="p-5 space-y-4">
-        {isMock && (
+        {noRecipient && (
           <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 flex items-start gap-2">
             <AlertCircle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
             <p className="text-xs text-amber-900 leading-relaxed">
-              <span className="font-semibold">Visualização de demonstração.</span>{" "}
-              A integração com a API de saldo da Pagar.me será ativada na próxima fase. Os valores reais aparecerão aqui automaticamente.
+              <span className="font-semibold">Conta ainda não ativada.</span>{" "}
+              Conclua o onboarding na seção Pagamentos para começar a receber e visualizar saldo aqui.
             </p>
           </div>
         )}
@@ -83,7 +83,7 @@ export function BalanceCard({
               <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
               Atualizar
             </Button>
-            <Button size="sm" onClick={onWithdraw} disabled={isMock || available <= 0}>
+            <Button size="sm" onClick={onWithdraw} disabled={noRecipient || available <= 0}>
               <ArrowDownToLine className="h-4 w-4" />
               Solicitar saque
             </Button>

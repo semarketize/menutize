@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CalendarClock, Info } from "lucide-react";
+import { CalendarClock, Info, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { fmtBRL, WITHDRAW_FIXED_FEE_BRL, WITHDRAW_MIN_AMOUNT_BRL } from "./financeiro-utils";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 
 export type AutoWithdrawFrequency = "off" | "daily" | "weekly";
 
@@ -29,8 +31,6 @@ const DEFAULT_CONFIG: AutoWithdrawConfig = {
   weekday: 1,
 };
 
-const STORAGE_PREFIX = "menutize:auto-withdraw:";
-
 const WEEKDAYS = [
   { value: 1, label: "Segunda" },
   { value: 2, label: "Terça" },
@@ -39,27 +39,46 @@ const WEEKDAYS = [
   { value: 5, label: "Sexta" },
 ];
 
-function readConfig(restaurantId: string | undefined): AutoWithdrawConfig {
-  if (!restaurantId || typeof window === "undefined") return DEFAULT_CONFIG;
-  try {
-    const raw = localStorage.getItem(STORAGE_PREFIX + restaurantId);
-    if (!raw) return DEFAULT_CONFIG;
-    return { ...DEFAULT_CONFIG, ...(JSON.parse(raw) as Partial<AutoWithdrawConfig>) };
-  } catch {
-    return DEFAULT_CONFIG;
-  }
-}
-
 export function AutoWithdrawSettings() {
   const { restaurant } = useRestaurant();
+  const { user } = useAuth();
   const restaurantId = restaurant?.id;
 
   const [config, setConfig] = useState<AutoWithdrawConfig>(DEFAULT_CONFIG);
   const [dirty, setDirty] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setConfig(readConfig(restaurantId));
-    setDirty(false);
+    if (!restaurantId) return;
+    let cancelled = false;
+    setLoading(true);
+    void (async () => {
+      const { data, error } = await supabase
+        .from("pagarme_auto_withdraw_settings")
+        .select("enabled, frequency, weekday, min_balance")
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error) {
+        console.error("[auto-withdraw] load", error);
+        toast.error("Não foi possível carregar a configuração.");
+      } else if (data) {
+        setConfig({
+          enabled: !!data.enabled,
+          frequency: (data.frequency as AutoWithdrawFrequency) || "weekly",
+          weekday: typeof data.weekday === "number" ? data.weekday : 1,
+          minBalance: Number(data.min_balance) || 50,
+        });
+      } else {
+        setConfig(DEFAULT_CONFIG);
+      }
+      setDirty(false);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [restaurantId]);
 
   function update<K extends keyof AutoWithdrawConfig>(key: K, value: AutoWithdrawConfig[K]) {
@@ -67,14 +86,29 @@ export function AutoWithdrawSettings() {
     setDirty(true);
   }
 
-  function save() {
+  async function save() {
     if (!restaurantId) return;
+    setSaving(true);
     try {
-      localStorage.setItem(STORAGE_PREFIX + restaurantId, JSON.stringify(config));
-      setDirty(false);
+      const payload = {
+        restaurant_id: restaurantId,
+        enabled: config.enabled,
+        frequency: config.frequency === "off" ? "weekly" : config.frequency,
+        weekday: config.weekday,
+        min_balance: config.minBalance,
+        updated_by: user?.id ?? null,
+      };
+      const { error } = await supabase
+        .from("pagarme_auto_withdraw_settings")
+        .upsert(payload, { onConflict: "restaurant_id" });
+      if (error) throw error;
+    setDirty(false);
       toast.success("Configuração de saque automático salva.");
-    } catch {
-      toast.error("Não foi possível salvar a configuração.");
+    } catch (err) {
+      console.error("[auto-withdraw] save", err);
+      toast.error((err as Error).message || "Não foi possível salvar a configuração.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -178,8 +212,9 @@ export function AutoWithdrawSettings() {
         </div>
 
         <div className="flex justify-end">
-          <Button onClick={save} disabled={!dirty}>
-            Salvar configuração
+          <Button onClick={save} disabled={!dirty || saving || loading}>
+            {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+            {saving ? "Salvando..." : "Salvar configuração"}
           </Button>
         </div>
       </CardContent>

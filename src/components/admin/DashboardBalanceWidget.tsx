@@ -85,9 +85,9 @@ export function DashboardBalanceWidget() {
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-2">
-          {balance?.isMock ? (
+          {balance?.noRecipient ? (
             <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
-              Aguardando integração ao vivo
+              Conclua o onboarding para receber
             </p>
           ) : (
             <span />

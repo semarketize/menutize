@@ -1043,6 +1043,31 @@ export default function Checkout() {
                     <FormMessage />
                   </FormItem>
                 )} />
+
+                <div className="grid grid-cols-3 gap-3">
+                  <FormField control={form.control} name="delivery_city" render={({ field }) => (
+                    <FormItem className="col-span-2">
+                      <FormLabel>Cidade{selectedPayment === "credit_card_online" ? " *" : ""}</FormLabel>
+                      <FormControl><Input placeholder="Cidade" className="menu-focus-ring" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="delivery_state" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>UF{selectedPayment === "credit_card_online" ? " *" : ""}</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="UF"
+                          maxLength={2}
+                          className="menu-focus-ring uppercase"
+                          {...field}
+                          onChange={(e) => field.onChange(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                </div>
               </>
             )}
 

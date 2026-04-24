@@ -68,9 +68,9 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
   const summary = useMemo(() => {
     const pct = Number(settings?.platform_fee_percentage ?? 0);
     const fixed = Number(settings?.platform_fee_fixed_amount ?? 0);
-    if ((settings?.platform_fee_mode ?? "percentage") === "fixed") return `R$ ${fixed.toFixed(2)} por pedido`;
-    if ((settings?.platform_fee_mode ?? "percentage") === "hybrid") return `${pct.toFixed(2)}% + R$ ${fixed.toFixed(2)}`;
-    return `${pct.toFixed(2)}% por transação`;
+    if ((settings?.platform_fee_mode ?? "percentage") === "fixed") return `${formatBRL(fixed)} por pedido`;
+    if ((settings?.platform_fee_mode ?? "percentage") === "hybrid") return `${formatPercent(pct)} + ${formatBRL(fixed)}`;
+    return `${formatPercent(pct)} por transação`;
   }, [settings]);
 
   const saveMutation = useMutation({

@@ -5,6 +5,7 @@ import { BalanceCard } from "@/components/admin/financeiro/BalanceCard";
 import { RecipientStatusCard } from "@/components/admin/financeiro/RecipientStatusCard";
 import { WithdrawDialog } from "@/components/admin/financeiro/WithdrawDialog";
 import { TransactionsTable } from "@/components/admin/financeiro/TransactionsTable";
+import type { DateRangeFilter } from "@/components/admin/financeiro/TransactionsTable";
 import { TransactionDetailDrawer } from "@/components/admin/financeiro/TransactionDetailDrawer";
 import { PendingIssuesList } from "@/components/admin/financeiro/PendingIssuesList";
 import { MonthlyExtract } from "@/components/admin/financeiro/MonthlyExtract";
@@ -42,8 +43,26 @@ export default function Financeiro() {
   // Transações
   const [status, setStatus] = useState<TransactionStatusFilter>("all");
   const [method, setMethod] = useState<TransactionMethodFilter>("all");
+  const [dateRange, setDateRange] = useState<DateRangeFilter>({ preset: "all" });
   const [page, setPage] = useState(1);
-  const txQuery = usePaymentTransactions({ status, method, page });
+
+  // Converte o preset/range para ISO inclusivo (início e fim do dia local).
+  const { dateFrom, dateTo } = (() => {
+    if (dateRange.preset === "all") return { dateFrom: undefined, dateTo: undefined };
+    if (dateRange.preset === "custom") {
+      return {
+        dateFrom: dateRange.from ? `${dateRange.from}T00:00:00` : undefined,
+        dateTo: dateRange.to ? `${dateRange.to}T23:59:59` : undefined,
+      };
+    }
+    const days = dateRange.preset === "7d" ? 7 : dateRange.preset === "30d" ? 30 : 90;
+    const since = new Date();
+    since.setDate(since.getDate() - days);
+    since.setHours(0, 0, 0, 0);
+    return { dateFrom: since.toISOString(), dateTo: undefined };
+  })();
+
+  const txQuery = usePaymentTransactions({ status, method, dateFrom, dateTo, page });
 
   // Drawer
   const [selectedTx, setSelectedTx] = useState<PaymentTransactionRow | null>(null);
@@ -100,8 +119,10 @@ export default function Financeiro() {
             isLoading={txQuery.isLoading}
             status={status}
             method={method}
+            dateRange={dateRange}
             onStatusChange={(s) => { setStatus(s); setPage(1); }}
             onMethodChange={(m) => { setMethod(m); setPage(1); }}
+            onDateRangeChange={(r) => { setDateRange(r); setPage(1); }}
             onPageChange={setPage}
             onSelect={setSelectedTx}
           />

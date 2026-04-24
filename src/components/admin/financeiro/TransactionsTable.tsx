@@ -8,7 +8,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, ExternalLink, Loader2, Inbox } from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Label } from "@/components/ui/label";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Loader2,
+  Inbox,
+  CalendarIcon,
+  X,
+} from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -23,13 +38,25 @@ import type {
   TransactionsResult,
 } from "@/hooks/usePaymentTransactions";
 
+export type DateRangePreset = "all" | "7d" | "30d" | "90d" | "custom";
+
+export interface DateRangeFilter {
+  preset: DateRangePreset;
+  /** YYYY-MM-DD inclusive */
+  from?: string;
+  /** YYYY-MM-DD inclusive */
+  to?: string;
+}
+
 interface TransactionsTableProps {
   data: TransactionsResult | undefined;
   isLoading: boolean;
   status: TransactionStatusFilter;
   method: TransactionMethodFilter;
+  dateRange: DateRangeFilter;
   onStatusChange: (s: TransactionStatusFilter) => void;
   onMethodChange: (m: TransactionMethodFilter) => void;
+  onDateRangeChange: (r: DateRangeFilter) => void;
   onSelect: (tx: PaymentTransactionRow) => void;
   onPageChange: (page: number) => void;
 }
@@ -39,8 +66,10 @@ export function TransactionsTable({
   isLoading,
   status,
   method,
+  dateRange,
   onStatusChange,
   onMethodChange,
+  onDateRangeChange,
   onSelect,
   onPageChange,
 }: TransactionsTableProps) {
@@ -78,6 +107,8 @@ export function TransactionsTable({
               <SelectItem value="debit_card">Cartão débito</SelectItem>
             </SelectContent>
           </Select>
+
+          <DateRangeControl value={dateRange} onChange={onDateRangeChange} />
 
           {data && (
             <div className="ml-auto text-xs text-muted-foreground self-center">
@@ -285,6 +316,90 @@ function Stat({
       <p className={`text-sm font-bold tabular-nums ${highlight ? "text-green-800" : ""}`}>
         {value}
       </p>
+    </div>
+  );
+}
+
+const PRESET_LABELS: Record<DateRangePreset, string> = {
+  all: "Todo o período",
+  "7d": "Últimos 7 dias",
+  "30d": "Últimos 30 dias",
+  "90d": "Últimos 90 dias",
+  custom: "Personalizado",
+};
+
+function DateRangeControl({
+  value,
+  onChange,
+}: {
+  value: DateRangeFilter;
+  onChange: (r: DateRangeFilter) => void;
+}) {
+  const label =
+    value.preset === "custom" && value.from && value.to
+      ? `${format(new Date(value.from), "dd/MM/yy")} – ${format(new Date(value.to), "dd/MM/yy")}`
+      : PRESET_LABELS[value.preset];
+
+  const customFrom = value.from ? new Date(value.from) : undefined;
+  const customTo = value.to ? new Date(value.to) : undefined;
+
+  return (
+    <div className="flex items-center gap-1">
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="outline" size="sm" className="h-9 gap-2">
+            <CalendarIcon className="h-3.5 w-3.5" />
+            <span className="text-xs">{label}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-3" align="start">
+          <div className="grid grid-cols-2 gap-1.5 mb-3">
+            {(["all", "7d", "30d", "90d"] as DateRangePreset[]).map((p) => (
+              <Button
+                key={p}
+                variant={value.preset === p ? "default" : "outline"}
+                size="sm"
+                onClick={() => onChange({ preset: p })}
+                className="text-xs h-8 justify-start"
+              >
+                {PRESET_LABELS[p]}
+              </Button>
+            ))}
+          </div>
+          <div className="border-t pt-3 space-y-2">
+            <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              Personalizado
+            </Label>
+            <Calendar
+              mode="range"
+              selected={{ from: customFrom, to: customTo }}
+              onSelect={(range) => {
+                if (!range?.from) {
+                  onChange({ preset: "all" });
+                  return;
+                }
+                const from = format(range.from, "yyyy-MM-dd");
+                const to = range.to ? format(range.to, "yyyy-MM-dd") : from;
+                onChange({ preset: "custom", from, to });
+              }}
+              numberOfMonths={1}
+              locale={ptBR}
+              className="p-0"
+            />
+          </div>
+        </PopoverContent>
+      </Popover>
+      {value.preset !== "all" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onChange({ preset: "all" })}
+          className="h-9 w-9 p-0"
+          title="Limpar período"
+        >
+          <X className="h-3.5 w-3.5" />
+        </Button>
+      )}
     </div>
   );
 }

@@ -274,6 +274,8 @@ export default function Checkout() {
         if (prev.delivery_complement) form.setValue("delivery_complement", prev.delivery_complement || "");
         if (prev.delivery_neighborhood) form.setValue("delivery_neighborhood", prev.delivery_neighborhood);
         if (prev.delivery_cep) form.setValue("delivery_cep", prev.delivery_cep);
+        if ((prev as any).delivery_city) form.setValue("delivery_city", (prev as any).delivery_city);
+        if ((prev as any).delivery_state) form.setValue("delivery_state", (prev as any).delivery_state);
       }
       toast.success("Dados preenchidos do seu último pedido");
     } catch {

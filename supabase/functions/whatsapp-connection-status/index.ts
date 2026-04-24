@@ -28,11 +28,17 @@ async function getAuthUser(req: Request) {
     global: { headers: { Authorization: authHeader } },
   });
 
-  const {
-    data: { user },
-  } = await userClient.auth.getUser();
-
-  return user ?? null;
+  try {
+    const { data, error } = await userClient.auth.getUser();
+    if (error) {
+      console.warn("[whatsapp-connection-status] auth.getUser error:", error.message);
+      return null;
+    }
+    return data?.user ?? null;
+  } catch (err) {
+    console.warn("[whatsapp-connection-status] auth.getUser threw:", err);
+    return null;
+  }
 }
 
 async function canManageRestaurant(admin: ReturnType<typeof createClient>, userId: string, restaurantId: string) {

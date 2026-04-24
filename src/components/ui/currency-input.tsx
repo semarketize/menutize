@@ -20,7 +20,9 @@ export interface CurrencyInputProps
 export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
   ({ className, value, onChange, showPrefix = true, placeholder, onWheel, ...props }, ref) => {
     const numeric = typeof value === "number" ? value : parseBRLToNumber(String(value ?? ""));
+    // Quando zero, deixamos o input vazio para que o placeholder cinza apareça.
     const display = numeric > 0 ? formatBRL(numeric).replace(/^R\$\s?/, "") : "";
+    const placeholderText = placeholder ?? "0,00";
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const onlyDigits = e.target.value.replace(/\D/g, "");
@@ -31,7 +33,12 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
     return (
       <div className="relative">
         {showPrefix && (
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground select-none">
+          <span
+            className={cn(
+              "pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm select-none",
+              numeric > 0 ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
             R$
           </span>
         )}
@@ -41,7 +48,7 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
           inputMode="decimal"
           autoComplete="off"
           value={display}
-          placeholder={placeholder ?? "0,00"}
+          placeholder={placeholderText}
           onChange={handleChange}
           onWheel={(e) => {
             // Evita alteração de valor por scroll do mouse

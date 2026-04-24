@@ -23,7 +23,11 @@ export interface NumericInputProps
  */
 export const NumericInput = React.forwardRef<HTMLInputElement, NumericInputProps>(
   ({ className, value, onChange, min, max, allowDecimal = false, decimals = 2, suffix, placeholder, onWheel, ...props }, ref) => {
-    const stringValue = value === null || value === undefined || value === "" ? "" : String(value).replace(".", ",");
+    // Mostra vazio quando o valor é zero/nulo para que o placeholder cinza apareça.
+    const numericValue = typeof value === "number" ? value : Number(String(value ?? "").replace(",", "."));
+    const isEmpty = value === null || value === undefined || value === "" || (Number.isFinite(numericValue) && numericValue === 0);
+    const stringValue = isEmpty ? "" : String(value).replace(".", ",");
+    const placeholderText = placeholder ?? (suffix === "%" ? "0" : "0");
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       let raw = e.target.value;
@@ -61,7 +65,7 @@ export const NumericInput = React.forwardRef<HTMLInputElement, NumericInputProps
           inputMode={allowDecimal ? "decimal" : "numeric"}
           autoComplete="off"
           value={stringValue}
-          placeholder={placeholder ?? "0"}
+          placeholder={placeholderText}
           onChange={handleChange}
           onWheel={(e) => {
             (e.target as HTMLInputElement).blur();
@@ -75,7 +79,12 @@ export const NumericInput = React.forwardRef<HTMLInputElement, NumericInputProps
           {...props}
         />
         {suffix && (
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground select-none">
+          <span
+            className={cn(
+              "pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs select-none",
+              isEmpty ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
             {suffix}
           </span>
         )}

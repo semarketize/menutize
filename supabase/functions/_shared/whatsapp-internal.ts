@@ -43,6 +43,15 @@ export type InternalWhatsAppPayload = {
   message_type?: string;
   source_id?: string | null;
   order_id?: string | null;
+  /**
+   * Chave de idempotência opcional. Se já existir um log em
+   * `whatsapp_messages_log` com `payload->>idempotency_key` igual a este valor
+   * E status diferente de "failed", a função NÃO envia novamente — retorna
+   * `{ ok: true, reason: "duplicate" }`. Use chaves estáveis por evento, ex:
+   *   - PIX gerado:     `pix_generated:<order_id>`
+   *   - Cartão recusado: `card_refused:<order_id>:<external_charge_id>`
+   */
+  idempotency_key?: string | null;
 };
 
 /**
@@ -61,6 +70,33 @@ export async function sendWhatsAppInternal(
   }
 
   const admin = adminClient();
+
+  // ---------- Idempotência ----------
+  // Evita reenviar a mesma notificação quando o webhook/edge function é
+  // reexecutado (retry do gateway, replay manual, etc.). Procuramos um log
+  // anterior com a mesma chave e status de sucesso (sent/queued).
+  if (payload.idempotency_key) {
+    try {
+      const { data: existing } = await admin
+        .from("whatsapp_messages_log")
+        .select("id, provider_message_id, status")
+        .eq("restaurant_id", payload.restaurant_id)
+        .eq("payload->>idempotency_key", payload.idempotency_key)
+        .neq("status", "failed")
+        .limit(1)
+        .maybeSingle();
+      if (existing) {
+        return {
+          ok: true,
+          reason: "duplicate",
+          provider_message_id: existing.provider_message_id ?? null,
+        };
+      }
+    } catch (e) {
+      // Não bloqueia envio em caso de erro na checagem — apenas loga.
+      console.warn("[whatsapp-internal] falha na checagem de idempotência", e);
+    }
+  }
 
   let integration: any = null;
   try {
@@ -147,7 +183,11 @@ export async function sendWhatsAppInternal(
     await admin.from("whatsapp_messages_log").insert({
       restaurant_id: payload.restaurant_id,
       to_phone: phone,
-      payload: { ...payload, origin },
+      payload: {
+        ...payload,
+        origin,
+        idempotency_key: payload.idempotency_key ?? null,
+      },
       status: providerStatus,
       provider_status: providerStatus,
       provider_message_id: providerMessageId,

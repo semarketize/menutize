@@ -385,6 +385,9 @@ Deno.serve(async (req) => {
           message,
           message_type: "pix_generated",
           order_id: order.id,
+          // Idempotência: 1 PIX gerado por pedido. Reexecuções do webhook
+          // (ex: retry do gateway) não disparam mensagem duplicada.
+          idempotency_key: `pix_generated:${order.id}`,
         });
         console.info("[pagarme-create-pix-payment] WhatsApp PIX gerado", {
           order_id: order.id,

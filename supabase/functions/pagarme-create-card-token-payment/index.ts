@@ -12,7 +12,11 @@ const PAGARME_MASTER_RECIPIENT_ID = Deno.env.get("PAGARME_MASTER_RECIPIENT_ID") 
 
 type Payload = {
   order_id: string;
-  card_token: string;
+  // Aceita tanto o token v5 (id retornado por POST /v5/tokens, prefixo "token_")
+  // quanto o card_id v5 (prefixo "card_") — qualquer um dos dois é enviado para
+  // /v5/orders no campo apropriado.
+  card_token?: string;
+  card_id?: string;
   installments: number;
   holder_name?: string;
   holder_document?: string;
@@ -184,7 +188,7 @@ Deno.serve(async (req) => {
     bodyRef = body;
 
     if (!body.order_id) throw new Error("order_id obrigatório");
-    if (!body.card_token) throw new Error("card_token obrigatório");
+    if (!body.card_token && !body.card_id) throw new Error("card_token ou card_id obrigatório");
     if (!body.installments || body.installments < 1) throw new Error("installments inválido");
 
     const { data: order, error: orderError } = await supabase
@@ -247,7 +251,7 @@ Deno.serve(async (req) => {
           credit_card: {
             installments: Number(body.installments),
             statement_descriptor: "MARKETIZE",
-            card_token: body.card_token,
+            ...(body.card_id ? { card_id: body.card_id } : { card_token: body.card_token }),
           },
           ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },

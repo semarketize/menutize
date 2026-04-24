@@ -444,8 +444,16 @@ export default function Orders() {
         setSelected(updatedOrder);
       }
 
-      // Auto-dispatch WhatsApp message for status updates when outbound is connected
-      if (canSendMessages && updatedOrder.customer_phone && restaurant) {
+      // Auto-dispatch WhatsApp message for status updates when outbound is connected.
+      // Pedidos de mesa (dine_in) e balcão (counter) não recebem automação:
+      // o cliente está no estabelecimento e é atendido presencialmente.
+      const isInHouse = updatedOrder.order_type === "dine_in" || updatedOrder.order_type === "counter";
+      if (isInHouse) {
+        console.info("[WhatsApp][status_update] pedido presencial; envio ignorado", {
+          orderId: updatedOrder.id,
+          orderType: updatedOrder.order_type,
+        });
+      } else if (canSendMessages && updatedOrder.customer_phone && restaurant) {
         try {
           console.info("[WhatsApp][status_update] tentando enviar atualização", {
             orderId: updatedOrder.id,

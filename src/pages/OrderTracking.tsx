@@ -205,6 +205,30 @@ export default function OrderTracking() {
   const prevStatusRef = useRef<string | null>(null);
   const prevPaymentStatusRef = useRef<string | null>(null);
   const paymentPollRef = useRef<number | null>(null);
+  const [manualRefreshingPayment, setManualRefreshingPayment] = useState(false);
+
+  const handleManualPaymentRefresh = async () => {
+    if (!orderId || manualRefreshingPayment) return;
+    setManualRefreshingPayment(true);
+    try {
+      const provider = order?.payment_gateway_provider;
+      const fnName =
+        provider === "mercadopago"
+          ? "mercadopago-check-payment"
+          : "pagarme-check-payment";
+      const { error } = await supabase.functions.invoke(fnName, {
+        body: { order_id: orderId },
+      });
+      if (error) throw error;
+      // O canal Realtime já recebe a atualização da row; aqui apenas damos
+      // feedback explícito de que a verificação foi disparada.
+      toast.success("Status do pagamento atualizado.");
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível verificar o pagamento agora. Tente novamente em instantes.");
+    } finally {
+      setManualRefreshingPayment(false);
+    }
+  };
 
   const playStatusSound = useCallback(() => {
     try {

@@ -1,4 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  sendWhatsAppInternal,
+  buildPixPaidMessage,
+  buildPixFailedMessage,
+} from "../_shared/whatsapp-internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

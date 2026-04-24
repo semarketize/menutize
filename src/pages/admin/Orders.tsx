@@ -1003,7 +1003,8 @@ export default function Orders() {
                 <div className="flex justify-between font-bold"><span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span></div>
                 {selected.notes && <><Separator /><p className="text-sm"><span className="text-muted-foreground">Obs:</span> {selected.notes}</p></>}
 
-                {(selected.payment_method === "pix" || selected.payment_method === "credit_card" || selected.payment_method === "debit_card") && (
+                {/* Painel de split só faz sentido para pedidos pagos via gateway online. */}
+                {getPaymentChannel(selected) === "online" && (
                   <PaymentSplitPanel
                     orderId={selected.id}
                     paymentSnapshot={selected.payment_split_snapshot}
@@ -1042,7 +1043,8 @@ export default function Orders() {
                   {deletingOrderIds.includes(selected.id) ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
                   Excluir Pedido
                 </Button>
-                {(selected.payment_method === "pix" || selected.payment_method === "credit_card" || selected.payment_method === "debit_card") && (
+                {/* Evidências de chargeback só se aplicam a pedidos online. */}
+                {getPaymentChannel(selected) === "online" && (
                   <Button
                     variant="outline"
                     className="w-full"

@@ -77,8 +77,8 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: authHdr } },
     });
     const token = authHdr.replace("Bearer ", "");
-    const { data: claims, error: claimsErr } = await userClient.auth.getClaims(token);
-    if (claimsErr || !claims?.claims?.sub) {
+    const { data: userData, error: userErr } = await userClient.auth.getUser(token);
+    if (userErr || !userData?.user?.id) {
       return new Response(
         JSON.stringify({ success: false, error: "Unauthorized: token inválido." }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     }
     const adminCheck = createClient(SUPABASE_URL, SERVICE_KEY);
     const { data: isSuper, error: roleErr } = await adminCheck.rpc("has_role", {
-      _user_id: claims.claims.sub,
+      _user_id: userData.user.id,
       _role: "super_admin",
     });
     if (roleErr || isSuper !== true) {

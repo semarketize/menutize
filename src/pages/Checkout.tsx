@@ -629,6 +629,8 @@ export default function Checkout() {
           if (values.delivery_number) customerData.delivery_number = values.delivery_number;
           if (values.delivery_complement) customerData.delivery_complement = values.delivery_complement;
           if (values.delivery_neighborhood) customerData.delivery_neighborhood = values.delivery_neighborhood;
+          if (values.delivery_city) customerData.delivery_city = values.delivery_city;
+          if (values.delivery_state) customerData.delivery_state = values.delivery_state.toUpperCase();
         }
         localStorage.setItem(`customer_data_${restaurantId}`, JSON.stringify(customerData));
       } catch { /* ignore storage errors */ }

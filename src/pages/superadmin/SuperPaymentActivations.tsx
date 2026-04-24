@@ -619,3 +619,86 @@ function Field({ label, value }: { label: string; value?: string | null }) {
     </div>
   );
 }
+
+const ACTION_LABELS: Record<LinkHistoryEntry["action"], string> = {
+  linked: "Vinculado",
+  relinked: "Recipient ID atualizado",
+  reopened_and_linked: "Reaberto e vinculado",
+};
+
+const SOURCE_LABELS: Record<NonNullable<LinkHistoryEntry["source"]>, string> = {
+  detail_sheet: "via solicitação",
+  manual_super_admin: "vinculação manual",
+};
+
+function LinkHistorySection({
+  currentRecipientId,
+  entries,
+}: {
+  currentRecipientId: string | null;
+  entries: LinkHistoryEntry[];
+}) {
+  if (!currentRecipientId && entries.length === 0) return null;
+  // Mais recente primeiro
+  const sorted = [...entries].sort((a, b) => (a.at < b.at ? 1 : -1));
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <History className="h-4 w-4 text-muted-foreground" />
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          Histórico de vinculação
+        </h3>
+      </div>
+      <div className="rounded-md border p-3 space-y-3 text-sm">
+        {currentRecipientId && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Recipient ID atual</p>
+              <p className="font-mono text-xs break-all">{currentRecipientId}</p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs shrink-0"
+              onClick={() => {
+                navigator.clipboard.writeText(currentRecipientId);
+              }}
+            >
+              <Copy className="h-3 w-3 mr-1" /> Copiar
+            </Button>
+          </div>
+        )}
+        {sorted.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Sem registros detalhados (vinculação anterior à auditoria).
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {sorted.map((e, i) => (
+              <li key={i} className="flex flex-col gap-0.5 border-l-2 border-primary/40 pl-3 py-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-medium">
+                    {ACTION_LABELS[e.action] ?? e.action}
+                    {e.source ? ` • ${SOURCE_LABELS[e.source]}` : ""}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {new Date(e.at).toLocaleString("pt-BR")}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  por <strong>{e.by_name || "—"}</strong>
+                  {" • status anterior: "}
+                  <em>{statusLabels[e.previous_status] ?? e.previous_status}</em>
+                </p>
+                <p className="font-mono text-[11px] break-all text-muted-foreground">
+                  {e.recipient_id}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

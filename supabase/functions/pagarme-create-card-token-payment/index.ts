@@ -562,7 +562,40 @@ Deno.serve(async (req) => {
     const providerStatus = transaction?.status || charge?.status || pagarmeOrder?.status || "pending";
     const mapped = mapStatus(providerStatus);
     const providerDetail = transaction?.acquirer_message || transaction?.gateway_response?.errors?.[0]?.message || transaction?.status || charge?.status || null;
-    const providerDetailPt = translateStatusDetail(providerStatus, providerDetail);
+    let providerDetailPt = translateStatusDetail(providerStatus, providerDetail);
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Detecção de recusa por ANTIFRAUDE da Pagar.me.
+    // Sintomas: o emissor do cartão APROVA (acquirer_return_code = "0000",
+    // acquirer_message contém "aprovad"), mas a transação é marcada como
+    // failed/not_authorized porque o motor antifraude reprovou.
+    // Também consideramos `antifraud_response.status === "reproved"`.
+    // ─────────────────────────────────────────────────────────────────────
+    const antifraudResp = transaction?.antifraud_response || charge?.antifraud_response || null;
+    const antifraudScore = antifraudResp?.score ?? null;
+    const antifraudStatusRaw = String(antifraudResp?.status || antifraudResp?.return_code || "").toLowerCase();
+    const acquirerReturnCode = String(transaction?.acquirer_return_code || "").trim();
+    const acquirerMessageLower = String(transaction?.acquirer_message || "").toLowerCase();
+    const txStatusLower = String(transaction?.status || "").toLowerCase();
+    const isAntifraudReproved =
+      antifraudStatusRaw === "reproved" ||
+      (acquirerReturnCode === "0000" &&
+        /aprovad/.test(acquirerMessageLower) &&
+        ["failed", "not_authorized", "refused", "declined"].includes(txStatusLower));
+
+    if (isAntifraudReproved) {
+      providerDetailPt =
+        "Sua transação foi cancelada por análise de segurança da operadora. " +
+        "Tente outro cartão ou pague via PIX.";
+      console.warn("[pagarme-create-card-token-payment] ANTIFRAUD_REPROVED", {
+        order_id: order.id,
+        antifraud_score: antifraudScore,
+        antifraud_status: antifraudStatusRaw,
+        acquirer_return_code: acquirerReturnCode,
+        acquirer_message: transaction?.acquirer_message,
+        tx_status: txStatusLower,
+      });
+    }
 
     await supabase.from("card_payment_attempts").insert({
       restaurant_id: order.restaurant_id,
@@ -595,6 +628,11 @@ Deno.serve(async (req) => {
         installments: Number(body.installments),
         last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
         split: splitCtx.snapshot,
+        antifraud_reproved: isAntifraudReproved,
+        antifraud_score: antifraudScore,
+        antifraud_status: antifraudStatusRaw || null,
+        acquirer_return_code: acquirerReturnCode || null,
+        acquirer_message: transaction?.acquirer_message || null,
       },
       payment_split_snapshot: splitCtx.snapshot,
     };
@@ -639,6 +677,14 @@ Deno.serve(async (req) => {
         provider_status_detail_pt: providerDetailPt,
         installments: Number(body.installments),
         last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+        antifraud_reproved: isAntifraudReproved,
+        antifraud_score: antifraudScore,
+        antifraud_status: antifraudStatusRaw || null,
+        acquirer_return_code: acquirerReturnCode || null,
+        acquirer_message: transaction?.acquirer_message || null,
+        session_id_used: !!sessionId,
+        real_email_used: isValidEmail,
+        birthdate_sent: !!customerBirthdate,
       },
       ...(txStatus === "paid" ? { paid_at: new Date().toISOString(), captured_at: new Date().toISOString() } : {}),
       ...(txStatus === "failed" ? { failed_at: new Date().toISOString() } : {}),
@@ -656,6 +702,9 @@ Deno.serve(async (req) => {
       provider_status_detail: providerDetail,
       provider_status_detail_pt: providerDetailPt,
       payment_status: mapped.payment_status,
+      code: isAntifraudReproved ? "ANTIFRAUD_REPROVED" : undefined,
+      antifraud_reproved: isAntifraudReproved,
+      antifraud_score: antifraudScore,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,

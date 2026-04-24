@@ -1010,6 +1010,63 @@ export default function Checkout() {
               </FormItem>
             )} />
 
+            {/* Campos extras só para cartão online — reduzem recusas por antifraude */}
+            {isOnlineCardSelected && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3">
+                <p className="text-xs text-amber-900">
+                  Para reduzir recusas no cartão, informe seu e-mail e data de nascimento (opcional).
+                </p>
+                <FormField control={form.control} name="customer_email" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>E-mail <span className="text-xs text-muted-foreground font-normal">(opcional)</span></FormLabel>
+                    <FormControl>
+                      <Input
+                        type="email"
+                        placeholder="seu@email.com"
+                        className="menu-focus-ring bg-white"
+                        autoComplete="email"
+                        {...field}
+                        value={field.value || ""}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={form.control} name="customer_birthdate" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Data de nascimento <span className="text-xs text-muted-foreground font-normal">(opcional)</span></FormLabel>
+                    <FormControl>
+                      <Input
+                        inputMode="numeric"
+                        placeholder="DD/MM/AAAA"
+                        className="menu-focus-ring bg-white"
+                        maxLength={10}
+                        {...field}
+                        value={field.value || ""}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, "").slice(0, 8);
+                          let v = d;
+                          if (d.length > 4) v = `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+                          else if (d.length > 2) v = `${d.slice(0, 2)}/${d.slice(2)}`;
+                          field.onChange(v);
+                        }}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                {showLowAmountCardWarning && (
+                  <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-100/60 rounded p-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      Pagamentos com cartão abaixo de <strong>R$ 10,00</strong> têm chance maior de recusa pela análise de segurança.
+                      Considere usar PIX para valores baixos.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <FormField control={form.control} name="customer_name" render={({ field }) => (
               <FormItem>
                 <FormLabel>Seu nome *</FormLabel>

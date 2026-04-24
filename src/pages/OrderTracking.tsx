@@ -263,9 +263,9 @@ export default function OrderTracking() {
 
   useEffect(() => {
     if (!orderId || !order) return;
-    if (order.payment_method !== "pix") return;
     if (order.payment_gateway_provider !== "pagarme") return;
-    if (order.payment_status !== "awaiting_payment") return;
+    const pendingStatuses = ["awaiting_payment", "processing"];
+    if (!pendingStatuses.includes(order.payment_status ?? "")) return;
 
     const pollPaymentStatus = async () => {
       try {
@@ -280,11 +280,17 @@ export default function OrderTracking() {
     void pollPaymentStatus();
     paymentPollRef.current = window.setInterval(pollPaymentStatus, 5000);
 
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void pollPaymentStatus();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
       if (paymentPollRef.current) {
         clearInterval(paymentPollRef.current);
         paymentPollRef.current = null;
       }
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [orderId, order]);
 

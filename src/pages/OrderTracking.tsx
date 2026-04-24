@@ -360,41 +360,27 @@ export default function OrderTracking() {
           </div>
         </div>
 
-        {/* Banner: pagamento na entrega/retirada
-            Não exibe quando o pagamento já foi quitado online via gateway
-            (payment_status === "paid"), pois nesse caso o cliente NÃO precisa
-            pagar de novo na entrega — o status correto aparece no card abaixo. */}
-        {order.payment_method
-          && order.payment_status !== "paid"
+        {/* Banner amarelo de "pagar na entrega" — só para pedidos OFFLINE
+            que ainda não foram pagos. Para pagamentos ONLINE (já passaram
+            pelo gateway, mesmo se em análise), o card "Status do pagamento"
+            abaixo cuida da comunicação. */}
+        {getPaymentChannel(order) === "offline"
+          && !paymentIsPaid(order)
           && order.status !== "delivered"
-          && order.status !== "cancelled" && (() => {
-          const pd = (order.payment_details as any) || {};
-          const methodLabel: Record<string, string> = {
-            pix: "PIX (na entrega)",
-            cash: "Dinheiro (na entrega)",
-            credit_card: "Cartão (na entrega)",
-            debit_card: "Cartão (na entrega)",
-            other: "Outro",
-          };
-          const label = methodLabel[order.payment_method] || "Pagamento na entrega";
-          return (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-amber-900">Pagamento {label}</p>
-                <p className="text-xs text-amber-800">
-                  {order.payment_method === "cash" && pd.needs_change && pd.change_for
-                    ? `Tenha em mãos ${fmt(Number(pd.change_for))} — troco a receber: ${fmt(Number(pd.change_amount || 0))}.`
-                    : order.payment_method === "cash"
-                    ? "Tenha o valor exato em mãos (sem troco)."
-                    : order.payment_method === "pix"
-                    ? "Pague PIX direto pro restaurante na hora da entrega/retirada."
-                    : "Pagamento será feito no ato da entrega/retirada."}
-                </p>
-              </div>
+          && order.status !== "cancelled" && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-amber-900">
+                {getPaymentMethodLabel(order)}
+              </p>
+              <p className="text-xs text-amber-800">
+                {getPendingPaymentInstruction(order)
+                  || "Pagamento será feito no ato da entrega/retirada."}
+              </p>
             </div>
-          );
-        })()}
+          </div>
+        )}
 
         {paymentConfig && (() => {
           const pd = (order.payment_details as any) || {};

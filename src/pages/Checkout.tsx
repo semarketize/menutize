@@ -221,6 +221,8 @@ export default function Checkout() {
           delivery_number: savedCustomer?.delivery_number || "",
           delivery_complement: savedCustomer?.delivery_complement || "",
           delivery_neighborhood: savedCustomer?.delivery_neighborhood || "",
+          delivery_city: savedCustomer?.delivery_city || "",
+          delivery_state: savedCustomer?.delivery_state || "",
           payment_method: availablePayments[0]?.value || "pix",
           payment_other_note: "",
           notes: "",

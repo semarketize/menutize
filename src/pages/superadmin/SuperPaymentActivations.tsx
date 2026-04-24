@@ -551,6 +551,8 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
           <LinkHistorySection
             currentRecipientId={request.linked_recipient_id}
             entries={Array.isArray(request.payload?.link_history) ? request.payload.link_history : []}
+            currentStatus={request.status}
+            onReprocess={(prefill) => focusRecipientInput(prefill)}
           />
 
           <div className="border-t pt-4 space-y-4">
@@ -581,7 +583,12 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <Input value={recipientId} onChange={(e) => setRecipientId(e.target.value)} placeholder="rp_..." />
+                  <Input
+                    ref={recipientInputRef}
+                    value={recipientId}
+                    onChange={(e) => setRecipientId(e.target.value)}
+                    placeholder="rp_..."
+                  />
                   <Button type="button" disabled={busy || !recipientId} onClick={linkRecipient}>
                     <CheckCircle2 className="h-4 w-4 mr-2" />
                     {request.status === "rejected" ? "Reabrir e vincular" : "Vincular"}

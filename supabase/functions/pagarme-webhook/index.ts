@@ -343,6 +343,26 @@ async function processWebhook(rawBody: string, req: Request) {
 
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
 
+  // Coleta headers úteis para diagnóstico quando assinatura falha.
+  const debugHeaders = signature.valid
+    ? null
+    : {
+        had_x_hub_signature_256: !!req.headers.get("x-hub-signature-256"),
+        had_x_hub_signature: !!req.headers.get("x-hub-signature"),
+        had_x_signature: !!req.headers.get("x-signature"),
+        user_agent: req.headers.get("user-agent"),
+        content_type: req.headers.get("content-type"),
+      };
+
+  if (!signature.valid) {
+    console.warn("[pagarme-webhook] signature invalid", {
+      event,
+      reason: signature.reason,
+      allow_unsigned: ALLOW_UNSIGNED,
+      headers: debugHeaders,
+    });
+  }
+
   const logId = await logWebhookAttempt(supabase, {
     event,
     payload,
@@ -355,11 +375,41 @@ async function processWebhook(rawBody: string, req: Request) {
       order_id: ids.orderId,
       checkout_id: ids.checkoutId,
       pix_id: ids.pixId,
+      debug_headers: debugHeaders,
+      processed_unsigned: !signature.valid && ALLOW_UNSIGNED,
     },
   });
 
-  if (!signature.valid) {
+  if (!signature.valid && !ALLOW_UNSIGNED) {
     return new Response("invalid signature", { status: 401, headers: corsHeaders });
+  }
+
+  // Eventos do recipient (status_changed) e de transferências/saques
+  // não estão atrelados a um order — tratam-se separadamente.
+  const normalizedEvent = event.toLowerCase();
+  if (
+    normalizedEvent.startsWith("recipient.") ||
+    normalizedEvent.startsWith("transfer.") ||
+    normalizedEvent.startsWith("withdraw.")
+  ) {
+    try {
+      await handleAccountEvent(supabase, normalizedEvent, payload);
+      if (logId) {
+        await supabase
+          .from("payment_webhooks_log")
+          .update({ processed: true, processed_at: new Date().toISOString() })
+          .eq("id", logId);
+      }
+    } catch (e) {
+      console.error("[pagarme-webhook] account event error", e);
+      if (logId) {
+        await supabase
+          .from("payment_webhooks_log")
+          .update({ error_message: (e as Error).message })
+          .eq("id", logId);
+      }
+    }
+    return new Response("ok", { headers: corsHeaders });
   }
 
   const order = await findOrder(supabase, payload);

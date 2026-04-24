@@ -511,6 +511,24 @@ export default function OrderTracking() {
                   </div>
                 )}
 
+                {pending && channel === "online" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleManualPaymentRefresh}
+                    disabled={manualRefreshingPayment}
+                    className="mt-3 h-8 gap-1.5 text-xs"
+                  >
+                    {manualRefreshingPayment ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {manualRefreshingPayment ? "Verificando..." : "Já paguei — atualizar status"}
+                  </Button>
+                )}
+
                 <PaymentTimeline order={order} />
               </div>
             </div>

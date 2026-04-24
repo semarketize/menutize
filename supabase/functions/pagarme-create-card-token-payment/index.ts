@@ -649,6 +649,7 @@ Deno.serve(async (req) => {
       success: false,
       error: friendlyMessage,
       code: isBillingValidation ? "BILLING_INCOMPLETE" : (error?.code || undefined),
+      missing_fields: error?.missing_fields || undefined,
       provider_errors: error?.provider?.errors || undefined,
     }), {
       status: 400,

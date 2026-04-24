@@ -686,6 +686,23 @@ export default function Checkout() {
 
   return (
     <MenuThemeProvider value={{ primaryColor, secondaryColor }}>
+    {(generatingPix || generatingCard) && (
+      <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div className="bg-card border border-border rounded-xl shadow-lg p-8 max-w-sm w-full text-center space-y-4">
+          <Loader2 className="h-10 w-10 animate-spin mx-auto" style={{ color: primaryColor }} />
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-foreground">
+              {generatingPix ? "Gerando seu PIX..." : "Preparando pagamento seguro..."}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {generatingPix
+                ? "Estamos criando o QR Code do seu pagamento. Não feche esta janela."
+                : "Carregando o checkout do cartão. Não feche esta janela."}
+            </p>
+          </div>
+        </div>
+      </div>
+    )}
     <div className="animate-fade-up min-h-screen pb-28" style={{ backgroundColor: "#fafafa", "--menu-primary": primaryColor } as React.CSSProperties}>
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         <CheckoutScarcityTimer restaurantId={restaurantId} />

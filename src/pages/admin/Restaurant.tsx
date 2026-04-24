@@ -131,6 +131,13 @@ export default function Restaurant() {
   const [schedulingEnabled, setSchedulingEnabled] = useState(false);
   const [schedulingMaxDays, setSchedulingMaxDays] = useState(7);
   const [schedulingMinHours, setSchedulingMinHours] = useState(2);
+  const [paymentSubTab, setPaymentSubTab] = useState<string>(() => {
+    if (typeof window === "undefined") return "offline";
+    return localStorage.getItem("admin:payment-subtab") || "offline";
+  });
+  useEffect(() => {
+    try { localStorage.setItem("admin:payment-subtab", paymentSubTab); } catch { /* ignore */ }
+  }, [paymentSubTab]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),

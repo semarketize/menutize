@@ -49,6 +49,8 @@ const deliverySchema = z.object({
   delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
   delivery_complement: z.string().trim().max(100).optional(),
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
+  delivery_city: z.string().trim().max(100).optional(),
+  delivery_state: z.string().trim().max(2).optional(),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other", "pix_online", "credit_card_online"]),
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
@@ -60,6 +62,19 @@ const deliverySchema = z.object({
       path: ["payment_other_note"],
       message: "Descreva como vai pagar (mín. 3 caracteres).",
     });
+  }
+  // Cartão online exige endereço completo (gateway valida billing).
+  if (data.payment_method === "credit_card_online") {
+    const cep = (data.delivery_cep || "").replace(/\D/g, "");
+    if (cep.length !== 8) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["delivery_cep"], message: "CEP obrigatório para pagamento online com cartão." });
+    }
+    if (!data.delivery_city || data.delivery_city.trim().length < 2) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["delivery_city"], message: "Cidade obrigatória para pagamento online com cartão." });
+    }
+    if (!data.delivery_state || !/^[A-Za-z]{2}$/.test(data.delivery_state.trim())) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["delivery_state"], message: "UF obrigatória (2 letras) para pagamento online com cartão." });
+    }
   }
 });
 

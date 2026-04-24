@@ -8,6 +8,13 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const PAGARME_WEBHOOK_SECRET = Deno.env.get("PAGARME_WEBHOOK_SECRET") || "";
+/**
+ * Quando `true`, processa eventos mesmo sem assinatura (signature_valid=false).
+ * Útil em sandbox / até reconfigurar o secret no painel da Pagar.me.
+ * Em produção, deixar default `false` por segurança.
+ */
+const ALLOW_UNSIGNED =
+  String(Deno.env.get("PAGARME_WEBHOOK_ALLOW_UNSIGNED") || "").toLowerCase() === "true";
 
 type InternalPaymentStatus = "awaiting_payment" | "paid" | "failed" | "expired" | "refunded";
 type TransactionStatus =

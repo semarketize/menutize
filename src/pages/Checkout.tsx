@@ -92,6 +92,8 @@ const paymentIcons: Record<string, React.ReactNode> = {
   credit_card: <CreditCard className="h-4 w-4" />,
   debit_card: <CreditCard className="h-4 w-4" />,
   cash: <Banknote className="h-4 w-4" />,
+  pix_online: <QrCode className="h-4 w-4" />,
+  credit_card_online: <CreditCard className="h-4 w-4" />,
   other: <Wallet className="h-4 w-4" />,
 };
 

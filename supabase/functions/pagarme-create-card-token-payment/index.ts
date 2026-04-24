@@ -210,6 +210,15 @@ Deno.serve(async (req) => {
     ]);
     const splitCtx = buildSplit(amount, settings, recipient);
 
+    // Valida acesso ao recipient antes de criar a cobrança para falhar com erro claro
+    // em caso de mismatch de ambiente/conta da PAGARME_SECRET_KEY.
+    if (splitCtx.splits.length > 0 && splitCtx.merchantRecipientId) {
+      await validateRecipientAccess(splitCtx.merchantRecipientId);
+      if (PAGARME_MASTER_RECIPIENT_ID) {
+        await validateRecipientAccess(PAGARME_MASTER_RECIPIENT_ID);
+      }
+    }
+
     const payload = {
       code: order.id,
       items: Array.isArray(order.items) && order.items.length > 0

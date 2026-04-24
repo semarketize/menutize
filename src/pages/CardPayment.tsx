@@ -88,7 +88,7 @@ export default function CardPayment() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
+        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, customer_email, customer_birthdate, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
         .eq("id", orderId!)
         .maybeSingle();
       if (error) throw error;
@@ -100,9 +100,15 @@ export default function CardPayment() {
 
   const lastStatusDetail = (order?.payment_details as any)?.provider_status_detail as string | undefined;
   const lastStatusDetailPt = (order?.payment_details as any)?.provider_status_detail_pt as string | undefined;
+  const lastAntifraudReproved = !!(order?.payment_details as any)?.antifraud_reproved;
   const onlineApproved = isPagarmePaymentApproved(paymentConfig);
+  const [antifraudReproved, setAntifraudReproved] = useState(false);
   const isHighRisk =
+    antifraudReproved ||
+    lastAntifraudReproved ||
     lastStatusDetail === "antifraud_reproved" ||
+    (errorMsg || "").toLowerCase().includes("segurança") ||
+    (errorMsg || "").toLowerCase().includes("seguranca") ||
     (errorMsg || "").toLowerCase().includes("risco") ||
     (errorMsg || "").toLowerCase().includes("high_risk");
 

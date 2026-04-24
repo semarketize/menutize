@@ -44,3 +44,32 @@ export function maskCNPJ(value: string): string {
   if (digits.length <= 12) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`;
   return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
 }
+
+/** Remove tudo que não for dígito. */
+export function unmask(value: string | null | undefined): string {
+  return (value || "").replace(/\D/g, "");
+}
+
+/** Valida telefone brasileiro: 10 (fixo) ou 11 (celular) dígitos. */
+export function isValidPhoneBR(value: string | null | undefined): boolean {
+  const digits = unmask(value);
+  return digits.length === 10 || digits.length === 11;
+}
+
+/** Valida CNPJ pelos dígitos verificadores. */
+export function isValidCNPJ(value: string | null | undefined): boolean {
+  const cnpj = unmask(value);
+  if (cnpj.length !== 14) return false;
+  if (/^(\d)\1{13}$/.test(cnpj)) return false;
+  const calc = (slice: number) => {
+    let sum = 0;
+    let pos = slice - 7;
+    for (let i = slice; i >= 1; i--) {
+      sum += Number(cnpj[slice - i]) * pos--;
+      if (pos < 2) pos = 9;
+    }
+    const r = sum % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return calc(12) === Number(cnpj[12]) && calc(13) === Number(cnpj[13]);
+}

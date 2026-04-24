@@ -182,7 +182,21 @@ export default function CardPayment() {
       });
 
       if (error || !data?.success) {
-        throw new Error(data?.error || "Não foi possível processar o pagamento.");
+        const rawMsg = data?.error || error?.message || "Não foi possível processar o pagamento.";
+        const lower = String(rawMsg).toLowerCase();
+        // Erros de validação da Pagar.me (ex: billing/address obrigatório) devem
+        // orientar o cliente a revisar o endereço, em vez de aparecer como recusa.
+        if (
+          lower.includes("validation") ||
+          lower.includes("billing") ||
+          lower.includes('"value" is required') ||
+          lower.includes("address")
+        ) {
+          throw new Error(
+            "Endereço de cobrança incompleto. Volte ao checkout e revise os dados de entrega (CEP, rua e número).",
+          );
+        }
+        throw new Error(rawMsg);
       }
 
       if (data.payment_status === "paid") {

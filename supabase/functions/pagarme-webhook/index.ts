@@ -8,6 +8,13 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const PAGARME_WEBHOOK_SECRET = Deno.env.get("PAGARME_WEBHOOK_SECRET") || "";
+/**
+ * Quando `true`, processa eventos mesmo sem assinatura (signature_valid=false).
+ * Útil em sandbox / até reconfigurar o secret no painel da Pagar.me.
+ * Em produção, deixar default `false` por segurança.
+ */
+const ALLOW_UNSIGNED =
+  String(Deno.env.get("PAGARME_WEBHOOK_ALLOW_UNSIGNED") || "").toLowerCase() === "true";
 
 type InternalPaymentStatus = "awaiting_payment" | "paid" | "failed" | "expired" | "refunded";
 type TransactionStatus =
@@ -271,7 +278,8 @@ function extractIds(payload: Record<string, unknown>) {
   };
 }
 
-async function findOrder(supabase: ReturnType<typeof createClient>, payload: Record<string, unknown>) {
+// deno-lint-ignore no-explicit-any
+async function findOrder(supabase: any, payload: Record<string, unknown>) {
   const { orderId, externalPaymentId, checkoutId, pixId } = extractIds(payload);
 
   if (orderId) {
@@ -297,7 +305,8 @@ async function findOrder(supabase: ReturnType<typeof createClient>, payload: Rec
 }
 
 async function logWebhookAttempt(
-  supabase: ReturnType<typeof createClient>,
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
   params: {
     event: string;
     payload: Record<string, unknown>;
@@ -327,6 +336,234 @@ async function logWebhookAttempt(
   return data?.id ?? null;
 }
 
+/**
+ * Mapeia status bruto do recipient da Pagar.me para o enum local.
+ */
+function mapRecipientStatus(raw: string | null | undefined) {
+  const s = String(raw || "").toLowerCase().trim();
+  if (
+    [
+      "active",
+      "registration",
+      "affiliation",
+      "refused",
+      "suspended",
+      "blocked",
+      "inactive",
+    ].includes(s)
+  ) {
+    return s as
+      | "active"
+      | "registration"
+      | "affiliation"
+      | "refused"
+      | "suspended"
+      | "blocked"
+      | "inactive";
+  }
+  return "under_review" as const;
+}
+
+/**
+ * Processa eventos relacionados à conta do recebedor (recipient.*) e
+ * a movimentações financeiras (transfer.* / withdraw.*).
+ */
+async function handleAccountEvent(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  event: string,
+  payload: Record<string, unknown>,
+) {
+  const data = (payload.data as Record<string, unknown>) || payload;
+
+  // -------- recipient.* --------
+  if (event.startsWith("recipient.")) {
+    const recipientObj =
+      (data.recipient as Record<string, unknown>) ||
+      (payload.recipient as Record<string, unknown>) ||
+      data;
+    const externalRecipientId =
+      (recipientObj?.id as string) || (data?.id as string) || null;
+    if (!externalRecipientId) return;
+
+    const rawStatus = String(recipientObj?.status || data?.status || "").toLowerCase();
+    const normalized = mapRecipientStatus(rawStatus);
+
+    const { data: existing } = await supabase
+      .from("restaurant_payment_recipients")
+      .select("restaurant_id, recipient_status, recipient_metadata")
+      .eq("external_recipient_id", externalRecipientId)
+      .maybeSingle();
+
+    if (!existing) {
+      console.warn("[pagarme-webhook] recipient not found locally", externalRecipientId);
+      return;
+    }
+
+    const previousStatus = (existing.recipient_status as string) || null;
+    const previousMeta =
+      (existing.recipient_metadata as Record<string, unknown> | null) || {};
+    const history = Array.isArray(previousMeta.status_history)
+      ? (previousMeta.status_history as Array<Record<string, unknown>>)
+      : [];
+    const statusChanged = previousStatus !== normalized;
+    const newHistory = statusChanged
+      ? [
+          ...history.slice(-19),
+          {
+            from: previousStatus,
+            to: normalized,
+            pagarme_status: rawStatus,
+            via: "webhook",
+            event,
+            at: new Date().toISOString(),
+          },
+        ]
+      : history;
+
+    await supabase
+      .from("restaurant_payment_recipients")
+      .update({
+        recipient_status: normalized,
+        last_synced_at: new Date().toISOString(),
+        recipient_metadata: {
+          ...previousMeta,
+          pagarme_status: rawStatus,
+          can_transact: ["active", "registration", "affiliation"].includes(normalized),
+          can_withdraw: normalized === "active",
+          status_history: newHistory,
+          last_webhook_event: event,
+          last_webhook_at: new Date().toISOString(),
+        },
+      })
+      .eq("external_recipient_id", externalRecipientId);
+
+    // Transição para active → atualiza settings + cria notificação.
+    if (normalized === "active" && previousStatus !== "active") {
+      const { data: settings } = await supabase
+        .from("restaurant_payment_settings")
+        .select("approved_at, payment_online_enabled")
+        .eq("restaurant_id", existing.restaurant_id)
+        .maybeSingle();
+
+      await supabase
+        .from("restaurant_payment_settings")
+        .update({
+          onboarding_status: "approved",
+          approved_at: settings?.approved_at ?? new Date().toISOString(),
+          status_reason: null,
+          payment_online_enabled: settings?.payment_online_enabled ?? true,
+        })
+        .eq("restaurant_id", existing.restaurant_id);
+
+      await supabase.from("admin_notifications").insert({
+        restaurant_id: existing.restaurant_id,
+        type: "pagarme_recipient_approved",
+        title: "🎉 Sua conta de pagamentos foi aprovada!",
+        message:
+          "A Pagar.me aprovou sua conta. Você já pode solicitar saques do saldo disponível.",
+        data: { recipient_id: externalRecipientId, via: "webhook" },
+      });
+    }
+
+    if (["refused", "suspended", "blocked", "inactive"].includes(normalized)) {
+      await supabase
+        .from("restaurant_payment_settings")
+        .update({
+          onboarding_status: "rejected",
+          rejected_at: new Date().toISOString(),
+          payment_online_enabled: false,
+          status_reason: `Pagar.me marcou a conta como ${rawStatus}.`,
+        })
+        .eq("restaurant_id", existing.restaurant_id);
+
+      await supabase.from("admin_notifications").insert({
+        restaurant_id: existing.restaurant_id,
+        type: "pagarme_recipient_blocked",
+        title: "⚠️ Sua conta de pagamentos foi bloqueada",
+        message: `A Pagar.me marcou sua conta como "${rawStatus}". Pagamentos online foram desativados. Entre em contato com o suporte.`,
+        data: { recipient_id: externalRecipientId, status: rawStatus },
+      });
+    }
+    return;
+  }
+
+  // -------- transfer.* / withdraw.* --------
+  if (event.startsWith("transfer.") || event.startsWith("withdraw.")) {
+    const obj =
+      (data.transfer as Record<string, unknown>) ||
+      (data.withdraw as Record<string, unknown>) ||
+      data;
+    const externalId = (obj?.id as string) || null;
+    if (!externalId) return;
+
+    const rawStatus = String(obj?.status || "").toLowerCase();
+    const failureReason =
+      (obj?.failure_reason as string) ||
+      ((obj?.failure as Record<string, unknown> | null)?.reason as string) ||
+      null;
+
+    // Tenta encontrar saque por external_withdrawal_id.
+    const { data: existing } = await supabase
+      .from("pagarme_withdrawals")
+      .select("id, restaurant_id, status, metadata")
+      .eq("external_withdrawal_id", externalId)
+      .maybeSingle();
+
+    if (existing) {
+      const previousMeta =
+        (existing.metadata as Record<string, unknown> | null) || {};
+      await supabase
+        .from("pagarme_withdrawals")
+        .update({
+          status: rawStatus || existing.status,
+          failure_reason: failureReason ?? undefined,
+          metadata: {
+            ...previousMeta,
+            last_webhook_event: event,
+            last_webhook_at: new Date().toISOString(),
+            pagarme_payload: obj,
+          },
+        })
+        .eq("id", existing.id);
+    } else {
+      // Webhook chegou sem registro prévio — registra para auditoria.
+      const recipientId =
+        (obj?.recipient_id as string) ||
+        ((obj?.recipient as Record<string, unknown> | null)?.id as string) ||
+        null;
+      let restaurantId: string | null = null;
+      if (recipientId) {
+        const { data: rec } = await supabase
+          .from("restaurant_payment_recipients")
+          .select("restaurant_id")
+          .eq("external_recipient_id", recipientId)
+          .maybeSingle();
+        restaurantId = (rec?.restaurant_id as string) || null;
+      }
+      if (restaurantId) {
+        const amountCents = Number(obj?.amount) || 0;
+        const feeCents = Number(obj?.fee) || 0;
+        await supabase.from("pagarme_withdrawals").insert({
+          restaurant_id: restaurantId,
+          external_withdrawal_id: externalId,
+          amount: amountCents / 100,
+          fee: feeCents / 100,
+          status: rawStatus || "unknown",
+          failure_reason: failureReason,
+          metadata: {
+            source: "webhook_only",
+            last_webhook_event: event,
+            last_webhook_at: new Date().toISOString(),
+            pagarme_payload: obj,
+          },
+        });
+      }
+    }
+    return;
+  }
+}
+
 async function processWebhook(rawBody: string, req: Request) {
   const payload = safeJsonParse(rawBody) as Record<string, unknown>;
   const event = extractEvent(payload);
@@ -335,6 +572,26 @@ async function processWebhook(rawBody: string, req: Request) {
   const signature = await verifySignature(req, rawBody);
 
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+  // Coleta headers úteis para diagnóstico quando assinatura falha.
+  const debugHeaders = signature.valid
+    ? null
+    : {
+        had_x_hub_signature_256: !!req.headers.get("x-hub-signature-256"),
+        had_x_hub_signature: !!req.headers.get("x-hub-signature"),
+        had_x_signature: !!req.headers.get("x-signature"),
+        user_agent: req.headers.get("user-agent"),
+        content_type: req.headers.get("content-type"),
+      };
+
+  if (!signature.valid) {
+    console.warn("[pagarme-webhook] signature invalid", {
+      event,
+      reason: signature.reason,
+      allow_unsigned: ALLOW_UNSIGNED,
+      headers: debugHeaders,
+    });
+  }
 
   const logId = await logWebhookAttempt(supabase, {
     event,
@@ -348,11 +605,41 @@ async function processWebhook(rawBody: string, req: Request) {
       order_id: ids.orderId,
       checkout_id: ids.checkoutId,
       pix_id: ids.pixId,
+      debug_headers: debugHeaders,
+      processed_unsigned: !signature.valid && ALLOW_UNSIGNED,
     },
   });
 
-  if (!signature.valid) {
+  if (!signature.valid && !ALLOW_UNSIGNED) {
     return new Response("invalid signature", { status: 401, headers: corsHeaders });
+  }
+
+  // Eventos do recipient (status_changed) e de transferências/saques
+  // não estão atrelados a um order — tratam-se separadamente.
+  const normalizedEvent = event.toLowerCase();
+  if (
+    normalizedEvent.startsWith("recipient.") ||
+    normalizedEvent.startsWith("transfer.") ||
+    normalizedEvent.startsWith("withdraw.")
+  ) {
+    try {
+      await handleAccountEvent(supabase, normalizedEvent, payload);
+      if (logId) {
+        await supabase
+          .from("payment_webhooks_log")
+          .update({ processed: true, processed_at: new Date().toISOString() })
+          .eq("id", logId);
+      }
+    } catch (e) {
+      console.error("[pagarme-webhook] account event error", e);
+      if (logId) {
+        await supabase
+          .from("payment_webhooks_log")
+          .update({ error_message: (e as Error).message })
+          .eq("id", logId);
+      }
+    }
+    return new Response("ok", { headers: corsHeaders });
   }
 
   const order = await findOrder(supabase, payload);

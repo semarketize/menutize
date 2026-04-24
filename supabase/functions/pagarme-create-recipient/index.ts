@@ -245,9 +245,24 @@ Deno.serve(async (req) => {
 
     const recipientId = pagarmeRecipient?.id || null;
     const accountId = pagarmeRecipient?.default_bank_account?.id || null;
-    const recipientStatus = pagarmeRecipient?.status === "active" || pagarmeRecipient?.status === "registration"
-      ? "in_review"
-      : (pagarmeRecipient ? "in_review" : "pending");
+    // Status real retornado pela Pagar.me. Mantemos o valor literal quando reconhecido
+    // — assim a UI sabe distinguir "registration" / "affiliation" / "active".
+    const rawProviderStatus = String(pagarmeRecipient?.status || "").toLowerCase();
+    const RECOGNIZED = [
+      "active",
+      "registration",
+      "affiliation",
+      "refused",
+      "suspended",
+      "blocked",
+      "inactive",
+    ];
+    const recipientStatus = recipientId
+      ? (RECOGNIZED.includes(rawProviderStatus) ? rawProviderStatus : "under_review")
+      : "pending";
+    const canTransactRecipient = ["active", "registration", "affiliation"].includes(
+      recipientStatus,
+    );
 
     // Persist recipient
     const { error: recipientUpsertError } = await admin.from("restaurant_payment_recipients").upsert({
@@ -264,13 +279,25 @@ Deno.serve(async (req) => {
         : `**.${doc.slice(2, 5)}.${doc.slice(5, 8)}/${doc.slice(8, 12)}-**`,
       transfer_schedule: "daily",
       anticipation_enabled: false,
-      recipient_status: recipientId ? "in_review" : "pending",
+      recipient_status: recipientStatus as
+        | "active"
+        | "registration"
+        | "affiliation"
+        | "refused"
+        | "suspended"
+        | "blocked"
+        | "inactive"
+        | "under_review"
+        | "pending",
       last_synced_at: new Date().toISOString(),
       recipient_metadata: {
         provider_response: pagarmeRecipient || null,
         provider_error: providerError,
         accepted_fees,
         bank: { code: bank.bank_code, agency: bank.agency, agency_dv: bank.agency_dv, type: bank.type },
+        pagarme_status: rawProviderStatus,
+        can_transact: canTransactRecipient,
+        can_withdraw: recipientStatus === "active",
       },
     }, { onConflict: "restaurant_id" });
     if (recipientUpsertError) throw new Error(recipientUpsertError.message);

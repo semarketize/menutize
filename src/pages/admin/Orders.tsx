@@ -32,6 +32,11 @@ import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
 import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
 import { ChargebackEvidenceManager } from "@/components/admin/payments/ChargebackEvidenceManager";
 import { getRefundStatus } from "@/lib/refund-status";
+import {
+  getPaymentChannel,
+  isPaidOnline,
+  getPaymentMethodLabel,
+} from "@/lib/payment-channel";
 
 type Order = Tables<"orders">;
 

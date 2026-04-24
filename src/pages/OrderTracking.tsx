@@ -351,8 +351,14 @@ export default function OrderTracking() {
           </div>
         </div>
 
-        {/* Banner: pagamento na entrega/retirada */}
-        {order.payment_method && order.status !== "delivered" && order.status !== "cancelled" && (() => {
+        {/* Banner: pagamento na entrega/retirada
+            Não exibe quando o pagamento já foi quitado online via gateway
+            (payment_status === "paid"), pois nesse caso o cliente NÃO precisa
+            pagar de novo na entrega — o status correto aparece no card abaixo. */}
+        {order.payment_method
+          && order.payment_status !== "paid"
+          && order.status !== "delivered"
+          && order.status !== "cancelled" && (() => {
           const pd = (order.payment_details as any) || {};
           const methodLabel: Record<string, string> = {
             pix: "PIX (na entrega)",

@@ -38,53 +38,129 @@ function splitPhone(phone?: string | null) {
 }
 
 /**
- * Constrói o billing_address exigido pela Pagar.me v5 para cobranças com cartão.
- * Prioriza campos de delivery do pedido. Para retirada/mesa (sem endereço), usa
- * um endereço genérico válido do próprio estabelecimento — a Pagar.me valida
- * apenas formato (CEP 8 dígitos, UF 2 letras), não a existência real.
+ * Estrutura interna usada para montar billing/shipping do pedido de cartão.
+ * Inclui campos legados (street/number/neighborhood) para compatibilidade
+ * com versões anteriores da API e o `line_1` no formato exigido pela v5.
  */
-function buildBillingAddress(order: any): {
-  line_1: string;
-  line_2: string;
+type FullAddress = {
+  street: string;
+  number: string;
+  neighborhood: string;
+  complement: string;
   zip_code: string;
   city: string;
   state: string;
   country: "BR";
-  neighborhood?: string;
+  line_1: string;
+  line_2: string;
+};
+
+const UF_REGEX = /^[A-Z]{2}$/;
+
+function normalizeState(value?: string | null): string {
+  return String(value || "").trim().toUpperCase().slice(0, 2);
+}
+
+function buildLine1(number: string, street: string, neighborhood: string): string {
+  // A Pagar.me documenta o formato: "Número, Rua, Bairro" (separados por vírgula).
+  // Veja: https://docs.pagar.me/reference/endereços
+  const parts = [number, street, neighborhood].map((p) => String(p || "").trim()).filter(Boolean);
+  return parts.join(", ").slice(0, 256);
+}
+
+/**
+ * Monta o endereço de cobrança a partir dos dados do pedido.
+ * Para delivery, exige rua/número/bairro/cidade/UF/CEP — caso falte algo, retorna
+ * um erro estruturado para que a edge function aborte ANTES de chamar o gateway,
+ * evitando o erro genérico `validation_error | billing | "street" is required`.
+ * Para pickup/dine_in, tenta montar a partir do endereço do restaurante; se não
+ * houver dados estruturados, usa um fallback explícito e loga o motivo.
+ */
+function buildBillingFromOrder(order: any, restaurant: any): {
+  address: FullAddress;
+  source: "delivery" | "restaurant" | "fallback";
+  warning?: string;
 } {
   const cepDigits = onlyDigits(order?.delivery_cep);
   const street = String(order?.delivery_street || "").trim();
   const number = String(order?.delivery_number || "").trim();
   const neighborhood = String(order?.delivery_neighborhood || "").trim();
   const complement = String(order?.delivery_complement || "").trim();
+  const city = String(order?.delivery_city || "").trim();
+  const state = normalizeState(order?.delivery_state);
 
-  const hasDelivery =
-    order?.order_type === "delivery" &&
-    cepDigits.length === 8 &&
-    street.length > 0 &&
-    number.length > 0;
+  if (order?.order_type === "delivery") {
+    const missing: string[] = [];
+    if (cepDigits.length !== 8) missing.push("CEP");
+    if (!street) missing.push("rua");
+    if (!number) missing.push("número");
+    if (!neighborhood) missing.push("bairro");
+    if (!city) missing.push("cidade");
+    if (!UF_REGEX.test(state)) missing.push("estado (UF)");
+    if (missing.length > 0) {
+      const err = new Error(
+        `Endereço de cobrança incompleto: ${missing.join(", ")}. Volte ao checkout, revise o endereço de entrega e tente novamente.`,
+      ) as Error & { code?: string };
+      err.code = "BILLING_INCOMPLETE";
+      throw err;
+    }
 
-  if (hasDelivery) {
     return {
-      line_1: `${number}, ${street}`.slice(0, 256),
-      line_2: complement.slice(0, 256),
-      zip_code: cepDigits,
-      city: "Cidade",
-      state: "SP",
-      country: "BR",
-      neighborhood: (neighborhood || "Centro").slice(0, 64),
+      address: {
+        street,
+        number,
+        neighborhood,
+        complement,
+        zip_code: cepDigits,
+        city: city.slice(0, 64),
+        state,
+        country: "BR",
+        line_1: buildLine1(number, street, neighborhood),
+        line_2: complement.slice(0, 256),
+      },
+      source: "delivery",
     };
   }
 
-  // Fallback genérico válido (formato OK) para pickup/dine_in ou delivery sem CEP.
+  // pickup/dine_in: tenta usar dados estruturados do restaurante (não disponíveis
+  // hoje no schema). Como `restaurants.address` é texto livre, caímos no fallback
+  // controlado e logamos para investigação futura.
+  const restaurantAddress = String(restaurant?.address || "").trim();
+  if (restaurantAddress) {
+    return {
+      address: {
+        street: restaurantAddress.slice(0, 200),
+        number: "S/N",
+        neighborhood: "Centro",
+        complement: "",
+        zip_code: "01310100",
+        city: "São Paulo",
+        state: "SP",
+        country: "BR",
+        line_1: buildLine1("S/N", restaurantAddress.slice(0, 200), "Centro"),
+        line_2: "",
+      },
+      source: "restaurant",
+      warning:
+        "Endereço estruturado do restaurante não disponível; usando endereço do estabelecimento em texto livre + UF/CEP fallback.",
+    };
+  }
+
   return {
-    line_1: "1, Endereço do estabelecimento",
-    line_2: "",
-    zip_code: "01310100",
-    city: "São Paulo",
-    state: "SP",
-    country: "BR",
-    neighborhood: "Centro",
+    address: {
+      street: "Endereço do estabelecimento",
+      number: "S/N",
+      neighborhood: "Centro",
+      complement: "",
+      zip_code: "01310100",
+      city: "São Paulo",
+      state: "SP",
+      country: "BR",
+      line_1: buildLine1("S/N", "Endereço do estabelecimento", "Centro"),
+      line_2: "",
+    },
+    source: "fallback",
+    warning: "Pedido sem endereço estruturado e restaurante sem endereço cadastrado.",
   };
 }
 

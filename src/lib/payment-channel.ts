@@ -21,8 +21,14 @@
 
 import type { Tables } from "@/integrations/supabase/types";
 
-type Order = Pick<
-  Tables<"orders">,
+/**
+ * Estrutura mínima e tolerante: cada campo é opcional para que o helper
+ * funcione mesmo quando o `.select(...)` da query trouxer só algumas colunas
+ * (típico em telas como CardPayment/PixPayment que pedem subset enxuto).
+ */
+type OrderColumns = Tables<"orders">;
+type Order = Partial<Pick<
+  OrderColumns,
   | "payment_method"
   | "payment_status"
   | "payment_gateway_provider"
@@ -32,7 +38,7 @@ type Order = Pick<
   | "paid_at"
   | "payment_details"
   | "order_type"
->;
+>>;
 
 export type PaymentChannel = "online" | "offline" | "unknown";
 

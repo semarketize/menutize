@@ -144,9 +144,22 @@ export default function SuperPaymentActivations() {
             Solicitações enviadas pelos restaurantes para você revisar e cadastrar manualmente na Pagar.me.
           </p>
         </div>
-        <Button type="button" onClick={() => setManualOpen(true)}>
-          <Link2 className="h-4 w-4 mr-2" /> Vincular recebedor manualmente
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setDiagOpen(true);
+              setDiagResult(null);
+              runDiagnostics();
+            }}
+          >
+            <Stethoscope className="h-4 w-4 mr-2" /> Diagnóstico Pagar.me
+          </Button>
+          <Button type="button" onClick={() => setManualOpen(true)}>
+            <Link2 className="h-4 w-4 mr-2" /> Vincular recebedor manualmente
+          </Button>
+        </div>
       </div>
 
       <Alert>

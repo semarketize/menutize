@@ -44,6 +44,14 @@ const deliverySchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
   customer_cpf: cpfField,
+  customer_email: z.string().trim().max(255).optional().refine(
+    (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+    { message: "E-mail inválido" },
+  ),
+  customer_birthdate: z.string().trim().max(10).optional().refine(
+    (v) => !v || /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    { message: "Use o formato DD/MM/AAAA" },
+  ),
   delivery_cep: z.string().trim().max(10).optional(),
   delivery_street: z.string().trim().min(2, "Rua obrigatória").max(200),
   delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
@@ -82,6 +90,14 @@ const pickupSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
   customer_cpf: cpfField,
+  customer_email: z.string().trim().max(255).optional().refine(
+    (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+    { message: "E-mail inválido" },
+  ),
+  customer_birthdate: z.string().trim().max(10).optional().refine(
+    (v) => !v || /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    { message: "Use o formato DD/MM/AAAA" },
+  ),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other", "pix_online", "credit_card_online"]),
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),

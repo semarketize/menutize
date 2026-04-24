@@ -697,6 +697,52 @@ Deno.serve(async (req) => {
       await supabase.from("payment_transactions").insert(txPayload);
     }
 
+    // ──────────────────────────────────────────────────────────────────────
+    // WhatsApp: notifica o cliente quando o cartão é recusado (antifraude
+    // ou banco). Não envia em sucesso — o fluxo do front já leva pra tela
+    // de pedido, que cobre a confirmação visualmente. Falha silenciosa.
+    // ──────────────────────────────────────────────────────────────────────
+    if (mapped.payment_status === "failed" && order.customer_phone) {
+      try {
+        const reason: "antifraud" | "bank" | "generic" = isAntifraudReproved
+          ? "antifraud"
+          : (acquirerReturnCode && acquirerReturnCode !== "0000")
+            ? "bank"
+            : "generic";
+
+        const retryLink = restaurant?.slug
+          ? `https://tasty-tables-now.lovable.app/menu/${restaurant.slug}/pedido/${order.id}`
+          : null;
+
+        const message = buildCardRefusedMessage({
+          customerName: order.customer_name,
+          orderNumber: order.order_number,
+          totalAmount: Number(order.total_amount || 0),
+          reason,
+          providerDetailPt,
+          retryLink,
+          restaurantName: restaurant?.name || null,
+        });
+
+        const result = await sendWhatsAppInternal({
+          restaurant_id: order.restaurant_id,
+          to_phone: order.customer_phone,
+          customer_name: order.customer_name,
+          message,
+          message_type: "card_refused",
+          order_id: order.id,
+        });
+        console.info("[pagarme-create-card-token-payment] WhatsApp recusa enviada", {
+          order_id: order.id,
+          reason,
+          ok: result.ok,
+          send_reason: result.reason,
+        });
+      } catch (e) {
+        console.warn("[pagarme-create-card-token-payment] falha ao notificar recusa", e);
+      }
+    }
+
     return new Response(JSON.stringify({
       success: true,
       provider_status: providerStatus,

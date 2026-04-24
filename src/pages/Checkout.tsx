@@ -49,6 +49,8 @@ const deliverySchema = z.object({
   delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
   delivery_complement: z.string().trim().max(100).optional(),
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
+  delivery_city: z.string().trim().max(100).optional(),
+  delivery_state: z.string().trim().max(2).optional(),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other", "pix_online", "credit_card_online"]),
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
@@ -60,6 +62,19 @@ const deliverySchema = z.object({
       path: ["payment_other_note"],
       message: "Descreva como vai pagar (mín. 3 caracteres).",
     });
+  }
+  // Cartão online exige endereço completo (gateway valida billing).
+  if (data.payment_method === "credit_card_online") {
+    const cep = (data.delivery_cep || "").replace(/\D/g, "");
+    if (cep.length !== 8) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["delivery_cep"], message: "CEP obrigatório para pagamento online com cartão." });
+    }
+    if (!data.delivery_city || data.delivery_city.trim().length < 2) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["delivery_city"], message: "Cidade obrigatória para pagamento online com cartão." });
+    }
+    if (!data.delivery_state || !/^[A-Za-z]{2}$/.test(data.delivery_state.trim())) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["delivery_state"], message: "UF obrigatória (2 letras) para pagamento online com cartão." });
+    }
   }
 });
 
@@ -206,6 +221,8 @@ export default function Checkout() {
           delivery_number: savedCustomer?.delivery_number || "",
           delivery_complement: savedCustomer?.delivery_complement || "",
           delivery_neighborhood: savedCustomer?.delivery_neighborhood || "",
+          delivery_city: savedCustomer?.delivery_city || "",
+          delivery_state: savedCustomer?.delivery_state || "",
           payment_method: availablePayments[0]?.value || "pix",
           payment_other_note: "",
           notes: "",
@@ -257,6 +274,8 @@ export default function Checkout() {
         if (prev.delivery_complement) form.setValue("delivery_complement", prev.delivery_complement || "");
         if (prev.delivery_neighborhood) form.setValue("delivery_neighborhood", prev.delivery_neighborhood);
         if (prev.delivery_cep) form.setValue("delivery_cep", prev.delivery_cep);
+        if ((prev as any).delivery_city) form.setValue("delivery_city", (prev as any).delivery_city);
+        if ((prev as any).delivery_state) form.setValue("delivery_state", (prev as any).delivery_state);
       }
       toast.success("Dados preenchidos do seu último pedido");
     } catch {
@@ -341,6 +360,8 @@ export default function Checkout() {
         if (!data.erro) {
           form.setValue("delivery_street", data.logradouro || "");
           form.setValue("delivery_neighborhood", data.bairro || "");
+          if (data.localidade) form.setValue("delivery_city", data.localidade);
+          if (data.uf) form.setValue("delivery_state", String(data.uf).toUpperCase());
           setTimeout(() => numberInputRef.current?.focus(), 100);
           toast.success("Endereço preenchido pelo CEP");
         }
@@ -516,6 +537,8 @@ export default function Checkout() {
           orderData.delivery_complement = values.delivery_complement || null;
           orderData.delivery_neighborhood = values.delivery_neighborhood;
           orderData.delivery_cep = values.delivery_cep || null;
+          orderData.delivery_city = values.delivery_city || null;
+          orderData.delivery_state = values.delivery_state ? values.delivery_state.toUpperCase() : null;
         }
       } else {
         orderData.table_number = values.table_number;
@@ -606,6 +629,8 @@ export default function Checkout() {
           if (values.delivery_number) customerData.delivery_number = values.delivery_number;
           if (values.delivery_complement) customerData.delivery_complement = values.delivery_complement;
           if (values.delivery_neighborhood) customerData.delivery_neighborhood = values.delivery_neighborhood;
+          if (values.delivery_city) customerData.delivery_city = values.delivery_city;
+          if (values.delivery_state) customerData.delivery_state = values.delivery_state.toUpperCase();
         }
         localStorage.setItem(`customer_data_${restaurantId}`, JSON.stringify(customerData));
       } catch { /* ignore storage errors */ }
@@ -1018,6 +1043,31 @@ export default function Checkout() {
                     <FormMessage />
                   </FormItem>
                 )} />
+
+                <div className="grid grid-cols-3 gap-3">
+                  <FormField control={form.control} name="delivery_city" render={({ field }) => (
+                    <FormItem className="col-span-2">
+                      <FormLabel>Cidade{selectedPayment === "credit_card_online" ? " *" : ""}</FormLabel>
+                      <FormControl><Input placeholder="Cidade" className="menu-focus-ring" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="delivery_state" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>UF{selectedPayment === "credit_card_online" ? " *" : ""}</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="UF"
+                          maxLength={2}
+                          className="menu-focus-ring uppercase"
+                          {...field}
+                          onChange={(e) => field.onChange(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                </div>
               </>
             )}
 

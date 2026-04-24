@@ -845,10 +845,12 @@ export type Database = {
           customer_phone: string | null
           delivery_address: string | null
           delivery_cep: string | null
+          delivery_city: string | null
           delivery_complement: string | null
           delivery_fee: number | null
           delivery_neighborhood: string | null
           delivery_number: string | null
+          delivery_state: string | null
           delivery_street: string | null
           driver_id: string | null
           id: string
@@ -896,10 +898,12 @@ export type Database = {
           customer_phone?: string | null
           delivery_address?: string | null
           delivery_cep?: string | null
+          delivery_city?: string | null
           delivery_complement?: string | null
           delivery_fee?: number | null
           delivery_neighborhood?: string | null
           delivery_number?: string | null
+          delivery_state?: string | null
           delivery_street?: string | null
           driver_id?: string | null
           id?: string
@@ -947,10 +951,12 @@ export type Database = {
           customer_phone?: string | null
           delivery_address?: string | null
           delivery_cep?: string | null
+          delivery_city?: string | null
           delivery_complement?: string | null
           delivery_fee?: number | null
           delivery_neighborhood?: string | null
           delivery_number?: string | null
+          delivery_state?: string | null
           delivery_street?: string | null
           driver_id?: string | null
           id?: string

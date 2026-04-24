@@ -38,53 +38,129 @@ function splitPhone(phone?: string | null) {
 }
 
 /**
- * Constrói o billing_address exigido pela Pagar.me v5 para cobranças com cartão.
- * Prioriza campos de delivery do pedido. Para retirada/mesa (sem endereço), usa
- * um endereço genérico válido do próprio estabelecimento — a Pagar.me valida
- * apenas formato (CEP 8 dígitos, UF 2 letras), não a existência real.
+ * Estrutura interna usada para montar billing/shipping do pedido de cartão.
+ * Inclui campos legados (street/number/neighborhood) para compatibilidade
+ * com versões anteriores da API e o `line_1` no formato exigido pela v5.
  */
-function buildBillingAddress(order: any): {
-  line_1: string;
-  line_2: string;
+type FullAddress = {
+  street: string;
+  number: string;
+  neighborhood: string;
+  complement: string;
   zip_code: string;
   city: string;
   state: string;
   country: "BR";
-  neighborhood?: string;
+  line_1: string;
+  line_2: string;
+};
+
+const UF_REGEX = /^[A-Z]{2}$/;
+
+function normalizeState(value?: string | null): string {
+  return String(value || "").trim().toUpperCase().slice(0, 2);
+}
+
+function buildLine1(number: string, street: string, neighborhood: string): string {
+  // A Pagar.me documenta o formato: "Número, Rua, Bairro" (separados por vírgula).
+  // Veja: https://docs.pagar.me/reference/endereços
+  const parts = [number, street, neighborhood].map((p) => String(p || "").trim()).filter(Boolean);
+  return parts.join(", ").slice(0, 256);
+}
+
+/**
+ * Monta o endereço de cobrança a partir dos dados do pedido.
+ * Para delivery, exige rua/número/bairro/cidade/UF/CEP — caso falte algo, retorna
+ * um erro estruturado para que a edge function aborte ANTES de chamar o gateway,
+ * evitando o erro genérico `validation_error | billing | "street" is required`.
+ * Para pickup/dine_in, tenta montar a partir do endereço do restaurante; se não
+ * houver dados estruturados, usa um fallback explícito e loga o motivo.
+ */
+function buildBillingFromOrder(order: any, restaurant: any): {
+  address: FullAddress;
+  source: "delivery" | "restaurant" | "fallback";
+  warning?: string;
 } {
   const cepDigits = onlyDigits(order?.delivery_cep);
   const street = String(order?.delivery_street || "").trim();
   const number = String(order?.delivery_number || "").trim();
   const neighborhood = String(order?.delivery_neighborhood || "").trim();
   const complement = String(order?.delivery_complement || "").trim();
+  const city = String(order?.delivery_city || "").trim();
+  const state = normalizeState(order?.delivery_state);
 
-  const hasDelivery =
-    order?.order_type === "delivery" &&
-    cepDigits.length === 8 &&
-    street.length > 0 &&
-    number.length > 0;
+  if (order?.order_type === "delivery") {
+    const missing: string[] = [];
+    if (cepDigits.length !== 8) missing.push("CEP");
+    if (!street) missing.push("rua");
+    if (!number) missing.push("número");
+    if (!neighborhood) missing.push("bairro");
+    if (!city) missing.push("cidade");
+    if (!UF_REGEX.test(state)) missing.push("estado (UF)");
+    if (missing.length > 0) {
+      const err = new Error(
+        `Endereço de cobrança incompleto: ${missing.join(", ")}. Volte ao checkout, revise o endereço de entrega e tente novamente.`,
+      ) as Error & { code?: string };
+      err.code = "BILLING_INCOMPLETE";
+      throw err;
+    }
 
-  if (hasDelivery) {
     return {
-      line_1: `${number}, ${street}`.slice(0, 256),
-      line_2: complement.slice(0, 256),
-      zip_code: cepDigits,
-      city: "Cidade",
-      state: "SP",
-      country: "BR",
-      neighborhood: (neighborhood || "Centro").slice(0, 64),
+      address: {
+        street,
+        number,
+        neighborhood,
+        complement,
+        zip_code: cepDigits,
+        city: city.slice(0, 64),
+        state,
+        country: "BR",
+        line_1: buildLine1(number, street, neighborhood),
+        line_2: complement.slice(0, 256),
+      },
+      source: "delivery",
     };
   }
 
-  // Fallback genérico válido (formato OK) para pickup/dine_in ou delivery sem CEP.
+  // pickup/dine_in: tenta usar dados estruturados do restaurante (não disponíveis
+  // hoje no schema). Como `restaurants.address` é texto livre, caímos no fallback
+  // controlado e logamos para investigação futura.
+  const restaurantAddress = String(restaurant?.address || "").trim();
+  if (restaurantAddress) {
+    return {
+      address: {
+        street: restaurantAddress.slice(0, 200),
+        number: "S/N",
+        neighborhood: "Centro",
+        complement: "",
+        zip_code: "01310100",
+        city: "São Paulo",
+        state: "SP",
+        country: "BR",
+        line_1: buildLine1("S/N", restaurantAddress.slice(0, 200), "Centro"),
+        line_2: "",
+      },
+      source: "restaurant",
+      warning:
+        "Endereço estruturado do restaurante não disponível; usando endereço do estabelecimento em texto livre + UF/CEP fallback.",
+    };
+  }
+
   return {
-    line_1: "1, Endereço do estabelecimento",
-    line_2: "",
-    zip_code: "01310100",
-    city: "São Paulo",
-    state: "SP",
-    country: "BR",
-    neighborhood: "Centro",
+    address: {
+      street: "Endereço do estabelecimento",
+      number: "S/N",
+      neighborhood: "Centro",
+      complement: "",
+      zip_code: "01310100",
+      city: "São Paulo",
+      state: "SP",
+      country: "BR",
+      line_1: buildLine1("S/N", "Endereço do estabelecimento", "Centro"),
+      line_2: "",
+    },
+    source: "fallback",
+    warning: "Pedido sem endereço estruturado e restaurante sem endereço cadastrado.",
   };
 }
 
@@ -265,9 +341,10 @@ Deno.serve(async (req) => {
     const document = onlyDigits(body.holder_document || order.customer_cpf);
     const phone = splitPhone(order.customer_phone);
 
-    const [{ data: settings }, { data: recipient }] = await Promise.all([
+    const [{ data: settings }, { data: recipient }, { data: restaurant }] = await Promise.all([
       supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
       supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurants").select("id, name, address").eq("id", order.restaurant_id).maybeSingle(),
     ]);
     const splitCtx = buildSplit(amount, settings, recipient);
 
@@ -280,7 +357,24 @@ Deno.serve(async (req) => {
       }
     }
 
-    const billingAddress = buildBillingAddress(order);
+    const { address: billing, source: billingSource, warning: billingWarning } = buildBillingFromOrder(order, restaurant);
+
+    // Endereço no formato v5 (line_1, zip_code, city, state, country) — exigido
+    // dentro de `card.billing_address` quando usamos card_token/card_id.
+    const billingAddressV5 = {
+      line_1: billing.line_1,
+      line_2: billing.line_2,
+      zip_code: billing.zip_code,
+      city: billing.city,
+      state: billing.state,
+      country: billing.country,
+    };
+
+    // IP real do cliente para sinais de antifraude.
+    const xff = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "";
+    const clientIp = xff.split(",")[0]?.trim() || undefined;
+
+    const customerEmail = `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`;
 
     const payload = {
       code: order.id,
@@ -299,10 +393,22 @@ Deno.serve(async (req) => {
           }],
       customer: {
         name: body.holder_name || order.customer_name || "Cliente",
-        email: `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`,
+        email: customerEmail,
         type: "individual",
         document: document || undefined,
+        document_type: document?.length === 14 ? "CNPJ" : "CPF",
         phones: phone ? { mobile_phone: phone } : undefined,
+        // Endereço do comprador no nível de customer — algumas validações de
+        // antifraude/billing só ficam satisfeitas quando o customer também
+        // possui address completo.
+        address: {
+          line_1: billing.line_1,
+          line_2: billing.line_2,
+          zip_code: billing.zip_code,
+          city: billing.city,
+          state: billing.state,
+          country: billing.country,
+        },
       },
       payments: [
         {
@@ -310,21 +416,44 @@ Deno.serve(async (req) => {
           credit_card: {
             installments: Number(body.installments),
             statement_descriptor: "MARKETIZE",
+            operation_type: "auth_and_capture",
             // Pagar.me v5 exige billing_address dentro de `card` quando usamos
             // card_token/card_id (não aceita no nível de credit_card). Veja:
             // https://docs.pagar.me/reference/criar-pedido
             card: {
-              billing_address: billingAddress,
+              billing_address: billingAddressV5,
             },
             ...(body.card_id ? { card_id: body.card_id } : { card_token: body.card_token }),
           },
           ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },
       ],
+      // Shipping ajuda a alimentar o motor de antifraude. Só faz sentido em
+      // pedidos de delivery, onde temos um destinatário real.
+      ...(billingSource === "delivery"
+        ? {
+            shipping: {
+              amount: Math.round(Number(order.delivery_fee || 0) * 100),
+              description: `Entrega pedido #${order.order_number}`,
+              recipient_name: String(order.customer_name || "Cliente").slice(0, 64),
+              recipient_phone: onlyDigits(order.customer_phone) || undefined,
+              address: {
+                line_1: billing.line_1,
+                line_2: billing.line_2,
+                zip_code: billing.zip_code,
+                city: billing.city,
+                state: billing.state,
+                country: billing.country,
+              },
+            },
+          }
+        : {}),
+      ...(clientIp ? { ip: clientIp } : {}),
       metadata: {
         order_id: order.id,
         restaurant_id: order.restaurant_id,
         checkout_type: "card",
+        billing_source: billingSource,
       },
     };
 
@@ -333,10 +462,18 @@ Deno.serve(async (req) => {
       amount_cents: amount,
       installments: Number(body.installments),
       order_type: order.order_type,
-      billing_zip: billingAddress.zip_code,
-      billing_state: billingAddress.state,
+      billing_source: billingSource,
+      billing_warning: billingWarning,
+      billing_line_1: billing.line_1,
+      billing_zip: billing.zip_code,
+      billing_city: billing.city,
+      billing_state: billing.state,
+      has_ip: !!clientIp,
       has_split: splitCtx.splits.length > 0,
     });
+    if (billingWarning) {
+      console.warn("[pagarme-create-card-token-payment] billing warning", billingWarning);
+    }
 
     const pagarmeOrder = await pagarmeFetch("/orders", {
       method: "POST",
@@ -447,7 +584,36 @@ Deno.serve(async (req) => {
       status: 200,
     });
   } catch (error: any) {
-    console.error("[pagarme-create-card-token-payment]", error);
+    console.error("[pagarme-create-card-token-payment]", {
+      message: error?.message,
+      code: error?.code,
+      provider: error?.provider,
+      status: error?.status,
+    });
+
+    // Erros estruturados de validação do gateway (ex: billing.street is required)
+    // são traduzidos em uma mensagem orientada ao usuário.
+    const providerErrors = Array.isArray(error?.provider?.errors)
+      ? error.provider.errors
+      : [];
+    const providerErrorBag = error?.provider?.errors && typeof error.provider.errors === "object"
+      ? error.provider.errors
+      : null;
+    const billingFromArray = providerErrors.find((e: any) =>
+      String(e?.parameter_name || e?.code || "").toLowerCase().includes("billing"),
+    );
+    const billingFromBag = providerErrorBag
+      ? Object.entries(providerErrorBag).find(([key]) => key.toLowerCase().includes("billing"))
+      : null;
+    const isBillingValidation =
+      error?.code === "BILLING_INCOMPLETE" ||
+      !!billingFromArray ||
+      !!billingFromBag ||
+      /billing/i.test(String(error?.message || ""));
+
+    const friendlyMessage = isBillingValidation
+      ? "Endereço de cobrança incompleto. Volte ao checkout, revise CEP, rua, número, bairro, cidade e estado, e tente novamente."
+      : error?.message || "Não foi possível processar o pagamento.";
 
     if (orderRef && bodyRef) {
       try {
@@ -455,9 +621,11 @@ Deno.serve(async (req) => {
           restaurant_id: orderRef.restaurant_id,
           order_id: orderRef.id,
           mp_payment_id: null,
-          status: "error",
+          status: isBillingValidation ? "validation_error" : "error",
           status_detail: error?.provider?.errors?.[0]?.code || null,
-          status_detail_pt: translateStatusDetail(error?.provider?.errors?.[0]?.code, error?.message),
+          status_detail_pt: isBillingValidation
+            ? friendlyMessage
+            : translateStatusDetail(error?.provider?.errors?.[0]?.code, error?.message),
           amount: Number(orderRef.total_amount || 0),
           installments: Number(bodyRef.installments || 1),
           payment_method_id: "credit_card",
@@ -471,7 +639,9 @@ Deno.serve(async (req) => {
 
     return new Response(JSON.stringify({
       success: false,
-      error: error?.message || "Não foi possível processar o pagamento.",
+      error: friendlyMessage,
+      code: isBillingValidation ? "BILLING_INCOMPLETE" : (error?.code || undefined),
+      provider_errors: error?.provider?.errors || undefined,
     }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

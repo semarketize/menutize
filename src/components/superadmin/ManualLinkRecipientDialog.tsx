@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Search, Link2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Loader2, Search, Link2, AlertCircle, CheckCircle2, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -64,7 +64,7 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
     },
   });
 
-  const ridValid = useMemo(() => /^rp_[A-Za-z0-9]+$/.test(recipientId.trim()), [recipientId]);
+  const ridValid = useMemo(() => /^(re|rp)_[A-Za-z0-9]+$/.test(recipientId.trim()), [recipientId]);
 
   const submit = async () => {
     if (!selected) {
@@ -72,7 +72,7 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
       return;
     }
     if (!ridValid) {
-      setError("Recipient ID inválido. Deve começar com rp_.");
+      setError("Recipient ID inválido. Deve começar com re_ ou rp_ (não use o ID da conta bancária ba_…).");
       return;
     }
     setSubmitting(true);
@@ -88,57 +88,25 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
       // Cria/atualiza solicitação sintética para histórico consistente.
       const { data: auth } = await supabase.auth.getUser();
       const reviewerId = auth?.user?.id;
-      let reviewerName: string | null = auth?.user?.email ?? null;
-      if (reviewerId) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("full_name")
-          .eq("user_id", reviewerId)
-          .maybeSingle();
-        if (profile?.full_name) reviewerName = profile.full_name;
-      }
-
-      const nowIso = new Date().toISOString();
 
       // Verifica se já existe alguma solicitação para esse restaurante (pega a mais recente).
       const { data: existing } = await (supabase as any)
         .from("payment_activation_requests")
-        .select("id, status, payload, linked_recipient_id")
+        .select("id, status")
         .eq("restaurant_id", selected.id)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (existing?.id) {
-        const previousHistory = Array.isArray(existing.payload?.link_history)
-          ? existing.payload.link_history
-          : [];
-        const wasAlreadyLinked = !!existing.linked_recipient_id;
-        const wasRejected = existing.status === "rejected";
-        const nextPayload = {
-          ...(existing.payload ?? {}),
-          link_history: [
-            ...previousHistory,
-            {
-              at: nowIso,
-              by_id: reviewerId ?? null,
-              by_name: reviewerName,
-              recipient_id: rid,
-              action: wasRejected ? "reopened_and_linked" : wasAlreadyLinked ? "relinked" : "linked",
-              previous_status: existing.status,
-              source: "manual_super_admin",
-            },
-          ],
-        };
         await (supabase as any)
           .from("payment_activation_requests")
           .update({
             status: "linked",
             linked_recipient_id: rid,
-            reviewed_at: nowIso,
+            reviewed_at: new Date().toISOString(),
             reviewed_by: reviewerId,
             rejection_reason: null,
-            payload: nextPayload,
           })
           .eq("id", existing.id);
       } else if (reviewerId) {
@@ -148,21 +116,8 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
           reviewed_by: reviewerId,
           status: "linked",
           linked_recipient_id: rid,
-          reviewed_at: nowIso,
-          payload: {
-            source: "manual_super_admin",
-            link_history: [
-              {
-                at: nowIso,
-                by_id: reviewerId,
-                by_name: reviewerName,
-                recipient_id: rid,
-                action: "linked",
-                previous_status: "pending",
-                source: "manual_super_admin",
-              },
-            ],
-          },
+          reviewed_at: new Date().toISOString(),
+          payload: { source: "manual_super_admin" },
           documents: {},
         });
       }
@@ -266,13 +221,21 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
               id="manual-recipient-id"
               value={recipientId}
               onChange={(e) => setRecipientId(e.target.value)}
-              placeholder="rp_xxxxxxxxxxxxxxxx"
+              placeholder="re_xxxxxxxxxxxx ou rp_xxxxxxxxxxxx"
               autoComplete="off"
               disabled={!selected}
             />
             <p className="text-xs text-muted-foreground">
               Encontre em <em>Recebedores → Detalhes</em> no painel da Pagar.me. Deve estar sob a mesma master account configurada na Marketize.
             </p>
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription className="text-xs">
+                Use o <strong>ID do recebedor</strong> (começa com <code>re_</code> ou <code>rp_</code>), que aparece em
+                <em> Informações do recebedor</em>. <strong>Não</strong> use o <em>ID Conta bancária</em> (<code>ba_…</code>) — esse é
+                apenas referência interna e não funciona para split.
+              </AlertDescription>
+            </Alert>
           </div>
 
           {error && (

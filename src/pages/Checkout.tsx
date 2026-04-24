@@ -167,29 +167,23 @@ export default function Checkout() {
   const onlineCardEnabled = onlinePaymentApproved && !!paymentConfig?.card_enabled;
 
   const restaurantPaymentMethods = (restaurant?.payment_methods as string[] | null) || Object.keys(paymentLabels);
-  // Quando o restaurante tem pagamento online aprovado mas desativou o cartão online,
-  // removemos cartão totalmente do checkout (em vez de manter como pagamento na entrega).
-  const filteredPaymentMethods = restaurantPaymentMethods.filter((method) => {
-    if ((method === "credit_card" || method === "debit_card") && onlinePaymentApproved && !onlineCardEnabled) {
-      return false;
-    }
-    return true;
-  });
-  const availablePayments = filteredPaymentMethods.map((method) => {
-    const isOnline =
-      (method === "pix" && onlinePixEnabled) ||
-      ((method === "credit_card" || method === "debit_card") && onlineCardEnabled);
-    return {
-      value: method,
-      label:
-        method === "other" && restaurant?.custom_payment_method
-          ? restaurant.custom_payment_method
-          : paymentLabels[method] || method,
-      isOnline,
-    };
-  });
-  const onlinePayments = availablePayments.filter((p) => p.isOnline);
-  const offlinePayments = availablePayments.filter((p) => !p.isOnline);
+  // Métodos offline (pagamento na entrega/retirada) — exatamente o que o restaurante
+  // marcou em "Pagamento na entrega".
+  const offlinePayments = restaurantPaymentMethods.map((method) => ({
+    value: method,
+    label:
+      method === "other" && restaurant?.custom_payment_method
+        ? restaurant.custom_payment_method
+        : paymentLabels[method] || method,
+    isOnline: false,
+  }));
+  // Métodos online — derivados exclusivamente da configuração do gateway online aprovado.
+  // Usamos sufixos (_online) para diferenciar do mesmo método offline.
+  const onlinePayments = [
+    ...(onlinePixEnabled ? [{ value: "pix_online", label: "PIX", isOnline: true }] : []),
+    ...(onlineCardEnabled ? [{ value: "credit_card_online", label: "Cartão", isOnline: true }] : []),
+  ];
+  const availablePayments = [...onlinePayments, ...offlinePayments];
 
   const minimumOrder = restaurant?.minimum_order_value || 0;
   const belowMinimum = isDelivery && minimumOrder > 0 && subtotal < minimumOrder;

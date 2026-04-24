@@ -384,20 +384,12 @@ export default function OrderTracking() {
 
         {paymentConfig && (() => {
           const pd = (order.payment_details as any) || {};
-          const isPaid = order.payment_status === "paid";
-          const isPending = order.payment_status === "awaiting_payment";
-          const isFailed = order.payment_status === "failed" || order.payment_status === "expired";
-          const isRefunded = order.payment_status === "refunded";
-
-          // Identifica se foi pago online (gateway) — quando há paid_at do gateway
-          // ou external_charge_id/external_pix_id no payment_details.
-          const wasPaidOnline = isPaid && Boolean(
-            order.paid_at
-            || pd.external_charge_id
-            || pd.external_pix_id
-            || pd.mp_payment_id
-            || pd.provider
-          );
+          const paid = paymentIsPaid(order);
+          const pending = isAwaitingPayment(order);
+          const failed = isPaymentFailed(order);
+          const refunded = order.payment_status === "refunded";
+          const wasPaidOnline = isPaidOnline(order);
+          const channel = getPaymentChannel(order);
 
           const methodIcons: Record<string, typeof Wallet> = {
             credit_card: CreditCard,
@@ -428,7 +420,7 @@ export default function OrderTracking() {
 
           // Estilos por estado — usando classes de cor diretas (Tailwind utility)
           // para manter consistência com os outros banners da página.
-          const styleByState = isPaid
+          const styleByState = paid
             ? {
                 wrapper: "border-green-200 bg-green-50/60",
                 iconWrapper: "bg-green-100 text-green-700",
@@ -436,7 +428,7 @@ export default function OrderTracking() {
                 body: "text-green-800",
                 Icon: ShieldCheck,
               }
-            : isFailed
+            : failed
             ? {
                 wrapper: "border-destructive/30 bg-destructive/5",
                 iconWrapper: "bg-destructive/10 text-destructive",
@@ -444,7 +436,7 @@ export default function OrderTracking() {
                 body: "text-destructive/90",
                 Icon: XCircle,
               }
-            : isRefunded
+            : refunded
             ? {
                 wrapper: "border-muted bg-muted/30",
                 iconWrapper: "bg-muted text-muted-foreground",
@@ -465,26 +457,21 @@ export default function OrderTracking() {
           // Título principal
           const title = wasPaidOnline
             ? "Pagamento aprovado online"
-            : isPaid
+            : paid
             ? "Pagamento confirmado"
-            : isPending && order.payment_method && ["cash", "pix", "credit_card", "debit_card", "other"].includes(order.payment_method)
+            : pending && channel === "offline"
             ? `A pagar no ato da ${order.order_type === "pickup" ? "retirada" : order.order_type === "dine_in" ? "mesa" : "entrega"}`
             : paymentConfig.label;
 
-          // Descrição contextual
+          // Descrição contextual — usa helper para offline pendente.
           let description = paymentConfig.description;
           if (wasPaidOnline) {
             description = "Você já pagou online — não é necessário pagar na entrega.";
-          } else if (isPaid) {
+          } else if (paid) {
             description = "Pagamento confirmado pelo restaurante.";
-          } else if (isPending && order.payment_method === "cash") {
-            description = pd.needs_change && pd.change_for
-              ? `Tenha ${fmt(Number(pd.change_for))} em mãos. Troco a receber: ${fmt(Number(pd.change_amount || 0))}.`
-              : "Tenha o valor exato em mãos (sem troco).";
-          } else if (isPending && order.payment_method === "pix") {
-            description = "Você fará o PIX direto pro restaurante na hora da entrega/retirada.";
-          } else if (isPending && (order.payment_method === "credit_card" || order.payment_method === "debit_card")) {
-            description = "O pagamento será feito na maquininha no ato da entrega/retirada.";
+          } else {
+            const pending = getPendingPaymentInstruction(order);
+            if (pending) description = pending;
           }
 
           return (
@@ -503,11 +490,7 @@ export default function OrderTracking() {
                   <div className={`mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${styleByState.body}`}>
                     <span className="inline-flex items-center gap-1.5">
                       <MethodIcon className="h-3.5 w-3.5" />
-                      <span className="font-medium">
-                        {wasPaidOnline
-                          ? methodLabelOnline[order.payment_method] || order.payment_method
-                          : methodLabelOffline[order.payment_method] || methodLabelOnline[order.payment_method] || order.payment_method}
-                      </span>
+                      <span className="font-medium">{getPaymentMethodLabel(order)}</span>
                     </span>
                     {wasPaidOnline && lastFour && (
                       <span>•••• {lastFour}</span>

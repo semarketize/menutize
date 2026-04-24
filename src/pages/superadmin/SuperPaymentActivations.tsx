@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 
 type Status = "pending" | "in_creation" | "linked" | "rejected";
@@ -244,29 +244,36 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
   };
 
   const linkRecipient = async () => {
-    if (!recipientId.startsWith("rp_")) {
+    const rid = recipientId.trim();
+    if (!rid.startsWith("rp_")) {
       toast({ title: "Recipient ID inválido", description: "Deve começar com rp_", variant: "destructive" });
       return;
     }
     setBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke("pagarme-link-recipient", {
-        body: { restaurant_id: request.restaurant_id, recipient_id: recipientId },
+        body: { restaurant_id: request.restaurant_id, recipient_id: rid },
       });
       if (error) throw new Error(error.message);
       if (data?.error) throw new Error(data.error);
 
+      const wasRejected = request.status === "rejected";
       await (supabase as any)
         .from("payment_activation_requests")
         .update({
           status: "linked",
-          linked_recipient_id: recipientId,
+          linked_recipient_id: rid,
           reviewed_at: new Date().toISOString(),
           notes_admin: adminNote || request.notes_admin,
+          // Ao reabrir uma solicitação rejeitada, limpa o motivo para evitar exibição enganosa.
+          ...(wasRejected ? { rejection_reason: null } : {}),
         })
         .eq("id", request.id);
 
-      toast({ title: "Conta vinculada!", description: "O restaurante já pode ativar PIX/cartão." });
+      toast({
+        title: wasRejected ? "Solicitação reaberta e vinculada!" : "Conta vinculada!",
+        description: "O restaurante já pode ativar PIX/cartão.",
+      });
       qc.invalidateQueries({ queryKey: ["payment-activation-requests"] });
       onClose();
     } catch (e: any) {
@@ -487,14 +494,26 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
               </Button>
             )}
 
-            {(request.status === "pending" || request.status === "in_creation") && (
+            {request.status !== "linked" && (
               <div className="rounded-md border p-3 space-y-2">
                 <Label className="text-sm font-medium">Vincular Recipient ID</Label>
-                <p className="text-xs text-muted-foreground">Após criar manualmente na Pagar.me, cole aqui o ID que começa com <code>rp_</code>.</p>
+                <p className="text-xs text-muted-foreground">
+                  Cole o ID <code>rp_…</code> criado no painel da Pagar.me. Validamos com a API e o restaurante poderá ativar PIX/cartão imediatamente.
+                </p>
+                {request.status === "rejected" && (
+                  <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-900 dark:text-amber-200">
+                    <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                    <span>
+                      Esta solicitação está marcada como <strong>rejeitada</strong>. Ao vincular um Recipient ID, ela será reaberta como
+                      <strong> vinculada</strong> e o motivo de rejeição será removido. O restaurante voltará a ver o status de conta ativa.
+                    </span>
+                  </div>
+                )}
                 <div className="flex gap-2">
                   <Input value={recipientId} onChange={(e) => setRecipientId(e.target.value)} placeholder="rp_..." />
                   <Button type="button" disabled={busy || !recipientId} onClick={linkRecipient}>
-                    <CheckCircle2 className="h-4 w-4 mr-2" /> Vincular
+                    <CheckCircle2 className="h-4 w-4 mr-2" />
+                    {request.status === "rejected" ? "Reabrir e vincular" : "Vincular"}
                   </Button>
                 </div>
               </div>

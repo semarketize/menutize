@@ -584,7 +584,36 @@ Deno.serve(async (req) => {
       status: 200,
     });
   } catch (error: any) {
-    console.error("[pagarme-create-card-token-payment]", error);
+    console.error("[pagarme-create-card-token-payment]", {
+      message: error?.message,
+      code: error?.code,
+      provider: error?.provider,
+      status: error?.status,
+    });
+
+    // Erros estruturados de validação do gateway (ex: billing.street is required)
+    // são traduzidos em uma mensagem orientada ao usuário.
+    const providerErrors = Array.isArray(error?.provider?.errors)
+      ? error.provider.errors
+      : [];
+    const providerErrorBag = error?.provider?.errors && typeof error.provider.errors === "object"
+      ? error.provider.errors
+      : null;
+    const billingFromArray = providerErrors.find((e: any) =>
+      String(e?.parameter_name || e?.code || "").toLowerCase().includes("billing"),
+    );
+    const billingFromBag = providerErrorBag
+      ? Object.entries(providerErrorBag).find(([key]) => key.toLowerCase().includes("billing"))
+      : null;
+    const isBillingValidation =
+      error?.code === "BILLING_INCOMPLETE" ||
+      !!billingFromArray ||
+      !!billingFromBag ||
+      /billing/i.test(String(error?.message || ""));
+
+    const friendlyMessage = isBillingValidation
+      ? "Endereço de cobrança incompleto. Volte ao checkout, revise CEP, rua, número, bairro, cidade e estado, e tente novamente."
+      : error?.message || "Não foi possível processar o pagamento.";
 
     if (orderRef && bodyRef) {
       try {
@@ -592,9 +621,11 @@ Deno.serve(async (req) => {
           restaurant_id: orderRef.restaurant_id,
           order_id: orderRef.id,
           mp_payment_id: null,
-          status: "error",
+          status: isBillingValidation ? "validation_error" : "error",
           status_detail: error?.provider?.errors?.[0]?.code || null,
-          status_detail_pt: translateStatusDetail(error?.provider?.errors?.[0]?.code, error?.message),
+          status_detail_pt: isBillingValidation
+            ? friendlyMessage
+            : translateStatusDetail(error?.provider?.errors?.[0]?.code, error?.message),
           amount: Number(orderRef.total_amount || 0),
           installments: Number(bodyRef.installments || 1),
           payment_method_id: "credit_card",
@@ -608,7 +639,9 @@ Deno.serve(async (req) => {
 
     return new Response(JSON.stringify({
       success: false,
-      error: error?.message || "Não foi possível processar o pagamento.",
+      error: friendlyMessage,
+      code: isBillingValidation ? "BILLING_INCOMPLETE" : (error?.code || undefined),
+      provider_errors: error?.provider?.errors || undefined,
     }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star } from "lucide-react";
 
 type Status = "pending" | "in_creation" | "linked" | "rejected";
 
@@ -36,6 +36,46 @@ const statusLabels: Record<Status, string> = {
   linked: "Vinculado",
   rejected: "Rejeitado",
 };
+
+const ACCOUNT_TYPE_LABEL: Record<string, string> = {
+  checking: "Conta corrente",
+  savings: "Conta poupança",
+  checking_joint: "Conta corrente conjunta",
+  savings_joint: "Conta poupança conjunta",
+};
+
+const TRANSFER_INTERVAL_LABEL: Record<string, string> = {
+  daily: "Diária",
+  weekly: "Semanal",
+  monthly: "Mensal",
+};
+
+function formatPhone(p: any): string {
+  if (!p) return "—";
+  if (typeof p === "string") return p;
+  const ddd = p.area_code ?? "";
+  const num = p.number ?? "";
+  const type = p.type === "landline" ? " (fixo)" : p.type === "mobile" ? " (celular)" : "";
+  if (!ddd && !num) return "—";
+  return `(${ddd}) ${num}${type}`;
+}
+
+function formatAddress(o: any): string {
+  if (!o) return "—";
+  const parts = [
+    `${o.street ?? ""}, ${o.number ?? ""}${o.complement ? " — " + o.complement : ""}`.trim(),
+    o.neighborhood,
+    `${o.city ?? ""}/${o.state ?? ""}`,
+    o.cep ? `CEP ${o.cep}` : "",
+  ].filter((s) => s && s.trim() && s !== ",");
+  return parts.join(" • ") || "—";
+}
+
+function fmtMoney(v: any): string {
+  const n = Number(v);
+  if (!isFinite(n) || n <= 0) return "—";
+  return `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 export default function SuperPaymentActivations() {
   const { isSuperAdmin, loading } = useAuth();
@@ -105,6 +145,7 @@ export default function SuperPaymentActivations() {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <Badge variant="secondary">{statusLabels[req.status]}</Badge>
+                        {req.payload?.version === 2 && <Badge variant="outline" className="text-[10px]">v2</Badge>}
                         <Eye className="h-4 w-4 text-muted-foreground" />
                       </div>
                     </CardContent>
@@ -135,14 +176,45 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
 
   if (!request) return null;
 
-  const company = request.payload?.company ?? {};
-  const partner = request.payload?.partner ?? {};
-  const bank = request.payload?.bank ?? {};
+  const payload = request.payload ?? {};
+  const isV2 = payload.version === 2;
+  const company = payload.company ?? {};
+  const bank = payload.bank ?? {};
+  const settlement = payload.settlement ?? null;
+  // v1: payload.partner (objeto único). v2: payload.partners (array). Normalizamos para array.
+  const partners: any[] = isV2
+    ? (Array.isArray(payload.partners) ? payload.partners : [])
+    : payload.partner ? [{
+        full_name: payload.partner.partner_full_name,
+        cpf: payload.partner.partner_cpf,
+        birth_date: payload.partner.partner_birth_date,
+        mother_name: payload.partner.partner_mother_name,
+        email: payload.partner.partner_email,
+        phone: payload.partner.partner_phone,
+        occupation: payload.partner.partner_occupation,
+        is_primary: true,
+        cep: payload.partner.partner_cep,
+        street: payload.partner.partner_street,
+        number: payload.partner.partner_number,
+        complement: payload.partner.partner_complement,
+        neighborhood: payload.partner.partner_neighborhood,
+        city: payload.partner.partner_city,
+        state: payload.partner.partner_state,
+      }] : [];
   const docs = request.documents ?? {};
 
   const copyJSON = () => {
     navigator.clipboard.writeText(JSON.stringify(request.payload, null, 2));
     toast({ title: "Copiado!", description: "Cole no painel da Pagar.me." });
+  };
+
+  const copyBlock = (label: string, lines: Array<[string, any]>) => {
+    const text = lines
+      .filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "" && String(v) !== "—")
+      .map(([k, v]) => `${k}: ${v}`)
+      .join("\n");
+    navigator.clipboard.writeText(text);
+    toast({ title: `${label} copiado!`, description: "Cole no campo correspondente do Pagar.me." });
   };
 
   const setStatus = async (status: Status, extra: Partial<ActivationRequest> = {}) => {
@@ -229,12 +301,36 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
     <Sheet open={!!request} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>{restaurantName || company.legal_name}</SheetTitle>
+          <SheetTitle className="flex items-center gap-2">
+            {restaurantName || company.legal_name}
+            {isV2 && <Badge variant="outline" className="text-[10px]">payload v2</Badge>}
+          </SheetTitle>
           <SheetDescription>Solicitação de ativação enviada em {new Date(request.created_at).toLocaleString("pt-BR")}</SheetDescription>
         </SheetHeader>
 
         <div className="mt-6 space-y-6">
-          <Section title="Empresa">
+          <Section
+            title={company.legal_type === "pj" ? "Empresa" : "Pessoa Física"}
+            onCopy={() => copyBlock("Bloco empresa", [
+              ["Tipo", company.legal_type === "pj" ? "Pessoa Jurídica" : "Pessoa Física"],
+              [company.legal_type === "pj" ? "CNPJ" : "CPF", company.document],
+              [company.legal_type === "pj" ? "Razão social" : "Nome", company.legal_name],
+              ["Nome fantasia", company.trading_name],
+              ["Tipo societário", company.company_type],
+              ["Data de fundação", company.founding_date],
+              ["Data de nascimento", company.birth_date],
+              ["Nome da mãe", company.mother_name],
+              ["Ocupação", company.occupation],
+              ["Faturamento anual", fmtMoney(company.annual_revenue)],
+              ["Faturamento mensal", fmtMoney(company.monthly_revenue)],
+              ["E-mail", company.email],
+              ["Telefone", formatPhone(company.phone)],
+              ["Site", company.website],
+              ["Descrição", company.description],
+              ["Endereço", formatAddress(company)],
+              ["Ponto de referência", company.reference_point],
+            ])}
+          >
             <Field label="Tipo" value={company.legal_type === "pj" ? "Pessoa Jurídica" : "Pessoa Física"} />
             <Field label={company.legal_type === "pj" ? "CNPJ" : "CPF"} value={company.document} />
             <Field label={company.legal_type === "pj" ? "Razão social" : "Nome"} value={company.legal_name} />
@@ -243,34 +339,120 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
                 <Field label="Nome fantasia" value={company.trading_name} />
                 <Field label="Tipo societário" value={company.company_type} />
                 <Field label="Data de fundação" value={company.founding_date} />
-                <Field label="Faturamento anual" value={company.annual_revenue ? `R$ ${Number(company.annual_revenue).toLocaleString("pt-BR")}` : "—"} />
+                <Field label="Faturamento anual" value={fmtMoney(company.annual_revenue)} />
               </>
             )}
-            <Field label="Faturamento mensal" value={company.monthly_revenue ? `R$ ${Number(company.monthly_revenue).toLocaleString("pt-BR")}` : "—"} />
+            {company.legal_type === "pf" && (
+              <>
+                <Field label="Data de nascimento" value={company.birth_date} />
+                <Field label="Nome da mãe" value={company.mother_name} />
+                <Field label="Ocupação" value={company.occupation} />
+              </>
+            )}
+            <Field label="Faturamento mensal" value={fmtMoney(company.monthly_revenue)} />
             <Field label="E-mail" value={company.email} />
-            <Field label="Telefone" value={company.phone} />
-            <Field label="Endereço" value={`${company.street ?? ""}, ${company.number ?? ""}${company.complement ? " — " + company.complement : ""} • ${company.neighborhood ?? ""} • ${company.city ?? ""}/${company.state ?? ""} • CEP ${company.cep ?? ""}`} />
+            <Field label="Telefone" value={formatPhone(company.phone)} />
+            {company.website && <Field label="Site" value={company.website} />}
+            {company.description && <Field label="Descrição" value={company.description} />}
+            <Field label="Endereço" value={formatAddress(company)} />
             {company.reference_point && <Field label="Referência" value={company.reference_point} />}
           </Section>
 
-          <Section title="Sócio responsável">
-            <Field label="Nome completo" value={partner.partner_full_name} />
-            <Field label="CPF" value={partner.partner_cpf} />
-            <Field label="Data de nascimento" value={partner.partner_birth_date} />
-            <Field label="Nome da mãe" value={partner.partner_mother_name} />
-            <Field label="E-mail" value={partner.partner_email} />
-            <Field label="Telefone" value={partner.partner_phone} />
-            <Field label="Ocupação" value={partner.partner_occupation} />
-            <Field label="Endereço residencial" value={`${partner.partner_street ?? ""}, ${partner.partner_number ?? ""}${partner.partner_complement ? " — " + partner.partner_complement : ""} • ${partner.partner_neighborhood ?? ""} • ${partner.partner_city ?? ""}/${partner.partner_state ?? ""} • CEP ${partner.partner_cep ?? ""}`} />
-          </Section>
+          {company.legal_type === "pj" && partners.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold mb-2 text-muted-foreground uppercase tracking-wide">
+                Sócios ({partners.length})
+              </h3>
+              <div className="space-y-3">
+                {partners.map((p, i) => (
+                  <Section
+                    key={i}
+                    title={
+                      <span className="flex items-center gap-2 normal-case tracking-normal text-foreground">
+                        {p.is_primary && <Star className="h-3.5 w-3.5 fill-primary text-primary" />}
+                        {p.full_name || `Sócio ${i + 1}`}
+                        {p.is_primary && <Badge variant="secondary" className="text-[10px]">Administrador</Badge>}
+                      </span>
+                    }
+                    onCopy={() => copyBlock(`Sócio ${i + 1}`, [
+                      ["Nome completo", p.full_name],
+                      ["CPF", p.cpf],
+                      ["Data de nascimento", p.birth_date],
+                      ["Nome da mãe", p.mother_name],
+                      ["E-mail", p.email],
+                      ["Telefone", formatPhone(p.phone)],
+                      ["Ocupação", p.occupation],
+                      ["Participação (%)", p.participation_pct],
+                      ["Administrador principal", p.is_primary ? "Sim" : "Não"],
+                      ["Endereço residencial", formatAddress(p)],
+                    ])}
+                  >
+                    <Field label="CPF" value={p.cpf} />
+                    <Field label="Nascimento" value={p.birth_date} />
+                    <Field label="Nome da mãe" value={p.mother_name} />
+                    <Field label="E-mail" value={p.email} />
+                    <Field label="Telefone" value={formatPhone(p.phone)} />
+                    <Field label="Ocupação" value={p.occupation} />
+                    {typeof p.participation_pct === "number" && p.participation_pct > 0 && (
+                      <Field label="Participação" value={`${p.participation_pct}%`} />
+                    )}
+                    <Field label="Endereço residencial" value={formatAddress(p)} />
+                  </Section>
+                ))}
+              </div>
+            </div>
+          )}
 
-          <Section title="Conta bancária">
+          <Section
+            title="Conta bancária"
+            onCopy={() => copyBlock("Bloco banco", [
+              ["Banco", bank.bank_code],
+              ["Agência", `${bank.agency ?? ""}${bank.agency_dv ? "-" + bank.agency_dv : ""}`],
+              ["Conta", `${bank.account ?? ""}-${bank.account_dv ?? ""}`],
+              ["Tipo de conta", ACCOUNT_TYPE_LABEL[bank.type] ?? bank.type],
+              ["Titular", bank.holder_name],
+              ["Documento do titular", bank.holder_document],
+              ["Tipo titular", bank.holder_type === "pj" ? "PJ" : "PF"],
+            ])}
+          >
             <Field label="Banco" value={bank.bank_code} />
             <Field label="Agência" value={`${bank.agency ?? ""}${bank.agency_dv ? "-" + bank.agency_dv : ""}`} />
             <Field label="Conta" value={`${bank.account ?? ""}-${bank.account_dv ?? ""}`} />
-            <Field label="Tipo" value={bank.type === "checking" ? "Corrente" : "Poupança"} />
-            <Field label="Titular" value={`${bank.holder_name ?? ""} (${bank.holder_document ?? ""})`} />
+            <Field label="Tipo" value={ACCOUNT_TYPE_LABEL[bank.type] ?? bank.type} />
+            <Field label="Titular" value={bank.holder_name} />
+            <Field label="Documento titular" value={`${bank.holder_document ?? ""} (${bank.holder_type === "pj" ? "PJ" : "PF"})`} />
           </Section>
+
+          {settlement && (
+            <Section
+              title="Recebimentos & antecipação"
+              onCopy={() => copyBlock("Bloco recebimentos", [
+                ["Antecipação automática", settlement.anticipation_enabled ? "Sim" : "Não"],
+                ...(settlement.anticipation_enabled ? [
+                  ["Volume a antecipar (%)", settlement.anticipation_volume_percentage] as [string, any],
+                  ["Receber em D+ (dias)", settlement.anticipation_delay] as [string, any],
+                ] : []),
+                ["Transferência automática", settlement.transfer_enabled ? "Sim" : "Não"],
+                ["Frequência", TRANSFER_INTERVAL_LABEL[settlement.transfer_interval] ?? settlement.transfer_interval],
+                ...(settlement.transfer_interval !== "daily" ? [
+                  ["Dia da transferência", settlement.transfer_day] as [string, any],
+                ] : []),
+              ])}
+            >
+              <Field label="Antecipação" value={settlement.anticipation_enabled ? "Ativa" : "Desativada"} />
+              {settlement.anticipation_enabled && (
+                <>
+                  <Field label="Volume a antecipar" value={`${settlement.anticipation_volume_percentage}%`} />
+                  <Field label="Receber em" value={`D+${settlement.anticipation_delay}`} />
+                </>
+              )}
+              <Field label="Transferência" value={settlement.transfer_enabled ? "Ativa" : "Desativada"} />
+              <Field label="Frequência" value={TRANSFER_INTERVAL_LABEL[settlement.transfer_interval] ?? settlement.transfer_interval} />
+              {settlement.transfer_interval !== "daily" && (
+                <Field label="Dia" value={String(settlement.transfer_day)} />
+              )}
+            </Section>
+          )}
 
           <Section title="Documentos">
             <div className="grid gap-2">
@@ -282,6 +464,9 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
                   </Button>
                 </div>
               ))}
+              {Object.keys(docs).length === 0 && (
+                <p className="text-xs text-muted-foreground">Nenhum documento enviado.</p>
+              )}
             </div>
           </Section>
 
@@ -330,10 +515,17 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, onCopy }: { title: React.ReactNode; children: React.ReactNode; onCopy?: () => void }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold mb-2 text-muted-foreground uppercase tracking-wide">{title}</h3>
+      <div className="flex items-center justify-between mb-2 gap-2">
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{title}</h3>
+        {onCopy && (
+          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={onCopy}>
+            <Copy className="h-3 w-3 mr-1" /> Copiar bloco
+          </Button>
+        )}
+      </div>
       <div className="space-y-1.5 rounded-md border p-3 text-sm">{children}</div>
     </div>
   );

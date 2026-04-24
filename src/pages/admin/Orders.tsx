@@ -857,6 +857,21 @@ export default function Orders() {
                 {selected.table_number && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mesa</span><span>{selected.table_number}</span></div>}
                 {selected.delivery_address && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Endereço</span><span className="text-right max-w-[200px]">{selected.delivery_address}</span></div>}
 
+                {/* Pagamento — método + canal padronizados via helper. */}
+                {selected.payment_method && (
+                  <div className="flex justify-between text-sm gap-3">
+                    <span className="text-muted-foreground">Pagamento</span>
+                    <span className="text-right">
+                      <span className="font-medium">{getPaymentMethodLabel(selected)}</span>
+                      {isPaidOnline(selected) && (
+                        <Badge variant="default" className="ml-2 text-[10px] bg-green-100 text-green-800 border-green-200">
+                          Pago online
+                        </Badge>
+                      )}
+                    </span>
+                  </div>
+                )}
+
                 {/* Pagamento na entrega — destaque do troco quando dinheiro */}
                 {selected.payment_method === "cash" && (() => {
                   const pd = (selected.payment_details as any) || {};

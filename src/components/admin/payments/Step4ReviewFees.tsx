@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2 } from "lucide-react";
 import { FeesTable } from "./FeesTable";
+import { formatBRL } from "@/lib/format";
 import type { Step1Values } from "./Step1CompanyData";
 import type { Step2Values } from "./Step2Documents";
 import type { Step3Values } from "./Step3BankAccount";
@@ -38,7 +39,7 @@ export function Step4ReviewFees({ step1, step2, step3, platformPct, platformFixe
             {step1.trading_name && <Field label="Nome fantasia">{step1.trading_name}</Field>}
             <Field label="E-mail">{step1.email}</Field>
             <Field label="Telefone">{step1.phone}</Field>
-            <Field label="Faturamento estimado">R$ {Number(step1.monthly_revenue || 0).toFixed(2)}</Field>
+            <Field label="Faturamento estimado">{formatBRL(step1.monthly_revenue)}</Field>
             <Field label="Endereço">{`${step1.street}, ${step1.number}${step1.complement ? ` - ${step1.complement}` : ""} • ${step1.neighborhood} • ${step1.city}/${step1.state} • ${step1.cep}`}</Field>
           </div>
           <div className="border-t pt-3 grid gap-2 md:grid-cols-2">

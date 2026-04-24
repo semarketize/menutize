@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -391,8 +392,10 @@ function CadastroForm({
               )} />
               <FormField control={form.control} name="annual_revenue" render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Faturamento anual estimado (R$)</FormLabel>
-                  <FormControl><Input type="number" min="0" step="100" {...field} /></FormControl>
+                  <FormLabel>Faturamento anual estimado</FormLabel>
+                  <FormControl>
+                    <CurrencyInput value={Number(field.value) || 0} onChange={(v) => field.onChange(v)} />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -444,8 +447,10 @@ function CadastroForm({
 
           <FormField control={form.control} name="monthly_revenue" render={({ field }) => (
             <FormItem>
-              <FormLabel>Faturamento mensal estimado (R$)</FormLabel>
-              <FormControl><Input type="number" min="0" step="100" {...field} /></FormControl>
+              <FormLabel>Faturamento mensal estimado</FormLabel>
+              <FormControl>
+                <CurrencyInput value={Number(field.value) || 0} onChange={(v) => field.onChange(v)} />
+              </FormControl>
               <FormMessage />
             </FormItem>
           )} />

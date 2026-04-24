@@ -651,6 +651,16 @@ export default function Checkout() {
 
       clearCart();
       if (shouldGoToPix) {
+        // Pré-gera o QR Code antes de navegar, evitando que a tela de PIX
+        // mostre estado "expirado" enquanto a Edge Function ainda está processando.
+        try {
+          await supabase.functions.invoke("pagarme-create-pix-payment", {
+            body: { order_id: data.id },
+          });
+        } catch (pixError) {
+          // Falha silenciosa: a página do PIX vai tentar gerar de novo.
+          console.warn("[checkout] falha ao pré-gerar PIX", pixError);
+        }
         navigate(`/menu/${slugOrId}/${isDineIn ? "mesa" : "delivery"}/pagamento/${data.id}`);
         return;
       }

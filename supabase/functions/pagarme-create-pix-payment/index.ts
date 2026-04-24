@@ -199,6 +199,15 @@ Deno.serve(async (req) => {
     const totalCents = Math.round(Number(order.total_amount) * 100);
     const splitCtx = buildSplit(totalCents, settings, recipient);
 
+    // Valida que a chave configurada consegue ler o recipient antes de tentar criar a cobrança.
+    // Isso evita erros confusos vindos do endpoint /orders quando há mismatch de ambiente/conta.
+    if (splitCtx.splits.length > 0 && splitCtx.merchantRecipientId) {
+      await validateRecipientAccess(splitCtx.merchantRecipientId);
+      if (PAGARME_MASTER_RECIPIENT_ID) {
+        await validateRecipientAccess(PAGARME_MASTER_RECIPIENT_ID);
+      }
+    }
+
     const items = Array.isArray(order.items) && order.items.length > 0
       ? order.items.map((item: any, index: number) => ({
           amount: Math.round(Number(item.price ?? 0) * 100),

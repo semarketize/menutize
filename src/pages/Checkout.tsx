@@ -1000,40 +1000,48 @@ export default function Checkout() {
             {(isDelivery || isPickup) && (
               <>
                 <Separator />
-                <FormField control={form.control} name="payment_method" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Forma de pagamento *</FormLabel>
-                    {onlinePaymentApproved && (
-                      <p className="text-xs text-muted-foreground -mt-1">
-                        PIX e cartão podem ser pagos online; demais opções seguem offline.
-                      </p>
-                    )}
-                    <FormControl>
-                      <RadioGroup onValueChange={field.onChange} value={field.value} className="grid grid-cols-2 gap-2">
-                        {availablePayments.map(({ value, label, hint }) => (
-                          <label
-                            key={value}
-                            htmlFor={`pay-${value}`}
-                            className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
-                              field.value === value ? "" : "hover:bg-gray-50"
-                            }`}
-                            style={field.value === value ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
-                          >
-                            <RadioGroupItem value={value} id={`pay-${value}`} className="sr-only" />
-                            <span className="text-muted-foreground">{paymentIcons[value] || <Wallet className="h-4 w-4" />}</span>
-                            <span className="min-w-0">
-                              <span className="block text-sm font-medium leading-tight">{label}</span>
-                              {hint && (
-                                <span className="block text-xs text-muted-foreground leading-tight mt-0.5">{hint}</span>
-                              )}
-                            </span>
-                          </label>
-                        ))}
-                      </RadioGroup>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
+                <FormField control={form.control} name="payment_method" render={({ field }) => {
+                  const renderOption = ({ value, label }: { value: string; label: string }) => (
+                    <label
+                      key={value}
+                      htmlFor={`pay-${value}`}
+                      className={`flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
+                        field.value === value ? "" : "hover:bg-gray-50"
+                      }`}
+                      style={field.value === value ? { borderColor: primaryColor, backgroundColor: `${primaryColor}0d` } : undefined}
+                    >
+                      <RadioGroupItem value={value} id={`pay-${value}`} className="sr-only" />
+                      <span className="text-muted-foreground">{paymentIcons[value] || <Wallet className="h-4 w-4" />}</span>
+                      <span className="block text-sm font-medium leading-tight">{label}</span>
+                    </label>
+                  );
+                  return (
+                    <FormItem>
+                      <FormLabel>Forma de pagamento *</FormLabel>
+                      <FormControl>
+                        <RadioGroup onValueChange={field.onChange} value={field.value} className="space-y-4">
+                          {onlinePayments.length > 0 && (
+                            <div className="space-y-2">
+                              <p className="text-sm font-semibold text-foreground">Pague agora pelo aplicativo</p>
+                              <div className="grid grid-cols-2 gap-2">
+                                {onlinePayments.map(renderOption)}
+                              </div>
+                            </div>
+                          )}
+                          {offlinePayments.length > 0 && (
+                            <div className="space-y-2">
+                              <p className="text-sm font-semibold text-foreground">Pague na entrega</p>
+                              <div className="grid grid-cols-2 gap-2">
+                                {offlinePayments.map(renderOption)}
+                              </div>
+                            </div>
+                          )}
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }} />
 
                 {isCashSelected && (
                   <FormField control={form.control} name="change_for" render={({ field }) => (

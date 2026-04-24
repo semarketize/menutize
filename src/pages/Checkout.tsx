@@ -225,7 +225,7 @@ export default function Checkout() {
   const selectedPayment = form.watch("payment_method");
   const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
   const isOtherSelected = (isDelivery || isPickup) && selectedPayment === "other";
-  const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix" && onlinePixEnabled;
+  const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix_online" && onlinePixEnabled;
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 

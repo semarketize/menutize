@@ -409,6 +409,7 @@ export default function CashRegister() {
                         <TableHead>Tipo</TableHead>
                         <TableHead>Valor</TableHead>
                         <TableHead>Categoria</TableHead>
+                        <TableHead>Origem</TableHead>
                         <TableHead>Observação</TableHead>
                         <TableHead>Hora</TableHead>
                       </TableRow>
@@ -430,6 +431,18 @@ export default function CashRegister() {
                             {m.type === "withdrawal" ? "-" : "+"}{fmt(Number(m.amount))}
                           </TableCell>
                           <TableCell className="text-sm">{(m as any).category || "—"}</TableCell>
+                          <TableCell className="text-sm">
+                            {(() => {
+                              const src = (m as any).source as string | undefined;
+                              if (src === "online_payment") {
+                                return <span className="inline-flex items-center rounded-md bg-primary/10 text-primary px-2 py-0.5 text-[11px] font-medium">Venda online</span>;
+                              }
+                              if (src === "pdv_sale") {
+                                return <span className="inline-flex items-center rounded-md bg-secondary text-secondary-foreground px-2 py-0.5 text-[11px] font-medium">PDV</span>;
+                              }
+                              return <span className="text-muted-foreground">Manual</span>;
+                            })()}
+                          </TableCell>
                           <TableCell className="text-sm">{m.reason || "—"}</TableCell>
                           <TableCell className="text-sm">{format(new Date(m.created_at), "HH:mm")}</TableCell>
                         </TableRow>

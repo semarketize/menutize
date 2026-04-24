@@ -343,13 +343,20 @@ export default function CardPayment() {
           {/* Recusado */}
           {!isPaid && resultStatus === "rejected" && (
             <Card className="p-6 text-center space-y-3 border-destructive/30 bg-destructive/5">
-              <XCircle className="h-12 w-12 text-destructive mx-auto" />
-              <h2 className="text-lg font-bold">Pagamento recusado</h2>
+              {isHighRisk ? (
+                <ShieldAlert className="h-12 w-12 text-amber-600 mx-auto" />
+              ) : (
+                <XCircle className="h-12 w-12 text-destructive mx-auto" />
+              )}
+              <h2 className="text-lg font-bold">
+                {isHighRisk ? "Análise de segurança" : "Pagamento recusado"}
+              </h2>
               {isHighRisk ? (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">
-                    O emissor bloqueou esta transação por análise de risco,
-                    mesmo que o cartão esteja válido.
+                    Sua transação foi cancelada por análise de segurança da operadora,
+                    mesmo que o cartão esteja válido. Isso é comum em compras de baixo
+                    valor, primeiros pedidos ou quando o cliente está no mesmo IP do estabelecimento.
                   </p>
                   <p className="text-sm text-muted-foreground">
                     Você pode tentar outro cartão ou pagar com <strong>PIX</strong> (aprovação na hora).
@@ -367,7 +374,7 @@ export default function CardPayment() {
                   Pagar com PIX
                 </Button>
                 <Button
-                  onClick={() => { setResultStatus(null); setErrorMsg(null); }}
+                  onClick={() => { setResultStatus(null); setErrorMsg(null); setAntifraudReproved(false); }}
                   variant="outline"
                   className="w-full"
                 >

@@ -20,6 +20,10 @@ type Payload = {
   installments: number;
   holder_name?: string;
   holder_document?: string;
+  // Enriquecem o payload do antifraude da Pagar.me e reduzem recusas:
+  customer_email?: string;
+  customer_birthdate?: string; // YYYY-MM-DD
+  session_id?: string; // device fingerprint vindo do frontend
 };
 
 function onlyDigits(value?: string | null) {
@@ -421,7 +425,26 @@ Deno.serve(async (req) => {
     const xff = req.headers.get("x-forwarded-for") || req.headers.get("cf-connecting-ip") || "";
     const clientIp = xff.split(",")[0]?.trim() || undefined;
 
-    const customerEmail = `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`;
+    // E-mail real do cliente (vindo do form ou persistido no pedido) tem peso
+    // grande no score do antifraude. Se não houver, usamos o sintético como
+    // último recurso — mas deixamos log para auditoria.
+    const realEmail = String(body.customer_email || (order as any).customer_email || "").trim().toLowerCase();
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(realEmail);
+    const customerEmail = isValidEmail
+      ? realEmail
+      : `${onlyDigits(order.customer_phone) || order.id}@cliente.marketize.app`;
+    if (!isValidEmail) {
+      console.warn("[pagarme-create-card-token-payment] e-mail sintético em uso (sem e-mail real do cliente)", {
+        order_id: order.id,
+      });
+    }
+
+    // Birthdate opcional — formato esperado YYYY-MM-DD.
+    const birthdateRaw = String(body.customer_birthdate || (order as any).customer_birthdate || "").trim();
+    const customerBirthdate = /^\d{4}-\d{2}-\d{2}$/.test(birthdateRaw) ? birthdateRaw : undefined;
+
+    // session_id (device fingerprint) — quando o frontend envia, melhora score.
+    const sessionId = String(body.session_id || "").trim().slice(0, 128) || undefined;
 
     const payload = {
       code: order.id,
@@ -445,6 +468,7 @@ Deno.serve(async (req) => {
         document: document || undefined,
         document_type: document?.length === 14 ? "CNPJ" : "CPF",
         phones: phone ? { mobile_phone: phone } : undefined,
+        ...(customerBirthdate ? { birthdate: customerBirthdate } : {}),
         // Endereço do comprador no nível de customer — algumas validações de
         // antifraude/billing só ficam satisfeitas quando o customer também
         // possui address completo.
@@ -496,11 +520,14 @@ Deno.serve(async (req) => {
           }
         : {}),
       ...(clientIp ? { ip: clientIp } : {}),
+      ...(sessionId ? { session_id: sessionId } : {}),
       metadata: {
         order_id: order.id,
         restaurant_id: order.restaurant_id,
         checkout_type: "card",
         billing_source: billingSource,
+        ...(sessionId ? { session_id: sessionId } : {}),
+        ...(isValidEmail ? { real_email_used: true } : { real_email_used: false }),
       },
     };
 
@@ -516,6 +543,9 @@ Deno.serve(async (req) => {
       billing_city: billing.city,
       billing_state: billing.state,
       has_ip: !!clientIp,
+      has_session_id: !!sessionId,
+      has_real_email: isValidEmail,
+      has_birthdate: !!customerBirthdate,
       has_split: splitCtx.splits.length > 0,
     });
     if (billingWarning) {
@@ -532,7 +562,40 @@ Deno.serve(async (req) => {
     const providerStatus = transaction?.status || charge?.status || pagarmeOrder?.status || "pending";
     const mapped = mapStatus(providerStatus);
     const providerDetail = transaction?.acquirer_message || transaction?.gateway_response?.errors?.[0]?.message || transaction?.status || charge?.status || null;
-    const providerDetailPt = translateStatusDetail(providerStatus, providerDetail);
+    let providerDetailPt = translateStatusDetail(providerStatus, providerDetail);
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Detecção de recusa por ANTIFRAUDE da Pagar.me.
+    // Sintomas: o emissor do cartão APROVA (acquirer_return_code = "0000",
+    // acquirer_message contém "aprovad"), mas a transação é marcada como
+    // failed/not_authorized porque o motor antifraude reprovou.
+    // Também consideramos `antifraud_response.status === "reproved"`.
+    // ─────────────────────────────────────────────────────────────────────
+    const antifraudResp = transaction?.antifraud_response || charge?.antifraud_response || null;
+    const antifraudScore = antifraudResp?.score ?? null;
+    const antifraudStatusRaw = String(antifraudResp?.status || antifraudResp?.return_code || "").toLowerCase();
+    const acquirerReturnCode = String(transaction?.acquirer_return_code || "").trim();
+    const acquirerMessageLower = String(transaction?.acquirer_message || "").toLowerCase();
+    const txStatusLower = String(transaction?.status || "").toLowerCase();
+    const isAntifraudReproved =
+      antifraudStatusRaw === "reproved" ||
+      (acquirerReturnCode === "0000" &&
+        /aprovad/.test(acquirerMessageLower) &&
+        ["failed", "not_authorized", "refused", "declined"].includes(txStatusLower));
+
+    if (isAntifraudReproved) {
+      providerDetailPt =
+        "Sua transação foi cancelada por análise de segurança da operadora. " +
+        "Tente outro cartão ou pague via PIX.";
+      console.warn("[pagarme-create-card-token-payment] ANTIFRAUD_REPROVED", {
+        order_id: order.id,
+        antifraud_score: antifraudScore,
+        antifraud_status: antifraudStatusRaw,
+        acquirer_return_code: acquirerReturnCode,
+        acquirer_message: transaction?.acquirer_message,
+        tx_status: txStatusLower,
+      });
+    }
 
     await supabase.from("card_payment_attempts").insert({
       restaurant_id: order.restaurant_id,
@@ -565,6 +628,11 @@ Deno.serve(async (req) => {
         installments: Number(body.installments),
         last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
         split: splitCtx.snapshot,
+        antifraud_reproved: isAntifraudReproved,
+        antifraud_score: antifraudScore,
+        antifraud_status: antifraudStatusRaw || null,
+        acquirer_return_code: acquirerReturnCode || null,
+        acquirer_message: transaction?.acquirer_message || null,
       },
       payment_split_snapshot: splitCtx.snapshot,
     };
@@ -609,6 +677,14 @@ Deno.serve(async (req) => {
         provider_status_detail_pt: providerDetailPt,
         installments: Number(body.installments),
         last_four: transaction?.card?.last_four_digits || transaction?.card?.last_four || null,
+        antifraud_reproved: isAntifraudReproved,
+        antifraud_score: antifraudScore,
+        antifraud_status: antifraudStatusRaw || null,
+        acquirer_return_code: acquirerReturnCode || null,
+        acquirer_message: transaction?.acquirer_message || null,
+        session_id_used: !!sessionId,
+        real_email_used: isValidEmail,
+        birthdate_sent: !!customerBirthdate,
       },
       ...(txStatus === "paid" ? { paid_at: new Date().toISOString(), captured_at: new Date().toISOString() } : {}),
       ...(txStatus === "failed" ? { failed_at: new Date().toISOString() } : {}),
@@ -626,6 +702,9 @@ Deno.serve(async (req) => {
       provider_status_detail: providerDetail,
       provider_status_detail_pt: providerDetailPt,
       payment_status: mapped.payment_status,
+      code: isAntifraudReproved ? "ANTIFRAUD_REPROVED" : undefined,
+      antifraud_reproved: isAntifraudReproved,
+      antifraud_score: antifraudScore,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,

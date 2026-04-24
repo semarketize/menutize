@@ -44,6 +44,14 @@ const deliverySchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
   customer_cpf: cpfField,
+  customer_email: z.string().trim().max(255).optional().refine(
+    (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+    { message: "E-mail inválido" },
+  ),
+  customer_birthdate: z.string().trim().max(10).optional().refine(
+    (v) => !v || /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    { message: "Use o formato DD/MM/AAAA" },
+  ),
   delivery_cep: z.string().trim().max(10).optional(),
   delivery_street: z.string().trim().min(2, "Rua obrigatória").max(200),
   delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
@@ -82,6 +90,14 @@ const pickupSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
   customer_cpf: cpfField,
+  customer_email: z.string().trim().max(255).optional().refine(
+    (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+    { message: "E-mail inválido" },
+  ),
+  customer_birthdate: z.string().trim().max(10).optional().refine(
+    (v) => !v || /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    { message: "Use o formato DD/MM/AAAA" },
+  ),
   payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other", "pix_online", "credit_card_online"]),
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
@@ -216,6 +232,8 @@ export default function Checkout() {
           customer_name: savedCustomer?.customer_name || "",
           customer_phone: savedCustomer?.customer_phone || "",
           customer_cpf: savedCustomer?.customer_cpf || "",
+          customer_email: savedCustomer?.customer_email || "",
+          customer_birthdate: savedCustomer?.customer_birthdate || "",
           delivery_cep: savedCustomer?.delivery_cep || "",
           delivery_street: savedCustomer?.delivery_street || "",
           delivery_number: savedCustomer?.delivery_number || "",
@@ -232,6 +250,8 @@ export default function Checkout() {
             customer_name: savedCustomer?.customer_name || "",
             customer_phone: savedCustomer?.customer_phone || "",
             customer_cpf: savedCustomer?.customer_cpf || "",
+            customer_email: savedCustomer?.customer_email || "",
+            customer_birthdate: savedCustomer?.customer_birthdate || "",
             payment_method: availablePayments[0]?.value || "pix",
             payment_other_note: "",
             notes: "",
@@ -247,6 +267,9 @@ export default function Checkout() {
   const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
   const isOtherSelected = (isDelivery || isPickup) && selectedPayment === "other";
   const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix_online" && onlinePixEnabled;
+  const isOnlineCardSelected = (isDelivery || isPickup) && selectedPayment === "credit_card_online" && onlineCardEnabled;
+  // Cartão online com valor baixo aumenta MUITO recusas por antifraude.
+  const showLowAmountCardWarning = isOnlineCardSelected && totalAmount > 0 && totalAmount < 10;
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 
@@ -524,6 +547,13 @@ export default function Checkout() {
         orderData.customer_phone = values.customer_phone;
         orderData.payment_method = normalizedPaymentMethod;
         if (customerCpfDigits) orderData.customer_cpf = customerCpfDigits;
+        // E-mail e data de nascimento — opcionais; aumentam o score de antifraude
+        // quando o cliente escolhe pagamento online por cartão.
+        if (values.customer_email) orderData.customer_email = String(values.customer_email).trim().toLowerCase();
+        if (values.customer_birthdate && /^\d{2}\/\d{2}\/\d{4}$/.test(values.customer_birthdate)) {
+          const [d, m, y] = String(values.customer_birthdate).split("/");
+          orderData.customer_birthdate = `${y}-${m}-${d}`;
+        }
         const pd = buildPaymentDetails();
         if (pd) orderData.payment_details = pd;
         if (wantsOnlinePix || wantsOnlineCard) {
@@ -627,6 +657,8 @@ export default function Checkout() {
         };
         if (values.customer_phone) customerData.customer_phone = values.customer_phone;
         if (values.customer_cpf) customerData.customer_cpf = values.customer_cpf;
+        if (values.customer_email) customerData.customer_email = values.customer_email;
+        if (values.customer_birthdate) customerData.customer_birthdate = values.customer_birthdate;
         if (isDelivery) {
           if (values.delivery_cep) customerData.delivery_cep = values.delivery_cep;
           if (values.delivery_street) customerData.delivery_street = values.delivery_street;
@@ -977,6 +1009,63 @@ export default function Checkout() {
                 <FormMessage />
               </FormItem>
             )} />
+
+            {/* Campos extras só para cartão online — reduzem recusas por antifraude */}
+            {isOnlineCardSelected && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3">
+                <p className="text-xs text-amber-900">
+                  Para reduzir recusas no cartão, informe seu e-mail e data de nascimento (opcional).
+                </p>
+                <FormField control={form.control} name="customer_email" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>E-mail <span className="text-xs text-muted-foreground font-normal">(opcional)</span></FormLabel>
+                    <FormControl>
+                      <Input
+                        type="email"
+                        placeholder="seu@email.com"
+                        className="menu-focus-ring bg-white"
+                        autoComplete="email"
+                        {...field}
+                        value={field.value || ""}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={form.control} name="customer_birthdate" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Data de nascimento <span className="text-xs text-muted-foreground font-normal">(opcional)</span></FormLabel>
+                    <FormControl>
+                      <Input
+                        inputMode="numeric"
+                        placeholder="DD/MM/AAAA"
+                        className="menu-focus-ring bg-white"
+                        maxLength={10}
+                        {...field}
+                        value={field.value || ""}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, "").slice(0, 8);
+                          let v = d;
+                          if (d.length > 4) v = `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+                          else if (d.length > 2) v = `${d.slice(0, 2)}/${d.slice(2)}`;
+                          field.onChange(v);
+                        }}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                {showLowAmountCardWarning && (
+                  <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-100/60 rounded p-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      Pagamentos com cartão abaixo de <strong>R$ 10,00</strong> têm chance maior de recusa pela análise de segurança.
+                      Considere usar PIX para valores baixos.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <FormField control={form.control} name="customer_name" render={({ field }) => (
               <FormItem>

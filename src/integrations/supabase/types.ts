@@ -840,7 +840,9 @@ export type Database = {
           asaas_customer_id: string | null
           asaas_payment_id: string | null
           created_at: string
+          customer_birthdate: string | null
           customer_cpf: string | null
+          customer_email: string | null
           customer_name: string | null
           customer_phone: string | null
           delivery_address: string | null
@@ -893,7 +895,9 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_payment_id?: string | null
           created_at?: string
+          customer_birthdate?: string | null
           customer_cpf?: string | null
+          customer_email?: string | null
           customer_name?: string | null
           customer_phone?: string | null
           delivery_address?: string | null
@@ -946,7 +950,9 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_payment_id?: string | null
           created_at?: string
+          customer_birthdate?: string | null
           customer_cpf?: string | null
+          customer_email?: string | null
           customer_name?: string | null
           customer_phone?: string | null
           delivery_address?: string | null

@@ -8,7 +8,7 @@ import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  Loader2, ArrowLeft, CreditCard, CheckCircle2, XCircle, ShieldCheck, Clock,
+  Loader2, ArrowLeft, CreditCard, CheckCircle2, XCircle, ShieldCheck, Clock, ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -42,6 +42,28 @@ async function tokenizeCardV5(publicKey: string, card: {
   return json.id as string;
 }
 
+/**
+ * Gera (ou recupera) um session_id estável por sessão de checkout. A Pagar.me
+ * usa esse identificador como sinal forte de device fingerprint, ajudando o
+ * antifraude a confiar na transação.
+ */
+function getOrCreateSessionId(): string {
+  try {
+    const KEY = "pagarme_card_session_id";
+    const existing = sessionStorage.getItem(KEY);
+    if (existing && existing.length > 8) return existing;
+    const rand = (typeof crypto !== "undefined" && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const ua = (typeof navigator !== "undefined" ? navigator.userAgent : "").slice(0, 32);
+    const sid = `${rand}-${Date.now().toString(36)}-${btoa(ua).replace(/=/g, "").slice(0, 12)}`;
+    sessionStorage.setItem(KEY, sid);
+    return sid;
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
 export default function CardPayment() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const navigate = useNavigate();
@@ -66,7 +88,7 @@ export default function CardPayment() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
+        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, customer_email, customer_birthdate, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
         .eq("id", orderId!)
         .maybeSingle();
       if (error) throw error;
@@ -78,9 +100,15 @@ export default function CardPayment() {
 
   const lastStatusDetail = (order?.payment_details as any)?.provider_status_detail as string | undefined;
   const lastStatusDetailPt = (order?.payment_details as any)?.provider_status_detail_pt as string | undefined;
+  const lastAntifraudReproved = !!(order?.payment_details as any)?.antifraud_reproved;
   const onlineApproved = isPagarmePaymentApproved(paymentConfig);
+  const [antifraudReproved, setAntifraudReproved] = useState(false);
   const isHighRisk =
+    antifraudReproved ||
+    lastAntifraudReproved ||
     lastStatusDetail === "antifraud_reproved" ||
+    (errorMsg || "").toLowerCase().includes("segurança") ||
+    (errorMsg || "").toLowerCase().includes("seguranca") ||
     (errorMsg || "").toLowerCase().includes("risco") ||
     (errorMsg || "").toLowerCase().includes("high_risk");
 
@@ -178,6 +206,9 @@ export default function CardPayment() {
           installments: Number(installments),
           holder_name: holderName.trim(),
           holder_document: cpfDigits,
+          customer_email: (order as any)?.customer_email || undefined,
+          customer_birthdate: (order as any)?.customer_birthdate || undefined,
+          session_id: getOrCreateSessionId(),
         },
       });
 
@@ -185,6 +216,12 @@ export default function CardPayment() {
         const rawMsg = data?.error || error?.message || "Não foi possível processar o pagamento.";
         const lower = String(rawMsg).toLowerCase();
         const code = (data as any)?.code || "";
+        if (code === "ANTIFRAUD_REPROVED" || (data as any)?.antifraud_reproved) {
+          setAntifraudReproved(true);
+          throw new Error(
+            "Sua transação foi cancelada por análise de segurança da operadora. Tente outro cartão ou pague via PIX.",
+          );
+        }
         // Erros de validação da Pagar.me (ex: billing/address obrigatório) devem
         // orientar o cliente a revisar o endereço, em vez de aparecer como recusa.
         if (
@@ -203,6 +240,15 @@ export default function CardPayment() {
           );
         }
         throw new Error(rawMsg);
+      }
+
+      // Sucesso na chamada — pode ainda ter sido reprovado pelo antifraude (status approved=false).
+      if ((data as any)?.antifraud_reproved) {
+        setAntifraudReproved(true);
+        setResultStatus("rejected");
+        setErrorMsg("Sua transação foi cancelada por análise de segurança da operadora. Tente outro cartão ou pague via PIX.");
+        toast.error("Recusado pela análise de segurança");
+        return;
       }
 
       if (data.payment_status === "paid") {
@@ -297,13 +343,20 @@ export default function CardPayment() {
           {/* Recusado */}
           {!isPaid && resultStatus === "rejected" && (
             <Card className="p-6 text-center space-y-3 border-destructive/30 bg-destructive/5">
-              <XCircle className="h-12 w-12 text-destructive mx-auto" />
-              <h2 className="text-lg font-bold">Pagamento recusado</h2>
+              {isHighRisk ? (
+                <ShieldAlert className="h-12 w-12 text-amber-600 mx-auto" />
+              ) : (
+                <XCircle className="h-12 w-12 text-destructive mx-auto" />
+              )}
+              <h2 className="text-lg font-bold">
+                {isHighRisk ? "Análise de segurança" : "Pagamento recusado"}
+              </h2>
               {isHighRisk ? (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">
-                    O emissor bloqueou esta transação por análise de risco,
-                    mesmo que o cartão esteja válido.
+                    Sua transação foi cancelada por análise de segurança da operadora,
+                    mesmo que o cartão esteja válido. Isso é comum em compras de baixo
+                    valor, primeiros pedidos ou quando o cliente está no mesmo IP do estabelecimento.
                   </p>
                   <p className="text-sm text-muted-foreground">
                     Você pode tentar outro cartão ou pagar com <strong>PIX</strong> (aprovação na hora).
@@ -321,7 +374,7 @@ export default function CardPayment() {
                   Pagar com PIX
                 </Button>
                 <Button
-                  onClick={() => { setResultStatus(null); setErrorMsg(null); }}
+                  onClick={() => { setResultStatus(null); setErrorMsg(null); setAntifraudReproved(false); }}
                   variant="outline"
                   className="w-full"
                 >

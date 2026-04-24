@@ -387,22 +387,150 @@ export default function OrderTracking() {
           );
         })()}
 
-        {paymentConfig && (
-          <Card>
-            <CardContent className="py-4 px-5 flex items-start gap-3">
-              <div className="mt-0.5 inline-flex h-9 w-9 items-center justify-center rounded-full bg-muted text-foreground">
-                <Wallet className="h-4 w-4" />
+        {paymentConfig && (() => {
+          const pd = (order.payment_details as any) || {};
+          const isPaid = order.payment_status === "paid";
+          const isPending = order.payment_status === "awaiting_payment";
+          const isFailed = order.payment_status === "failed" || order.payment_status === "expired";
+          const isRefunded = order.payment_status === "refunded";
+
+          // Identifica se foi pago online (gateway) — quando há paid_at do gateway
+          // ou external_charge_id/external_pix_id no payment_details.
+          const wasPaidOnline = isPaid && Boolean(
+            order.paid_at
+            || pd.external_charge_id
+            || pd.external_pix_id
+            || pd.mp_payment_id
+            || pd.provider
+          );
+
+          const methodIcons: Record<string, typeof Wallet> = {
+            credit_card: CreditCard,
+            debit_card: CreditCard,
+            pix: QrCode,
+            cash: Banknote,
+            other: Wallet,
+          };
+          const MethodIcon = methodIcons[order.payment_method || ""] || Wallet;
+
+          const methodLabelOnline: Record<string, string> = {
+            credit_card: "Cartão de crédito",
+            debit_card: "Cartão de débito",
+            pix: "PIX",
+            cash: "Dinheiro",
+            other: "Outro",
+          };
+          const methodLabelOffline: Record<string, string> = {
+            credit_card: "Cartão na entrega",
+            debit_card: "Cartão na entrega",
+            pix: "PIX na entrega",
+            cash: "Dinheiro na entrega",
+            other: "Pagamento na entrega",
+          };
+
+          const installments = Number(pd.installments || 0);
+          const lastFour = pd.last_four || pd.card_last_four;
+
+          // Estilos por estado — usando classes de cor diretas (Tailwind utility)
+          // para manter consistência com os outros banners da página.
+          const styleByState = isPaid
+            ? {
+                wrapper: "border-green-200 bg-green-50/60",
+                iconWrapper: "bg-green-100 text-green-700",
+                title: "text-green-900",
+                body: "text-green-800",
+                Icon: ShieldCheck,
+              }
+            : isFailed
+            ? {
+                wrapper: "border-destructive/30 bg-destructive/5",
+                iconWrapper: "bg-destructive/10 text-destructive",
+                title: "text-destructive",
+                body: "text-destructive/90",
+                Icon: XCircle,
+              }
+            : isRefunded
+            ? {
+                wrapper: "border-muted bg-muted/30",
+                iconWrapper: "bg-muted text-muted-foreground",
+                title: "text-foreground",
+                body: "text-muted-foreground",
+                Icon: Wallet,
+              }
+            : {
+                wrapper: "border-amber-200 bg-amber-50/60",
+                iconWrapper: "bg-amber-100 text-amber-700",
+                title: "text-amber-900",
+                body: "text-amber-800",
+                Icon: Clock,
+              };
+
+          const StateIcon = styleByState.Icon;
+
+          // Título principal
+          const title = wasPaidOnline
+            ? "Pagamento aprovado online"
+            : isPaid
+            ? "Pagamento confirmado"
+            : isPending && order.payment_method && ["cash", "pix", "credit_card", "debit_card", "other"].includes(order.payment_method)
+            ? `A pagar no ato da ${order.order_type === "pickup" ? "retirada" : order.order_type === "dine_in" ? "mesa" : "entrega"}`
+            : paymentConfig.label;
+
+          // Descrição contextual
+          let description = paymentConfig.description;
+          if (wasPaidOnline) {
+            description = "Você já pagou online — não é necessário pagar na entrega.";
+          } else if (isPaid) {
+            description = "Pagamento confirmado pelo restaurante.";
+          } else if (isPending && order.payment_method === "cash") {
+            description = pd.needs_change && pd.change_for
+              ? `Tenha ${fmt(Number(pd.change_for))} em mãos. Troco a receber: ${fmt(Number(pd.change_amount || 0))}.`
+              : "Tenha o valor exato em mãos (sem troco).";
+          } else if (isPending && order.payment_method === "pix") {
+            description = "Você fará o PIX direto pro restaurante na hora da entrega/retirada.";
+          } else if (isPending && (order.payment_method === "credit_card" || order.payment_method === "debit_card")) {
+            description = "O pagamento será feito na maquininha no ato da entrega/retirada.";
+          }
+
+          return (
+            <div className={`rounded-lg border p-4 flex items-start gap-3 ${styleByState.wrapper}`}>
+              <div className={`shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full ${styleByState.iconWrapper}`}>
+                <StateIcon className="h-5 w-5" />
               </div>
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold">Status do pagamento</p>
-                  <Badge variant={paymentConfig.tone}>{paymentConfig.label}</Badge>
+                  <p className={`text-sm font-semibold ${styleByState.title}`}>{title}</p>
+                  <Badge variant={paymentConfig.tone} className="text-xs">{paymentConfig.label}</Badge>
                 </div>
-                <p className="text-sm text-muted-foreground">{paymentConfig.description}</p>
+                <p className={`text-sm leading-relaxed ${styleByState.body}`}>{description}</p>
+
+                {order.payment_method && (
+                  <div className={`mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${styleByState.body}`}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <MethodIcon className="h-3.5 w-3.5" />
+                      <span className="font-medium">
+                        {wasPaidOnline
+                          ? methodLabelOnline[order.payment_method] || order.payment_method
+                          : methodLabelOffline[order.payment_method] || methodLabelOnline[order.payment_method] || order.payment_method}
+                      </span>
+                    </span>
+                    {wasPaidOnline && lastFour && (
+                      <span>•••• {lastFour}</span>
+                    )}
+                    {wasPaidOnline && installments > 1 && (
+                      <span>{installments}x</span>
+                    )}
+                    {wasPaidOnline && order.paid_at && (
+                      <span className="opacity-75">
+                        Pago em {format(new Date(order.paid_at), "dd/MM 'às' HH:mm", { locale: ptBR })}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-            </CardContent>
-          </Card>
-        )}
+            </div>
+          );
+        })()}
 
         {refundInfo && (
           <div className={`rounded-lg border p-4 flex items-start gap-3 ${refundInfo.className}`}>

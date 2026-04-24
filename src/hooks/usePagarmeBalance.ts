@@ -32,25 +32,15 @@ export function usePagarmeBalance() {
     refetchInterval: 60_000,
     retry: 1,
     queryFn: async (): Promise<PagarmeBalance> => {
-      const { data, error } = await supabase.functions.invoke("pagarme-balance", {
-        method: "GET",
-        // GET querystring via headers do invoke não é suportado — usamos URL direta.
-        body: undefined,
-      } as never);
-      // O wrapper acima sempre faz POST; quando precisamos de query params,
-      // chamamos via fetch direto com a URL pública da function.
-      if (data && !error) return normalize(data);
-
-      // Fallback: invoca via fetch com query string.
-      const projectId = (await import("@/integrations/supabase/client")).supabase;
-      void projectId;
+      // Edge function GET com querystring — usamos fetch direto pois
+      // supabase.functions.invoke sempre faz POST.
       const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/pagarme-balance?restaurant_id=${restaurantId}`;
       const sessionRes = await supabase.auth.getSession();
       const token = sessionRes.data.session?.access_token;
       const apikey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
       const resp = await fetch(url, {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${token ?? ""}`,
           apikey,
         },
       });

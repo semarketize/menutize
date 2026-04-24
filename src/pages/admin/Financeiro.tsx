@@ -6,6 +6,8 @@ import { WithdrawDialog } from "@/components/admin/financeiro/WithdrawDialog";
 import { TransactionsTable } from "@/components/admin/financeiro/TransactionsTable";
 import { TransactionDetailDrawer } from "@/components/admin/financeiro/TransactionDetailDrawer";
 import { PendingIssuesList } from "@/components/admin/financeiro/PendingIssuesList";
+import { MonthlyExtract } from "@/components/admin/financeiro/MonthlyExtract";
+import { AutoWithdrawSettings } from "@/components/admin/financeiro/AutoWithdrawSettings";
 import { usePagarmeBalance } from "@/hooks/usePagarmeBalance";
 import {
   usePaymentTransactions,
@@ -52,6 +54,7 @@ export default function Financeiro() {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="extrato">Extrato</TabsTrigger>
         </TabsList>
 
         <TabsContent value="saldo" className="space-y-4">
@@ -62,6 +65,7 @@ export default function Financeiro() {
             onRefresh={() => refetch()}
             onWithdraw={() => setWithdrawOpen(true)}
           />
+          <AutoWithdrawSettings />
         </TabsContent>
 
         <TabsContent value="transacoes">
@@ -86,6 +90,10 @@ export default function Financeiro() {
               if (phone) window.open(`https://wa.me/55${phone}`, "_blank");
             }}
           />
+        </TabsContent>
+
+        <TabsContent value="extrato">
+          <MonthlyExtract />
         </TabsContent>
       </Tabs>
 

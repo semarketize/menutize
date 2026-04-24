@@ -657,6 +657,8 @@ export default function Checkout() {
         };
         if (values.customer_phone) customerData.customer_phone = values.customer_phone;
         if (values.customer_cpf) customerData.customer_cpf = values.customer_cpf;
+        if (values.customer_email) customerData.customer_email = values.customer_email;
+        if (values.customer_birthdate) customerData.customer_birthdate = values.customer_birthdate;
         if (isDelivery) {
           if (values.delivery_cep) customerData.delivery_cep = values.delivery_cep;
           if (values.delivery_street) customerData.delivery_street = values.delivery_street;

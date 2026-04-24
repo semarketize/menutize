@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2 } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, History } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
 
@@ -30,6 +30,16 @@ interface ActivationRequest {
   linked_recipient_id: string | null;
   created_at: string;
   reviewed_at: string | null;
+}
+
+interface LinkHistoryEntry {
+  at: string;
+  by_id: string | null;
+  by_name: string | null;
+  recipient_id: string;
+  action: "linked" | "relinked" | "reopened_and_linked";
+  previous_status: Status;
+  source?: "detail_sheet" | "manual_super_admin";
 }
 
 const statusLabels: Record<Status, string> = {
@@ -269,13 +279,47 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
       if (data?.error) throw new Error(data.error);
 
       const wasRejected = request.status === "rejected";
+      const wasAlreadyLinked = !!request.linked_recipient_id;
+
+      // Resolve admin info para histórico legível.
+      const { data: auth } = await supabase.auth.getUser();
+      const reviewerId = auth?.user?.id ?? null;
+      let reviewerName: string | null = auth?.user?.email ?? null;
+      if (reviewerId) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("user_id", reviewerId)
+          .maybeSingle();
+        if (profile?.full_name) reviewerName = profile.full_name;
+      }
+
+      const historyEntry: LinkHistoryEntry = {
+        at: new Date().toISOString(),
+        by_id: reviewerId,
+        by_name: reviewerName,
+        recipient_id: rid,
+        action: wasRejected ? "reopened_and_linked" : wasAlreadyLinked ? "relinked" : "linked",
+        previous_status: request.status,
+        source: "detail_sheet",
+      };
+      const previousHistory: LinkHistoryEntry[] = Array.isArray(request.payload?.link_history)
+        ? request.payload.link_history
+        : [];
+      const nextPayload = {
+        ...(request.payload ?? {}),
+        link_history: [...previousHistory, historyEntry],
+      };
+
       await (supabase as any)
         .from("payment_activation_requests")
         .update({
           status: "linked",
           linked_recipient_id: rid,
           reviewed_at: new Date().toISOString(),
+          reviewed_by: reviewerId,
           notes_admin: adminNote || request.notes_admin,
+          payload: nextPayload,
           // Ao reabrir uma solicitação rejeitada, limpa o motivo para evitar exibição enganosa.
           ...(wasRejected ? { rejection_reason: null } : {}),
         })
@@ -493,6 +537,11 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
             <Copy className="h-4 w-4 mr-2" /> Copiar JSON resumo
           </Button>
 
+          <LinkHistorySection
+            currentRecipientId={request.linked_recipient_id}
+            entries={Array.isArray(request.payload?.link_history) ? request.payload.link_history : []}
+          />
+
           <div className="border-t pt-4 space-y-4">
             <div>
               <Label className="text-xs">Mensagem para o restaurante (opcional)</Label>
@@ -567,6 +616,89 @@ function Field({ label, value }: { label: string; value?: string | null }) {
     <div className="grid grid-cols-3 gap-2">
       <span className="text-muted-foreground text-xs">{label}</span>
       <span className="col-span-2 break-words">{value || "—"}</span>
+    </div>
+  );
+}
+
+const ACTION_LABELS: Record<LinkHistoryEntry["action"], string> = {
+  linked: "Vinculado",
+  relinked: "Recipient ID atualizado",
+  reopened_and_linked: "Reaberto e vinculado",
+};
+
+const SOURCE_LABELS: Record<NonNullable<LinkHistoryEntry["source"]>, string> = {
+  detail_sheet: "via solicitação",
+  manual_super_admin: "vinculação manual",
+};
+
+function LinkHistorySection({
+  currentRecipientId,
+  entries,
+}: {
+  currentRecipientId: string | null;
+  entries: LinkHistoryEntry[];
+}) {
+  if (!currentRecipientId && entries.length === 0) return null;
+  // Mais recente primeiro
+  const sorted = [...entries].sort((a, b) => (a.at < b.at ? 1 : -1));
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <History className="h-4 w-4 text-muted-foreground" />
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          Histórico de vinculação
+        </h3>
+      </div>
+      <div className="rounded-md border p-3 space-y-3 text-sm">
+        {currentRecipientId && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Recipient ID atual</p>
+              <p className="font-mono text-xs break-all">{currentRecipientId}</p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs shrink-0"
+              onClick={() => {
+                navigator.clipboard.writeText(currentRecipientId);
+              }}
+            >
+              <Copy className="h-3 w-3 mr-1" /> Copiar
+            </Button>
+          </div>
+        )}
+        {sorted.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Sem registros detalhados (vinculação anterior à auditoria).
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {sorted.map((e, i) => (
+              <li key={i} className="flex flex-col gap-0.5 border-l-2 border-primary/40 pl-3 py-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-medium">
+                    {ACTION_LABELS[e.action] ?? e.action}
+                    {e.source ? ` • ${SOURCE_LABELS[e.source]}` : ""}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {new Date(e.at).toLocaleString("pt-BR")}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  por <strong>{e.by_name || "—"}</strong>
+                  {" • status anterior: "}
+                  <em>{statusLabels[e.previous_status] ?? e.previous_status}</em>
+                </p>
+                <p className="font-mono text-[11px] break-all text-muted-foreground">
+                  {e.recipient_id}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

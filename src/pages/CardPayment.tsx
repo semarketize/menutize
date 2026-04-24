@@ -162,7 +162,7 @@ export default function CardPayment() {
   }, [order?.customer_name, order?.customer_cpf]);
 
   useEffect(() => {
-    if (order?.payment_status === "paid") {
+    if (isOrderPaid(order)) {
       const t = setTimeout(() => navigate(`/menu/${slugOrId}/pedido/${orderId}`), 1500);
       return () => clearTimeout(t);
     }
@@ -289,7 +289,7 @@ export default function CardPayment() {
     return null;
   }
 
-  const isPaid = order.payment_status === "paid" || resultStatus === "approved";
+  const isPaid = isOrderPaid(order) || resultStatus === "approved";
 
   return (
     <MenuThemeProvider value={{ primaryColor, secondaryColor: primaryColor }}>

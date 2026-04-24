@@ -232,6 +232,8 @@ export default function Checkout() {
           customer_name: savedCustomer?.customer_name || "",
           customer_phone: savedCustomer?.customer_phone || "",
           customer_cpf: savedCustomer?.customer_cpf || "",
+          customer_email: savedCustomer?.customer_email || "",
+          customer_birthdate: savedCustomer?.customer_birthdate || "",
           delivery_cep: savedCustomer?.delivery_cep || "",
           delivery_street: savedCustomer?.delivery_street || "",
           delivery_number: savedCustomer?.delivery_number || "",
@@ -248,6 +250,8 @@ export default function Checkout() {
             customer_name: savedCustomer?.customer_name || "",
             customer_phone: savedCustomer?.customer_phone || "",
             customer_cpf: savedCustomer?.customer_cpf || "",
+            customer_email: savedCustomer?.customer_email || "",
+            customer_birthdate: savedCustomer?.customer_birthdate || "",
             payment_method: availablePayments[0]?.value || "pix",
             payment_other_note: "",
             notes: "",
@@ -263,6 +267,9 @@ export default function Checkout() {
   const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
   const isOtherSelected = (isDelivery || isPickup) && selectedPayment === "other";
   const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix_online" && onlinePixEnabled;
+  const isOnlineCardSelected = (isDelivery || isPickup) && selectedPayment === "credit_card_online" && onlineCardEnabled;
+  // Cartão online com valor baixo aumenta MUITO recusas por antifraude.
+  const showLowAmountCardWarning = isOnlineCardSelected && totalAmount > 0 && totalAmount < 10;
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 

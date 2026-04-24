@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendWhatsAppInternal, buildCardRefusedMessage } from "../_shared/whatsapp-internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -395,7 +396,7 @@ Deno.serve(async (req) => {
     const [{ data: settings }, { data: recipient }, { data: restaurant }] = await Promise.all([
       supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
       supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
-      supabase.from("restaurants").select("id, name, address").eq("id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurants").select("id, name, address, slug").eq("id", order.restaurant_id).maybeSingle(),
     ]);
     const splitCtx = buildSplit(amount, settings, recipient);
 

@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star } from "lucide-react";
 
 type Status = "pending" | "in_creation" | "linked" | "rejected";
 
@@ -36,6 +36,46 @@ const statusLabels: Record<Status, string> = {
   linked: "Vinculado",
   rejected: "Rejeitado",
 };
+
+const ACCOUNT_TYPE_LABEL: Record<string, string> = {
+  checking: "Conta corrente",
+  savings: "Conta poupança",
+  checking_joint: "Conta corrente conjunta",
+  savings_joint: "Conta poupança conjunta",
+};
+
+const TRANSFER_INTERVAL_LABEL: Record<string, string> = {
+  daily: "Diária",
+  weekly: "Semanal",
+  monthly: "Mensal",
+};
+
+function formatPhone(p: any): string {
+  if (!p) return "—";
+  if (typeof p === "string") return p;
+  const ddd = p.area_code ?? "";
+  const num = p.number ?? "";
+  const type = p.type === "landline" ? " (fixo)" : p.type === "mobile" ? " (celular)" : "";
+  if (!ddd && !num) return "—";
+  return `(${ddd}) ${num}${type}`;
+}
+
+function formatAddress(o: any): string {
+  if (!o) return "—";
+  const parts = [
+    `${o.street ?? ""}, ${o.number ?? ""}${o.complement ? " — " + o.complement : ""}`.trim(),
+    o.neighborhood,
+    `${o.city ?? ""}/${o.state ?? ""}`,
+    o.cep ? `CEP ${o.cep}` : "",
+  ].filter((s) => s && s.trim() && s !== ",");
+  return parts.join(" • ") || "—";
+}
+
+function fmtMoney(v: any): string {
+  const n = Number(v);
+  if (!isFinite(n) || n <= 0) return "—";
+  return `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 export default function SuperPaymentActivations() {
   const { isSuperAdmin, loading } = useAuth();
@@ -105,6 +145,7 @@ export default function SuperPaymentActivations() {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <Badge variant="secondary">{statusLabels[req.status]}</Badge>
+                        {req.payload?.version === 2 && <Badge variant="outline" className="text-[10px]">v2</Badge>}
                         <Eye className="h-4 w-4 text-muted-foreground" />
                       </div>
                     </CardContent>

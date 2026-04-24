@@ -102,17 +102,41 @@ Deno.serve(async (req) => {
     }
 
     // Pagar.me v5 não tem GET /account, mas listar recipients confirma se a chave é válida
-    // e expõe o tipo de conta indiretamente (account_id retorna nos metadados de cada recipient).
+    // mas GET /merchants/me retorna explicitamente o merchant + default_account associado à chave.
+    // Mantemos /recipients como fallback caso o endpoint /merchants/me não esteja disponível para a chave.
+    const merchantMe = await pagarmeFetch("/merchants/me");
     const list = await pagarmeFetch("/recipients?size=1");
+
+    let accountIdFromMerchant: string | null = null;
+    let merchantId: string | null = null;
+    let merchantName: string | null = null;
+    let merchantDocument: string | null = null;
+    let merchantStatus: string | null = null;
+    if (merchantMe.ok && merchantMe.body) {
+      const m = merchantMe.body;
+      merchantId = m?.id ?? null;
+      merchantName = m?.name ?? null;
+      merchantDocument = m?.document ?? null;
+      merchantStatus = m?.status ?? null;
+      accountIdFromMerchant =
+        m?.default_account?.id ??
+        m?.account?.id ??
+        m?.accounts?.[0]?.id ??
+        null;
+    }
 
     let accountIdFromList: string | null = null;
     let firstRecipientId: string | null = null;
     if (list.ok && Array.isArray(list.body?.data) && list.body.data[0]) {
       const first = list.body.data[0];
       firstRecipientId = first?.id ?? null;
-      // Pagar.me devolve `account_id` apenas em alguns endpoints; tentamos via /me
       accountIdFromList = first?.metadata?.account_id ?? first?.gateway_recipients?.[0]?.account_id ?? null;
     }
+
+    const detectedAccountId = accountIdFromMerchant || accountIdFromList;
+    const accountIdMatchesConfigured = PAGARME_ACCOUNT_ID
+      ? detectedAccountId === PAGARME_ACCOUNT_ID
+      : null;
 
     // Tenta pegar o master recipient configurado, se houver
     let masterCheck: any = null;
@@ -151,6 +175,23 @@ Deno.serve(async (req) => {
         environment_from_key: environmentFromKey,
         configured_account_id: PAGARME_ACCOUNT_ID || null,
         configured_master_recipient_id: PAGARME_MASTER_RECIPIENT_ID || null,
+        detected_account_id: detectedAccountId,
+        account_id_matches_configured: accountIdMatchesConfigured,
+        merchant: merchantMe.ok
+          ? {
+              id: merchantId,
+              name: merchantName,
+              document: merchantDocument,
+              status: merchantStatus,
+              default_account_id: accountIdFromMerchant,
+            }
+          : {
+              error:
+                merchantMe.body?.message ||
+                merchantMe.body?.errors?.[0]?.message ||
+                `HTTP ${merchantMe.status}`,
+              status: merchantMe.status,
+            },
         recipients_endpoint: {
           status: list.status,
           ok: list.ok,
@@ -163,9 +204,11 @@ Deno.serve(async (req) => {
         },
         master_recipient_check: masterCheck,
         recipient_check: recipientCheck,
-        hint: list.ok
-          ? "A chave é válida. Se um recipient específico falhar, ele pertence a outra master account/ambiente."
-          : "A chave foi rejeitada pela Pagar.me. Verifique se está correta e ativa no painel.",
+        hint: !list.ok
+          ? "A chave foi rejeitada pela Pagar.me. Verifique se está correta e ativa no painel."
+          : accountIdMatchesConfigured === false
+            ? `Mismatch: chave acessa account_id ${detectedAccountId}, mas PAGARME_ACCOUNT_ID configurado é ${PAGARME_ACCOUNT_ID}. Atualize o secret ou troque a chave.`
+            : "A chave é válida. Se um recipient específico falhar, ele pertence a outra master account/ambiente.",
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );

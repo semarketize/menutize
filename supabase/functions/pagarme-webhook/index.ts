@@ -693,6 +693,94 @@ async function processWebhook(rawBody: string, req: Request) {
     });
   }
 
+  // ---------- Notificações WhatsApp (PIX pago / PIX falhou) ----------
+  // Disparamos APENAS quando o pagamento é PIX, houve transição real de
+  // status (anterior != novo) e há telefone do cliente. A idempotência
+  // adicional do helper garante que retries do gateway não dupliquem.
+  try {
+    const previousStatus = order.payment_status as string | null;
+    const newStatus = mapped.payment_status;
+    const isPixOrder =
+      order.payment_method === "pix" ||
+      (order.payment_details as Record<string, unknown> | null)?.method === "pix" ||
+      !!order.payment_external_pix_id;
+
+    if (
+      isPixOrder &&
+      newStatus &&
+      newStatus !== previousStatus &&
+      order.customer_phone &&
+      ["paid", "failed", "expired"].includes(newStatus)
+    ) {
+      const { data: restaurant } = await supabase
+        .from("restaurants")
+        .select("id, name, slug, accepts_cash_on_delivery")
+        .eq("id", order.restaurant_id)
+        .maybeSingle();
+
+      const trackingLink = restaurant?.slug
+        ? `https://tasty-tables-now.lovable.app/menu/${restaurant.slug}/pedido/${order.id}`
+        : null;
+
+      if (newStatus === "paid") {
+        const message = buildPixPaidMessage({
+          customerName: order.customer_name,
+          orderNumber: order.order_number,
+          totalAmount: Number(order.total_amount || 0),
+          orderType: order.order_type,
+          restaurantName: restaurant?.name || null,
+          trackingLink,
+        });
+        const result = await sendWhatsAppInternal({
+          restaurant_id: order.restaurant_id,
+          to_phone: order.customer_phone,
+          customer_name: order.customer_name,
+          message,
+          message_type: "pix_paid",
+          order_id: order.id,
+          // 1 envio por pedido — replays do gateway não duplicam.
+          idempotency_key: `pix_paid:${order.id}`,
+        });
+        console.info("[pagarme-webhook] WhatsApp PIX pago", {
+          order_id: order.id,
+          ok: result.ok,
+          reason: result.reason,
+        });
+      } else {
+        // failed ou expired
+        const message = buildPixFailedMessage({
+          customerName: order.customer_name,
+          orderNumber: order.order_number,
+          totalAmount: Number(order.total_amount || 0),
+          reason: newStatus === "expired" ? "expired" : "failed",
+          retryLink: trackingLink,
+          restaurantName: restaurant?.name || null,
+          acceptsCashOnDelivery: (restaurant as Record<string, unknown> | null)
+            ?.accepts_cash_on_delivery !== false,
+        });
+        const result = await sendWhatsAppInternal({
+          restaurant_id: order.restaurant_id,
+          to_phone: order.customer_phone,
+          customer_name: order.customer_name,
+          message,
+          message_type: newStatus === "expired" ? "pix_expired" : "pix_failed",
+          order_id: order.id,
+          // Inclui o status no key — se o pedido for "failed" e depois
+          // marcado "expired", chega 1 mensagem de cada (cenário raro).
+          idempotency_key: `pix_${newStatus}:${order.id}`,
+        });
+        console.info("[pagarme-webhook] WhatsApp PIX falha/expirou", {
+          order_id: order.id,
+          status: newStatus,
+          ok: result.ok,
+          reason: result.reason,
+        });
+      }
+    }
+  } catch (e) {
+    console.warn("[pagarme-webhook] falha ao notificar WhatsApp", e);
+  }
+
   // Sync payment_transactions row (refunds, chargebacks, status timestamps).
   try {
     const { data: existingTx } = await supabase

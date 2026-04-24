@@ -211,12 +211,7 @@ export default function OrderTracking() {
     if (!orderId || manualRefreshingPayment) return;
     setManualRefreshingPayment(true);
     try {
-      const provider = order?.payment_gateway_provider;
-      const fnName =
-        provider === "mercadopago"
-          ? "mercadopago-check-payment"
-          : "pagarme-check-payment";
-      const { error } = await supabase.functions.invoke(fnName, {
+      const { error } = await supabase.functions.invoke("pagarme-check-payment", {
         body: { order_id: orderId },
       });
       if (error) throw error;

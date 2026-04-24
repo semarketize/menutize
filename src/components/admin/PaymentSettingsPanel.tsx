@@ -15,6 +15,7 @@ import { useState } from "react";
 import { PaymentOnboardingWizard } from "@/components/admin/payments/PaymentOnboardingWizard";
 import { ActivationPendingCard } from "@/components/admin/payments/ActivationPendingCard";
 import { FeesTable, PAGARME_FEES } from "@/components/admin/payments/FeesTable";
+import { formatBRL, formatPercent } from "@/lib/format";
 import { PaymentSecurityFAQ } from "@/components/admin/payments/PaymentSecurityFAQ";
 import { RefundPolicyFAQ } from "@/components/admin/payments/RefundPolicyFAQ";
 import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";

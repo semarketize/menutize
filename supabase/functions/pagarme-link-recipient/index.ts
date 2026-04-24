@@ -85,12 +85,18 @@ Deno.serve(async (req) => {
 
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
 
+    // Permite super_admin vincular qualquer restaurante; demais usuários precisam ser owner.
+    const { data: isSuperAdmin } = await admin.rpc("has_role", {
+      _user_id: userId,
+      _role: "super_admin",
+    });
+
     const { data: restaurant } = await admin
       .from("restaurants")
       .select("id, owner_id, name")
       .eq("id", restaurant_id)
       .maybeSingle();
-    if (!restaurant || restaurant.owner_id !== userId) {
+    if (!restaurant || (restaurant.owner_id !== userId && !isSuperAdmin)) {
       return new Response(JSON.stringify({ error: "Restaurante não encontrado ou sem permissão." }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

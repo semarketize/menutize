@@ -118,6 +118,8 @@ export default function Checkout() {
   const menuData = ctx?.menuData;
   const { items, subtotal, orderType, tableNumber, clearCart, restaurantId } = useCart();
   const [submitting, setSubmitting] = useState(false);
+  const [generatingPix, setGeneratingPix] = useState(false);
+  const [generatingCard, setGeneratingCard] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   // Coupon

@@ -1,10 +1,11 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { CurrencyInput } from "@/components/ui/currency-input";
+import { formatBRL, formatPercent } from "@/lib/format";
 import { AlertCircle, Calculator } from "lucide-react";
 
 /**
@@ -61,56 +62,56 @@ export function FeesTable({ platformPct = 1.5, platformFixed = 0, showExample = 
         <div className="grid gap-3 md:grid-cols-2">
           <div className="rounded-md border p-3">
             <p className="text-xs text-muted-foreground">PIX</p>
-            <p className="mt-1 font-medium">{PAGARME_FEES.pix.pct.toFixed(2)}% + R$ {PAGARME_FEES.processingFixed.toFixed(2)}</p>
+            <p className="mt-1 font-medium tabular-nums">{formatPercent(PAGARME_FEES.pix.pct)} + {formatBRL(PAGARME_FEES.processingFixed)}</p>
             <p className="text-xs text-muted-foreground">Liquidação D+0 (mesmo dia)</p>
           </div>
           <div className="rounded-md border p-3">
             <p className="text-xs text-muted-foreground">Cartão de crédito à vista</p>
-            <p className="mt-1 font-medium">{PAGARME_FEES.card.avista.toFixed(2)}% + R$ {(PAGARME_FEES.processingFixed + PAGARME_FEES.antifraudFixed).toFixed(2)}</p>
+            <p className="mt-1 font-medium tabular-nums">{formatPercent(PAGARME_FEES.card.avista)} + {formatBRL(PAGARME_FEES.processingFixed + PAGARME_FEES.antifraudFixed)}</p>
             <p className="text-xs text-muted-foreground">Visa, Master, Elo, Amex e Hipercard • D+30</p>
           </div>
           <div className="rounded-md border p-3">
             <p className="text-xs text-muted-foreground">Cartão parcelado</p>
-            <p className="mt-1 font-medium">{PAGARME_FEES.card.parcelado_2_6.toFixed(2)}% (2x–6x) • {PAGARME_FEES.card.parcelado_7_18.toFixed(2)}% (7x–18x)</p>
-            <p className="text-xs text-muted-foreground">+ R$ {(PAGARME_FEES.processingFixed + PAGARME_FEES.antifraudFixed).toFixed(2)} fixos por transação</p>
+            <p className="mt-1 font-medium tabular-nums">{formatPercent(PAGARME_FEES.card.parcelado_2_6)} (2x–6x) • {formatPercent(PAGARME_FEES.card.parcelado_7_18)} (7x–18x)</p>
+            <p className="text-xs text-muted-foreground">+ {formatBRL(PAGARME_FEES.processingFixed + PAGARME_FEES.antifraudFixed)} fixos por transação</p>
           </div>
           <div className="rounded-md border p-3 bg-primary/5 border-primary/20">
             <p className="text-xs text-muted-foreground">Taxa Marketize</p>
-            <p className="mt-1 font-medium">
-              {platformPct.toFixed(2)}%{platformFixed > 0 ? ` + R$ ${platformFixed.toFixed(2)}` : ""}
+            <p className="mt-1 font-medium tabular-nums">
+              {formatPercent(platformPct)}{platformFixed > 0 ? ` + ${formatBRL(platformFixed)}` : ""}
             </p>
             <p className="text-xs text-muted-foreground">Repasse automático via split</p>
           </div>
         </div>
 
         <div className="rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground space-y-1">
-          <p><strong className="text-foreground">Tarifas operacionais Pagar.me:</strong> R$ {PAGARME_FEES.processingFixed.toFixed(2)} processamento + R$ {PAGARME_FEES.antifraudFixed.toFixed(2)} antifraude (apenas crédito) + R$ {PAGARME_FEES.transferFixed.toFixed(2)} por transferência ao banco.</p>
-          <p><strong className="text-foreground">Boleto:</strong> R$ {PAGARME_FEES.boleto.fixed.toFixed(2)} fixos por transação • liquidação em 2 dias úteis.</p>
+          <p><strong className="text-foreground">Tarifas operacionais Pagar.me:</strong> {formatBRL(PAGARME_FEES.processingFixed)} processamento + {formatBRL(PAGARME_FEES.antifraudFixed)} antifraude (apenas crédito) + {formatBRL(PAGARME_FEES.transferFixed)} por transferência ao banco.</p>
+          <p><strong className="text-foreground">Boleto:</strong> {formatBRL(PAGARME_FEES.boleto.fixed)} fixos por transação • liquidação em 2 dias úteis.</p>
         </div>
 
         {showExample && (
           <div className="rounded-md border bg-muted/30 p-3 space-y-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Exemplo em um pedido de R$ 100,00</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Exemplo em um pedido de {formatBRL(100)}</p>
             <div className="grid gap-2 md:grid-cols-2">
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">PIX • valor líquido</span>
-                <span className="font-medium">R$ {merchantNetPix.toFixed(2)}</span>
+                <span className="font-medium tabular-nums">{formatBRL(merchantNetPix)}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Cartão à vista • valor líquido</span>
-                <span className="font-medium">R$ {merchantNetCard.toFixed(2)}</span>
+                <span className="font-medium tabular-nums">{formatBRL(merchantNetCard)}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Taxa Pagar.me PIX</span>
-                <span>R$ {pagarmePixFee.toFixed(2)}</span>
+                <span className="tabular-nums">{formatBRL(pagarmePixFee)}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Taxa Pagar.me cartão</span>
-                <span>R$ {pagarmeCardFee.toFixed(2)}</span>
+                <span className="tabular-nums">{formatBRL(pagarmeCardFee)}</span>
               </div>
               <div className="flex justify-between gap-3 md:col-span-2">
                 <span className="text-muted-foreground">Taxa Marketize</span>
-                <span>R$ {platformFee.toFixed(2)}</span>
+                <span className="tabular-nums">{formatBRL(platformFee)}</span>
               </div>
             </div>
           </div>
@@ -163,15 +164,8 @@ function FeesSimulator({ platformPct, platformFixed }: SimulatorProps) {
 
       <div className="grid gap-3 md:grid-cols-3">
         <div className="space-y-1.5">
-          <Label htmlFor="sim-amount" className="text-xs">Valor do pedido (R$)</Label>
-          <Input
-            id="sim-amount"
-            type="number"
-            min={0}
-            step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(Number(e.target.value))}
-          />
+          <Label htmlFor="sim-amount" className="text-xs">Valor do pedido</Label>
+          <CurrencyInput id="sim-amount" value={amount} onChange={setAmount} />
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs">Meio de pagamento</Label>
@@ -203,27 +197,27 @@ function FeesSimulator({ platformPct, platformFixed }: SimulatorProps) {
       <Separator />
 
       <div className="space-y-2">
-        <Row label={`Valor bruto da cobrança`} value={`R$ ${safeAmount.toFixed(2)}`} />
+        <Row label="Valor bruto da cobrança" value={formatBRL(safeAmount)} />
         <Row
           label={`Taxa Pagar.me ${method === "pix" ? "(PIX)" : `(cartão ${installments}x)`}`}
-          sub={`${gatewayPct.toFixed(2)}% + R$ ${gatewayFixed.toFixed(2)}`}
-          value={`− R$ ${gatewayFee.toFixed(2)}`}
+          sub={`${formatPercent(gatewayPct)} + ${formatBRL(gatewayFixed)}`}
+          value={`− ${formatBRL(gatewayFee)}`}
           tone="muted"
         />
         <Row
           label="Taxa Marketize (split automático)"
-          sub={`${platformPct.toFixed(2)}%${platformFixed > 0 ? ` + R$ ${platformFixed.toFixed(2)}` : ""}`}
-          value={`− R$ ${platformFee.toFixed(2)}`}
+          sub={`${formatPercent(platformPct)}${platformFixed > 0 ? ` + ${formatBRL(platformFixed)}` : ""}`}
+          value={`− ${formatBRL(platformFee)}`}
           tone="muted"
         />
         <Separator />
         <div className={`flex items-baseline justify-between gap-3 rounded-md p-2 ${isNegative ? "bg-destructive/10" : "bg-background"}`}>
           <div>
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Você recebe (líquido)</p>
-            <p className="text-xs text-muted-foreground">{effectivePct.toFixed(2)}% de taxa total efetiva</p>
+            <p className="text-xs text-muted-foreground">{formatPercent(effectivePct)} de taxa total efetiva</p>
           </div>
-          <p className={`text-xl font-bold ${isNegative ? "text-destructive" : "text-foreground"}`}>
-            R$ {merchantNet.toFixed(2)}
+          <p className={`text-xl font-bold tabular-nums ${isNegative ? "text-destructive" : "text-foreground"}`}>
+            {formatBRL(merchantNet)}
           </p>
         </div>
       </div>
@@ -236,7 +230,7 @@ function FeesSimulator({ platformPct, platformFixed }: SimulatorProps) {
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        * Valores calculados sobre as tarifas vigentes. A liquidação efetiva pode incluir R$ {PAGARME_FEES.transferFixed.toFixed(2)}
+        * Valores calculados sobre as tarifas vigentes. A liquidação efetiva pode incluir {formatBRL(PAGARME_FEES.transferFixed)}
         {" "}adicional por transferência ao banco quando você fizer saque manual.
       </p>
     </div>

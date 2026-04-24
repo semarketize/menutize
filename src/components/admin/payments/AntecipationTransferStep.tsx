@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/ui/numeric-input";
+import { PercentInput } from "@/components/ui/percent-input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -59,20 +60,24 @@ export function AntecipationTransferStep({ defaultValues, onBack, onNext }: Prop
           {v.anticipation_enabled && (
             <div className="grid gap-3 md:grid-cols-2 border-t pt-4">
               <div>
-                <Label className="text-xs">Volume a antecipar (%)</Label>
-                <Input
-                  type="number" min={1} max={100}
+                <Label className="text-xs">Volume a antecipar</Label>
+                <PercentInput
+                  min={1}
+                  max={100}
+                  decimals={0}
                   value={v.anticipation_volume_percentage}
-                  onChange={(e) => setV({ ...v, anticipation_volume_percentage: Math.max(1, Math.min(100, Number(e.target.value) || 100)) })}
+                  onChange={(n) => setV({ ...v, anticipation_volume_percentage: n || 100 })}
                 />
                 <p className="text-[11px] text-muted-foreground mt-1">100% = antecipar tudo</p>
               </div>
               <div>
-                <Label className="text-xs">Receber em D+ (dias)</Label>
-                <Input
-                  type="number" min={2} max={31}
+                <Label className="text-xs">Receber em D+</Label>
+                <NumericInput
+                  min={2}
+                  max={31}
+                  suffix="dias"
                   value={v.anticipation_delay}
-                  onChange={(e) => setV({ ...v, anticipation_delay: Math.max(2, Math.min(31, Number(e.target.value) || 15)) })}
+                  onChange={(n) => setV({ ...v, anticipation_delay: n || 15 })}
                 />
                 <p className="text-[11px] text-muted-foreground mt-1">Padrão: 15 dias após a venda</p>
               </div>
@@ -111,12 +116,11 @@ export function AntecipationTransferStep({ defaultValues, onBack, onNext }: Prop
                   <Label className="text-xs">
                     {v.transfer_interval === "weekly" ? "Dia da semana (1=seg, 7=dom)" : "Dia do mês (1-28)"}
                   </Label>
-                  <Input
-                    type="number"
+                  <NumericInput
                     min={1}
                     max={v.transfer_interval === "weekly" ? 7 : 28}
                     value={v.transfer_day}
-                    onChange={(e) => setV({ ...v, transfer_day: Number(e.target.value) || 1 })}
+                    onChange={(n) => setV({ ...v, transfer_day: n || 1 })}
                   />
                 </div>
               )}

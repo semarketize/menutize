@@ -120,7 +120,22 @@ Deno.serve(async (req) => {
     }
 
     const status = String(recipient?.status || "").toLowerCase();
-    const isApproved = ["active", "registration", "affiliation"].includes(status);
+    // Status reais da Pagar.me (https://docs.pagar.me/reference/recebedores-1):
+    // - active: aprovado em todos os estágios → pode tudo
+    // - registration / affiliation: pode transacionar mas NÃO pode sacar (até 72h)
+    // - refused / suspended / blocked / inactive: bloqueado
+    const VALID_STATUSES = [
+      "active",
+      "registration",
+      "affiliation",
+      "refused",
+      "suspended",
+      "blocked",
+      "inactive",
+    ];
+    const normalizedStatus = VALID_STATUSES.includes(status) ? status : "under_review";
+    const isFullyActive = normalizedStatus === "active";
+    const canTransact = ["active", "registration", "affiliation"].includes(normalizedStatus);
 
     const bankAccount = recipient?.default_bank_account || {};
     const reg = recipient?.register_information || {};
@@ -143,12 +158,23 @@ Deno.serve(async (req) => {
           document_number_masked: maskDoc(docNumber),
           transfer_schedule: recipient?.transfer_settings?.transfer_interval || "daily",
           anticipation_enabled: false,
-          recipient_status: isApproved ? "active" : "in_review",
+          recipient_status: normalizedStatus as
+            | "active"
+            | "registration"
+            | "affiliation"
+            | "refused"
+            | "suspended"
+            | "blocked"
+            | "inactive"
+            | "under_review",
           last_synced_at: new Date().toISOString(),
           recipient_metadata: {
             linked_existing: true,
             provider_response: recipient,
             accepted_fees,
+            pagarme_status: status,
+            can_transact: canTransact,
+            can_withdraw: isFullyActive,
           },
         },
         { onConflict: "restaurant_id" },
@@ -162,7 +188,11 @@ Deno.serve(async (req) => {
       .eq("restaurant_id", restaurant_id)
       .maybeSingle();
 
-    const onboardingStatus = isApproved ? "approved" : "in_review";
+    // Settings: só vira "approved" quando active de verdade.
+    // affiliation/registration ficam como "in_review" — o restaurante já
+    // pode aceitar pagamentos (UI separada via canTransact), mas o painel
+    // mostra "Em análise (até 72h)".
+    const onboardingStatus = isFullyActive ? "approved" : "in_review";
 
     await admin.from("restaurant_payment_settings").upsert(
       {
@@ -171,13 +201,20 @@ Deno.serve(async (req) => {
         onboarding_status: onboardingStatus,
         onboarding_step: 4,
         last_submitted_at: new Date().toISOString(),
-        approved_at: isApproved ? new Date().toISOString() : existingSettings?.approved_at || null,
-        status_reason: isApproved ? null : `Recipient status na Pagar.me: ${status}`,
+        approved_at: isFullyActive ? new Date().toISOString() : existingSettings?.approved_at || null,
+        status_reason: isFullyActive
+          ? null
+          : `Recipient na Pagar.me em status "${status}". ${
+              canTransact
+                ? "Pode receber pagamentos, aguardando aprovação para liberar saques (até 72h)."
+                : "Não pode receber pagamentos até resolver com a Pagar.me."
+            }`,
         pix_enabled: existingSettings?.pix_enabled ?? true,
         card_enabled: existingSettings?.card_enabled ?? true,
         card_installments_enabled: existingSettings?.card_installments_enabled ?? true,
         card_installments_max: existingSettings?.card_installments_max ?? 6,
-        payment_online_enabled: isApproved ? (existingSettings?.payment_online_enabled ?? false) : false,
+        // Online só liga quando o restaurante já marcou ativo + recipient permite transacionar.
+        payment_online_enabled: canTransact ? (existingSettings?.payment_online_enabled ?? false) : false,
         fallback_to_offline: existingSettings?.fallback_to_offline ?? true,
         platform_fee_mode: existingSettings?.platform_fee_mode ?? "percentage",
         platform_fee_percentage: existingSettings?.platform_fee_percentage ?? (accepted_fees?.platform_pct ?? 1.5),
@@ -197,7 +234,9 @@ Deno.serve(async (req) => {
         recipient_id: cleanRecipientId,
         provider_status: status,
         onboarding_status: onboardingStatus,
-        is_approved: isApproved,
+        is_approved: isFullyActive,
+        can_transact: canTransact,
+        can_withdraw: isFullyActive,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );

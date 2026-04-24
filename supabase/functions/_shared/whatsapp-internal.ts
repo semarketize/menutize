@@ -317,3 +317,102 @@ export function buildCardRefusedMessage(args: {
 
   return lines.join("\n");
 }
+
+/* ===========================================================================
+ * Confirmação de PIX pago — dispara assim que o gateway confirma o pagamento.
+ * Mensagem curta com próximos passos (preparo + acompanhamento).
+ * ========================================================================*/
+export function buildPixPaidMessage(args: {
+  customerName?: string | null;
+  orderNumber: number | string;
+  totalAmount: number;
+  orderType?: "delivery" | "pickup" | "dine_in" | string | null;
+  estimatedMinutes?: number | null;
+  restaurantName?: string | null;
+  trackingLink?: string | null;
+}): string {
+  const greeting = args.customerName ? `Olá, ${args.customerName}!` : "Olá!";
+  const restaurant = args.restaurantName ? ` no ${args.restaurantName}` : "";
+
+  const nextStep =
+    args.orderType === "pickup"
+      ? "Avisaremos por aqui assim que estiver pronto para retirada. 🛍️"
+      : args.orderType === "dine_in"
+        ? "Já estamos preparando seu pedido na mesa. 🍽️"
+        : "Assim que sair para entrega, você recebe um novo aviso. 🛵";
+
+  const lines = [
+    `${greeting} ✅`,
+    "",
+    `Recebemos a confirmação do PIX de *${fmtBRL(args.totalAmount)}* para o pedido *#${args.orderNumber}*${restaurant}.`,
+    "",
+    "🍳 *Pedido em preparo!*",
+    nextStep,
+  ];
+
+  if (args.estimatedMinutes && args.estimatedMinutes > 0) {
+    lines.push("", `⏱ Tempo estimado: cerca de ${args.estimatedMinutes} min.`);
+  }
+
+  if (args.trackingLink) {
+    lines.push("", `Acompanhe em tempo real: ${args.trackingLink}`);
+  }
+
+  lines.push("", "Obrigado pela preferência! 💙");
+  return lines.join("\n");
+}
+
+/* ===========================================================================
+ * PIX expirado / falhou — oferece opções claras de retomada.
+ * Inclui link de retry direto na página do pedido (onde o cliente pode trocar
+ * a forma de pagamento — outro PIX, cartão, ou pagar na entrega).
+ * ========================================================================*/
+export function buildPixFailedMessage(args: {
+  customerName?: string | null;
+  orderNumber: number | string;
+  totalAmount: number;
+  reason: "expired" | "failed";
+  retryLink?: string | null;
+  restaurantName?: string | null;
+  acceptsCashOnDelivery?: boolean;
+}): string {
+  const greeting = args.customerName ? `Olá, ${args.customerName}.` : "Olá.";
+  const restaurant = args.restaurantName ? ` no ${args.restaurantName}` : "";
+
+  const headline =
+    args.reason === "expired"
+      ? "⏱ O PIX do seu pedido expirou."
+      : "⚠️ Não conseguimos confirmar o pagamento do PIX.";
+
+  const lines: string[] = [
+    greeting,
+    "",
+    headline,
+    `Pedido *#${args.orderNumber}* — total ${fmtBRL(args.totalAmount)}${restaurant}.`,
+    "",
+    "Mas calma, é rápido resolver! 👇",
+    "",
+    "👉 *Você pode escolher como pagar:*",
+    "• Gerar um *novo PIX* (aprovação imediata)",
+    "• Pagar com *cartão de crédito ou débito*",
+  ];
+
+  if (args.acceptsCashOnDelivery !== false) {
+    lines.push("• Pagar *na entrega ou retirada* (dinheiro / maquininha)");
+  }
+
+  if (args.retryLink) {
+    lines.push(
+      "",
+      `🔁 *Refaça o pagamento aqui:*`,
+      args.retryLink,
+    );
+  } else {
+    lines.push(
+      "",
+      "Acesse novamente o cardápio para refazer o pagamento ou nos chame por aqui que ajudamos! 💬",
+    );
+  }
+
+  return lines.join("\n");
+}

@@ -310,8 +310,12 @@ Deno.serve(async (req) => {
           credit_card: {
             installments: Number(body.installments),
             statement_descriptor: "MARKETIZE",
-            // Pagar.me v5 exige billing_address para cobranças com cartão.
-            billing_address: billingAddress,
+            // Pagar.me v5 exige billing_address dentro de `card` quando usamos
+            // card_token/card_id (não aceita no nível de credit_card). Veja:
+            // https://docs.pagar.me/reference/criar-pedido
+            card: {
+              billing_address: billingAddress,
+            },
             ...(body.card_id ? { card_id: body.card_id } : { card_token: body.card_token }),
           },
           ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),

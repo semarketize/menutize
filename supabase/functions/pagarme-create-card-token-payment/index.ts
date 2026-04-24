@@ -88,20 +88,28 @@ function buildBillingFromOrder(order: any, restaurant: any): {
   const complement = String(order?.delivery_complement || "").trim();
   const city = String(order?.delivery_city || "").trim();
   const state = normalizeState(order?.delivery_state);
+  const fullAddress = String(order?.delivery_address || "").trim();
 
   if (order?.order_type === "delivery") {
-    const missing: string[] = [];
-    if (cepDigits.length !== 8) missing.push("CEP");
-    if (!street) missing.push("rua");
-    if (!number) missing.push("número");
-    if (!neighborhood) missing.push("bairro");
-    if (!city) missing.push("cidade");
-    if (!UF_REGEX.test(state)) missing.push("estado (UF)");
+    // Validação rigorosa server-side ANTES de chamar a Pagar.me.
+    // Se algum campo crítico faltar, abortamos com BILLING_INCOMPLETE para que
+    // o frontend exiba mensagem orientada ao usuário.
+    const missing: { field: string; label: string }[] = [];
+    if (cepDigits.length !== 8) missing.push({ field: "delivery_cep", label: "CEP" });
+    if (!street) missing.push({ field: "delivery_street", label: "rua" });
+    if (!number) missing.push({ field: "delivery_number", label: "número" });
+    if (!neighborhood) missing.push({ field: "delivery_neighborhood", label: "bairro" });
+    if (!city) missing.push({ field: "delivery_city", label: "cidade" });
+    if (!UF_REGEX.test(state)) missing.push({ field: "delivery_state", label: "estado (UF)" });
+    if (!fullAddress) missing.push({ field: "delivery_address", label: "endereço completo" });
+
     if (missing.length > 0) {
+      const labels = missing.map((m) => m.label).join(", ");
       const err = new Error(
-        `Endereço de cobrança incompleto: ${missing.join(", ")}. Volte ao checkout, revise o endereço de entrega e tente novamente.`,
-      ) as Error & { code?: string };
+        `Endereço de cobrança incompleto: ${labels}. Volte ao checkout, revise o endereço de entrega e tente novamente.`,
+      ) as Error & { code?: string; missing_fields?: string[] };
       err.code = "BILLING_INCOMPLETE";
+      err.missing_fields = missing.map((m) => m.field);
       throw err;
     }
 
@@ -641,6 +649,7 @@ Deno.serve(async (req) => {
       success: false,
       error: friendlyMessage,
       code: isBillingValidation ? "BILLING_INCOMPLETE" : (error?.code || undefined),
+      missing_fields: error?.missing_fields || undefined,
       provider_errors: error?.provider?.errors || undefined,
     }), {
       status: 400,

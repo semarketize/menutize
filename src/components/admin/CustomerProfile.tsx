@@ -434,7 +434,7 @@ export function CustomerProfile({ customer, open, onClose, reviews, loyalty, ord
                           return <Badge variant="destructive" className="text-[10px]">Pgto falhou</Badge>;
                         }
                         if (ps === "paid") {
-                          return <Badge className="text-[10px] bg-green-600 hover:bg-green-700">Pago</Badge>;
+                          return <Badge className="text-[10px] bg-emerald-600 text-white hover:bg-emerald-700">Pago</Badge>;
                         }
                         return null;
                       })()}

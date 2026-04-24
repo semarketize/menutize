@@ -92,7 +92,7 @@ export default function WhatsAppApi() {
     validatedConnectedPhone,
     zapiSetupState,
     isExternallyDisconnected,
-  } = useWhatsAppIntegration();
+  } = useWhatsAppIntegration({ pollConnection: true });
 
   const busy = integrationLoading || connectionStatusLoading;
   const statusMeta = zapiStatusMeta[zapiSetupState as keyof typeof zapiStatusMeta] ?? zapiStatusMeta.not_configured;

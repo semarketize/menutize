@@ -714,7 +714,7 @@ async function processWebhook(rawBody: string, req: Request) {
     ) {
       const { data: restaurant } = await supabase
         .from("restaurants")
-        .select("id, name, slug, accepts_cash_on_delivery")
+        .select("id, name, slug, payment_methods")
         .eq("id", order.restaurant_id)
         .maybeSingle();
 
@@ -755,8 +755,12 @@ async function processWebhook(rawBody: string, req: Request) {
           reason: newStatus === "expired" ? "expired" : "failed",
           retryLink: trackingLink,
           restaurantName: restaurant?.name || null,
-          acceptsCashOnDelivery: (restaurant as Record<string, unknown> | null)
-            ?.accepts_cash_on_delivery !== false,
+          acceptsCashOnDelivery: Array.isArray(
+            (restaurant as Record<string, unknown> | null)?.payment_methods,
+          )
+            ? ((restaurant as Record<string, unknown>).payment_methods as string[])
+              .some((m) => ["cash", "dinheiro", "money"].includes(String(m).toLowerCase()))
+            : true,
         });
         const result = await sendWhatsAppInternal({
           restaurant_id: order.restaurant_id,

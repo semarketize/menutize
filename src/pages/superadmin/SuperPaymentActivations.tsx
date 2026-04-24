@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, Info } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, Info, Stethoscope } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatBRL } from "@/lib/format";
 import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
@@ -82,9 +82,30 @@ function fmtMoney(v: any): string {
 
 export default function SuperPaymentActivations() {
   const { isSuperAdmin, loading } = useAuth();
+  const { toast } = useToast();
   const [tab, setTab] = useState<Status>("pending");
   const [selected, setSelected] = useState<ActivationRequest | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagResult, setDiagResult] = useState<any>(null);
+  const [diagRecipient, setDiagRecipient] = useState("");
+
+  const runDiagnostics = async (recipientId?: string) => {
+    setDiagLoading(true);
+    setDiagResult(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("pagarme-diagnostics", {
+        body: recipientId ? { recipient_id: recipientId } : {},
+      });
+      if (error) throw new Error(error.message);
+      setDiagResult(data);
+    } catch (e: any) {
+      toast({ title: "Falha no diagnóstico", description: e?.message ?? "Tente novamente.", variant: "destructive" });
+    } finally {
+      setDiagLoading(false);
+    }
+  };
 
   const { data: requests, isLoading } = useQuery({
     queryKey: ["payment-activation-requests", tab],
@@ -123,9 +144,22 @@ export default function SuperPaymentActivations() {
             Solicitações enviadas pelos restaurantes para você revisar e cadastrar manualmente na Pagar.me.
           </p>
         </div>
-        <Button type="button" onClick={() => setManualOpen(true)}>
-          <Link2 className="h-4 w-4 mr-2" /> Vincular recebedor manualmente
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setDiagOpen(true);
+              setDiagResult(null);
+              runDiagnostics();
+            }}
+          >
+            <Stethoscope className="h-4 w-4 mr-2" /> Diagnóstico Pagar.me
+          </Button>
+          <Button type="button" onClick={() => setManualOpen(true)}>
+            <Link2 className="h-4 w-4 mr-2" /> Vincular recebedor manualmente
+          </Button>
+        </div>
       </div>
 
       <Alert>
@@ -196,6 +230,136 @@ export default function SuperPaymentActivations() {
       />
 
       <ManualLinkRecipientDialog open={manualOpen} onOpenChange={setManualOpen} />
+
+      <Sheet open={diagOpen} onOpenChange={setDiagOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <Stethoscope className="h-4 w-4 text-primary" /> Diagnóstico Pagar.me
+            </SheetTitle>
+            <SheetDescription>
+              Confere qual conta master a <code>PAGARME_SECRET_KEY</code> está acessando e testa, opcionalmente, um Recipient ID.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="mt-4 space-y-4">
+            <div className="rounded-md border p-3 space-y-2">
+              <Label className="text-sm font-medium">Testar um Recipient ID (opcional)</Label>
+              <div className="flex gap-2">
+                <Input
+                  value={diagRecipient}
+                  onChange={(e) => setDiagRecipient(e.target.value)}
+                  placeholder="re_... ou rp_..."
+                  autoComplete="off"
+                />
+                <Button
+                  type="button"
+                  disabled={diagLoading}
+                  onClick={() => runDiagnostics(diagRecipient.trim() || undefined)}
+                >
+                  {diagLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Rodar"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Se o ID retornar erro, ele <strong>não pertence</strong> à master account configurada (ou está em outro ambiente test/live).
+              </p>
+            </div>
+
+            {diagLoading && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Consultando Pagar.me...
+              </div>
+            )}
+
+            {diagResult && (
+              <div className="space-y-3">
+                <div className="rounded-md border p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-medium">Chave configurada</Label>
+                    <Badge variant={diagResult.recipients_endpoint?.ok ? "default" : "destructive"}>
+                      {diagResult.recipients_endpoint?.ok ? "Válida" : "Rejeitada"}
+                    </Badge>
+                  </div>
+                  <div className="text-xs space-y-1">
+                    <p><span className="text-muted-foreground">Secret key:</span> <code>{diagResult.secret_key_masked}</code></p>
+                    <p>
+                      <span className="text-muted-foreground">Ambiente detectado:</span>{" "}
+                      <Badge variant={diagResult.environment_from_key === "test" ? "secondary" : "outline"}>
+                        {diagResult.environment_from_key}
+                      </Badge>
+                    </p>
+                    {diagResult.configured_account_id && (
+                      <p><span className="text-muted-foreground">PAGARME_ACCOUNT_ID:</span> <code>{diagResult.configured_account_id}</code></p>
+                    )}
+                    {diagResult.configured_master_recipient_id && (
+                      <p><span className="text-muted-foreground">PAGARME_MASTER_RECIPIENT_ID:</span> <code>{diagResult.configured_master_recipient_id}</code></p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-md border p-3 space-y-1 text-xs">
+                  <p className="text-sm font-medium">Endpoint /recipients</p>
+                  <p><span className="text-muted-foreground">HTTP:</span> {diagResult.recipients_endpoint?.status}</p>
+                  <p><span className="text-muted-foreground">Recipients retornados:</span> {diagResult.recipients_endpoint?.count_returned}</p>
+                  {diagResult.recipients_endpoint?.first_recipient_id && (
+                    <p><span className="text-muted-foreground">Primeiro ID na conta:</span> <code>{diagResult.recipients_endpoint.first_recipient_id}</code></p>
+                  )}
+                  {diagResult.recipients_endpoint?.error && (
+                    <p className="text-destructive">Erro: {diagResult.recipients_endpoint.error}</p>
+                  )}
+                </div>
+
+                {diagResult.master_recipient_check && (
+                  <div className="rounded-md border p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-medium">Master recipient configurado</p>
+                      <Badge variant={diagResult.master_recipient_check.ok ? "default" : "destructive"}>
+                        {diagResult.master_recipient_check.ok ? "OK" : "Falhou"}
+                      </Badge>
+                    </div>
+                    <p><code>{diagResult.master_recipient_check.recipient_id}</code></p>
+                    {diagResult.master_recipient_check.name && (
+                      <p><span className="text-muted-foreground">Nome:</span> {diagResult.master_recipient_check.name}</p>
+                    )}
+                    {diagResult.master_recipient_check.recipient_status && (
+                      <p><span className="text-muted-foreground">Status:</span> {diagResult.master_recipient_check.recipient_status}</p>
+                    )}
+                    {diagResult.master_recipient_check.error && (
+                      <p className="text-destructive">Erro: {diagResult.master_recipient_check.error}</p>
+                    )}
+                  </div>
+                )}
+
+                {diagResult.recipient_check && (
+                  <div className="rounded-md border p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-medium">Recipient testado</p>
+                      <Badge variant={diagResult.recipient_check.ok ? "default" : "destructive"}>
+                        {diagResult.recipient_check.ok ? "Pertence à conta" : "Inacessível"}
+                      </Badge>
+                    </div>
+                    <p><code>{diagResult.recipient_check.recipient_id}</code></p>
+                    {diagResult.recipient_check.name && (
+                      <p><span className="text-muted-foreground">Nome:</span> {diagResult.recipient_check.name}</p>
+                    )}
+                    {diagResult.recipient_check.recipient_status && (
+                      <p><span className="text-muted-foreground">Status na Pagar.me:</span> {diagResult.recipient_check.recipient_status}</p>
+                    )}
+                    {diagResult.recipient_check.error && (
+                      <p className="text-destructive">Erro: {diagResult.recipient_check.error}</p>
+                    )}
+                  </div>
+                )}
+
+                <Alert>
+                  <Info className="h-4 w-4" />
+                  <AlertDescription className="text-xs">{diagResult.hint}</AlertDescription>
+                </Alert>
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

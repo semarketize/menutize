@@ -118,6 +118,8 @@ export default function Checkout() {
   const menuData = ctx?.menuData;
   const { items, subtotal, orderType, tableNumber, clearCart, restaurantId } = useCart();
   const [submitting, setSubmitting] = useState(false);
+  const [generatingPix, setGeneratingPix] = useState(false);
+  const [generatingCard, setGeneratingCard] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   // Coupon
@@ -392,7 +394,7 @@ export default function Checkout() {
   };
 
   /* ── Empty cart ── */
-  if (items.length === 0) {
+  if (items.length === 0 && !submitting && !generatingPix && !generatingCard) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <div className="text-center space-y-4">
@@ -649,8 +651,8 @@ export default function Checkout() {
       const shouldGoToPix = wantsOnlinePix && paymentConfig?.provider === "pagarme";
       const shouldGoToCard = wantsOnlineCard && paymentConfig?.provider === "pagarme";
 
-      clearCart();
       if (shouldGoToPix) {
+        setGeneratingPix(true);
         // Pré-gera o QR Code antes de navegar, evitando que a tela de PIX
         // mostre estado "expirado" enquanto a Edge Function ainda está processando.
         try {
@@ -661,15 +663,19 @@ export default function Checkout() {
           // Falha silenciosa: a página do PIX vai tentar gerar de novo.
           console.warn("[checkout] falha ao pré-gerar PIX", pixError);
         }
+        clearCart();
         navigate(`/menu/${slugOrId}/${isDineIn ? "mesa" : "delivery"}/pagamento/${data.id}`);
         return;
       }
 
       if (shouldGoToCard) {
+        setGeneratingCard(true);
+        clearCart();
         navigate(`/menu/${slugOrId}/${isDineIn ? "mesa" : "delivery"}/pagamento-cartao/${data.id}`);
         return;
       }
 
+      clearCart();
       navigate(`/menu/${slugOrId}/pedido/${data.id}`);
     } catch (err: any) {
       toast.error("Erro ao enviar pedido", { description: err.message });
@@ -680,6 +686,23 @@ export default function Checkout() {
 
   return (
     <MenuThemeProvider value={{ primaryColor, secondaryColor }}>
+    {(generatingPix || generatingCard) && (
+      <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div className="bg-card border border-border rounded-xl shadow-lg p-8 max-w-sm w-full text-center space-y-4">
+          <Loader2 className="h-10 w-10 animate-spin mx-auto" style={{ color: primaryColor }} />
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-foreground">
+              {generatingPix ? "Gerando seu PIX..." : "Preparando pagamento seguro..."}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {generatingPix
+                ? "Estamos criando o QR Code do seu pagamento. Não feche esta janela."
+                : "Carregando o checkout do cartão. Não feche esta janela."}
+            </p>
+          </div>
+        </div>
+      </div>
+    )}
     <div className="animate-fade-up min-h-screen pb-28" style={{ backgroundColor: "#fafafa", "--menu-primary": primaryColor } as React.CSSProperties}>
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         <CheckoutScarcityTimer restaurantId={restaurantId} />

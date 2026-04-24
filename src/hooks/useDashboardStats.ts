@@ -181,10 +181,9 @@ export function useDashboardStats() {
           .limit(10),
         supabase
           .from("orders")
-          .select("total_amount, created_at")
+          .select("total_amount, created_at, status, payment_status, payment_method")
           .eq("restaurant_id", restaurantId!)
-          .gte("created_at", sevenDaysAgo)
-          .neq("status", "cancelled"),
+          .gte("created_at", sevenDaysAgo),
       ]);
       if (recentRes.error) throw recentRes.error;
       if (chartRes.error) throw chartRes.error;
@@ -194,7 +193,7 @@ export function useDashboardStats() {
         const d = format(subDays(new Date(), i), "dd/MM");
         days[d] = 0;
       }
-      for (const order of chartRes.data || []) {
+      for (const order of (chartRes.data || []).filter(isRevenueOrder)) {
         const d = format(new Date(order.created_at), "dd/MM");
         if (days[d] !== undefined) days[d] += Number(order.total_amount);
       }
@@ -214,13 +213,12 @@ export function useDashboardStats() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("items, order_type, payment_method, total_amount")
+        .select("items, order_type, payment_method, total_amount, status, payment_status")
         .eq("restaurant_id", restaurantId!)
-        .gte("created_at", topPeriodStart)
-        .neq("status", "cancelled");
+        .gte("created_at", topPeriodStart);
 
       if (error) throw error;
-      const orders = data || [];
+      const orders = (data || []).filter(isRevenueOrder);
 
       // Top products from JSONB items
       const productMap = new Map<string, { quantity: number; revenue: number }>();

@@ -21,7 +21,7 @@ const RECIPIENT_VARIANTS: Record<string, { label: string; className: string }> =
 
 export function RecipientStatusBadge({ status }: { status: string | null | undefined }) {
   const key = String(status || "pending").toLowerCase();
-  const v = RECIPIENT_VARIANTS[key] || { label: status || "—", className: "bg-muted text-muted-foreground border-border" };
+  const v = RECIPIENT_VARIANTS[key] || { label: status || "—", className: NEUTRAL };
   return <Badge variant="outline" className={cn("border", v.className)}>{v.label}</Badge>;
 }
 
@@ -39,7 +39,7 @@ const TX_VARIANTS: Record<string, { label: string; className: string }> = {
 
 export function TransactionStatusBadge({ status }: { status: string | null | undefined }) {
   const key = String(status || "pending").toLowerCase();
-  const v = TX_VARIANTS[key] || { label: status || "—", className: "bg-muted text-muted-foreground border-border" };
+  const v = TX_VARIANTS[key] || { label: status || "—", className: NEUTRAL };
   return <Badge variant="outline" className={cn("border", v.className)}>{v.label}</Badge>;
 }
 

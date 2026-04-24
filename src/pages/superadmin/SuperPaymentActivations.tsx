@@ -537,6 +537,11 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
             <Copy className="h-4 w-4 mr-2" /> Copiar JSON resumo
           </Button>
 
+          <LinkHistorySection
+            currentRecipientId={request.linked_recipient_id}
+            entries={Array.isArray(request.payload?.link_history) ? request.payload.link_history : []}
+          />
+
           <div className="border-t pt-4 space-y-4">
             <div>
               <Label className="text-xs">Mensagem para o restaurante (opcional)</Label>

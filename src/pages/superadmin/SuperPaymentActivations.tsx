@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2 } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, Info } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatBRL } from "@/lib/format";
 import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
 
@@ -126,6 +127,27 @@ export default function SuperPaymentActivations() {
           <Link2 className="h-4 w-4 mr-2" /> Vincular recebedor manualmente
         </Button>
       </div>
+
+      <Alert>
+        <Info className="h-4 w-4" />
+        <AlertTitle>Qual ID copiar do painel da Pagar.me?</AlertTitle>
+        <AlertDescription className="text-sm space-y-2 mt-1">
+          <p>
+            Na lista de recebedores da Pagar.me/Stone aparecem dois identificadores. Use sempre o
+            <strong> ID do recebedor</strong>, que está em <em>Informações do recebedor</em>.
+          </p>
+          <ul className="text-xs list-disc pl-5 space-y-1">
+            <li>
+              <code className="font-mono">re_…</code> ou <code className="font-mono">rp_…</code> — <strong>Recipient ID</strong>.
+              É este que cole no campo de vinculação. Funciona como destino do split.
+            </li>
+            <li>
+              <code className="font-mono">ba_…</code> — <strong>Bank Account ID</strong>. <strong>Não usar.</strong> É apenas
+              referência interna da conta bancária e não habilita pagamentos.
+            </li>
+          </ul>
+        </AlertDescription>
+      </Alert>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Status)}>
         <TabsList>
@@ -256,8 +278,12 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
 
   const linkRecipient = async () => {
     const rid = recipientId.trim();
-    if (!rid.startsWith("rp_")) {
-      toast({ title: "Recipient ID inválido", description: "Deve começar com rp_", variant: "destructive" });
+    if (!/^(re|rp)_[A-Za-z0-9]+$/.test(rid)) {
+      toast({
+        title: "Recipient ID inválido",
+        description: "Deve começar com re_ ou rp_. Não use o ID da conta bancária (ba_…).",
+        variant: "destructive",
+      });
       return;
     }
     setBusy(true);
@@ -509,7 +535,8 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
               <div className="rounded-md border p-3 space-y-2">
                 <Label className="text-sm font-medium">Vincular Recipient ID</Label>
                 <p className="text-xs text-muted-foreground">
-                  Cole o ID <code>rp_…</code> criado no painel da Pagar.me. Validamos com a API e o restaurante poderá ativar PIX/cartão imediatamente.
+                  Cole o <strong>ID do recebedor</strong> (<code>re_…</code> ou <code>rp_…</code>) do painel da Pagar.me — não use o
+                  <code> ba_…</code> (conta bancária). Validamos com a API e o restaurante poderá ativar PIX/cartão imediatamente.
                 </p>
                 {request.status === "rejected" && (
                   <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs text-foreground">
@@ -521,7 +548,11 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <Input value={recipientId} onChange={(e) => setRecipientId(e.target.value)} placeholder="rp_..." />
+                  <Input
+                    value={recipientId}
+                    onChange={(e) => setRecipientId(e.target.value)}
+                    placeholder="re_... ou rp_..."
+                  />
                   <Button type="button" disabled={busy || !recipientId} onClick={linkRecipient}>
                     <CheckCircle2 className="h-4 w-4 mr-2" />
                     {request.status === "rejected" ? "Reabrir e vincular" : "Vincular"}

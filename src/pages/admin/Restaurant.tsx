@@ -131,6 +131,13 @@ export default function Restaurant() {
   const [schedulingEnabled, setSchedulingEnabled] = useState(false);
   const [schedulingMaxDays, setSchedulingMaxDays] = useState(7);
   const [schedulingMinHours, setSchedulingMinHours] = useState(2);
+  const [paymentSubTab, setPaymentSubTab] = useState<string>(() => {
+    if (typeof window === "undefined") return "offline";
+    return localStorage.getItem("admin:payment-subtab") || "offline";
+  });
+  useEffect(() => {
+    try { localStorage.setItem("admin:payment-subtab", paymentSubTab); } catch { /* ignore */ }
+  }, [paymentSubTab]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -398,7 +405,7 @@ export default function Restaurant() {
 
             {/* PAYMENT TAB */}
             <TabsContent value="payment" className="space-y-6 mt-6">
-              <Tabs defaultValue="offline" className="w-full">
+              <Tabs value={paymentSubTab} onValueChange={setPaymentSubTab} className="w-full">
                 <TabsList className="w-full grid grid-cols-2">
                   <TabsTrigger value="offline">Pagamento na entrega</TabsTrigger>
                   <TabsTrigger value="online">Pagamento online</TabsTrigger>

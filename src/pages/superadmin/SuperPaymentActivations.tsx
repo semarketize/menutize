@@ -351,10 +351,44 @@ export default function SuperPaymentActivations() {
                   </div>
                 )}
 
-                <Alert>
-                  <Info className="h-4 w-4" />
-                  <AlertDescription className="text-xs">{diagResult.hint}</AlertDescription>
-                </Alert>
+                {Array.isArray(diagResult.issues) && diagResult.issues.length > 0 && (
+                  <div className="space-y-2">
+                    {diagResult.issues.map((issue: any, idx: number) => {
+                      const isError = issue.severity === "error";
+                      const isWarn = issue.severity === "warning";
+                      const Icon = isError ? XCircle : isWarn ? AlertTriangle : CheckCircle2;
+                      return (
+                        <Alert
+                          key={`${issue.code}-${idx}`}
+                          variant={isError ? "destructive" : "default"}
+                        >
+                          <Icon className="h-4 w-4" />
+                          <AlertTitle className="text-sm">{issue.title}</AlertTitle>
+                          <AlertDescription className="text-xs space-y-2 mt-1">
+                            <p>{issue.detail}</p>
+                            {Array.isArray(issue.steps) && issue.steps.length > 0 && (
+                              <div>
+                                <p className="font-medium">Como corrigir:</p>
+                                <ol className="list-decimal pl-5 space-y-0.5 mt-1">
+                                  {issue.steps.map((s: string, i: number) => (
+                                    <li key={i}>{s}</li>
+                                  ))}
+                                </ol>
+                              </div>
+                            )}
+                          </AlertDescription>
+                        </Alert>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {diagResult.hint && (
+                  <Alert>
+                    <Info className="h-4 w-4" />
+                    <AlertDescription className="text-xs">{diagResult.hint}</AlertDescription>
+                  </Alert>
+                )}
               </div>
             )}
           </div>

@@ -385,6 +385,75 @@ export function exportReportsPDF(d: ExportData) {
     });
   }
 
+  // Online payments
+  if (d.onlinePayments) {
+    const op = d.onlinePayments;
+    doc.addPage();
+    y = 15;
+    addTitle("Pagamentos Online");
+    autoTable(doc, {
+      startY: y,
+      head: [["Indicador", "Valor"]],
+      body: [
+        ["Total bruto recebido", `R$ ${fmtBRL(op.summary.totalGross)}`],
+        ["(-) Taxas do gateway", `R$ ${fmtBRL(op.summary.gatewayFees)}`],
+        ["(-) Taxa da plataforma", `R$ ${fmtBRL(op.summary.platformFees)}`],
+        ["= Valor líquido recebido", `R$ ${fmtBRL(op.summary.netReceived)}`],
+        ["", ""],
+        ["Estornos (valor)", `R$ ${fmtBRL(op.summary.refundedTotal)}`],
+        ["Chargebacks (valor)", `R$ ${fmtBRL(op.summary.chargebackTotal)}`],
+        ["", ""],
+        ["Transações pagas", String(op.summary.paidCount)],
+        ["Transações estornadas", String(op.summary.refundedCount)],
+        ["Transações com chargeback", String(op.summary.chargebackCount)],
+        ["Transações pendentes", String(op.summary.pendingCount)],
+        ["Transações com falha", String(op.summary.failedCount)],
+        ["Total de transações", String(op.summary.totalCount)],
+      ],
+      theme: "grid",
+      headStyles: { fillColor: [99, 102, 241], fontSize: 9 },
+      bodyStyles: { fontSize: 9 },
+      margin: { left: 14, right: 14 },
+    });
+    y = (doc as any).lastAutoTable.finalY + 8;
+
+    if (op.byMethod.length > 0) {
+      addTitle("Por método (online)");
+      autoTable(doc, {
+        startY: y,
+        head: [["Método", "Transações", "Total (R$)"]],
+        body: op.byMethod.map((m) => [m.label, String(m.count), fmtBRL(m.total)]),
+        theme: "striped",
+        headStyles: { fillColor: [99, 102, 241], fontSize: 8 },
+        bodyStyles: { fontSize: 8 },
+        margin: { left: 14, right: 14 },
+      });
+      y = (doc as any).lastAutoTable.finalY + 8;
+    }
+
+    if (op.transactions.length > 0) {
+      addTitle(`Transações (${op.transactions.length})`);
+      autoTable(doc, {
+        startY: y,
+        head: [["Data", "Pedido", "Cliente", "Método", "Status", "Bruto", "Taxas", "Líquido"]],
+        body: op.transactions.slice(0, 500).map((t) => [
+          t.date,
+          t.orderNumber,
+          t.customer,
+          t.method,
+          t.status,
+          fmtBRL(t.gross),
+          fmtBRL(t.gatewayFee + t.platformFee),
+          fmtBRL(t.net),
+        ]),
+        theme: "striped",
+        headStyles: { fillColor: [99, 102, 241], fontSize: 7 },
+        bodyStyles: { fontSize: 7 },
+        margin: { left: 14, right: 14 },
+      });
+    }
+  }
+
   // Footer on every page
   const pageCount = doc.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {

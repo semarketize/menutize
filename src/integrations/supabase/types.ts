@@ -1018,6 +1018,106 @@ export type Database = {
           },
         ]
       }
+      pagarme_auto_withdraw_settings: {
+        Row: {
+          enabled: boolean
+          frequency: string
+          last_run_at: string | null
+          min_balance: number
+          restaurant_id: string
+          updated_at: string
+          updated_by: string | null
+          weekday: number
+        }
+        Insert: {
+          enabled?: boolean
+          frequency?: string
+          last_run_at?: string | null
+          min_balance?: number
+          restaurant_id: string
+          updated_at?: string
+          updated_by?: string | null
+          weekday?: number
+        }
+        Update: {
+          enabled?: boolean
+          frequency?: string
+          last_run_at?: string | null
+          min_balance?: number
+          restaurant_id?: string
+          updated_at?: string
+          updated_by?: string | null
+          weekday?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagarme_auto_withdraw_settings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pagarme_withdrawals: {
+        Row: {
+          amount: number
+          bank_account_snapshot: Json | null
+          created_at: string
+          external_withdrawal_id: string | null
+          failure_reason: string | null
+          fee: number
+          id: string
+          metadata: Json
+          processed_at: string | null
+          requested_at: string
+          requested_by: string | null
+          restaurant_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          bank_account_snapshot?: Json | null
+          created_at?: string
+          external_withdrawal_id?: string | null
+          failure_reason?: string | null
+          fee?: number
+          id?: string
+          metadata?: Json
+          processed_at?: string | null
+          requested_at?: string
+          requested_by?: string | null
+          restaurant_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          bank_account_snapshot?: Json | null
+          created_at?: string
+          external_withdrawal_id?: string | null
+          failure_reason?: string | null
+          fee?: number
+          id?: string
+          metadata?: Json
+          processed_at?: string | null
+          requested_at?: string
+          requested_by?: string | null
+          restaurant_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagarme_withdrawals_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_activation_requests: {
         Row: {
           created_at: string

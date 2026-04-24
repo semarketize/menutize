@@ -12,6 +12,15 @@ import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { hexToRgb } from "@/contexts/MenuThemeContext";
 import { getRefundStatus } from "@/lib/refund-status";
+import {
+  getPaymentChannel,
+  isPaidOnline,
+  isPaid as paymentIsPaid,
+  isAwaitingPayment,
+  isPaymentFailed,
+  getPaymentMethodLabel,
+  getPendingPaymentInstruction,
+} from "@/lib/payment-channel";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 

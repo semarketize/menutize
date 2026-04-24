@@ -8,7 +8,7 @@ import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  Loader2, ArrowLeft, CreditCard, CheckCircle2, XCircle, ShieldCheck, Clock,
+  Loader2, ArrowLeft, CreditCard, CheckCircle2, XCircle, ShieldCheck, Clock, ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -40,6 +40,28 @@ async function tokenizeCardV5(publicKey: string, card: {
   }
   if (!json?.id) throw new Error("Token do cartão não retornado pela operadora.");
   return json.id as string;
+}
+
+/**
+ * Gera (ou recupera) um session_id estável por sessão de checkout. A Pagar.me
+ * usa esse identificador como sinal forte de device fingerprint, ajudando o
+ * antifraude a confiar na transação.
+ */
+function getOrCreateSessionId(): string {
+  try {
+    const KEY = "pagarme_card_session_id";
+    const existing = sessionStorage.getItem(KEY);
+    if (existing && existing.length > 8) return existing;
+    const rand = (typeof crypto !== "undefined" && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const ua = (typeof navigator !== "undefined" ? navigator.userAgent : "").slice(0, 32);
+    const sid = `${rand}-${Date.now().toString(36)}-${btoa(ua).replace(/=/g, "").slice(0, 12)}`;
+    sessionStorage.setItem(KEY, sid);
+    return sid;
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
 }
 
 export default function CardPayment() {

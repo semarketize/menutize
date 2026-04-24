@@ -88,25 +88,57 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
       // Cria/atualiza solicitação sintética para histórico consistente.
       const { data: auth } = await supabase.auth.getUser();
       const reviewerId = auth?.user?.id;
+      let reviewerName: string | null = auth?.user?.email ?? null;
+      if (reviewerId) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("user_id", reviewerId)
+          .maybeSingle();
+        if (profile?.full_name) reviewerName = profile.full_name;
+      }
+
+      const nowIso = new Date().toISOString();
 
       // Verifica se já existe alguma solicitação para esse restaurante (pega a mais recente).
       const { data: existing } = await (supabase as any)
         .from("payment_activation_requests")
-        .select("id, status")
+        .select("id, status, payload, linked_recipient_id")
         .eq("restaurant_id", selected.id)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (existing?.id) {
+        const previousHistory = Array.isArray(existing.payload?.link_history)
+          ? existing.payload.link_history
+          : [];
+        const wasAlreadyLinked = !!existing.linked_recipient_id;
+        const wasRejected = existing.status === "rejected";
+        const nextPayload = {
+          ...(existing.payload ?? {}),
+          link_history: [
+            ...previousHistory,
+            {
+              at: nowIso,
+              by_id: reviewerId ?? null,
+              by_name: reviewerName,
+              recipient_id: rid,
+              action: wasRejected ? "reopened_and_linked" : wasAlreadyLinked ? "relinked" : "linked",
+              previous_status: existing.status,
+              source: "manual_super_admin",
+            },
+          ],
+        };
         await (supabase as any)
           .from("payment_activation_requests")
           .update({
             status: "linked",
             linked_recipient_id: rid,
-            reviewed_at: new Date().toISOString(),
+            reviewed_at: nowIso,
             reviewed_by: reviewerId,
             rejection_reason: null,
+            payload: nextPayload,
           })
           .eq("id", existing.id);
       } else if (reviewerId) {
@@ -116,8 +148,21 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
           reviewed_by: reviewerId,
           status: "linked",
           linked_recipient_id: rid,
-          reviewed_at: new Date().toISOString(),
-          payload: { source: "manual_super_admin" },
+          reviewed_at: nowIso,
+          payload: {
+            source: "manual_super_admin",
+            link_history: [
+              {
+                at: nowIso,
+                by_id: reviewerId,
+                by_name: reviewerName,
+                recipient_id: rid,
+                action: "linked",
+                previous_status: "pending",
+                source: "manual_super_admin",
+              },
+            ],
+          },
           documents: {},
         });
       }

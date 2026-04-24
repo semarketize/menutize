@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2 } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, History } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
 
@@ -30,6 +30,16 @@ interface ActivationRequest {
   linked_recipient_id: string | null;
   created_at: string;
   reviewed_at: string | null;
+}
+
+interface LinkHistoryEntry {
+  at: string;
+  by_id: string | null;
+  by_name: string | null;
+  recipient_id: string;
+  action: "linked" | "relinked" | "reopened_and_linked";
+  previous_status: Status;
+  source?: "detail_sheet" | "manual_super_admin";
 }
 
 const statusLabels: Record<Status, string> = {
@@ -269,13 +279,47 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
       if (data?.error) throw new Error(data.error);
 
       const wasRejected = request.status === "rejected";
+      const wasAlreadyLinked = !!request.linked_recipient_id;
+
+      // Resolve admin info para histórico legível.
+      const { data: auth } = await supabase.auth.getUser();
+      const reviewerId = auth?.user?.id ?? null;
+      let reviewerName: string | null = auth?.user?.email ?? null;
+      if (reviewerId) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("user_id", reviewerId)
+          .maybeSingle();
+        if (profile?.full_name) reviewerName = profile.full_name;
+      }
+
+      const historyEntry: LinkHistoryEntry = {
+        at: new Date().toISOString(),
+        by_id: reviewerId,
+        by_name: reviewerName,
+        recipient_id: rid,
+        action: wasRejected ? "reopened_and_linked" : wasAlreadyLinked ? "relinked" : "linked",
+        previous_status: request.status,
+        source: "detail_sheet",
+      };
+      const previousHistory: LinkHistoryEntry[] = Array.isArray(request.payload?.link_history)
+        ? request.payload.link_history
+        : [];
+      const nextPayload = {
+        ...(request.payload ?? {}),
+        link_history: [...previousHistory, historyEntry],
+      };
+
       await (supabase as any)
         .from("payment_activation_requests")
         .update({
           status: "linked",
           linked_recipient_id: rid,
           reviewed_at: new Date().toISOString(),
+          reviewed_by: reviewerId,
           notes_admin: adminNote || request.notes_admin,
+          payload: nextPayload,
           // Ao reabrir uma solicitação rejeitada, limpa o motivo para evitar exibição enganosa.
           ...(wasRejected ? { rejection_reason: null } : {}),
         })

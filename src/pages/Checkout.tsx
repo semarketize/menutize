@@ -501,8 +501,6 @@ export default function Checkout() {
           orderData.payment_gateway_provider = "pagarme";
           orderData.payment_details = {
             ...(orderData.payment_details || {}),
-            provider_label: "Pagar.me",
-            checkout_mode: "white_label",
             checkout_type: wantsOnlinePix ? "pix" : "card",
           };
         }

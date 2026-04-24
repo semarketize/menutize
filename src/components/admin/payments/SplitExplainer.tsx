@@ -5,6 +5,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useMemo, useState } from "react";
 import { ArrowRight, Building2, CreditCard, QrCode, Split, Store, Wallet } from "lucide-react";
 import { PAGARME_FEES } from "./FeesTable";
+import { formatBRL, formatPercent } from "@/lib/format";
 import pagarmeLogo from "@/assets/pagarme-logo.png";
 
 interface SplitExplainerProps {
@@ -13,8 +14,7 @@ interface SplitExplainerProps {
   exampleAmount?: number;
 }
 
-const fmt = (v: number) =>
-  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v) || 0);
+const fmt = (v: number) => formatBRL(v);
 
 type Method = "pix" | "card";
 
@@ -46,7 +46,7 @@ export function SplitExplainer({
         platformFee,
         merchantNet,
         settlement: "D+0 (mesmo dia)",
-        feeDescription: `${pagarmePct.toFixed(2)}% + R$ ${pagarmeFixed.toFixed(2)} fixos`,
+        feeDescription: `${formatPercent(pagarmePct)} + ${formatBRL(pagarmeFixed)} fixos`,
         sourceLabel: "via PIX no checkout",
       };
     }
@@ -65,7 +65,7 @@ export function SplitExplainer({
       platformFee,
       merchantNet,
       settlement: "D+30 (cartão à vista)",
-      feeDescription: `${pagarmePct.toFixed(2)}% + R$ ${pagarmeFixed.toFixed(2)} processamento + R$ ${antifraudFixed.toFixed(2)} antifraude`,
+      feeDescription: `${formatPercent(pagarmePct)} + ${formatBRL(pagarmeFixed)} processamento + ${formatBRL(antifraudFixed)} antifraude`,
       sourceLabel: "no cartão de crédito",
     };
   }, [method, gross, platformPct, platformFixed]);
@@ -189,7 +189,7 @@ export function SplitExplainer({
                 <div>
                   <p className="font-medium">Marketize recebe a taxa da plataforma</p>
                   <p className="text-xs text-muted-foreground">
-                    {platformPct.toFixed(2)}%{platformFixed > 0 ? ` + R$ ${platformFixed.toFixed(2)}` : ""} • split automático
+                    {formatPercent(platformPct)}{platformFixed > 0 ? ` + ${formatBRL(platformFixed)}` : ""} • split automático
                   </p>
                 </div>
                 <p className="font-semibold text-amber-700 dark:text-amber-400">− {fmt(platformFee)}</p>
@@ -202,7 +202,7 @@ export function SplitExplainer({
                 <div>
                   <p className="font-semibold">Você recebe na sua conta bancária</p>
                   <p className="text-xs text-muted-foreground">
-                    {method === "pix" ? "Crédito automático" : "Liquidação programada"} • taxa total efetiva {((pagarmeFee + platformFee) / gross * 100).toFixed(2)}%
+                    {method === "pix" ? "Crédito automático" : "Liquidação programada"} • taxa total efetiva {formatPercent((pagarmeFee + platformFee) / gross * 100)}
                   </p>
                 </div>
                 <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{fmt(merchantNet)}</p>

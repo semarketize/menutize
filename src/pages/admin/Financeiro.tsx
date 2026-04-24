@@ -9,6 +9,7 @@ import { TransactionDetailDrawer } from "@/components/admin/financeiro/Transacti
 import { PendingIssuesList } from "@/components/admin/financeiro/PendingIssuesList";
 import { MonthlyExtract } from "@/components/admin/financeiro/MonthlyExtract";
 import { AutoWithdrawSettings } from "@/components/admin/financeiro/AutoWithdrawSettings";
+import { WithdrawalsHistory } from "@/components/admin/financeiro/WithdrawalsHistory";
 import { usePagarmeBalance } from "@/hooks/usePagarmeBalance";
 import { useRecipientStatus } from "@/hooks/useRecipientStatus";
 import { useFinanceRealtime } from "@/hooks/useFinanceRealtime";
@@ -90,6 +91,7 @@ export default function Financeiro() {
             }}
           />
           <AutoWithdrawSettings />
+          <WithdrawalsHistory />
         </TabsContent>
 
         <TabsContent value="transacoes">

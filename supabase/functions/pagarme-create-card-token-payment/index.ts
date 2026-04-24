@@ -56,9 +56,47 @@ type FullAddress = {
 };
 
 const UF_REGEX = /^[A-Z]{2}$/;
+const CEP_REGEX = /^\d{8}$/;
+
+/**
+ * Normaliza um campo de endereço removendo:
+ *  - caracteres de controle (\u0000-\u001F)
+ *  - espaços duplicados
+ *  - espaços/quebras de linha nas pontas
+ * E aplica o limite máximo de caracteres aceito pela Pagar.me.
+ */
+function normalizeAddressField(value?: string | null, maxLen = 64): string {
+  return String(value || "")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
+ * Valida e normaliza CEP brasileiro. Retorna 8 dígitos ou string vazia.
+ */
+function normalizeCep(value?: string | null): string {
+  const digits = onlyDigits(value);
+  return CEP_REGEX.test(digits) ? digits : "";
+}
+
+/**
+ * Heurística para identificar valores claramente inválidos
+ * (somente dígitos, somente pontuação ou tamanho insignificante).
+ */
+function looksLikeRealText(value: string, minLen = 2): boolean {
+  if (value.length < minLen) return false;
+  // precisa ter pelo menos uma letra (acentos incluídos)
+  return /[a-zA-ZÀ-ÿ]/.test(value);
+}
 
 function normalizeState(value?: string | null): string {
-  return String(value || "").trim().toUpperCase().slice(0, 2);
+  return String(value || "")
+    .replace(/[^a-zA-Z]/g, "")
+    .trim()
+    .toUpperCase()
+    .slice(0, 2);
 }
 
 function buildLine1(number: string, street: string, neighborhood: string): string {
@@ -81,25 +119,26 @@ function buildBillingFromOrder(order: any, restaurant: any): {
   source: "delivery" | "restaurant" | "fallback";
   warning?: string;
 } {
-  const cepDigits = onlyDigits(order?.delivery_cep);
-  const street = String(order?.delivery_street || "").trim();
-  const number = String(order?.delivery_number || "").trim();
-  const neighborhood = String(order?.delivery_neighborhood || "").trim();
-  const complement = String(order?.delivery_complement || "").trim();
-  const city = String(order?.delivery_city || "").trim();
+  // Normaliza todos os campos antes de validar/usar.
+  const cepDigits = normalizeCep(order?.delivery_cep);
+  const street = normalizeAddressField(order?.delivery_street, 200);
+  const number = normalizeAddressField(order?.delivery_number, 16);
+  const neighborhood = normalizeAddressField(order?.delivery_neighborhood, 64);
+  const complement = normalizeAddressField(order?.delivery_complement, 64);
+  const city = normalizeAddressField(order?.delivery_city, 64);
   const state = normalizeState(order?.delivery_state);
-  const fullAddress = String(order?.delivery_address || "").trim();
+  const fullAddress = normalizeAddressField(order?.delivery_address, 256);
 
   if (order?.order_type === "delivery") {
     // Validação rigorosa server-side ANTES de chamar a Pagar.me.
     // Se algum campo crítico faltar, abortamos com BILLING_INCOMPLETE para que
     // o frontend exiba mensagem orientada ao usuário.
     const missing: { field: string; label: string }[] = [];
-    if (cepDigits.length !== 8) missing.push({ field: "delivery_cep", label: "CEP" });
-    if (!street) missing.push({ field: "delivery_street", label: "rua" });
+    if (!CEP_REGEX.test(cepDigits)) missing.push({ field: "delivery_cep", label: "CEP (8 dígitos)" });
+    if (!looksLikeRealText(street)) missing.push({ field: "delivery_street", label: "rua" });
     if (!number) missing.push({ field: "delivery_number", label: "número" });
-    if (!neighborhood) missing.push({ field: "delivery_neighborhood", label: "bairro" });
-    if (!city) missing.push({ field: "delivery_city", label: "cidade" });
+    if (!looksLikeRealText(neighborhood)) missing.push({ field: "delivery_neighborhood", label: "bairro" });
+    if (!looksLikeRealText(city)) missing.push({ field: "delivery_city", label: "cidade" });
     if (!UF_REGEX.test(state)) missing.push({ field: "delivery_state", label: "estado (UF)" });
     if (!fullAddress) missing.push({ field: "delivery_address", label: "endereço completo" });
 
@@ -120,11 +159,11 @@ function buildBillingFromOrder(order: any, restaurant: any): {
         neighborhood,
         complement,
         zip_code: cepDigits,
-        city: city.slice(0, 64),
+        city,
         state,
         country: "BR",
         line_1: buildLine1(number, street, neighborhood),
-        line_2: complement.slice(0, 256),
+        line_2: complement,
       },
       source: "delivery",
     };

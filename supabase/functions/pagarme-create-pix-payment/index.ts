@@ -167,6 +167,23 @@ Deno.serve(async (req) => {
 
     if (error || !order) throw new Error("Pedido não encontrado");
 
+    // Busca o nome do restaurante para usar como descritor da cobrança
+    // (evita que o cliente veja o nome da empresa master no app do banco).
+    const { data: restaurant } = await supabase
+      .from("restaurants")
+      .select("name")
+      .eq("id", order.restaurant_id)
+      .maybeSingle();
+    const restaurantName = String(restaurant?.name || "Pedido").trim();
+    // Pagar.me limita o descritor PIX a 13 chars úteis no extrato.
+    const statementDescriptor = restaurantName
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9 ]/g, "")
+      .toUpperCase()
+      .slice(0, 13)
+      .trim() || "PEDIDO";
+
     const hasActiveQrCode = Boolean(
       order.payment_qr_code &&
       order.payment_qr_code_image &&
@@ -239,14 +256,17 @@ Deno.serve(async (req) => {
             expires_in: expiresIn,
             additional_information: [
               { name: "Pedido", value: `#${order.order_number}` },
+              { name: "Estabelecimento", value: restaurantName.slice(0, 50) },
             ],
           },
+          statement_descriptor: statementDescriptor,
           ...(splitCtx.splits.length > 0 ? { split: splitCtx.splits } : {}),
         },
       ],
       metadata: {
         order_id: order.id,
         restaurant_id: order.restaurant_id,
+        restaurant_name: restaurantName,
       },
     };
 

@@ -203,7 +203,14 @@ export default function PixPayment() {
   }
 
   const isPaid = order.payment_status === "paid";
-  const isExpired = order.payment_status === "expired" || (remaining <= 0 && order.payment_status === "awaiting_payment");
+  // Só considera "expirado" se já temos um expires_at registrado pelo gateway.
+  // Sem isso, o countdown começa em 0 e mostra erro mesmo enquanto o QR ainda
+  // está sendo gerado pela Edge Function (race condition no pós-checkout).
+  const isExpired =
+    order.payment_status === "expired" ||
+    (!!order.payment_expires_at &&
+      remaining <= 0 &&
+      order.payment_status === "awaiting_payment");
   const isFailed = order.payment_status === "failed" || order.payment_status === "refunded";
 
   return (

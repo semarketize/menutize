@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,16 +14,33 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-declare global {
-  interface Window {
-    Pagarme?: {
-      encryptCard: (payload: Record<string, string>) => Promise<{ card_token: string }>;
-    };
-  }
-}
-
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+// Pagar.me v5: tokenização direto no browser via REST (POST /core/v5/tokens?appId=PUBLIC_KEY).
+// Não usa mais o SDK legado pagarme.js (v4), incompatível com a API v5.
+async function tokenizeCardV5(publicKey: string, card: {
+  number: string;
+  holder_name: string;
+  exp_month: number;
+  exp_year: number;
+  cvv: string;
+}): Promise<string> {
+  const url = `https://api.pagar.me/core/v5/tokens?appId=${encodeURIComponent(publicKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ type: "card", card }),
+  });
+  const text = await res.text();
+  let json: any = {};
+  try { json = text ? JSON.parse(text) : {}; } catch { /* ignore */ }
+  if (!res.ok) {
+    throw new Error(json?.message || json?.errors?.[0]?.message || `Falha ao tokenizar cartão (${res.status})`);
+  }
+  if (!json?.id) throw new Error("Token do cartão não retornado pela operadora.");
+  return json.id as string;
+}
 
 export default function CardPayment() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
@@ -37,14 +54,12 @@ export default function CardPayment() {
   const [processing, setProcessing] = useState(false);
   const [resultStatus, setResultStatus] = useState<"approved" | "in_process" | "rejected" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [sdkReady, setSdkReady] = useState(false);
   const [cardNumber, setCardNumber] = useState("");
   const [holderName, setHolderName] = useState("");
   const [expiry, setExpiry] = useState("");
   const [cvv, setCvv] = useState("");
   const [cpf, setCpf] = useState("");
   const [installments, setInstallments] = useState("1");
-  const scriptRef = useRef<HTMLScriptElement | null>(null);
 
   const { data: order, refetch } = useQuery({
     queryKey: ["card_order", orderId],
@@ -113,25 +128,6 @@ export default function CardPayment() {
   }, [onlineApproved]);
 
   useEffect(() => {
-    if (!onlineApproved || !publicKey || sdkReady) return;
-
-    const script = document.createElement("script");
-    script.src = "https://assets.pagar.me/pagarme-js/pagarme.min.js";
-    script.async = true;
-    script.onload = () => setSdkReady(true);
-    script.onerror = () => setErrorMsg("Falha ao carregar o checkout seguro.");
-    document.body.appendChild(script);
-    scriptRef.current = script;
-
-    return () => {
-      if (scriptRef.current) {
-        document.body.removeChild(scriptRef.current);
-        scriptRef.current = null;
-      }
-    };
-  }, [onlineApproved, publicKey, sdkReady]);
-
-  useEffect(() => {
     setHolderName(order?.customer_name || "");
     setCpf(order?.customer_cpf || "");
   }, [order?.customer_name, order?.customer_cpf]);
@@ -148,7 +144,7 @@ export default function CardPayment() {
   const formatCpf = (value: string) => value.replace(/\D/g, "").slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 
   const handlePay = async () => {
-    if (!window.Pagarme || !publicKey || !order) {
+    if (!publicKey || !order) {
       setErrorMsg("Checkout de cartão indisponível no momento.");
       return;
     }
@@ -167,19 +163,18 @@ export default function CardPayment() {
     setErrorMsg(null);
 
     try {
-      const tokenized = await window.Pagarme.encryptCard({
-        publicKey,
-        holder_name: holderName.trim(),
+      const cardToken = await tokenizeCardV5(publicKey, {
         number: digits,
-        exp_month: expMonth,
-        exp_year: `20${expYear}`,
+        holder_name: holderName.trim(),
+        exp_month: Number(expMonth),
+        exp_year: Number(`20${expYear}`),
         cvv: cvv.replace(/\D/g, ""),
-      } as Record<string, string>);
+      });
 
       const { data, error } = await supabase.functions.invoke("pagarme-create-card-token-payment", {
         body: {
           order_id: orderId,
-          card_token: tokenized.card_token,
+          card_token: cardToken,
           installments: Number(installments),
           holder_name: holderName.trim(),
           holder_document: cpfDigits,
@@ -343,7 +338,7 @@ export default function CardPayment() {
                 </Card>
               )}
 
-              {errorMsg && !sdkReady && (
+              {errorMsg && !publicKey && (
                 <Card className="p-6 text-center space-y-3 border-destructive/30">
                   <XCircle className="h-10 w-10 text-destructive mx-auto" />
                   <p className="text-sm text-destructive">{errorMsg}</p>
@@ -354,12 +349,7 @@ export default function CardPayment() {
               )}
 
               <Card className={`p-4 space-y-4 ${publicKey ? "block" : "hidden"}`}>
-                {!sdkReady ? (
-                  <div className="py-12 text-center">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-                  </div>
-                ) : (
-                  <>
+                <>
                     <div className="space-y-2">
                       <Label htmlFor="holderName">Nome no cartão</Label>
                       <Input id="holderName" value={holderName} onChange={(e) => setHolderName(e.target.value)} placeholder="Como está no cartão" />
@@ -406,7 +396,6 @@ export default function CardPayment() {
                       {processing ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processando...</> : "Pagar agora"}
                     </Button>
                   </>
-                )}
               </Card>
 
               {processing && (
@@ -416,7 +405,7 @@ export default function CardPayment() {
                 </div>
               )}
 
-              {sdkReady && (
+              {publicKey && (
                 <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
                   <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
                   Seus dados são processados com segurança no ambiente de pagamento do restaurante

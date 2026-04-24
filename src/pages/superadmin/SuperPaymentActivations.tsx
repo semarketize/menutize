@@ -12,8 +12,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2 } from "lucide-react";
 import { formatBRL } from "@/lib/format";
+import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
 
 type Status = "pending" | "in_creation" | "linked" | "rejected";
 
@@ -82,6 +83,7 @@ export default function SuperPaymentActivations() {
   const { isSuperAdmin, loading } = useAuth();
   const [tab, setTab] = useState<Status>("pending");
   const [selected, setSelected] = useState<ActivationRequest | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
 
   const { data: requests, isLoading } = useQuery({
     queryKey: ["payment-activation-requests", tab],
@@ -113,9 +115,16 @@ export default function SuperPaymentActivations() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Ativações de pagamento</h1>
-        <p className="text-sm text-muted-foreground">Solicitações enviadas pelos restaurantes para você revisar e cadastrar manualmente na Pagar.me.</p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Ativações de pagamento</h1>
+          <p className="text-sm text-muted-foreground">
+            Solicitações enviadas pelos restaurantes para você revisar e cadastrar manualmente na Pagar.me.
+          </p>
+        </div>
+        <Button type="button" onClick={() => setManualOpen(true)}>
+          <Link2 className="h-4 w-4 mr-2" /> Vincular recebedor manualmente
+        </Button>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Status)}>
@@ -163,6 +172,8 @@ export default function SuperPaymentActivations() {
         restaurantName={selected ? restaurants?.[selected.restaurant_id]?.name : undefined}
         onClose={() => setSelected(null)}
       />
+
+      <ManualLinkRecipientDialog open={manualOpen} onOpenChange={setManualOpen} />
     </div>
   );
 }

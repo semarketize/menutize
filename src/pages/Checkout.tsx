@@ -471,8 +471,15 @@ export default function Checkout() {
         status: "pending",
       };
 
-      const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix" && onlinePixEnabled;
-      const wantsOnlineCard = (isDelivery || isPickup) && ["credit_card", "debit_card"].includes(values.payment_method) && onlineCardEnabled;
+      // Métodos sufixados em _online indicam pagamento via gateway. Sem sufixo = offline (na entrega).
+      const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix_online" && onlinePixEnabled;
+      const wantsOnlineCard = (isDelivery || isPickup) && values.payment_method === "credit_card_online" && onlineCardEnabled;
+      // Normaliza o método para persistir no banco (remove o sufixo _online).
+      const normalizedPaymentMethod = values.payment_method === "pix_online"
+        ? "pix"
+        : values.payment_method === "credit_card_online"
+          ? "credit_card"
+          : values.payment_method;
 
       const customerCpfDigits = values.customer_cpf?.replace(/\D/g, "") || "";
       if (wantsOnlinePix && !isValidCPF(customerCpfDigits)) {
@@ -486,7 +493,7 @@ export default function Checkout() {
 
       if (isDelivery || isPickup) {
         orderData.customer_phone = values.customer_phone;
-        orderData.payment_method = values.payment_method;
+        orderData.payment_method = normalizedPaymentMethod;
         if (customerCpfDigits) orderData.customer_cpf = customerCpfDigits;
         const pd = buildPaymentDetails();
         if (pd) orderData.payment_details = pd;

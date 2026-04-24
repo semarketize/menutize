@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 /**
  * Job server-side de saque automático Pagar.me.
@@ -127,8 +127,11 @@ async function postWithdraw(recipientId: string, amountBRL: number) {
   return { ok: resp.ok, status: resp.status, json };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AdminClient = SupabaseClient<any, any, any>;
+
 async function runForRestaurant(
-  admin: ReturnType<typeof createClient>,
+  admin: AdminClient,
   s: SettingsRow,
   triggerSource: "cron" | "manual",
 ): Promise<RunOutcome> {
@@ -150,11 +153,11 @@ async function runForRestaurant(
   }
 
   // Recebedor.
-  const { data: recipient } = await admin
+  const { data: recipient } = (await admin
     .from("restaurant_payment_recipients")
     .select("external_recipient_id, bank_account_masked, bank_name, account_holder_name")
     .eq("restaurant_id", s.restaurant_id)
-    .maybeSingle<RecipientRow>();
+    .maybeSingle()) as { data: RecipientRow | null };
 
   if (!recipient?.external_recipient_id) {
     return {
@@ -210,7 +213,7 @@ async function runForRestaurant(
     const message =
       apiResp.json?.message || apiResp.json?.errors?.[0]?.message || `Pagar.me ${apiResp.status}`;
     // Persiste tentativa falhada também em pagarme_withdrawals para auditoria.
-    const { data: failedRow } = await admin
+    const { data: failedRow } = (await admin
       .from("pagarme_withdrawals")
       .insert({
         restaurant_id: s.restaurant_id,
@@ -226,7 +229,7 @@ async function runForRestaurant(
         metadata: { error: apiResp.json, source: "auto" },
       })
       .select("id")
-      .maybeSingle();
+      .maybeSingle()) as { data: { id: string } | null };
 
     return {
       status: "failed",
@@ -244,7 +247,7 @@ async function runForRestaurant(
   const externalId = apiResp.json?.id ? String(apiResp.json.id) : null;
   const status = String(apiResp.json?.status || "pending").toLowerCase();
 
-  const { data: inserted, error: insertErr } = await admin
+  const { data: inserted, error: insertErr } = (await admin
     .from("pagarme_withdrawals")
     .insert({
       restaurant_id: s.restaurant_id,
@@ -260,7 +263,7 @@ async function runForRestaurant(
       metadata: { pagarme: apiResp.json, source: "auto" },
     })
     .select("id")
-    .maybeSingle();
+    .maybeSingle()) as { data: { id: string } | null; error: unknown };
 
   if (insertErr) console.error("[auto-withdraw] insert", insertErr);
 
@@ -277,7 +280,7 @@ async function runForRestaurant(
 }
 
 async function logRun(
-  admin: ReturnType<typeof createClient>,
+  admin: AdminClient,
   restaurantId: string,
   triggerSource: "cron" | "manual",
   outcome: RunOutcome,
@@ -318,7 +321,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+    const admin = createClient(SUPABASE_URL, SERVICE_KEY) as AdminClient;
     const url = new URL(req.url);
     const headerSecret = req.headers.get("x-cron-secret") || url.searchParams.get("secret");
     const body = await req.json().catch(() => ({}));

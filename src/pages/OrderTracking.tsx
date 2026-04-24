@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, AlertTriangle, Check, Wallet, ShieldCheck, CreditCard, Banknote, QrCode } from "lucide-react";
+import { Loader2, CheckCircle2, Clock, ChefHat, Package, Truck, XCircle, Star, Timer, Copy, AlertTriangle, Check, Wallet, ShieldCheck, CreditCard, Banknote, QrCode, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 import { hexToRgb } from "@/contexts/MenuThemeContext";
@@ -205,6 +205,25 @@ export default function OrderTracking() {
   const prevStatusRef = useRef<string | null>(null);
   const prevPaymentStatusRef = useRef<string | null>(null);
   const paymentPollRef = useRef<number | null>(null);
+  const [manualRefreshingPayment, setManualRefreshingPayment] = useState(false);
+
+  const handleManualPaymentRefresh = async () => {
+    if (!orderId || manualRefreshingPayment) return;
+    setManualRefreshingPayment(true);
+    try {
+      const { error } = await supabase.functions.invoke("pagarme-check-payment", {
+        body: { order_id: orderId },
+      });
+      if (error) throw error;
+      // O canal Realtime já recebe a atualização da row; aqui apenas damos
+      // feedback explícito de que a verificação foi disparada.
+      toast.success("Status do pagamento atualizado.");
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível verificar o pagamento agora. Tente novamente em instantes.");
+    } finally {
+      setManualRefreshingPayment(false);
+    }
+  };
 
   const playStatusSound = useCallback(() => {
     try {
@@ -490,6 +509,24 @@ export default function OrderTracking() {
                       </span>
                     )}
                   </div>
+                )}
+
+                {pending && channel === "online" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleManualPaymentRefresh}
+                    disabled={manualRefreshingPayment}
+                    className="mt-3 h-8 gap-1.5 text-xs"
+                  >
+                    {manualRefreshingPayment ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {manualRefreshingPayment ? "Verificando..." : "Já paguei — atualizar status"}
+                  </Button>
                 )}
 
                 <PaymentTimeline order={order} />

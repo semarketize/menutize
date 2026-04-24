@@ -202,6 +202,8 @@ export default function PixPayment() {
     return null;
   }
 
+  // Helper centralizado: garante coerência com as outras telas (OrderTracking,
+  // CardPayment, admin Orders) sobre o que conta como "pago via gateway".
   const isPaid = order.payment_status === "paid";
   // Só considera "expirado" se já temos um expires_at registrado pelo gateway.
   // Sem isso, o countdown começa em 0 e mostra erro mesmo enquanto o QR ainda

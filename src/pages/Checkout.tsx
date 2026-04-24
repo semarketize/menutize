@@ -49,7 +49,7 @@ const deliverySchema = z.object({
   delivery_number: z.string().trim().min(1, "Número obrigatório").max(20),
   delivery_complement: z.string().trim().max(100).optional(),
   delivery_neighborhood: z.string().trim().min(1, "Bairro obrigatório").max(100),
-  payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other", "pix_online", "credit_card_online"]),
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
@@ -67,7 +67,7 @@ const pickupSchema = z.object({
   customer_name: z.string().trim().min(1, "Nome obrigatório").max(100),
   customer_phone: z.string().trim().min(8, "Telefone inválido").max(20),
   customer_cpf: cpfField,
-  payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other"]),
+  payment_method: z.enum(["pix", "credit_card", "debit_card", "cash", "other", "pix_online", "credit_card_online"]),
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
@@ -167,29 +167,23 @@ export default function Checkout() {
   const onlineCardEnabled = onlinePaymentApproved && !!paymentConfig?.card_enabled;
 
   const restaurantPaymentMethods = (restaurant?.payment_methods as string[] | null) || Object.keys(paymentLabels);
-  // Quando o restaurante tem pagamento online aprovado mas desativou o cartão online,
-  // removemos cartão totalmente do checkout (em vez de manter como pagamento na entrega).
-  const filteredPaymentMethods = restaurantPaymentMethods.filter((method) => {
-    if ((method === "credit_card" || method === "debit_card") && onlinePaymentApproved && !onlineCardEnabled) {
-      return false;
-    }
-    return true;
-  });
-  const availablePayments = filteredPaymentMethods.map((method) => {
-    const isOnline =
-      (method === "pix" && onlinePixEnabled) ||
-      ((method === "credit_card" || method === "debit_card") && onlineCardEnabled);
-    return {
-      value: method,
-      label:
-        method === "other" && restaurant?.custom_payment_method
-          ? restaurant.custom_payment_method
-          : paymentLabels[method] || method,
-      isOnline,
-    };
-  });
-  const onlinePayments = availablePayments.filter((p) => p.isOnline);
-  const offlinePayments = availablePayments.filter((p) => !p.isOnline);
+  // Métodos offline (pagamento na entrega/retirada) — exatamente o que o restaurante
+  // marcou em "Pagamento na entrega".
+  const offlinePayments = restaurantPaymentMethods.map((method) => ({
+    value: method,
+    label:
+      method === "other" && restaurant?.custom_payment_method
+        ? restaurant.custom_payment_method
+        : paymentLabels[method] || method,
+    isOnline: false,
+  }));
+  // Métodos online — derivados exclusivamente da configuração do gateway online aprovado.
+  // Usamos sufixos (_online) para diferenciar do mesmo método offline.
+  const onlinePayments = [
+    ...(onlinePixEnabled ? [{ value: "pix_online", label: "PIX", isOnline: true }] : []),
+    ...(onlineCardEnabled ? [{ value: "credit_card_online", label: "Cartão", isOnline: true }] : []),
+  ];
+  const availablePayments = [...onlinePayments, ...offlinePayments];
 
   const minimumOrder = restaurant?.minimum_order_value || 0;
   const belowMinimum = isDelivery && minimumOrder > 0 && subtotal < minimumOrder;
@@ -231,7 +225,7 @@ export default function Checkout() {
   const selectedPayment = form.watch("payment_method");
   const isCashSelected = (isDelivery || isPickup) && selectedPayment === "cash";
   const isOtherSelected = (isDelivery || isPickup) && selectedPayment === "other";
-  const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix" && onlinePixEnabled;
+  const isOnlinePixSelected = (isDelivery || isPickup) && selectedPayment === "pix_online" && onlinePixEnabled;
 
   const numberInputRef = useRef<HTMLInputElement>(null);
 
@@ -477,8 +471,15 @@ export default function Checkout() {
         status: "pending",
       };
 
-      const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix" && onlinePixEnabled;
-      const wantsOnlineCard = (isDelivery || isPickup) && ["credit_card", "debit_card"].includes(values.payment_method) && onlineCardEnabled;
+      // Métodos sufixados em _online indicam pagamento via gateway. Sem sufixo = offline (na entrega).
+      const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix_online" && onlinePixEnabled;
+      const wantsOnlineCard = (isDelivery || isPickup) && values.payment_method === "credit_card_online" && onlineCardEnabled;
+      // Normaliza o método para persistir no banco (remove o sufixo _online).
+      const normalizedPaymentMethod = values.payment_method === "pix_online"
+        ? "pix"
+        : values.payment_method === "credit_card_online"
+          ? "credit_card"
+          : values.payment_method;
 
       const customerCpfDigits = values.customer_cpf?.replace(/\D/g, "") || "";
       if (wantsOnlinePix && !isValidCPF(customerCpfDigits)) {
@@ -492,7 +493,7 @@ export default function Checkout() {
 
       if (isDelivery || isPickup) {
         orderData.customer_phone = values.customer_phone;
-        orderData.payment_method = values.payment_method;
+        orderData.payment_method = normalizedPaymentMethod;
         if (customerCpfDigits) orderData.customer_cpf = customerCpfDigits;
         const pd = buildPaymentDetails();
         if (pd) orderData.payment_details = pd;

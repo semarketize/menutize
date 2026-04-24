@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { BalanceCard } from "@/components/admin/financeiro/BalanceCard";
+import { RecipientStatusCard } from "@/components/admin/financeiro/RecipientStatusCard";
 import { WithdrawDialog } from "@/components/admin/financeiro/WithdrawDialog";
 import { TransactionsTable } from "@/components/admin/financeiro/TransactionsTable";
 import { TransactionDetailDrawer } from "@/components/admin/financeiro/TransactionDetailDrawer";
@@ -9,6 +10,7 @@ import { PendingIssuesList } from "@/components/admin/financeiro/PendingIssuesLi
 import { MonthlyExtract } from "@/components/admin/financeiro/MonthlyExtract";
 import { AutoWithdrawSettings } from "@/components/admin/financeiro/AutoWithdrawSettings";
 import { usePagarmeBalance } from "@/hooks/usePagarmeBalance";
+import { useRecipientStatus } from "@/hooks/useRecipientStatus";
 import {
   usePaymentTransactions,
   usePendingPaymentOrders,
@@ -28,6 +30,7 @@ export default function Financeiro() {
 
   // Saldo
   const { data: balance, isLoading: balanceLoading, isFetching, refetch } = usePagarmeBalance();
+  const { data: recipientStatus } = useRecipientStatus();
   const [withdrawOpen, setWithdrawOpen] = useState(false);
 
   // Transações
@@ -65,12 +68,21 @@ export default function Financeiro() {
         </TabsList>
 
         <TabsContent value="saldo" className="space-y-4">
+          <RecipientStatusCard />
           <BalanceCard
             balance={balance}
             isLoading={balanceLoading}
             isRefreshing={isFetching}
             onRefresh={() => refetch()}
-            onWithdraw={() => setWithdrawOpen(true)}
+            onWithdraw={() => {
+              if (recipientStatus && !recipientStatus.canWithdraw) {
+                toast.error(
+                  "Sua conta ainda não foi aprovada pela Pagar.me. Saques só serão liberados quando o status ficar 'active' (até 72h após o cadastro).",
+                );
+                return;
+              }
+              setWithdrawOpen(true);
+            }}
           />
           <AutoWithdrawSettings />
         </TabsContent>

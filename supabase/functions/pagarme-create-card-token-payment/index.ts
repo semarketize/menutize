@@ -60,6 +60,33 @@ async function pagarmeFetch(path: string, init: RequestInit = {}) {
   return json;
 }
 
+async function validateRecipientAccess(recipientId: string): Promise<void> {
+  const res = await fetch(`https://api.pagar.me/core/v5/recipients/${recipientId}`, {
+    headers: { accept: "application/json", authorization: authHeader() },
+  });
+  if (res.ok) return;
+  const text = await res.text().catch(() => "");
+  let detail = "";
+  try {
+    const json = text ? JSON.parse(text) : null;
+    detail = json?.message || json?.errors?.[0]?.message || `HTTP ${res.status}`;
+  } catch {
+    detail = `HTTP ${res.status}`;
+  }
+  if (res.status === 401 || res.status === 403 || /authorization/i.test(detail)) {
+    throw new Error(
+      `A chave da Pagar.me configurada não tem acesso ao recipient ${recipientId}. ` +
+        `Verifique se a PAGARME_SECRET_KEY pertence à mesma conta master e ao mesmo ambiente (test/live) do recipient. Detalhe: ${detail}`,
+    );
+  }
+  if (res.status === 404) {
+    throw new Error(
+      `Recipient ${recipientId} não foi encontrado na conta atual da Pagar.me. Confirme o ID e a conta master associada à chave.`,
+    );
+  }
+  throw new Error(`Falha ao validar recipient na Pagar.me: ${detail}`);
+}
+
 function translateStatusDetail(detail?: string | null, message?: string | null) {
   const normalized = String(detail || "").toLowerCase();
   const map: Record<string, string> = {
@@ -182,6 +209,15 @@ Deno.serve(async (req) => {
       supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
     ]);
     const splitCtx = buildSplit(amount, settings, recipient);
+
+    // Valida acesso ao recipient antes de criar a cobrança para falhar com erro claro
+    // em caso de mismatch de ambiente/conta da PAGARME_SECRET_KEY.
+    if (splitCtx.splits.length > 0 && splitCtx.merchantRecipientId) {
+      await validateRecipientAccess(splitCtx.merchantRecipientId);
+      if (PAGARME_MASTER_RECIPIENT_ID) {
+        await validateRecipientAccess(PAGARME_MASTER_RECIPIENT_ID);
+      }
+    }
 
     const payload = {
       code: order.id,

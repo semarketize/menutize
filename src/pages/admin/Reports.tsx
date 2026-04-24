@@ -671,6 +671,7 @@ export default function Reports() {
       })),
       saldoFinal: cashFlowStatement.saldoFinal,
     },
+    onlinePayments: onlinePaymentsExport,
   });
 
   return (

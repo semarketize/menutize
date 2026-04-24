@@ -501,7 +501,7 @@ function ActivationDetailSheet({ request, restaurantName, onClose }: { request: 
                   Cole o ID <code>rp_…</code> criado no painel da Pagar.me. Validamos com a API e o restaurante poderá ativar PIX/cartão imediatamente.
                 </p>
                 {request.status === "rejected" && (
-                  <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs text-warning-foreground">
+                  <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs text-foreground">
                     <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                     <span>
                       Esta solicitação está marcada como <strong>rejeitada</strong>. Ao vincular um Recipient ID, ela será reaberta como

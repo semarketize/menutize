@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.pagarme-sync-all-recipients]
 verify_jwt = false
+
+[functions.pagarme-auto-withdraw-cron]
+verify_jwt = false

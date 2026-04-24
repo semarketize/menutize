@@ -1,26 +1,19 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const ALLOWED_ORIGINS = [
-  "https://tasty-tables-now.lovable.app",
-  "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app",
-  "http://localhost:8080",
-];
+// Public function: cardápio é acessado de múltiplos domínios (Lovable preview,
+// publicado, domínios customizados de restaurantes), então CORS aberto.
+const corsHeaders: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
 
-function getCorsHeaders(req: Request) {
-  const origin = req.headers.get("Origin") || "";
-  const headers: Record<string, string> = {
-    "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-  };
-  if (ALLOWED_ORIGINS.includes(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-  }
-  return headers;
+function getCorsHeaders(_req: Request) {
+  return corsHeaders;
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = getCorsHeaders(req);
-
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -35,6 +28,12 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const { restaurant_id, phone, mode, ids } = body;
+    console.log("[search-orders-by-phone] request:", {
+      restaurant_id,
+      mode: mode || "by_phone",
+      has_phone: !!phone,
+      ids_count: Array.isArray(ids) ? ids.length : 0,
+    });
 
     if (!restaurant_id) {
       return new Response(
@@ -163,6 +162,12 @@ Deno.serve(async (req) => {
 
     if (error) throw error;
 
+    console.log("[search-orders-by-phone] results:", {
+      restaurant_id,
+      digits_len: digits.length,
+      count: (data || []).length,
+    });
+
     return new Response(
       JSON.stringify({ orders: data || [] }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -171,7 +176,7 @@ Deno.serve(async (req) => {
     console.error("search-orders-by-phone error:", err);
     return new Response(
       JSON.stringify({ error: "Internal server error" }),
-      { status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } }
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 });

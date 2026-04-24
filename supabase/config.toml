@@ -26,3 +26,12 @@ verify_jwt = false
 
 [functions.pagarme-e2e-test]
 verify_jwt = false
+
+[functions.pagarme-webhook]
+verify_jwt = false
+
+[functions.pagarme-sync-recipient]
+verify_jwt = false
+
+[functions.pagarme-sync-all-recipients]
+verify_jwt = false

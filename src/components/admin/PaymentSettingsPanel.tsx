@@ -22,6 +22,8 @@ import { SplitExplainer } from "@/components/admin/payments/SplitExplainer";
 import { SettlementTimeline } from "@/components/admin/payments/SettlementTimeline";
 import { PreActivationChecklist } from "@/components/admin/payments/PreActivationChecklist";
 import { PaymentSupportCard } from "@/components/admin/payments/PaymentSupportCard";
+import { useRecipientStatus } from "@/hooks/useRecipientStatus";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Props = { restaurantId?: string };
 
@@ -41,6 +43,7 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
   const { toast } = useToast();
   const [wizardOpen, setWizardOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const { data: recipientStatus } = useRecipientStatus();
 
   const { data, isLoading } = useQuery({
     queryKey: ["restaurant-payment-settings", restaurantId],
@@ -65,6 +68,25 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
   const settings = data?.settings;
   const recipient = data?.recipient;
   const activation = data?.activation;
+
+  // Decide qual variante do ActivationPendingCard mostrar combinando o status
+  // da solicitação (workflow interno) com o status real do recebedor na Pagar.me.
+  // Etapa 1 — pending/in_creation: equipe Marketize ainda não vinculou (~1 dia útil).
+  // Etapa 2 — linked + recipient ainda não 'active': Pagar.me em validação final (até 72h).
+  // Etapa 3 — recipient 'active': tudo liberado.
+  const activationCardStatus: null | Parameters<typeof ActivationPendingCard>[0]["status"] =
+    (() => {
+      if (!activation) return null;
+      if (activation.status === "rejected") return "rejected";
+      if (activation.status === "pending" || activation.status === "in_creation") {
+        return activation.status;
+      }
+      if (activation.status === "linked") {
+        if (recipientStatus?.status === "active") return "linked_active";
+        return "linked_in_affiliation";
+      }
+      return null;
+    })();
 
   const summary = useMemo(() => {
     const pct = Number(settings?.platform_fee_percentage ?? 0);
@@ -149,12 +171,15 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
         platformPct={Number(settings?.platform_fee_percentage ?? 1.5)}
         platformFixed={Number(settings?.platform_fee_fixed_amount ?? 0)}
       />
-      {activation && activation.status !== "linked" && (
+      {activationCardStatus && (
         <ActivationPendingCard
-          status={activation.status}
-          rejectionReason={activation.rejection_reason}
-          notesAdmin={activation.notes_admin}
-          createdAt={activation.created_at}
+          status={activationCardStatus}
+          rejectionReason={activation?.rejection_reason}
+          notesAdmin={activation?.notes_admin}
+          createdAt={activation?.created_at}
+          linkedAt={activation?.reviewed_at ?? activation?.updated_at ?? null}
+          pagarmeStatus={recipientStatus?.pagarmeStatus ?? recipientStatus?.status ?? null}
+          restaurantId={restaurantId ?? null}
         />
       )}
       <Card>
@@ -241,6 +266,11 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
                           onCheckedChange={togglePix}
                         />
                       </div>
+                      {isApproved && recipientStatus && !recipientStatus.canWithdraw && recipientStatus.canTransact && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                          PIX online já funciona. <strong>Saques</strong> liberam quando a Pagar.me confirmar (até 72h).
+                        </p>
+                      )}
                     </div>
                     <div className="rounded-md border p-3 space-y-3">
                       <div className="flex items-start justify-between gap-3">
@@ -253,11 +283,24 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
                             </p>
                           </div>
                         </div>
-                        <Switch
-                          checked={cardOn}
-                          disabled={!isApproved || saveMutation.isPending}
-                          onCheckedChange={toggleCard}
-                        />
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span>
+                                <Switch
+                                  checked={cardOn}
+                                  disabled={!isApproved || saveMutation.isPending}
+                                  onCheckedChange={toggleCard}
+                                />
+                              </span>
+                            </TooltipTrigger>
+                            {isApproved && recipientStatus && !recipientStatus.canWithdraw && recipientStatus.canTransact && (
+                              <TooltipContent side="left" className="max-w-xs">
+                                Pagamentos online já funcionam. Saques liberam quando a Pagar.me confirmar (até 72h).
+                              </TooltipContent>
+                            )}
+                          </Tooltip>
+                        </TooltipProvider>
                       </div>
                       {cardOn && (
                         <div className="flex items-center justify-between gap-3 pt-2 border-t">

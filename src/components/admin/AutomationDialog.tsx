@@ -12,7 +12,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Zap, Eye, Ticket, Loader2 } from "lucide-react";
-import { STATUS_UPDATE_DEFAULT_TEMPLATE } from "@/lib/whatsapp-templates";
+import {
+  STATUS_UPDATE_DEFAULT_TEMPLATE,
+  PIX_GENERATED_DEFAULT_TEMPLATE,
+  CARD_DECLINED_DEFAULT_TEMPLATE,
+} from "@/lib/whatsapp-templates";
+import { Sparkles, BookOpen } from "lucide-react";
+import { AIBriefingDialog } from "@/components/admin/AIBriefingDialog";
+import { useQuery } from "@tanstack/react-query";
 
 const triggerTypes = [
   { value: "post_first_order", label: "Pós-primeiro pedido", desc: "Enviar boas-vindas após o 1º pedido do cliente", configLabel: "" },
@@ -23,6 +30,8 @@ const triggerTypes = [
   { value: "post_order", label: "Após pedidos", desc: "Mensagem após a confirmação do pedido", configLabel: "" },
   { value: "status_update", label: "Atualização de status", desc: "Quando o status do pedido muda", configLabel: "" },
   { value: "abandoned_cart", label: "Carrinho abandonado", desc: "Cliente adicionou itens mas não finalizou o pedido", configLabel: "Minutos após abandono" },
+  { value: "pix_generated", label: "PIX gerado", desc: "Quando o QR Code do PIX é gerado para o cliente", configLabel: "" },
+  { value: "card_declined", label: "Cartão recusado", desc: "Quando a operadora recusa o pagamento com cartão", configLabel: "" },
 ];
 
 const defaultTemplates: Record<string, string> = {
@@ -40,6 +49,8 @@ const defaultTemplates: Record<string, string> = {
     "Qualquer dúvida é só chamar por aqui. 😊",
   status_update: STATUS_UPDATE_DEFAULT_TEMPLATE,
   abandoned_cart: "Olá {nome}! 🛒 Você deixou itens no carrinho da {nome_restaurante}. Finalize antes que esgote — estamos te esperando! 😊",
+  pix_generated: PIX_GENERATED_DEFAULT_TEMPLATE,
+  card_declined: CARD_DECLINED_DEFAULT_TEMPLATE,
 };
 
 const messageVariables = [
@@ -61,6 +72,10 @@ const messageVariables = [
   { var: "{link_localizacao}", desc: "Link localização" },
   { var: "{forma_pagamento}", desc: "Forma de pagamento" },
   { var: "{taxa_entrega}", desc: "Taxa de entrega" },
+  { var: "{codigo_pix}", desc: "Código PIX" },
+  { var: "{validade_pix}", desc: "Validade PIX" },
+  { var: "{link_pagamento}", desc: "Link pagamento" },
+  { var: "{motivo_recusa}", desc: "Motivo da recusa" },
 ];
 
 interface AutomationData {
@@ -90,7 +105,25 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
   const [selectedCouponId, setSelectedCouponId] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showAI, setShowAI] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
   const qc = useQueryClient();
+
+  // Carrega biblioteca de templates prontos para o trigger atual.
+  const { data: libraryTemplates = [] } = useQuery({
+    queryKey: ["whatsapp-template-library", triggerType],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("whatsapp_template_library" as any)
+        .select("id, tone, title, description, template")
+        .eq("trigger_type", triggerType)
+        .eq("is_active", true)
+        .order("order_index");
+      if (error) return [];
+      return (data as any[]) || [];
+    },
+    enabled: open,
+  });
 
   useEffect(() => {
     if (editing) {
@@ -244,12 +277,59 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
 
           <div className="space-y-2">
             <Label>Mensagem</Label>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setShowAI(true)}>
+                <Sparkles className="h-3.5 w-3.5 mr-1" /> Gerar com IA
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowLibrary((v) => !v)}
+                disabled={libraryTemplates.length === 0}
+              >
+                <BookOpen className="h-3.5 w-3.5 mr-1" />
+                Templates prontos ({libraryTemplates.length})
+              </Button>
+            </div>
+            {showLibrary && libraryTemplates.length > 0 && (
+              <div className="space-y-2 rounded-md border border-border/40 bg-muted/30 p-2 max-h-56 overflow-y-auto">
+                {libraryTemplates.map((tpl: any) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => { setTemplate(tpl.template); setShowLibrary(false); }}
+                    className="w-full text-left rounded-md border border-border/40 bg-background p-2 hover:bg-accent transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-semibold">{tpl.title}</span>
+                      <Badge variant="outline" className="text-[10px] capitalize">{tpl.tone}</Badge>
+                    </div>
+                    {tpl.description && (
+                      <p className="text-[11px] text-muted-foreground mb-1">{tpl.description}</p>
+                    )}
+                    <p className="text-[11px] text-muted-foreground line-clamp-2 font-mono">{tpl.template}</p>
+                  </button>
+                ))}
+              </div>
+            )}
             <Textarea value={template} onChange={e => setTemplate(e.target.value)} rows={4} />
             {triggerType === "status_update" && (
               <p className="text-xs text-muted-foreground">
                 💡 Mantendo a mensagem padrão acima, o sistema envia uma mensagem específica
                 para cada status (confirmado, preparando, pronto, saiu para entrega, entregue, cancelado).
                 Se você editar este texto, ele será usado em <em>todos</em> os status.
+              </p>
+            )}
+            {triggerType === "pix_generated" && (
+              <p className="text-xs text-muted-foreground">
+                💡 Essa mensagem é enviada automaticamente quando o QR Code é gerado.
+                Use as variáveis <code>{"{codigo_pix}"}</code>, <code>{"{validade_pix}"}</code> e <code>{"{link_pagamento}"}</code>.
+              </p>
+            )}
+            {triggerType === "card_declined" && (
+              <p className="text-xs text-muted-foreground">
+                💡 Disparada quando a operadora recusa o cartão. Use <code>{"{motivo_recusa}"}</code> e <code>{"{link_pagamento}"}</code>.
               </p>
             )}
           </div>
@@ -300,6 +380,12 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
           </Button>
         </DialogFooter>
       </DialogContent>
+      <AIBriefingDialog
+        open={showAI}
+        onClose={() => setShowAI(false)}
+        triggerType={triggerType}
+        onApprove={(t) => setTemplate(t)}
+      />
     </Dialog>
   );
 }

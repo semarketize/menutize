@@ -122,10 +122,24 @@ export function ManualLinkRecipientDialog({ open, onOpenChange }: Props) {
         });
       }
 
-      toast({
-        title: data?.is_approved ? "Conta vinculada e aprovada!" : "Conta vinculada — em revisão",
-        description: `${selected.name}${data?.provider_status ? ` • status Pagar.me: ${data.provider_status}` : ""}`,
-      });
+      const providerStatus = String(data?.provider_status || "").toLowerCase();
+      const isAffiliation = providerStatus === "affiliation" || providerStatus === "registration";
+      if (data?.is_approved) {
+        toast({
+          title: "✅ Vinculado e 100% liberado",
+          description: `${selected.name} já pode receber e sacar.`,
+        });
+      } else if (isAffiliation) {
+        toast({
+          title: "Vinculado — em afiliação na Pagar.me",
+          description: `${selected.name} • Cliente verá aviso de até 72h. A reconciliação automática detecta quando virar 'active'.`,
+        });
+      } else {
+        toast({
+          title: "Conta vinculada — em revisão",
+          description: `${selected.name}${providerStatus ? ` • status Pagar.me: ${providerStatus}` : ""}`,
+        });
+      }
       qc.invalidateQueries({ queryKey: ["payment-activation-requests"] });
       qc.invalidateQueries({ queryKey: ["restaurant-payment-settings", selected.id] });
       qc.invalidateQueries({ queryKey: ["restaurant-payment-public", selected.id] });

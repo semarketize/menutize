@@ -33,7 +33,7 @@ export default function Financeiro() {
 
   // Saldo
   const { data: balance, isLoading: balanceLoading, isFetching, refetch } = usePagarmeBalance();
-  const { data: recipientStatus } = useRecipientStatus();
+  const { data: recipientStatus, refetch: refetchRecipient } = useRecipientStatus();
   const [withdrawOpen, setWithdrawOpen] = useState(false);
 
   // Drawer
@@ -72,12 +72,8 @@ export default function Financeiro() {
             isRefreshing={isFetching}
             onRefresh={() => refetch()}
             onWithdraw={() => {
-              if (recipientStatus && !recipientStatus.canWithdraw) {
-                toast.error(
-                  "Sua conta ainda não foi aprovada pela Pagar.me. Saques só serão liberados quando o status ficar 'active' (até 72h após o cadastro).",
-                );
-                return;
-              }
+              // Mesmo quando bloqueado abrimos o dialog: ele mostra mensagem
+              // explicando o motivo e oferece o botão "Atualizar status".
               setWithdrawOpen(true);
             }}
           />
@@ -110,6 +106,33 @@ export default function Financeiro() {
         onOpenChange={setWithdrawOpen}
         availableAmount={balance?.available_amount ?? 0}
         bankAccountMasked={balance?.bank_account_masked}
+        canWithdraw={recipientStatus ? recipientStatus.canWithdraw : true}
+        pagarmeStatus={recipientStatus?.pagarmeStatus ?? recipientStatus?.status ?? null}
+        onSyncStatus={async () => {
+          if (!restaurantId) return;
+          const { data, error } = await supabase.functions.invoke("pagarme-sync-recipient", {
+            body: { restaurant_id: restaurantId },
+          });
+          if (error) {
+            toast.error(
+              (data as { error?: string } | null)?.error ||
+                error.message ||
+                "Falha ao sincronizar status.",
+            );
+            return;
+          }
+          const r = data as { became_active?: boolean; pagarme_status?: string };
+          if (r?.became_active) {
+            toast.success("🎉 Sua conta foi aprovada pela Pagar.me!");
+          } else {
+            toast.success(`Status atualizado: ${r?.pagarme_status || "ok"}`);
+          }
+          await Promise.all([
+            refetch(),
+            refetchRecipient(),
+            queryClient.invalidateQueries({ queryKey: ["restaurant-payment-public"] }),
+          ]);
+        }}
         onConfirm={async (amountBRL) => {
           if (!restaurantId) return;
           const { data, error } = await supabase.functions.invoke("pagarme-withdraw", {

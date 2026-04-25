@@ -12,12 +12,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, Info, Stethoscope } from "lucide-react";
+import { Loader2, Copy, ExternalLink, CheckCircle2, XCircle, FileText, Eye, Star, AlertTriangle, Link2, Info, Stethoscope, RefreshCw, Clock } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatBRL } from "@/lib/format";
 import { ManualLinkRecipientDialog } from "@/components/superadmin/ManualLinkRecipientDialog";
 
 type Status = "pending" | "in_creation" | "linked" | "rejected";
+type Tab = Status | "in_affiliation";
 
 interface ActivationRequest {
   id: string;
@@ -39,6 +40,26 @@ const statusLabels: Record<Status, string> = {
   linked: "Vinculado",
   rejected: "Rejeitado",
 };
+
+const tabLabels: Record<Tab, string> = {
+  pending: "Pendente",
+  in_creation: "Em criação",
+  linked: "Vinculado",
+  in_affiliation: "Em afiliação",
+  rejected: "Rejeitado",
+};
+
+const AFFILIATION_RECIPIENT_STATUSES = ["affiliation", "registration", "under_review"] as const;
+
+function timeSince(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!isFinite(ms) || ms < 0) return "—";
+  const hours = Math.floor(ms / 3_600_000);
+  if (hours < 1) return `${Math.max(1, Math.floor(ms / 60_000))} min`;
+  if (hours < 48) return `${hours}h`;
+  return `${Math.floor(hours / 24)} dia(s)`;
+}
 
 const ACCOUNT_TYPE_LABEL: Record<string, string> = {
   checking: "Conta corrente",
@@ -83,13 +104,15 @@ function fmtMoney(v: any): string {
 export default function SuperPaymentActivations() {
   const { isSuperAdmin, loading } = useAuth();
   const { toast } = useToast();
-  const [tab, setTab] = useState<Status>("pending");
+  const [tab, setTab] = useState<Tab>("pending");
   const [selected, setSelected] = useState<ActivationRequest | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagResult, setDiagResult] = useState<any>(null);
   const [diagRecipient, setDiagRecipient] = useState("");
+  const qc = useQueryClient();
+  const [syncingId, setSyncingId] = useState<string | null>(null);
 
   const runDiagnostics = async (recipientId?: string) => {
     setDiagLoading(true);
@@ -111,6 +134,42 @@ export default function SuperPaymentActivations() {
     queryKey: ["payment-activation-requests", tab],
     enabled: !loading && isSuperAdmin,
     queryFn: async () => {
+      // Aba "Em afiliação": linked + recipient ainda não 'active'.
+      if (tab === "in_affiliation") {
+        // 1) Restaurantes com recipient em afiliação/registration/under_review.
+        const { data: recs, error: recErr } = await (supabase as any)
+          .from("restaurant_payment_recipients")
+          .select("restaurant_id, recipient_status, last_synced_at")
+          .in("recipient_status", AFFILIATION_RECIPIENT_STATUSES);
+        if (recErr) throw recErr;
+        const recRows = (recs ?? []) as Array<{
+          restaurant_id: string;
+          recipient_status: string;
+          last_synced_at: string | null;
+        }>;
+        const ids = recRows.map((r) => r.restaurant_id);
+        if (ids.length === 0) return [] as ActivationRequest[];
+
+        // 2) Solicitação 'linked' mais recente desses restaurantes.
+        const { data, error } = await (supabase as any)
+          .from("payment_activation_requests")
+          .select("*")
+          .eq("status", "linked")
+          .in("restaurant_id", ids)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+
+        // Anexa metadados do recipient para o card.
+        const byRestaurant = new Map(recRows.map((r) => [r.restaurant_id, r]));
+        return ((data ?? []) as ActivationRequest[]).map((r) => ({
+          ...r,
+          payload: {
+            ...(r.payload || {}),
+            __recipient: byRestaurant.get(r.restaurant_id),
+          },
+        }));
+      }
+
       const { data, error } = await (supabase as any)
         .from("payment_activation_requests")
         .select("*")
@@ -120,6 +179,27 @@ export default function SuperPaymentActivations() {
       return data as ActivationRequest[];
     },
   });
+
+  const syncRecipient = async (restaurantId: string) => {
+    setSyncingId(restaurantId);
+    try {
+      const { data, error } = await supabase.functions.invoke("pagarme-sync-recipient", {
+        body: { restaurant_id: restaurantId },
+      });
+      if (error) throw new Error(error.message);
+      const r = data as { became_active?: boolean; pagarme_status?: string };
+      if (r?.became_active) {
+        toast({ title: "🎉 Conta aprovada na Pagar.me!", description: "Restaurante já pode sacar." });
+      } else {
+        toast({ title: "Status sincronizado", description: r?.pagarme_status || "ok" });
+      }
+      qc.invalidateQueries({ queryKey: ["payment-activation-requests"] });
+    } catch (e: any) {
+      toast({ title: "Falha ao sincronizar", description: e?.message ?? "Tente novamente.", variant: "destructive" });
+    } finally {
+      setSyncingId(null);
+    }
+  };
 
   const restaurantIds = useMemo(() => Array.from(new Set((requests ?? []).map((r) => r.restaurant_id))), [requests]);
   const { data: restaurants } = useQuery({
@@ -183,23 +263,28 @@ export default function SuperPaymentActivations() {
         </AlertDescription>
       </Alert>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Status)}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList>
           <TabsTrigger value="pending">Pendentes</TabsTrigger>
           <TabsTrigger value="in_creation">Em criação</TabsTrigger>
           <TabsTrigger value="linked">Vinculados</TabsTrigger>
+          <TabsTrigger value="in_affiliation">Em afiliação</TabsTrigger>
           <TabsTrigger value="rejected">Rejeitados</TabsTrigger>
         </TabsList>
         <TabsContent value={tab} className="mt-4">
           {isLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando solicitações...</div>
           ) : !requests || requests.length === 0 ? (
-            <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Nenhuma solicitação {statusLabels[tab].toLowerCase()}.</CardContent></Card>
+            <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Nenhuma solicitação {tabLabels[tab].toLowerCase()}.</CardContent></Card>
           ) : (
             <div className="grid gap-3">
               {requests.map((req) => {
                 const r = restaurants?.[req.restaurant_id];
                 const company = req.payload?.company ?? {};
+                const recInfo = (req.payload as any)?.__recipient as
+                  | { recipient_status?: string; last_synced_at?: string | null }
+                  | undefined;
+                const isAffiliationTab = tab === "in_affiliation";
                 return (
                   <Card key={req.id} className="cursor-pointer hover:border-primary transition-colors" onClick={() => setSelected(req)}>
                     <CardContent className="py-4 flex items-center justify-between gap-3">
@@ -208,10 +293,36 @@ export default function SuperPaymentActivations() {
                         <p className="text-xs text-muted-foreground truncate">
                           {company.legal_type === "pj" ? "PJ" : "PF"} • {company.document || "—"} • Enviado {new Date(req.created_at).toLocaleString("pt-BR")}
                         </p>
+                        {isAffiliationTab && (
+                          <p className="text-xs text-amber-700 mt-1 flex items-center gap-1.5">
+                            <Clock className="h-3 w-3" />
+                            Vinculado há {timeSince(req.reviewed_at || req.created_at)} • Pagar.me: <strong>{recInfo?.recipient_status || "—"}</strong>
+                            {recInfo?.last_synced_at && (
+                              <span className="opacity-70">• verificado há {timeSince(recInfo.last_synced_at)}</span>
+                            )}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <Badge variant="secondary">{statusLabels[req.status]}</Badge>
+                        <Badge variant="secondary">
+                          {isAffiliationTab ? "Em afiliação" : statusLabels[req.status]}
+                        </Badge>
                         {req.payload?.version === 2 && <Badge variant="outline" className="text-[10px]">v2</Badge>}
+                        {isAffiliationTab && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={syncingId === req.restaurant_id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              syncRecipient(req.restaurant_id);
+                            }}
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 mr-1 ${syncingId === req.restaurant_id ? "animate-spin" : ""}`} />
+                            Sincronizar
+                          </Button>
+                        )}
                         <Eye className="h-4 w-4 text-muted-foreground" />
                       </div>
                     </CardContent>

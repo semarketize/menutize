@@ -1181,6 +1181,60 @@ export type Database = {
           },
         ]
       }
+      pagarme_reconciliation_runs: {
+        Row: {
+          cash_movements_created: number
+          created_at: string
+          divergences_found: number
+          duration_ms: number | null
+          error_message: string | null
+          errors_count: number
+          finished_at: string | null
+          id: string
+          orders_scanned: number
+          orders_updated: number
+          per_restaurant: Json
+          restaurants_scanned: number
+          status: string
+          trigger_source: string
+          triggered_at: string
+        }
+        Insert: {
+          cash_movements_created?: number
+          created_at?: string
+          divergences_found?: number
+          duration_ms?: number | null
+          error_message?: string | null
+          errors_count?: number
+          finished_at?: string | null
+          id?: string
+          orders_scanned?: number
+          orders_updated?: number
+          per_restaurant?: Json
+          restaurants_scanned?: number
+          status?: string
+          trigger_source?: string
+          triggered_at?: string
+        }
+        Update: {
+          cash_movements_created?: number
+          created_at?: string
+          divergences_found?: number
+          duration_ms?: number | null
+          error_message?: string | null
+          errors_count?: number
+          finished_at?: string | null
+          id?: string
+          orders_scanned?: number
+          orders_updated?: number
+          per_restaurant?: Json
+          restaurants_scanned?: number
+          status?: string
+          trigger_source?: string
+          triggered_at?: string
+        }
+        Relationships: []
+      }
       pagarme_withdrawals: {
         Row: {
           amount: number

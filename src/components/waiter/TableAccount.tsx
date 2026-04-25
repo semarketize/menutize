@@ -9,6 +9,7 @@ import { Clock, Receipt, CheckCircle2, Loader2, Plus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { format } from "date-fns";
+import { sanitizeWaiterOrderPayload } from "@/lib/waiter-guards";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -57,9 +58,15 @@ export function TableAccount({ restaurantId, tableNumber, onAddMore, onTableClos
     setClosing(true);
     try {
       const ids = orders.map((o) => o.id);
+      // Fechamento de mesa pelo garçom apenas marca como entregue —
+      // a cobrança é feita no caixa (em dinheiro/maquininha local).
+      // NÃO mexemos em campos de pagamento online (status, gateway, paid_at,
+      // etc.). O sanitize é uma rede de segurança: se algum dia o objeto
+      // ganhar campos a mais, eles serão removidos antes do update.
+      const updatePayload = sanitizeWaiterOrderPayload({ status: "delivered" as const });
       const { error } = await supabase
         .from("orders")
-        .update({ status: "delivered" })
+        .update(updatePayload)
         .in("id", ids);
       if (error) throw error;
       toast({ title: `Mesa ${tableNumber} fechada com sucesso!` });

@@ -693,8 +693,8 @@ export default function WaiterPublic() {
               <span>Total</span>
               <span className="text-primary">{fmt(cartTotal)}</span>
             </div>
-            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30 p-2.5 text-xs text-amber-900 dark:text-amber-200">
-              <Info className="h-4 w-4 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-2.5 text-xs text-foreground">
+              <Info className="h-4 w-4 shrink-0 mt-0.5 text-warning" />
               <span>
                 O pagamento é realizado no caixa. Esta interface não envia cobranças
                 online nem mensagens de WhatsApp para o cliente.

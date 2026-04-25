@@ -502,35 +502,122 @@ async function handleAccountEvent(
     const externalId = (obj?.id as string) || null;
     if (!externalId) return;
 
-    const rawStatus = String(obj?.status || "").toLowerCase();
+    const rawStatus = String(obj?.status || "").toLowerCase().trim();
+    const mapped = mapWithdrawalStatus(event, rawStatus);
     const failureReason =
       (obj?.failure_reason as string) ||
       ((obj?.failure as Record<string, unknown> | null)?.reason as string) ||
+      ((obj?.error as Record<string, unknown> | null)?.message as string) ||
       null;
+    const eventTimestamp =
+      (typeof payload.created_at === "string" && payload.created_at) ||
+      (typeof obj?.updated_at === "string" && obj.updated_at) ||
+      new Date().toISOString();
 
     // Tenta encontrar saque por external_withdrawal_id.
     const { data: existing } = await supabase
       .from("pagarme_withdrawals")
-      .select("id, restaurant_id, status, metadata")
+      .select("id, restaurant_id, status, processed_at, metadata, failure_reason")
       .eq("external_withdrawal_id", externalId)
       .maybeSingle();
 
     if (existing) {
       const previousMeta =
         (existing.metadata as Record<string, unknown> | null) || {};
-      await supabase
+      const processedEvents = Array.isArray(previousMeta.processed_events)
+        ? (previousMeta.processed_events as string[])
+        : [];
+      const eventKey = `${event}:${externalId}:${rawStatus}:${eventTimestamp}`;
+
+      // Idempotência: se este evento já foi processado, ignora silenciosamente.
+      if (processedEvents.includes(eventKey)) {
+        console.log("[pagarme-webhook] withdraw event already processed", {
+          externalId,
+          eventKey,
+        });
+        return;
+      }
+
+      // Não regredir status: se já está num estado terminal, ignora pendentes.
+      const currentIsTerminal = isTerminalWithdrawalStatus(existing.status);
+      const incomingIsTerminal = isTerminalWithdrawalStatus(mapped.status);
+      if (currentIsTerminal && !incomingIsTerminal) {
+        console.warn("[pagarme-webhook] ignoring non-terminal after terminal", {
+          externalId,
+          current: existing.status,
+          incoming: mapped.status,
+        });
+        return;
+      }
+
+      const update: Record<string, unknown> = {
+        status: mapped.status || existing.status,
+        metadata: {
+          ...previousMeta,
+          processed_events: [...processedEvents.slice(-19), eventKey],
+          last_webhook_event: event,
+          last_webhook_at: new Date().toISOString(),
+          last_provider_status: rawStatus,
+          pagarme_payload: obj,
+        },
+        updated_at: new Date().toISOString(),
+      };
+
+      // failure_reason: sempre setar quando vier; limpar quando completar com sucesso.
+      if (failureReason) {
+        update.failure_reason = failureReason;
+      } else if (mapped.status === "paid" || mapped.status === "completed") {
+        update.failure_reason = null;
+      }
+
+      // processed_at: define no primeiro evento terminal.
+      if (incomingIsTerminal && !existing.processed_at) {
+        update.processed_at = eventTimestamp;
+      }
+
+      const { error: updateErr } = await supabase
         .from("pagarme_withdrawals")
-        .update({
-          status: rawStatus || existing.status,
-          failure_reason: failureReason ?? undefined,
-          metadata: {
-            ...previousMeta,
-            last_webhook_event: event,
-            last_webhook_at: new Date().toISOString(),
-            pagarme_payload: obj,
-          },
-        })
+        .update(update)
         .eq("id", existing.id);
+
+      if (updateErr) {
+        console.error("[pagarme-webhook] withdrawal update error", updateErr);
+        throw updateErr;
+      }
+
+      // Atualiza o último run de saque automático vinculado, se houver.
+      await supabase
+        .from("pagarme_auto_withdraw_runs")
+        .update({
+          status: mapped.status === "failed" || mapped.status === "cancelled"
+            ? "failed"
+            : mapped.status === "paid" || mapped.status === "completed"
+              ? "success"
+              : "pending",
+          error_message: failureReason ?? null,
+        })
+        .eq("withdrawal_id", existing.id);
+
+      // Notifica o admin em casos terminais relevantes.
+      if (incomingIsTerminal) {
+        const isFailure = mapped.status === "failed" || mapped.status === "cancelled";
+        await supabase.from("admin_notifications").insert({
+          restaurant_id: existing.restaurant_id,
+          type: isFailure ? "pagarme_withdrawal_failed" : "pagarme_withdrawal_completed",
+          title: isFailure
+            ? "❌ Saque recusado pela Pagar.me"
+            : "✅ Saque concluído com sucesso",
+          message: isFailure
+            ? `Seu saque foi recusado${failureReason ? `: ${failureReason}` : "."} Verifique o financeiro.`
+            : "Seu saque foi processado e o valor foi enviado para sua conta bancária.",
+          data: {
+            withdrawal_id: existing.id,
+            external_withdrawal_id: externalId,
+            provider_status: rawStatus,
+            failure_reason: failureReason,
+          },
+        });
+      }
     } else {
       // Webhook chegou sem registro prévio — registra para auditoria.
       const recipientId =
@@ -549,17 +636,21 @@ async function handleAccountEvent(
       if (restaurantId) {
         const amountCents = Number(obj?.amount) || 0;
         const feeCents = Number(obj?.fee) || 0;
+        const incomingIsTerminal = isTerminalWithdrawalStatus(mapped.status);
         await supabase.from("pagarme_withdrawals").insert({
           restaurant_id: restaurantId,
           external_withdrawal_id: externalId,
           amount: amountCents / 100,
           fee: feeCents / 100,
-          status: rawStatus || "unknown",
+          status: mapped.status || rawStatus || "unknown",
           failure_reason: failureReason,
+          processed_at: incomingIsTerminal ? eventTimestamp : null,
           metadata: {
             source: "webhook_only",
             last_webhook_event: event,
             last_webhook_at: new Date().toISOString(),
+            last_provider_status: rawStatus,
+            processed_events: [`${event}:${externalId}:${rawStatus}:${eventTimestamp}`],
             pagarme_payload: obj,
           },
         });
@@ -567,6 +658,41 @@ async function handleAccountEvent(
     }
     return;
   }
+}
+
+/**
+ * Mapeia status bruto de transfer/withdraw da Pagar.me para o conjunto interno:
+ *   pending | processing | paid | failed | cancelled
+ * Eventos transfer.failed / transfer.canceled têm prioridade sobre o status.
+ */
+function mapWithdrawalStatus(event: string, rawStatus: string): { status: string } {
+  const e = event.toLowerCase();
+  const s = rawStatus.toLowerCase();
+
+  if (e.endsWith(".failed") || e.endsWith(".rejected") ||
+    ["failed", "rejected", "denied", "refused"].includes(s)) {
+    return { status: "failed" };
+  }
+  if (e.endsWith(".canceled") || e.endsWith(".cancelled") ||
+    ["canceled", "cancelled", "voided"].includes(s)) {
+    return { status: "cancelled" };
+  }
+  if (e.endsWith(".paid") || e.endsWith(".completed") || e.endsWith(".succeeded") ||
+    ["paid", "completed", "transferred", "succeeded", "success"].includes(s)) {
+    return { status: "paid" };
+  }
+  if (e.endsWith(".processing") || ["processing", "in_transit"].includes(s)) {
+    return { status: "processing" };
+  }
+  if (e.endsWith(".created") || e.endsWith(".pending") ||
+    ["pending", "created", "waiting", "scheduled"].includes(s)) {
+    return { status: "pending" };
+  }
+  return { status: s || "pending" };
+}
+
+function isTerminalWithdrawalStatus(status: string | null | undefined): boolean {
+  return ["paid", "completed", "failed", "cancelled"].includes(String(status || "").toLowerCase());
 }
 
 async function processWebhook(rawBody: string, req: Request) {

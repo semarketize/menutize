@@ -29,6 +29,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
+import { isInHouseOrder } from "@/lib/waiter-guards";
 import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
 import { ChargebackEvidenceManager } from "@/components/admin/payments/ChargebackEvidenceManager";
 import { getRefundStatus } from "@/lib/refund-status";
@@ -445,10 +446,10 @@ export default function Orders() {
       }
 
       // Auto-dispatch WhatsApp message for status updates when outbound is connected.
-      // Pedidos de mesa (dine_in) e balcão (counter) não recebem automação:
-      // o cliente está no estabelecimento e é atendido presencialmente.
-      const isInHouse = updatedOrder.order_type === "dine_in" || updatedOrder.order_type === "counter";
-      if (isInHouse) {
+      // Pedidos de mesa (dine_in) e balcão (counter) — incluindo TODOS os pedidos
+      // criados pelo modo garçom — não recebem automação: o cliente está no
+      // estabelecimento e é atendido presencialmente.
+      if (isInHouseOrder(updatedOrder.order_type)) {
         console.info("[WhatsApp][status_update] pedido presencial; envio ignorado", {
           orderId: updatedOrder.id,
           orderType: updatedOrder.order_type,

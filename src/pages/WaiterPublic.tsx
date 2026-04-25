@@ -28,11 +28,13 @@ import {
   Minus,
   Search,
   ArrowLeft,
+  Info,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { TableSelector } from "@/components/waiter/TableSelector";
 import { TableAccount } from "@/components/waiter/TableAccount";
 import { WaiterCart, WaiterCartDetail, type WaiterCartItem } from "@/components/waiter/WaiterCart";
+import { sanitizeWaiterOrderPayload } from "@/lib/waiter-guards";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;
@@ -398,8 +400,10 @@ export default function WaiterPublic() {
         });
         if (error) throw error;
       } else {
-        // Create new order
-        const { error } = await supabase.from("orders").insert([{
+        // Create new order — pedidos do garçom são SEMPRE presenciais.
+        // Sanitizamos o payload para garantir que nenhum campo de pagamento
+        // online seja persistido por engano (defesa em profundidade).
+        const insertPayload = sanitizeWaiterOrderPayload({
           restaurant_id: restaurant.id,
           order_type: "dine_in" as const,
           items: newItems as any,
@@ -408,7 +412,8 @@ export default function WaiterPublic() {
           table_number: selectedTable,
           customer_name: customerName || `Mesa ${selectedTable}`,
           status: "pending" as const,
-        }]);
+        });
+        const { error } = await supabase.from("orders").insert([insertPayload]);
         if (error) throw error;
       }
 
@@ -687,6 +692,13 @@ export default function WaiterPublic() {
             <div className="flex justify-between font-bold">
               <span>Total</span>
               <span className="text-primary">{fmt(cartTotal)}</span>
+            </div>
+            <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-2.5 text-xs text-foreground">
+              <Info className="h-4 w-4 shrink-0 mt-0.5 text-warning" />
+              <span>
+                O pagamento é realizado no caixa. Esta interface não envia cobranças
+                online nem mensagens de WhatsApp para o cliente.
+              </span>
             </div>
           </div>
           <DialogFooter>

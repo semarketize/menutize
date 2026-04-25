@@ -159,9 +159,16 @@ export default function WaiterMode() {
         <CardContent className="space-y-3">
           <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50 border">
             <ShieldCheck className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
-            <p className="text-sm text-muted-foreground">
-              O garçom só tem acesso para <strong>fazer pedidos</strong> e <strong>gerenciar mesas</strong>. Ele não acessa dados administrativos como vendas, relatórios ou configurações.
-            </p>
+            <div className="text-sm text-muted-foreground space-y-1">
+              <p>
+                O garçom só tem acesso para <strong>fazer pedidos</strong> e <strong>gerenciar mesas</strong>. Ele não acessa dados administrativos como vendas, relatórios ou configurações.
+              </p>
+              <p className="text-xs">
+                Pedidos abertos pelo garçom são <strong>presenciais</strong>: a cobrança acontece no caixa
+                (sem PIX/cartão online) e <strong>nenhuma mensagem de WhatsApp</strong> é enviada
+                automaticamente ao cliente.
+              </p>
+            </div>
           </div>
           <div className="flex gap-2">
             <Input value={waiterLink} readOnly className="font-mono text-sm" />

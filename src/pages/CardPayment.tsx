@@ -14,7 +14,6 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isPaid as isOrderPaid } from "@/lib/payment-channel";
-import { dispatchPaymentEvent } from "@/lib/whatsapp-payment-events";
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -269,43 +268,6 @@ export default function CardPayment() {
       setResultStatus("rejected");
       setErrorMsg(data.provider_status_detail_pt || data.provider_status_detail || "Pagamento recusado pela operadora.");
       toast.error("Pagamento recusado", { description: data.provider_status_detail_pt || data.provider_status_detail });
-      // Dispara WhatsApp "cartão recusado" se houver telefone configurado.
-      if (order?.customer_phone && restaurant) {
-        void dispatchPaymentEvent({
-          trigger: "card_declined",
-          order: {
-            id: (order as any).id,
-            order_number: (order as any).order_number,
-            status: (order as any).status,
-            order_type: (order as any).order_type,
-            customer_name: (order as any).customer_name,
-            customer_phone: (order as any).customer_phone,
-            total_amount: Number((order as any).total_amount || 0),
-            items: (order as any).items,
-            delivery_address: (order as any).delivery_address,
-            delivery_street: (order as any).delivery_street,
-            delivery_number: (order as any).delivery_number,
-            delivery_complement: (order as any).delivery_complement,
-            delivery_neighborhood: (order as any).delivery_neighborhood,
-            delivery_cep: (order as any).delivery_cep,
-            payment_method: "card",
-            restaurant_id: restaurant.id,
-          },
-          restaurant: {
-            id: restaurant.id,
-            slug: restaurant.slug,
-            name: restaurant.name,
-            phone: (restaurant as any).phone,
-          },
-          payment: {
-            motivo_recusa:
-              data.provider_status_detail_pt ||
-              data.provider_status_detail ||
-              "Pagamento não autorizado pela operadora",
-            link_pagamento: `${window.location.origin}/menu/${restaurant.slug || slugOrId}/pagamento/${(order as any).id}`,
-          },
-        });
-      }
     } catch (e: any) {
       setResultStatus("rejected");
       setErrorMsg(e?.message || "Erro inesperado.");

@@ -2395,51 +2395,6 @@ export type Database = {
           },
         ]
       }
-      whatsapp_template_library: {
-        Row: {
-          created_at: string
-          description: string | null
-          id: string
-          is_active: boolean
-          order_index: number
-          status: string | null
-          template: string
-          title: string
-          tone: string
-          trigger_type: string
-          updated_at: string
-          variables_used: string[]
-        }
-        Insert: {
-          created_at?: string
-          description?: string | null
-          id?: string
-          is_active?: boolean
-          order_index?: number
-          status?: string | null
-          template: string
-          title: string
-          tone?: string
-          trigger_type: string
-          updated_at?: string
-          variables_used?: string[]
-        }
-        Update: {
-          created_at?: string
-          description?: string | null
-          id?: string
-          is_active?: boolean
-          order_index?: number
-          status?: string | null
-          template?: string
-          title?: string
-          tone?: string
-          trigger_type?: string
-          updated_at?: string
-          variables_used?: string[]
-        }
-        Relationships: []
-      }
       whatsapp_templates: {
         Row: {
           body_text: string

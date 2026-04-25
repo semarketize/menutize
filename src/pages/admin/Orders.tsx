@@ -27,7 +27,7 @@ import { exportOrdersCSV } from "@/lib/export-orders";
 import { useThermalPrinter } from "@/contexts/ThermalPrinterContext";
 import type { Tables } from "@/integrations/supabase/types";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
-import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
+import { invokeWhatsAppSend, isWhatsAppNotConnectedError } from "@/lib/whatsapp-send";
 import { renderOrderAutomationMessage } from "@/lib/whatsapp-order-messages";
 import { isInHouseOrder } from "@/lib/waiter-guards";
 import { PaymentSplitPanel } from "@/components/admin/PaymentSplitPanel";
@@ -494,11 +494,18 @@ export default function Orders() {
             automationId: sourceId,
           });
         } catch (e) {
-          console.error("[WhatsApp][status_update] falha ao enviar atualização", {
-            orderId: updatedOrder.id,
-            status: updatedOrder.status,
-            error: e,
-          });
+          if (isWhatsAppNotConnectedError(e)) {
+            console.info("[WhatsApp][status_update] integração desconectada; envio ignorado", {
+              orderId: updatedOrder.id,
+              status: updatedOrder.status,
+            });
+          } else {
+            console.error("[WhatsApp][status_update] falha ao enviar atualização", {
+              orderId: updatedOrder.id,
+              status: updatedOrder.status,
+              error: e,
+            });
+          }
         }
       } else if (!updatedOrder.customer_phone) {
         console.warn("[WhatsApp][status_update] pedido sem telefone; envio ignorado", {

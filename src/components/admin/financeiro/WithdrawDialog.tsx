@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Info, ArrowDownToLine, Clock, CheckCircle2 } from "lucide-react";
+import { Info, ArrowDownToLine, Clock, CheckCircle2, Lock, RefreshCw } from "lucide-react";
 import {
   fmtBRL,
   WITHDRAW_FIXED_FEE_BRL,
@@ -24,6 +24,12 @@ interface WithdrawDialogProps {
   availableAmount: number;
   bankAccountMasked?: string | null;
   onConfirm: (amountBRL: number) => Promise<void> | void;
+  /** Se false, o formulário é substituído por um aviso de bloqueio até a Pagar.me confirmar a conta. */
+  canWithdraw?: boolean;
+  /** Status atual do recebedor na Pagar.me, exibido no aviso de bloqueio. */
+  pagarmeStatus?: string | null;
+  /** Callback opcional para o link "Atualizar status" (deve disparar pagarme-sync-recipient). */
+  onSyncStatus?: () => Promise<void> | void;
 }
 
 export function WithdrawDialog({
@@ -32,9 +38,13 @@ export function WithdrawDialog({
   availableAmount,
   bankAccountMasked,
   onConfirm,
+  canWithdraw = true,
+  pagarmeStatus,
+  onSyncStatus,
 }: WithdrawDialogProps) {
   const [amount, setAmount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     if (open) setAmount(0);
@@ -56,6 +66,16 @@ export function WithdrawDialog({
     }
   }
 
+  async function handleSync() {
+    if (!onSyncStatus) return;
+    setSyncing(true);
+    try {
+      await onSyncStatus();
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -70,6 +90,44 @@ export function WithdrawDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {!canWithdraw ? (
+          <div className="space-y-4 py-2">
+            <div className="rounded-md border-2 border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-900">
+              <div className="flex items-start gap-3">
+                <Lock className="h-5 w-5 shrink-0 mt-0.5 text-amber-700" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Saques ainda bloqueados</p>
+                  <p className="text-xs leading-relaxed">
+                    Sua conta foi vinculada, mas a Pagar.me ainda está validando a aprovação final.
+                    Esse processo pode levar até <strong>72 horas</strong> a partir da vinculação.
+                    Você já pode receber pagamentos normalmente — o saldo recebido vai aparecer
+                    em "A receber" e migra para "Disponível" assim que a aprovação sair.
+                  </p>
+                  {pagarmeStatus && (
+                    <p className="text-xs">
+                      Status atual na Pagar.me: <strong>{pagarmeStatus}</strong>
+                    </p>
+                  )}
+                </div>
+              </div>
+              {onSyncStatus && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="bg-white/70 border-amber-300"
+                    disabled={syncing}
+                    onClick={handleSync}
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${syncing ? "animate-spin" : ""}`} />
+                    Atualizar status agora
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className="space-y-4 py-2">
           <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
             <div className="flex justify-between">
@@ -157,14 +215,17 @@ export function WithdrawDialog({
             </p>
           )}
         </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
+            {canWithdraw ? "Cancelar" : "Fechar"}
           </Button>
-          <Button onClick={handleSubmit} disabled={!canConfirm}>
-            {submitting ? "Enviando..." : "Confirmar saque"}
-          </Button>
+          {canWithdraw && (
+            <Button onClick={handleSubmit} disabled={!canConfirm}>
+              {submitting ? "Enviando..." : "Confirmar saque"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

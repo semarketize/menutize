@@ -1068,11 +1068,79 @@ export type Database = {
           },
         ]
       }
+      pagarme_auto_withdraw_runs: {
+        Row: {
+          amount_requested: number | null
+          available_balance: number | null
+          created_at: string
+          error_message: string | null
+          external_withdrawal_id: string | null
+          id: string
+          metadata: Json
+          min_balance: number | null
+          reason: string | null
+          restaurant_id: string
+          status: string
+          trigger_source: string
+          triggered_at: string
+          withdrawal_id: string | null
+        }
+        Insert: {
+          amount_requested?: number | null
+          available_balance?: number | null
+          created_at?: string
+          error_message?: string | null
+          external_withdrawal_id?: string | null
+          id?: string
+          metadata?: Json
+          min_balance?: number | null
+          reason?: string | null
+          restaurant_id: string
+          status: string
+          trigger_source?: string
+          triggered_at?: string
+          withdrawal_id?: string | null
+        }
+        Update: {
+          amount_requested?: number | null
+          available_balance?: number | null
+          created_at?: string
+          error_message?: string | null
+          external_withdrawal_id?: string | null
+          id?: string
+          metadata?: Json
+          min_balance?: number | null
+          reason?: string | null
+          restaurant_id?: string
+          status?: string
+          trigger_source?: string
+          triggered_at?: string
+          withdrawal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagarme_auto_withdraw_runs_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagarme_auto_withdraw_runs_withdrawal_id_fkey"
+            columns: ["withdrawal_id"]
+            isOneToOne: false
+            referencedRelation: "pagarme_withdrawals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pagarme_auto_withdraw_settings: {
         Row: {
           enabled: boolean
           frequency: string
           last_run_at: string | null
+          last_run_reason: string | null
+          last_run_status: string | null
           min_balance: number
           restaurant_id: string
           updated_at: string
@@ -1083,6 +1151,8 @@ export type Database = {
           enabled?: boolean
           frequency?: string
           last_run_at?: string | null
+          last_run_reason?: string | null
+          last_run_status?: string | null
           min_balance?: number
           restaurant_id: string
           updated_at?: string
@@ -1093,6 +1163,8 @@ export type Database = {
           enabled?: boolean
           frequency?: string
           last_run_at?: string | null
+          last_run_reason?: string | null
+          last_run_status?: string | null
           min_balance?: number
           restaurant_id?: string
           updated_at?: string

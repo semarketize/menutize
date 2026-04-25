@@ -13,6 +13,19 @@ export type WhatsAppSendPayload = {
   log_only?: boolean;
 };
 
+export class WhatsAppNotConnectedError extends Error {
+  code = "not_connected" as const;
+  constructor(message = "Conecte o WhatsApp antes de enviar mensagens.") {
+    super(message);
+    this.name = "WhatsAppNotConnectedError";
+  }
+}
+
+export function isWhatsAppNotConnectedError(err: unknown): boolean {
+  return err instanceof WhatsAppNotConnectedError
+    || (typeof err === "object" && err !== null && (err as any).code === "not_connected");
+}
+
 export function getWhatsAppFunctionErrorMessage(data: any, fallback: string) {
   if (typeof data?.message === "string" && data.message.trim()) return data.message;
   if (typeof data?.details === "string" && data.details.trim()) return data.details;
@@ -27,7 +40,25 @@ export async function invokeWhatsAppSend(payload: WhatsAppSendPayload) {
     body: payload,
   });
 
-  if (error) throw error;
+  // supabase-js puts the response body inside (error as any).context when it's a non-2xx.
+  // Try to recover the JSON body so we can detect the "not_connected" sentinel and treat it
+  // as an expected skip instead of a hard error.
+  if (error) {
+    let body: any = null;
+    const ctx = (error as any)?.context;
+    if (ctx && typeof ctx.json === "function") {
+      try { body = await ctx.json(); } catch { body = null; }
+    } else if (ctx && typeof ctx.text === "function") {
+      try { body = JSON.parse(await ctx.text()); } catch { body = null; }
+    }
+    if (body?.error === "not_connected") {
+      throw new WhatsAppNotConnectedError(getWhatsAppFunctionErrorMessage(body, "Conecte o WhatsApp antes de enviar mensagens."));
+    }
+    throw error;
+  }
+  if ((data as any)?.error === "not_connected") {
+    throw new WhatsAppNotConnectedError(getWhatsAppFunctionErrorMessage(data, "Conecte o WhatsApp antes de enviar mensagens."));
+  }
   if ((data as any)?.error) {
     throw new Error(getWhatsAppFunctionErrorMessage(data, "Não foi possível enviar a mensagem."));
   }

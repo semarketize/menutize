@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Loader2, Copy, Check, ArrowLeft, QrCode, Clock, CheckCircle2, XCircle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
+import { dispatchPaymentEvent } from "@/lib/whatsapp-payment-events";
 
 const fmt = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -98,6 +99,47 @@ export default function PixPayment() {
     if (order.payment_qr_code_image.startsWith("http")) return order.payment_qr_code_image;
     return `data:image/png;base64,${order.payment_qr_code_image}`;
   }, [order?.payment_qr_code_image]);
+
+  // Dispara mensagem de WhatsApp "PIX gerado" ao restaurante configurado.
+  // Só envia uma vez por pedido (idempotência via customer_messages).
+  const pixSentRef = useRef(false);
+  useEffect(() => {
+    if (pixSentRef.current) return;
+    if (!order || !restaurant) return;
+    if (!order.payment_qr_code) return;
+    if (order.payment_status !== "awaiting_payment") return;
+    if (!order.customer_phone) return;
+
+    pixSentRef.current = true;
+    void dispatchPaymentEvent({
+      trigger: "pix_generated",
+      order: {
+        id: order.id,
+        order_number: order.order_number,
+        status: order.status,
+        order_type: order.order_type,
+        customer_name: order.customer_name,
+        customer_phone: order.customer_phone,
+        total_amount: order.total_amount,
+        items: [],
+        payment_qr_code: order.payment_qr_code,
+        payment_expires_at: order.payment_expires_at,
+        payment_method: "pix",
+        restaurant_id: order.restaurant_id,
+      },
+      restaurant: {
+        id: restaurant.id,
+        slug: restaurant.slug,
+        name: restaurant.name,
+        phone: (restaurant as any).phone,
+      },
+      payment: {
+        codigo_pix: order.payment_qr_code,
+        validade_pix: order.payment_expires_at,
+        link_pagamento: `${window.location.origin}/menu/${restaurant.slug || slugOrId}/pagamento/${order.id}`,
+      },
+    });
+  }, [order, restaurant, slugOrId]);
 
   useEffect(() => {
     if (!orderId || !order || order.payment_status !== "awaiting_payment") return;

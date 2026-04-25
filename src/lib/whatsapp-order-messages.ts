@@ -26,11 +26,25 @@ type OrderLike = {
   delivery_complement?: string | null;
   delivery_neighborhood?: string | null;
   delivery_cep?: string | null;
+  payment_qr_code?: string | null;
+  payment_expires_at?: string | null;
+  payment_method?: string | null;
 };
 
 type AutomationLike = {
   id: string;
   message_template?: string | null;
+};
+
+export type PaymentEventContext = {
+  /** Código copia-e-cola do PIX */
+  codigo_pix?: string | null;
+  /** Validade formatada (string já renderizada) */
+  validade_pix?: string | null;
+  /** Link para a tela de pagamento (PIX ou cartão) */
+  link_pagamento?: string | null;
+  /** Motivo legível da recusa do cartão */
+  motivo_recusa?: string | null;
 };
 
 const fmt = (v: number) =>
@@ -50,7 +64,11 @@ function extractItems(items: any): any[] {
   return Array.isArray(items) ? items : [];
 }
 
-export function buildOrderMessageContext(order: OrderLike, restaurant: RestaurantLike) {
+export function buildOrderMessageContext(
+  order: OrderLike,
+  restaurant: RestaurantLike,
+  payment?: PaymentEventContext,
+) {
   const items = extractItems(order.items);
   const itemsText = items
     .map((item) => {
@@ -100,6 +118,27 @@ export function buildOrderMessageContext(order: OrderLike, restaurant: Restauran
     ? `${window.location.origin}/menu/${restaurant.slug}/pedidos`
     : "";
 
+  // Variáveis específicas dos eventos de pagamento.
+  const codigoPix = payment?.codigo_pix ?? order.payment_qr_code ?? "";
+  const validadePixSource = payment?.validade_pix ?? order.payment_expires_at ?? null;
+  const validadePix = validadePixSource
+    ? (() => {
+        try {
+          const date = new Date(validadePixSource);
+          if (Number.isNaN(date.getTime())) return String(validadePixSource);
+          return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(date);
+        } catch {
+          return String(validadePixSource);
+        }
+      })()
+    : "";
+
+  // Link de pagamento — usa /pagamento (PIX) por padrão; o caller pode sobrescrever.
+  const paymentLink = payment?.link_pagamento
+    ?? (restaurant.slug ? `${window.location.origin}/menu/${restaurant.slug}/pagamento/${order.id}` : "");
+
+  const motivoRecusa = payment?.motivo_recusa ?? "Pagamento não autorizado pela operadora.";
+
   return {
     nome: order.customer_name || "Cliente",
     numero_pedido: String(order.order_number),
@@ -113,17 +152,22 @@ export function buildOrderMessageContext(order: OrderLike, restaurant: Restauran
     nome_restaurante: restaurant.name || "",
     telefone_restaurante: restaurant.phone || "",
     ultimo_produto: firstItemName,
+    codigo_pix: codigoPix,
+    validade_pix: validadePix,
+    link_pagamento: paymentLink,
+    motivo_recusa: motivoRecusa,
   };
 }
 
 export function renderOrderAutomationMessage(params: {
-  triggerType: "post_order" | "status_update";
+  triggerType: "post_order" | "status_update" | "pix_generated" | "card_declined";
   order: OrderLike;
   restaurant: RestaurantLike;
   automation?: AutomationLike | null;
+  payment?: PaymentEventContext;
 }) {
-  const { triggerType, order, restaurant, automation } = params;
-  const context = buildOrderMessageContext(order, restaurant);
+  const { triggerType, order, restaurant, automation, payment } = params;
+  const context = buildOrderMessageContext(order, restaurant, payment);
   const template = pickOrderAutomationTemplate(triggerType, order.status, automation?.message_template);
 
   const message = Object.entries(context).reduce((acc, [key, value]) => {

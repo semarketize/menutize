@@ -5,6 +5,7 @@ import { AdminSidebar } from "@/components/AdminSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { OrderNotificationProvider, useOrderNotifications } from "@/contexts/OrderNotificationContext";
 import { ThermalPrinterProvider } from "@/contexts/ThermalPrinterContext";
+import { WhatsAppNotificationProvider } from "@/contexts/WhatsAppNotificationContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -230,14 +231,16 @@ export default function AdminLayout() {
   return (
     <ThermalPrinterProvider>
       <OrderNotificationProvider>
-        <SidebarProvider>
-          <div className="min-h-screen flex w-full">
-            <AdminSidebar />
-            <div className="flex-1 flex flex-col min-w-0">
-              <AdminHeaderContent />
+        <WhatsAppNotificationProvider>
+          <SidebarProvider>
+            <div className="min-h-screen flex w-full">
+              <AdminSidebar />
+              <div className="flex-1 flex flex-col min-w-0">
+                <AdminHeaderContent />
+              </div>
             </div>
-          </div>
-        </SidebarProvider>
+          </SidebarProvider>
+        </WhatsAppNotificationProvider>
       </OrderNotificationProvider>
     </ThermalPrinterProvider>
   );

@@ -30,7 +30,6 @@ import { MenuBannersTab } from "@/components/admin/MenuBannersTab";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
 import { lazy, Suspense } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
 
 // Carregamento sob demanda para não pesar o bundle de Configurações
 const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));
@@ -44,7 +43,6 @@ const WhatsAppAutomaticMessages = lazy(() =>
     default: m.WhatsAppAutomaticMessages,
   })),
 );
-import { useRestaurant as useRestaurantHookForWA } from "@/hooks/useRestaurant";
 
 const paymentOptions = [
   { value: "pix", label: "PIX" },

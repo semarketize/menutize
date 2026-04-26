@@ -15,15 +15,22 @@ import {
   Unplug,
   Wifi,
   WifiOff,
+  Inbox,
+  Send as SendIcon,
+  Settings as SettingsIcon,
 } from "lucide-react";
 
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
+import { useRestaurant } from "@/hooks/useRestaurant";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WhatsAppInbox } from "@/components/admin/whatsapp/WhatsAppInbox";
+import { WhatsAppAutomaticMessages } from "@/components/admin/whatsapp/WhatsAppAutomaticMessages";
 
 function formatDateTime(value?: string | null) {
   if (!value) return "—";
@@ -74,6 +81,7 @@ const zapiStatusMeta = {
 } as const;
 
 export default function WhatsAppApi() {
+  const { restaurant } = useRestaurant();
   const {
     integration,
     integrationLoading,
@@ -97,6 +105,92 @@ export default function WhatsAppApi() {
   const busy = integrationLoading || connectionStatusLoading;
   const statusMeta = zapiStatusMeta[zapiSetupState as keyof typeof zapiStatusMeta] ?? zapiStatusMeta.not_configured;
   const StatusIcon = statusMeta.icon;
+
+  // Connected state: inbox-first layout
+  if (isConnected && restaurant?.id) {
+    return (
+      <main className="container max-w-7xl space-y-6 py-6">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="icon" asChild>
+              <Link to="/admin/restaurant" aria-label="Voltar para configurações do restaurante">
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+            </Button>
+            <div className="space-y-1">
+              <h1 className="text-2xl font-bold text-foreground">WhatsApp do restaurante</h1>
+              <p className="text-sm text-muted-foreground">
+                Conectado em {validatedConnectedPhone || "número validado"}. Gerencie conversas, automáticas e a sessão.
+              </p>
+            </div>
+          </div>
+          <Badge variant="default" className="gap-1">
+            <Wifi className="h-3.5 w-3.5" /> Sessão conectada
+          </Badge>
+        </header>
+
+        <Tabs defaultValue="inbox" className="space-y-4">
+          <TabsList>
+            <TabsTrigger value="inbox" className="gap-2">
+              <Inbox className="h-4 w-4" /> Conversas
+            </TabsTrigger>
+            <TabsTrigger value="auto" className="gap-2">
+              <SendIcon className="h-4 w-4" /> Mensagens automáticas
+            </TabsTrigger>
+            <TabsTrigger value="status" className="gap-2">
+              <SettingsIcon className="h-4 w-4" /> Status da conexão
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="inbox">
+            <WhatsAppInbox restaurantId={restaurant.id} />
+          </TabsContent>
+
+          <TabsContent value="auto">
+            <WhatsAppAutomaticMessages restaurantId={restaurant.id} />
+          </TabsContent>
+
+          <TabsContent value="status">
+            <Card>
+              <CardHeader className="space-y-3">
+                <Badge variant="default" className="w-fit gap-1">
+                  <Wifi className="h-3.5 w-3.5" /> {statusMeta.badge}
+                </Badge>
+                <CardTitle>Sessão Z-API</CardTitle>
+                <CardDescription>
+                  Painel técnico da conexão. Use para diagnosticar quedas ou trocar o número conectado.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-3 md:grid-cols-3">
+                  <StatusLine label="Número conectado" value={validatedConnectedPhone || "—"} />
+                  <StatusLine label="Conectado em" value={formatDateTime(connectionStatus?.integration?.connected_at || integration?.connected_at)} />
+                  <StatusLine label="Último sync" value={formatDateTime(integration?.last_synced_at)} />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => refreshConnectionStatus()} disabled={connectionStatusLoading}>
+                    <RefreshCw className={cn("mr-2 h-4 w-4", connectionStatusRefreshing && "animate-spin")} />
+                    Atualizar status
+                  </Button>
+                  <Button variant="destructive" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>
+                    {disconnect.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Unplug className="mr-2 h-4 w-4" />}
+                    Desconectar
+                  </Button>
+                </div>
+                {connectionError && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Último erro reportado</AlertTitle>
+                    <AlertDescription>{connectionError}</AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </main>
+    );
+  }
 
   return (
     <main className="container max-w-7xl space-y-6 py-6">

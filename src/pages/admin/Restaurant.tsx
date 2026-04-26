@@ -781,6 +781,39 @@ export default function Restaurant() {
               <MenuBannersTab />
             </TabsContent>
 
+            {/* MESAS & QR CODES TAB — antes era /admin/qrcodes */}
+            <TabsContent value="tables" className="space-y-6 mt-6">
+              <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                <TableQRCodesPanel />
+              </Suspense>
+            </TabsContent>
+
+            {/* WHATSAPP TAB — conexão (QR/status) + mensagens automáticas */}
+            <TabsContent value="whatsapp" className="space-y-6 mt-6">
+              <Tabs defaultValue="connection" className="w-full">
+                <TabsList className="w-full grid grid-cols-2">
+                  <TabsTrigger value="connection">Conexão</TabsTrigger>
+                  <TabsTrigger value="automatic">Mensagens automáticas</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="connection" className="space-y-6 mt-6">
+                  <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                    <WhatsAppConnectionPanel />
+                  </Suspense>
+                </TabsContent>
+
+                <TabsContent value="automatic" className="space-y-6 mt-6">
+                  {restaurant?.id ? (
+                    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                      <WhatsAppAutomaticMessages restaurantId={restaurant.id} />
+                    </Suspense>
+                  ) : (
+                    <Skeleton className="h-96 w-full" />
+                  )}
+                </TabsContent>
+              </Tabs>
+            </TabsContent>
+
             {/* DOMAIN TAB */}
             <TabsContent value="domain" className="space-y-6 mt-6">
               <Card className="border-dashed border-primary/30 bg-primary/5">

@@ -16,6 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images } from "lucide-react";
+import { QrCode as QrCodeIcon } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
@@ -27,6 +29,22 @@ import { PrinterSettings } from "@/components/admin/PrinterSettings";
 import { MenuBannersTab } from "@/components/admin/MenuBannersTab";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
+import { lazy, Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+
+// Carregamento sob demanda para não pesar o bundle de Configurações
+const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));
+const WhatsAppConnectionPanel = lazy(() =>
+  import("@/components/admin/whatsapp/WhatsAppConnectionPanel").then((m) => ({
+    default: m.WhatsAppConnectionPanel,
+  })),
+);
+const WhatsAppAutomaticMessages = lazy(() =>
+  import("@/components/admin/whatsapp/WhatsAppAutomaticMessages").then((m) => ({
+    default: m.WhatsAppAutomaticMessages,
+  })),
+);
+import { useRestaurant as useRestaurantHookForWA } from "@/hooks/useRestaurant";
 
 const paymentOptions = [
   { value: "pix", label: "PIX" },

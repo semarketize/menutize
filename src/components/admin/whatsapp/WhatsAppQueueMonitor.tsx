@@ -150,14 +150,14 @@ export function WhatsAppQueueMonitor({ restaurantId }: Props) {
           <div className="rounded-md border bg-muted/30 p-2">
             <p className="text-[10px] uppercase text-muted-foreground">Na fila</p>
             <p className="text-lg font-semibold flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              <Clock className="h-3.5 w-3.5 text-warning" />
               {stats?.queued ?? "—"}
             </p>
           </div>
           <div className="rounded-md border bg-muted/30 p-2">
             <p className="text-[10px] uppercase text-muted-foreground">Enviadas hoje</p>
             <p className="text-lg font-semibold flex items-center gap-1">
-              <Send className="h-3.5 w-3.5 text-emerald-600" />
+              <Send className="h-3.5 w-3.5 text-success" />
               {stats?.sentToday ?? "—"} <span className="text-xs text-muted-foreground font-normal">/ {limit}</span>
             </p>
           </div>

@@ -17,6 +17,7 @@ import { CRMInsights } from "@/components/admin/CRMInsights";
 import { AutomationsTab } from "@/components/admin/AutomationsTab";
 import { ConversationsTab } from "@/components/admin/ConversationsTab";
 import { RFVMatrix } from "@/components/admin/RFVMatrix";
+import { WhatsAppQueueMonitor } from "@/components/admin/whatsapp/WhatsAppQueueMonitor";
 import { useCRM, CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { exportCustomersCSV } from "@/lib/export-customers";
@@ -334,6 +335,7 @@ export default function CRM() {
 
         {/* TAB: Campaigns */}
         <TabsContent value="campaigns" className="space-y-4">
+          {crm.restaurant && <WhatsAppQueueMonitor restaurantId={crm.restaurant.id} />}
           {crm.campaigns.length === 0 ? (
             <EmptyState
               icon={<Megaphone className="h-10 w-10" />}
@@ -367,7 +369,8 @@ export default function CRM() {
         </TabsContent>
 
         {/* TAB: Automations */}
-        <TabsContent value="automations">
+        <TabsContent value="automations" className="space-y-4">
+          {crm.restaurant && <WhatsAppQueueMonitor restaurantId={crm.restaurant.id} />}
           {crm.restaurant && (
             <AutomationsTab
               automations={crm.automations}

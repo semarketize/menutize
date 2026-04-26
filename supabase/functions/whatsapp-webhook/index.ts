@@ -150,6 +150,7 @@ Deno.serve(async (req) => {
           message_text: String(text),
           status: "received",
         });
+        await maybeOptOut(admin, restaurantId, normalizedPhone || String(fromPhone), String(text), "whatsapp_webhook_legacy");
       }
 
       return new Response("ok", { status: 200 });
@@ -209,6 +210,13 @@ Deno.serve(async (req) => {
             message_text: msg.text?.body || "",
             status: "received",
           });
+          await maybeOptOut(
+            admin,
+            integ.restaurant_id,
+            normalizePhone(msg.from) || msg.from,
+            msg.text?.body || "",
+            "whatsapp_cloud_webhook",
+          );
         }
       }
     }
@@ -218,3 +226,41 @@ Deno.serve(async (req) => {
     return new Response("error", { status: 500 });
   }
 });
+
+// ============= OPT-OUT AUTOMÁTICO =============
+const OPTOUT_KEYWORDS = [
+  "parar", "sair", "stop", "cancelar", "remover", "descadastrar",
+  "nao quero", "não quero", "para de mandar", "pare de mandar",
+];
+
+async function maybeOptOut(
+  admin: any,
+  restaurantId: string,
+  phone: string,
+  text: string,
+  source: string,
+) {
+  if (!restaurantId || !phone || !text) return;
+  const lower = text.toLowerCase().trim();
+  const matched = OPTOUT_KEYWORDS.find(
+    (kw) => lower === kw || lower.startsWith(kw + " ") || lower.endsWith(" " + kw),
+  );
+  if (!matched) return;
+
+  await admin.from("whatsapp_opt_outs").upsert(
+    {
+      restaurant_id: restaurantId,
+      customer_phone: phone,
+      reason: "keyword_stop",
+      notes: `via ${source}: "${lower.slice(0, 180)}"`,
+    },
+    { onConflict: "restaurant_id,customer_phone" },
+  );
+
+  await admin
+    .from("whatsapp_send_queue")
+    .update({ status: "skipped_optout", last_error: "customer_opted_out" })
+    .eq("restaurant_id", restaurantId)
+    .eq("to_phone", phone)
+    .eq("status", "queued");
+}

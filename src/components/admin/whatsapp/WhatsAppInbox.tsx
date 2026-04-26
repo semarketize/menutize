@@ -17,9 +17,10 @@ import { cn } from "@/lib/utils";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import {
-  MessageCircle, Search, Send, User, ArrowLeft, ExternalLink, Loader2,
+  MessageCircle, Search, Send, User, ArrowLeft, ExternalLink, Loader2, Paperclip, X as XIcon,
 } from "lucide-react";
 import { MessageBubble, MessageBubbleData } from "./MessageBubble";
+import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 
 interface Props {
   restaurantId: string;
@@ -36,6 +37,8 @@ interface Message {
   status: string;
   read_at: string | null;
   created_at: string;
+  media_url: string | null;
+  media_type: string | null;
 }
 
 interface LogRow {
@@ -75,6 +78,10 @@ export function WhatsAppInbox({ restaurantId }: Props) {
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [attachment, setAttachment] = useState<{ url: string; mimeType: string; previewUrl: string } | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [sending, setSending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const chatEndRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -95,7 +102,7 @@ export function WhatsAppInbox({ restaurantId }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("customer_messages")
-        .select("id, customer_phone, customer_name, direction, message_text, message_type, source_id, status, read_at, created_at")
+        .select("id, customer_phone, customer_name, direction, message_text, message_type, source_id, status, read_at, created_at, media_url, media_type")
         .eq("restaurant_id", restaurantId)
         .order("created_at", { ascending: false })
         .limit(2000);
@@ -265,23 +272,51 @@ export function WhatsAppInbox({ restaurantId }: Props) {
       toast.error("Conecte o WhatsApp antes de enviar mensagens.");
       return;
     }
-    if (!newMessage.trim() || !selectedPhone) return;
+    if (!selectedPhone) return;
+    if (!newMessage.trim() && !attachment) return;
     const customerName = conversations.find((c) => c.phone === selectedPhone)?.name || null;
     const text = newMessage;
+    const media = attachment;
     setNewMessage("");
+    setAttachment(null);
+    setSending(true);
     try {
       await invokeWhatsAppSend({
         restaurant_id: restaurantId,
         to_phone: selectedPhone,
         customer_name: customerName,
-        message: text,
+        message: media ? undefined : text,
+        image_url: media?.url ?? null,
+        caption: media ? text || null : null,
         message_type: "manual",
       });
       qc.invalidateQueries({ queryKey: ["whatsapp-inbox-messages", restaurantId] });
       qc.invalidateQueries({ queryKey: ["whatsapp-inbox-logs", restaurantId] });
     } catch (error: any) {
       setNewMessage(text);
+      setAttachment(media);
       toast.error(error instanceof Error ? error.message : "Erro ao enviar mensagem");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSelectFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (e.target) e.target.value = "";
+    if (!file) return;
+    setUploadingMedia(true);
+    try {
+      const uploaded = await uploadWhatsAppImage(restaurantId, file);
+      setAttachment({
+        url: uploaded.url,
+        mimeType: uploaded.mimeType,
+        previewUrl: uploaded.url,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Falha ao enviar a imagem");
+    } finally {
+      setUploadingMedia(false);
     }
   };
 
@@ -444,6 +479,8 @@ export function WhatsAppInbox({ restaurantId }: Props) {
                           read_at: log?.read_at,
                           failed_at: log?.failed_at,
                           error_message: log?.error_message,
+                          media_url: m.media_url,
+                          media_type: m.media_type,
                         };
                         return <MessageBubble key={m.id} message={data} />;
                       })}
@@ -456,12 +493,53 @@ export function WhatsAppInbox({ restaurantId }: Props) {
 
             {/* Composer */}
             <div className="space-y-2 border-t p-3">
+              {attachment && (
+                <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-2">
+                  <img
+                    src={attachment.previewUrl}
+                    alt="Anexo"
+                    className="h-16 w-16 rounded object-cover"
+                  />
+                  <div className="flex-1 text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground">Imagem pronta para envio</p>
+                    <p>Adicione uma legenda (opcional) e clique em enviar.</p>
+                  </div>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 shrink-0"
+                    onClick={() => setAttachment(null)}
+                    aria-label="Remover anexo"
+                  >
+                    <XIcon className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
               <div className="flex gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handleSelectFile}
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-10 w-10 shrink-0"
+                  disabled={!canSendMessages || connectionStatusLoading || uploadingMedia || sending}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Anexar imagem"
+                  title="Anexar imagem (JPG, PNG ou WEBP, até 5MB)"
+                >
+                  {uploadingMedia ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
+                </Button>
                 <Textarea
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
                   disabled={!canSendMessages || connectionStatusLoading}
-                  placeholder="Digite uma mensagem…"
+                  placeholder={attachment ? "Adicione uma legenda (opcional)…" : "Digite uma mensagem…"}
                   className="max-h-[120px] min-h-[40px] resize-none text-sm"
                   rows={1}
                   onKeyDown={(e) => {
@@ -474,11 +552,11 @@ export function WhatsAppInbox({ restaurantId }: Props) {
                 <Button
                   size="icon"
                   className="h-10 w-10 shrink-0"
-                  disabled={!newMessage.trim() || !canSendMessages || connectionStatusLoading}
+                  disabled={(!newMessage.trim() && !attachment) || !canSendMessages || connectionStatusLoading || uploadingMedia || sending}
                   onClick={handleSendMessage}
                   aria-label="Enviar mensagem"
                 >
-                  <Send className="h-4 w-4" />
+                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </Button>
               </div>
               {!canSendMessages && (

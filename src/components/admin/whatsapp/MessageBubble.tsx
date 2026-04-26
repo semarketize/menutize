@@ -1,6 +1,8 @@
 import { Check, CheckCheck, AlertCircle, Megaphone, Zap, Ticket, MessageCircle } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { useState } from "react";
 
 const typeIcons: Record<string, any> = {
   campaign: Megaphone,
@@ -34,6 +36,8 @@ export interface MessageBubbleData {
   read_at?: string | null;
   failed_at?: string | null;
   error_message?: string | null;
+  media_url?: string | null;
+  media_type?: string | null;
 }
 
 function DeliveryIndicator({ status, delivered_at, read_at, failed_at, error_message }: Pick<MessageBubbleData, "status" | "delivered_at" | "read_at" | "failed_at" | "error_message">) {
@@ -60,6 +64,9 @@ export function MessageBubble({ message }: { message: MessageBubbleData }) {
   const isOutbound = message.direction === "outbound";
   const TypeIcon = typeIcons[message.message_type] || MessageCircle;
   const typeLabel = typeLabels[message.message_type] || message.message_type;
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const hasImage = !!message.media_url && (message.media_type?.startsWith("image/") ?? true);
+  const hasCaption = !!message.message_text && message.message_text !== "Imagem enviada";
 
   return (
     <div className={cn("flex", isOutbound ? "justify-end" : "justify-start")}>
@@ -71,7 +78,27 @@ export function MessageBubble({ message }: { message: MessageBubbleData }) {
             : "bg-muted text-foreground rounded-bl-md",
         )}
       >
-        <p className="text-sm whitespace-pre-wrap leading-relaxed">{message.message_text}</p>
+        {hasImage && message.media_url && (
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            className="mb-1.5 block overflow-hidden rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+            aria-label="Ampliar imagem"
+          >
+            <img
+              src={message.media_url}
+              alt={hasCaption ? message.message_text : "Imagem enviada"}
+              loading="lazy"
+              className="max-h-72 w-full max-w-[280px] rounded-lg object-cover"
+            />
+          </button>
+        )}
+        {hasCaption && (
+          <p className="text-sm whitespace-pre-wrap leading-relaxed">{message.message_text}</p>
+        )}
+        {!hasImage && !hasCaption && (
+          <p className="text-sm italic opacity-70">Mensagem vazia</p>
+        )}
         <div
           className={cn(
             "mt-1 flex items-center gap-1.5",
@@ -103,6 +130,17 @@ export function MessageBubble({ message }: { message: MessageBubbleData }) {
           )}
         </div>
       </div>
+      {hasImage && message.media_url && (
+        <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
+          <DialogContent className="max-w-3xl border-none bg-transparent p-0 shadow-none">
+            <img
+              src={message.media_url}
+              alt={hasCaption ? message.message_text : "Imagem ampliada"}
+              className="h-auto max-h-[85vh] w-full rounded-lg object-contain"
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

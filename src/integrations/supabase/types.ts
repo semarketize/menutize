@@ -509,6 +509,8 @@ export type Database = {
           customer_phone: string
           direction: string
           id: string
+          media_type: string | null
+          media_url: string | null
           message_text: string
           message_type: string
           read_at: string | null
@@ -522,6 +524,8 @@ export type Database = {
           customer_phone: string
           direction?: string
           id?: string
+          media_type?: string | null
+          media_url?: string | null
           message_text: string
           message_type?: string
           read_at?: string | null
@@ -535,6 +539,8 @@ export type Database = {
           customer_phone?: string
           direction?: string
           id?: string
+          media_type?: string | null
+          media_url?: string | null
           message_text?: string
           message_type?: string
           read_at?: string | null

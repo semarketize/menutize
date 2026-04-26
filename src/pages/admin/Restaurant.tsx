@@ -16,6 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images } from "lucide-react";
+import { QrCode as QrCodeIcon } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { maskPhone, maskCNPJ } from "@/lib/masks";
@@ -27,6 +29,20 @@ import { PrinterSettings } from "@/components/admin/PrinterSettings";
 import { MenuBannersTab } from "@/components/admin/MenuBannersTab";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
+import { lazy, Suspense } from "react";
+
+// Carregamento sob demanda para não pesar o bundle de Configurações
+const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));
+const WhatsAppConnectionPanel = lazy(() =>
+  import("@/components/admin/whatsapp/WhatsAppConnectionPanel").then((m) => ({
+    default: m.WhatsAppConnectionPanel,
+  })),
+);
+const WhatsAppAutomaticMessages = lazy(() =>
+  import("@/components/admin/whatsapp/WhatsAppAutomaticMessages").then((m) => ({
+    default: m.WhatsAppAutomaticMessages,
+  })),
+);
 
 const paymentOptions = [
   { value: "pix", label: "PIX" },
@@ -287,6 +303,8 @@ export default function Restaurant() {
               <TabsTrigger value="printer" className="gap-1.5 shrink-0"><Printer className="h-4 w-4" /> Impressora</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
               <TabsTrigger value="banners" className="gap-1.5 shrink-0"><Images className="h-4 w-4" /> Banners</TabsTrigger>
+              <TabsTrigger value="tables" className="gap-1.5 shrink-0"><QrCodeIcon className="h-4 w-4" /> Mesas & QR</TabsTrigger>
+              <TabsTrigger value="whatsapp" className="gap-1.5 shrink-0"><WhatsAppIcon className="h-4 w-4" /> WhatsApp</TabsTrigger>
               <TabsTrigger value="domain" className="gap-1.5 shrink-0"><Globe className="h-4 w-4" /> Domínio</TabsTrigger>
             </TabsList>
 
@@ -761,6 +779,39 @@ export default function Restaurant() {
             {/* BANNERS TAB */}
             <TabsContent value="banners" className="space-y-6 mt-6">
               <MenuBannersTab />
+            </TabsContent>
+
+            {/* MESAS & QR CODES TAB — antes era /admin/qrcodes */}
+            <TabsContent value="tables" className="space-y-6 mt-6">
+              <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                <TableQRCodesPanel />
+              </Suspense>
+            </TabsContent>
+
+            {/* WHATSAPP TAB — conexão (QR/status) + mensagens automáticas */}
+            <TabsContent value="whatsapp" className="space-y-6 mt-6">
+              <Tabs defaultValue="connection" className="w-full">
+                <TabsList className="w-full grid grid-cols-2">
+                  <TabsTrigger value="connection">Conexão</TabsTrigger>
+                  <TabsTrigger value="automatic">Mensagens automáticas</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="connection" className="space-y-6 mt-6">
+                  <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                    <WhatsAppConnectionPanel />
+                  </Suspense>
+                </TabsContent>
+
+                <TabsContent value="automatic" className="space-y-6 mt-6">
+                  {restaurant?.id ? (
+                    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                      <WhatsAppAutomaticMessages restaurantId={restaurant.id} />
+                    </Suspense>
+                  ) : (
+                    <Skeleton className="h-96 w-full" />
+                  )}
+                </TabsContent>
+              </Tabs>
             </TabsContent>
 
             {/* DOMAIN TAB */}

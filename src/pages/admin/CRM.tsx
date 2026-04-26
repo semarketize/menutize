@@ -51,20 +51,40 @@ export default function CRM() {
   const [segment, setSegment] = useState<CustomerSegment>("all");
   const [selectedCustomer, setSelectedCustomer] = useState<CRMCustomer | null>(null);
   const [showCampaign, setShowCampaign] = useState(false);
-  const [tab, setTab] = useState("customers");
+  const [tab, setTab] = useState(() => searchParams.get("tab") || "customers");
   const [unreadMessages, setUnreadMessages] = useState(0);
+  // Telefone vindo do deep-link (ex.: toast do WhatsApp). Usado pela aba Conversas.
+  const [conversationPhone, setConversationPhone] = useState<string | null>(() => {
+    const t = searchParams.get("tab");
+    return t === "conversations" ? searchParams.get("phone") : null;
+  });
 
-  // Auto-select customer from query param (e.g. from Orders page)
+  // Mantém estado <-> URL em sincronia (preserva deep-links e back/forward).
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === "customers") next.delete("tab");
+    else next.set("tab", tab);
+    // Limpa phone se o usuário trocou de aba manualmente
+    if (tab !== "conversations") next.delete("phone");
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  // Auto-select customer from query param (e.g. from Orders page) — somente quando
+  // a aba ativa NÃO é "conversations". Para conversations, o phone vai como
+  // initialPhone para o componente filho.
   useEffect(() => {
     const phone = searchParams.get("phone");
-    if (phone && crm.customers.length > 0 && !selectedCustomer) {
+    if (phone && tab !== "conversations" && crm.customers.length > 0 && !selectedCustomer) {
       const found = crm.customers.find(c => c.phone === phone);
       if (found) {
         setSelectedCustomer(found);
         setSearchParams({}, { replace: true });
       }
     }
-  }, [searchParams, crm.customers, selectedCustomer, setSearchParams]);
+  }, [searchParams, crm.customers, selectedCustomer, setSearchParams, tab]);
 
   const filtered = useMemo(() => {
     let list = crm.filterBySegment(segment);
@@ -252,6 +272,7 @@ export default function CRM() {
               replaceVariables={crm.replaceVariables}
               onUnreadChange={setUnreadMessages}
               embedded={false}
+              initialPhone={conversationPhone}
             />
           )}
         </TabsContent>

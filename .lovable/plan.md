@@ -1,222 +1,189 @@
-## Visão de produto
+# Reorganização do Painel Administrativo
 
-Hoje a página `/admin/whatsapp-api` é só um "monitor de QR e status" — útil enquanto o restaurante está se conectando, mas vira uma tela morta depois que a sessão entra em `connected`. A proposta é transformá-la em **o painel operacional do WhatsApp do restaurante**: inbox de conversas (com respostas dos clientes via Z-API), histórico de mensagens automáticas (status de pedido, campanhas, cupons) e um espaço enxuto para o status da conexão / re-pareamento.
+## 🎯 Objetivo
 
-A transição é automática: quando `zapiSetupState === "connected"`, o layout muda — o foco deixa de ser o QR e passa a ser as conversas.
+O painel hoje tem **21 rotas planas** distribuídas em 4 grupos no sidebar. Funcionalidades que pertencem ao mesmo fluxo mental do dono de restaurante estão espalhadas (ex.: PDV, Caixa, Operadores e Fiado em itens separados; QR Codes na Operação enquanto é setup; configuração de WhatsApp longe das outras integrações).
+
+A meta é organizar **por intenção do usuário**, não por entidade técnica:
+- "Quero atender pedidos" → 1 lugar
+- "Quero ver/operar dinheiro do dia" → 1 lugar
+- "Quero analisar resultado" → 1 lugar
+- "Quero fazer marketing" → 1 lugar
+- "Quero configurar algo" → 1 lugar
+
+Resultado: sidebar passa de **17 itens visíveis** para **9 itens principais**, mantendo todas as funcionalidades acessíveis em no máximo 2 cliques.
 
 ---
 
-## Arquitetura nova
+## 🗺️ Nova Arquitetura do Sidebar
 
-### 1. Webhook Z-API (inbound) — peça que falta
-
-A Z-API entrega mensagens recebidas via webhook configurável por instância. Hoje só o webhook da Meta Cloud API insere em `customer_messages`. Sem inbound Z-API, o painel mostraria apenas mensagens enviadas pelo restaurante — não dá para "gerenciar" nada.
-
-**Edge function nova:** `zapi-webhook` (`verify_jwt = false`, pública)
-- Recebe POST da Z-API com payload de mensagem recebida (`type: "ReceivedCallback"`).
-- Valida com header `Client-Token` (compara com `provider_client_token` da `whatsapp_integrations` correspondente — encontra a integração pelo `instanceId` no payload).
-- Para `type === "ReceivedCallback"` e `fromMe === false`: insere em `customer_messages` com `direction='inbound'`, `message_type='whatsapp'`, `status='received'`, salvando `customer_phone` (normalizado) e `customer_name` (do `senderName`).
-- Suporta payloads de texto, imagem (salva caption), e áudio/documento (registra como "[mídia]" no message_text por enquanto, com `payload` preservado em `whatsapp_messages_log` para inspeção).
-- Para `type === "MessageStatusCallback"`: atualiza `whatsapp_messages_log` por `provider_message_id` com `delivered_at` / `read_at` / `failed_at` conforme `status` (`SENT`, `RECEIVED`, `READ`, `FAILED`).
-- Loga tudo em `whatsapp_webhook_events` (tabela já existente) para diagnóstico.
-
-**Configuração da URL no Super Admin:** vou adicionar, no diálogo de provisionamento Z-API que já existe no Super Admin (`SuperPaymentRecipients` / area de Z-API), uma seção que mostra a URL do webhook a colar nas configurações da instância Z-API: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/zapi-webhook`. Com instrução clara de qual evento ativar (On Receive + On Message Status).
-
-### 2. Coluna `read_at` em `customer_messages`
-
-Migration:
-```sql
-ALTER TABLE public.customer_messages
-  ADD COLUMN read_at timestamptz NULL;
-
-CREATE INDEX idx_customer_messages_unread
-  ON public.customer_messages (restaurant_id, customer_phone)
-  WHERE direction = 'inbound' AND read_at IS NULL;
+### Antes (atual)
+```
+Principal:  Dashboard
+Cardápio:   Categorias, Produtos
+Operação:   Pedidos, KDS, Entregadores, PDV/Caixa, Operadores, Modo Garçom, QR Codes
+Negócio:    CRM, Fiado, Cupons, WhatsApp, CMV, Conta Online, Relatórios, Avaliações
+Conta:      Configurações, Preview
 ```
 
-Função `mark_conversation_read(_restaurant_id uuid, _phone text)` SECURITY DEFINER — o frontend chama via RPC quando abre uma conversa e marca todas as inbound não lidas daquele telefone como lidas (atomicidade + bypass de RLS quando necessário).
+### Depois (proposto)
+```
+Principal:    Dashboard
 
-### 3. Reestruturação da página `/admin/whatsapp-api`
+Cardápio:     Categorias
+              Produtos
 
-Quando **não conectado** (estados `not_configured`, `ready_for_qr`, `pending_qr`, `awaiting_sync`, `error`, ou `isExternallyDisconnected`), a página continua sendo o painel de onboarding que existe hoje (QR, instruções, status). Só com algumas melhorias visuais menores.
+Pedidos:      Pedidos & Entregas    ← hub com abas (Pedidos | KDS | Entregadores | Garçom)
 
-Quando **conectado**, a página vira um layout em **3 abas** (`<Tabs>` do shadcn):
+Caixa & Vendas:  Caixa & PDV         ← hub com abas (PDV | Caixa Aberto | Operadores | Fiado)
 
-#### Aba 1 — **Conversas** (default ao conectar)
+Financeiro & Análise:
+              Conta Online           (mantém rota separada — fluxo crítico)
+              CMV
+              Relatórios
 
-Layout split estilo WhatsApp Web, mas dentro do container do admin:
+Marketing:    Clientes (CRM)         ← com aba Conversas WhatsApp de volta
+              Cupons
+              Avaliações
 
-- **Coluna esquerda (320–400px):** lista de conversas
-  - Avatar (ícone genérico), nome (do `customer_name` mais recente ou fallback no telefone), preview da última mensagem, timestamp relativo ("há 5 min", "ontem", "12/04").
-  - Badge azul com contador de não lidas (count de `direction='inbound' AND read_at IS NULL` daquele telefone).
-  - Busca por nome/telefone no topo.
-  - Filtros: "Todas" / "Não lidas" / "Com pedidos" (cruza com `orders` por `customer_phone`).
-  - Ordenação por `last_message_at desc`.
-- **Coluna direita:** detalhe da conversa
-  - Header: nome, telefone, badge "Cliente desde dd/mm" se existe em `orders`, botão "Ver no CRM" (link para perfil do cliente), botão "Ver pedidos".
-  - Bolhas de mensagem (estilo WhatsApp): outbound à direita (cor primária), inbound à esquerda (cinza). Agrupadas por dia ("Hoje", "Ontem", "12/04/2026").
-  - Indicador ✓ enviado, ✓✓ entregue, ✓✓ azul lido (baseado em `whatsapp_messages_log` join por `provider_message_id`/`source_id` quando aplicável; senão só status do `customer_messages`).
-  - Composer fixo embaixo: textarea autoresize, contador de variáveis CRM `{nome}`, `{ultimo_produto}` etc (mesmo padrão do ConversationsTab atual), botão enviar (Cmd+Enter).
-  - Suporte a anexar imagem (já existe no `whatsapp-send` via `image_url` + `caption`) — botão de upload que sobe pro bucket `restaurant-assets/whatsapp/...` e envia.
-  - Ao abrir uma conversa, dispara `mark_conversation_read` e invalida queries.
-- **Estado vazio:** ilustração + "Nenhuma conversa ainda. Quando seus clientes responderem ou você enviar uma mensagem, ela aparece aqui."
-- **Realtime:** subscribe em `customer_messages` filtrando por `restaurant_id` (canal único, padrão já usado em `ConversationsTab`). Som de notificação para inbound novas, toast discreto, badge no menu lateral atualiza.
-
-#### Aba 2 — **Mensagens automáticas**
-
-Tabela / lista do `whatsapp_messages_log` filtrada para envios automáticos (origem `order_status`, `automation`, `campaign`):
-
-- Filtros: tipo (status pedido / campanha / cupom / manual), status (sent / delivered / read / failed), período (hoje / 7d / 30d / custom), busca por telefone.
-- Colunas: telefone, tipo+template, mensagem (truncada, expansível), status (badge colorido com ✓✓ azul/ ⚠️ falha), pedido relacionado (link para `/admin/orders/:id` se `order_id` presente), data/hora.
-- Linha expandida: payload completo, `error_message` se falhou, botão "Reenviar" (refaz a chamada para `whatsapp-send` com mesmo destino e texto).
-- Métricas no topo (cards): "Enviadas hoje", "Taxa de entrega 7d", "Falhas 7d", "Lidas 7d" — cálculos simples sobre `whatsapp_messages_log`.
-- Export CSV.
-
-#### Aba 3 — **Status da conexão**
-
-Mantém o conteúdo atual (versão enxuta):
-- Card único com: número conectado, último sync, badge de status, botões "Atualizar status" / "Desconectar" / "Gerar novo QR" (esse último abre alert de confirmação porque desloga a sessão).
-- Bloco "Como funciona" colapsado por padrão.
-- Painel de diagnóstico (já existe `whatsapp-instance-diagnostics`) num accordion.
-
-A aba ativa por padrão depende do estado:
-- Conectado + tem conversas → "Conversas"
-- Conectado + nenhuma conversa ainda → "Conversas" (mostra empty state)
-- Desconectado → não há tabs, só o painel de QR atual
-
-### 4. Refatoração: mover `ConversationsTab` para `/whatsapp-api`
-
-O componente `ConversationsTab` que vive hoje no CRM tem ~80% do que precisamos. Vou:
-
-1. Renomear conceitualmente para `WhatsAppInbox` (novo arquivo `src/components/admin/whatsapp/WhatsAppInbox.tsx`) já com as melhorias acima (unread persistente, indicadores ✓✓, anexar imagem, ações cabeçalho, realtime via canal único).
-2. Removê-lo do CRM. No lugar, adicionar um botão "Abrir conversa" no `CustomerProfile.tsx` que linka para `/admin/whatsapp-api?phone=<phone>` (a página lê o query param e abre direto a conversa).
-3. A aba "Conversas" hoje no CRM (`pages/admin/CRM.tsx`) vira um link/card "Conversas no WhatsApp → abrir painel" para evitar duplicação.
-
-### 5. Status de delivery enriquecido
-
-Para os ✓✓ funcionarem, preciso correlacionar `customer_messages` outbound com `whatsapp_messages_log`. Hoje os dois são inseridos no `whatsapp-send` mas sem FK. Solução leve, sem migration extra:
-
-- Em `whatsapp-send`, ao inserir em `customer_messages`, preenche `source_id` com o `id` do `whatsapp_messages_log` que acabou de criar.
-- O frontend faz join client-side: para mensagens outbound, busca o log correspondente pelo `source_id` para pegar `delivered_at`/`read_at`.
-
-(Alternativa mais limpa seria adicionar coluna `message_log_id` em `customer_messages`, mas `source_id` já existe e está vazio para esses casos, então reaproveito.)
-
----
-
-## Mudanças no banco
-
-Migration única:
-
-```sql
--- 1. read_at para controle de não-lidas
-ALTER TABLE public.customer_messages
-  ADD COLUMN IF NOT EXISTS read_at timestamptz NULL;
-
-CREATE INDEX IF NOT EXISTS idx_customer_messages_unread
-  ON public.customer_messages (restaurant_id, customer_phone)
-  WHERE direction = 'inbound' AND read_at IS NULL;
-
--- 2. Função para marcar conversa como lida
-CREATE OR REPLACE FUNCTION public.mark_conversation_read(
-  _restaurant_id uuid,
-  _phone text
-) RETURNS integer
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-  _updated integer;
-BEGIN
-  -- Validação: usuário precisa ser owner do restaurante ou super_admin
-  IF NOT (
-    has_role(auth.uid(), 'super_admin'::app_role)
-    OR _restaurant_id IN (SELECT get_user_restaurant_ids(auth.uid()))
-  ) THEN
-    RAISE EXCEPTION 'forbidden';
-  END IF;
-
-  UPDATE public.customer_messages
-     SET read_at = now()
-   WHERE restaurant_id = _restaurant_id
-     AND customer_phone = _phone
-     AND direction = 'inbound'
-     AND read_at IS NULL;
-
-  GET DIAGNOSTICS _updated = ROW_COUNT;
-  RETURN _updated;
-END;
-$$;
+Conta:        Configurações          ← hub interno; agora absorve QR Codes + WhatsApp setup
+              Preview
 ```
 
-Sem alteração de RLS (as policies existentes já cobrem leitura/escrita de `customer_messages` para owner e super_admin).
+**Contagem:** 17 → 11 itens no menu lateral, sem perder funcionalidade.
 
 ---
 
-## Edge functions — novas e alteradas
+## 📋 Mudanças Detalhadas por Hub
 
-### Nova: `supabase/functions/zapi-webhook/index.ts`
-- Pública (`verify_jwt = false` em `supabase/config.toml`).
-- Validação de `Client-Token` no header.
-- Parsing do payload Z-API (formatos `ReceivedCallback`, `MessageStatusCallback`, `DeliveryCallback`).
-- Insert em `customer_messages` (inbound) e/ou update em `whatsapp_messages_log` (status).
-- Log em `whatsapp_webhook_events`.
+### 1. Hub "Pedidos & Entregas" — `/admin/pedidos`
+Cria nova página com `Tabs` no topo e roteamento por query string (`?tab=lista|kds|entregadores|garcom`) para preservar deep-links e bookmarks.
 
-### Alterada: `supabase/functions/whatsapp-send/index.ts`
-- Pega o `id` do log inserido e usa como `source_id` no insert de `customer_messages` para correlação.
+**Abas:**
+- **Lista** — conteúdo atual de `/admin/orders`
+- **KDS (Cozinha)** — conteúdo atual de `/admin/kds`
+- **Entregadores** — conteúdo atual de `/admin/drivers`
+- **Modo Garçom** — conteúdo atual de `/admin/waiter`
+
+**Compatibilidade:** rotas antigas (`/admin/orders`, `/admin/kds`, `/admin/drivers`, `/admin/waiter`) viram `Navigate` para `/admin/pedidos?tab=...` para não quebrar links existentes.
+
+**Por quê:** todo o fluxo "pedido entrou → cozinha preparou → entregador saiu / garçom serviu" vive no mesmo contexto mental. Hoje exige 4 cliques diferentes no menu.
 
 ---
 
-## Arquivos do frontend
+### 2. Hub "Caixa & PDV" — `/admin/caixa`
+Página única com `Tabs` agrupando operação diária de balcão.
+
+**Abas:**
+- **PDV** — venda balcão (`/admin/pos` atual)
+- **Caixa Aberto** — abertura/fechamento e movimentos (`/admin/cash-register` atual)
+- **Operadores** — gerenciamento de PINs/usuários do caixa (parte de `/admin/cash-register` que cuida de operadores; será extraída em sub-componente se hoje estiver misturada)
+- **Fiado** — `/admin/fiado` atual (CustomerTabs)
+
+**Compatibilidade:** redirects de `/admin/pos`, `/admin/cash-register`, `/admin/fiado` para `/admin/caixa?tab=...`.
+
+**Por quê:** quem opera o caixa transita o dia inteiro entre essas 4 telas. Unificar elimina troca de contexto.
+
+---
+
+### 3. Grupo "Financeiro & Análise" (sem hub — rotas separadas)
+Mantém 3 itens distintos no menu porque cada um tem fluxo profundo próprio (não cabe bem em tabs):
+
+- **Conta Online** (`/admin/financeiro`) — saldo, saques, transações Pagar.me. Mantém como está.
+- **CMV** (`/admin/cmv`) — insumos, fichas técnicas, compras. Mantém como está.
+- **Relatórios** (`/admin/reports`) — dashboards e exports. Mantém como está.
+
+**Por quê:** essas três páginas já são "modos de uso" densos. Forçar tabs prejudicaria a usabilidade. Apenas o agrupamento visual no sidebar muda.
+
+---
+
+### 4. Grupo "Marketing"
+- **Clientes (CRM)** (`/admin/crm`) — **recupera a aba "Conversas"** do WhatsApp (que ficou no CRM por decisão sua nesta iteração). Continua com as 5 abas atuais (Clientes, RFV, Segmentos, Campanhas, Insights) + **Conversas**.
+- **Cupons** (`/admin/coupons`) — mantém.
+- **Avaliações** (`/admin/reviews`) — mantém.
+
+**Importante:** o componente `ConversationsTab` continua dentro do CRM. O **inbox** (que hoje está em `/admin/whatsapp-api`) permanece acessível pelo CRM. A página `/admin/whatsapp-api` deixa de existir como item de menu — vira sub-aba de Configurações (ver próximo item).
+
+---
+
+### 5. Configurações absorve setup de WhatsApp + QR Codes
+A página `/admin/restaurant` continua sendo **uma tela única** (decisão sua), mas ganha **2 novas abas internas** ao final:
+
+- **Mesas & QR Codes** — conteúdo atual de `/admin/qrcodes` (impressão em lote, gerador de QR por mesa)
+- **WhatsApp (Conexão)** — setup do QR Code Z-API, credenciais Meta Cloud, status da conexão, mensagens automáticas (conteúdo atual de `/admin/whatsapp-api` exceto o inbox de conversas)
+
+**Compatibilidade:** `/admin/qrcodes` e `/admin/whatsapp-api` viram `Navigate` para `/admin/restaurant?tab=qrcodes` e `?tab=whatsapp`.
+
+**Por quê:** QR Codes de mesa são configurados uma vez e raramente revisitados — é setup, não operação. Conexão do WhatsApp idem. Ambos pertencem à categoria mental "configurar meu negócio".
+
+---
+
+## 🧭 Padrão Técnico para os Hubs com Abas
+
+Todos os hubs (Pedidos & Entregas, Caixa & PDV) seguem o mesmo padrão:
+
+1. **Roteamento por query string** (`?tab=xxx`) usando `useSearchParams` — preserva bookmarks, back/forward do navegador e deep-linking de notificações (ex.: badge de pedido pendente continua levando para `/admin/pedidos?tab=lista`).
+2. **Componente `Tabs` do shadcn** no topo da página, com `PageHeader` acima exibindo título do hub.
+3. **Lazy loading interno** de cada aba para manter o bundle inicial leve — cada conteúdo de aba vira um `lazy(() => import(...))` carregado apenas quando ativado.
+4. **Badges** nas abas que tiverem contador relevante (ex.: aba Lista mostra `pendingCount`, aba KDS mostra pedidos em produção).
+5. **Mobile**: tabs com scroll horizontal nativo (`overflow-x-auto`) para não quebrar em telas pequenas. Bottom nav do mobile já aponta para Pedidos como item raiz.
+6. **Redirects retro-compatíveis**: rotas antigas usam `<Navigate to="..." replace />` no `App.tsx`, preservando query params relevantes (ex.: `?status=pending` em Pedidos).
+
+---
+
+## 🎨 Refinamentos de UX no Sidebar
+
+Aproveitando o refactor:
+
+- **Labels de grupo mais claros**: "Negócio" → "Marketing" (mais específico). "Operação" some (vira hub Pedidos).
+- **Ordem por frequência de uso real**: Dashboard → Pedidos → Caixa → Cardápio → Marketing → Financeiro → Configurações. Hoje Cardápio vem antes de Pedidos, mas pedidos são consultados muito mais.
+- **Ícones revisados** nos novos hubs:
+  - Pedidos & Entregas → `ClipboardList` (mantém)
+  - Caixa & PDV → `MonitorSmartphone` (unifica os 2 ícones de hoje)
+- **Badge global do WhatsApp** (já implementado) migra do item "WhatsApp" para o item "Clientes (CRM)" — ou ganha um destaque na aba Conversas dentro do CRM.
+- **Mobile bottom nav** atualiza os 4 atalhos: Dashboard | Pedidos | Caixa | Cardápio (substitui KDS e Produtos pela combinação mais usada).
+
+---
+
+## 📁 Arquivos Afetados
 
 **Novos:**
-- `src/components/admin/whatsapp/WhatsAppInbox.tsx` — split inbox completo, com unread, realtime, composer, anexos.
-- `src/components/admin/whatsapp/WhatsAppAutomaticMessages.tsx` — tabela filtrada de logs com métricas e reenvio.
-- `src/components/admin/whatsapp/WhatsAppConnectionPanel.tsx` — extrai o painel de status atual em componente próprio (reaproveitado quando desconectado e na aba 3).
-- `src/components/admin/whatsapp/MessageBubble.tsx` — bolha individual com indicadores ✓/✓✓.
+- `src/pages/admin/Pedidos.tsx` — novo hub com tabs (Lista | KDS | Entregadores | Garçom)
+- `src/pages/admin/Caixa.tsx` — novo hub com tabs (PDV | Caixa | Operadores | Fiado)
+- `src/components/admin/HubTabs.tsx` — wrapper genérico de tabs com query-string sync (reutilizável)
 
-**Alterados:**
-- `src/pages/admin/WhatsAppApi.tsx` — vira shell com lógica de "conectado vs não" e Tabs.
-- `src/hooks/useWhatsAppIntegration.ts` — expor `markConversationRead(phone)` via RPC; adicionar contagem global de não lidas para o badge no menu.
-- `src/components/AdminSidebar.tsx` — badge azul no item "WhatsApp API" quando há mensagens não lidas (consome contagem do hook).
-- `src/components/admin/ConversationsTab.tsx` — desativado/removido do CRM. (Mantido se você preferir, mas o plano é remover para evitar duplicação.)
-- `src/pages/admin/CRM.tsx` — substitui aba Conversas por card "Abrir painel WhatsApp →".
-- `src/components/admin/CustomerProfile.tsx` — adiciona botão "Abrir conversa no WhatsApp" que linka `/admin/whatsapp-api?phone=...`.
-- `src/components/superadmin/RestaurantPaymentDrillSheet.tsx` (ou onde for o setup Z-API atual) — mostra a URL de webhook para colar na Z-API + checkbox "Webhook configurado" para registro.
+**Modificados:**
+- `src/App.tsx` — adiciona rotas `/admin/pedidos` e `/admin/caixa`; transforma rotas antigas em `<Navigate>`
+- `src/components/AdminSidebar.tsx` — nova estrutura de grupos, novos labels, badge realocado
+- `src/components/AdminLayout.tsx` — atualiza `routeTitles` e `mobileNavItems`
+- `src/pages/admin/Restaurant.tsx` — adiciona 2 novas abas (Mesas & QR Codes, WhatsApp/Conexão)
+- `src/pages/admin/CRM.tsx` — adiciona aba "Conversas" (reaproveitando componente existente)
 
----
+**Mantidos (apenas viram conteúdo de aba, sem rota direta):**
+- `Orders.tsx`, `KDS.tsx`, `Drivers.tsx`, `WaiterMode.tsx` → carregados dentro de `Pedidos.tsx`
+- `POS.tsx`, `CashRegister.tsx`, `CustomerTabs.tsx` → carregados dentro de `Caixa.tsx`
+- `TableQRCodes.tsx`, `WhatsAppApi.tsx` → carregados como tabs em `Restaurant.tsx`
 
-## UX / UI — diretrizes seniores aplicadas
-
-- **Hierarquia clara:** ao conectar, o usuário não vê mais o QR — vê suas conversas. Princípio de "show me the value, not the setup".
-- **Feedback realtime:** som de notificação só uma vez por mensagem (cooldown 2s), toast só se a aba não estiver focada na conversa.
-- **Acessibilidade:** todos os botões com `aria-label`, navegação por teclado entre conversas (↑/↓), `Enter` envia, `Shift+Enter` quebra linha.
-- **Mobile:** abaixo de `md`, vira navegação tipo iOS — lista cobre tela inteira, ao tocar uma conversa o detalhe entra com slide. Botão voltar no header.
-- **Empty states ricos:** ilustração + texto orientando a primeira ação (ex: "Sua primeira conversa começa quando um cliente responder uma notificação automática ou quando você abrir o perfil dele no CRM e enviar uma mensagem.").
-- **Loading:** skeletons específicos por seção (lista vs detalhe), nunca a página toda em branco.
-- **Badge de não lidas:** segue o padrão WhatsApp — badge verde/azul circular pequeno, count >99 vira "99+".
-- **Indicadores de envio:** ✓ cinza (sent) → ✓✓ cinza (delivered) → ✓✓ azul (read) → ⚠ vermelho (failed, com tooltip do erro). Padrão universal, zero ambiguidade.
-- **Cores e tokens:** uso exclusivo do design system existente (tokens semânticos do `index.css`), nada hardcoded — coerência com o resto do admin.
+**Sem mudanças funcionais internas:** nenhum componente das páginas migradas precisa ser reescrito — só passam a ser renderizados dentro de um `TabsContent` ao invés de uma rota direta. Toda a lógica de hooks, mutações e realtime continua igual.
 
 ---
 
-## Ordem de execução
+## ✅ Garantias
 
-1. Migration (read_at + função RPC).
-2. Edge function `zapi-webhook` + alteração no `whatsapp-send` (source_id).
-3. Componente `WhatsAppInbox` + sub-componentes (MessageBubble, etc).
-4. Componente `WhatsAppAutomaticMessages` (logs filtrados).
-5. Componente `WhatsAppConnectionPanel` (extração).
-6. Refatoração de `WhatsAppApi.tsx` (shell + tabs + lógica conectado/não).
-7. Hook expandido (`useWhatsAppIntegration`) + badge no sidebar.
-8. Remoção do `ConversationsTab` do CRM + redirect/link no CustomerProfile.
-9. UI no Super Admin para mostrar URL do webhook Z-API.
+- **Nenhuma alteração no cardápio público** (`/menu/*`, `/waiter/*`, `MenuLayout`, `PublicMenu`, etc.). Confirmado pela sua diretriz.
+- **Zero quebra de links externos**: todas as URLs antigas redirecionam (ex.: WhatsApp manda link `/admin/orders?id=123` → continua funcionando via `Navigate`).
+- **Notificações em tempo real continuam funcionando**: badge de pedidos novos aponta para `/admin/pedidos?tab=lista`, toast do WhatsApp aponta para `/admin/crm?tab=conversas&phone=...`.
+- **Sem refactor de hooks ou queries** — só mudança de hierarquia de páginas.
 
 ---
 
-## O que NÃO entra neste loop
+## 🚦 Ordem de Implementação Sugerida
 
-- Templates de mensagem aprovados pela Meta (não se aplica à Z-API).
-- Encaminhamento de mensagens, etiquetas/tags por conversa, atribuição a operadores — fica para um próximo loop se você quiser CRM operacional pesado.
-- Suporte completo a áudio/vídeo (vai como "[mídia recebida]" + link para o JSON do payload por ora; player nativo fica para depois).
-- Notificação push fora da aba (browser notifications) — som + toast resolvem 90% dos casos.
+1. Criar `HubTabs` (componente genérico).
+2. Criar `Pedidos.tsx` montando as 4 sub-páginas como tabs + redirects no `App.tsx`.
+3. Criar `Caixa.tsx` idem com PDV/Caixa/Operadores/Fiado + redirects.
+4. Adicionar abas "Mesas & QR" e "WhatsApp" em `Restaurant.tsx` + redirects.
+5. Mover "Conversas" do `WhatsAppApi` para o `CRM.tsx` (já existia lá antes — restaurar) e atualizar o badge global.
+6. Reescrever `AdminSidebar.tsx` com nova estrutura de grupos.
+7. Atualizar `mobileNavItems` e `routeTitles` em `AdminLayout.tsx`.
+8. QA visual + teste de redirects.

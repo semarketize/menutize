@@ -57,6 +57,7 @@ const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const RefundPolicy = lazy(() => import("./pages/RefundPolicy"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const Kitchen = lazy(() => import("./pages/Kitchen"));
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1939,6 +1939,8 @@ export type Database = {
           gtm_id: string | null
           id: string
           is_active: boolean | null
+          kitchen_access_code: string | null
+          kitchen_access_enabled: boolean
           logo_url: string | null
           loyalty_discount_type: string | null
           loyalty_discount_value: number | null
@@ -1982,6 +1984,8 @@ export type Database = {
           gtm_id?: string | null
           id?: string
           is_active?: boolean | null
+          kitchen_access_code?: string | null
+          kitchen_access_enabled?: boolean
           logo_url?: string | null
           loyalty_discount_type?: string | null
           loyalty_discount_value?: number | null
@@ -2025,6 +2029,8 @@ export type Database = {
           gtm_id?: string | null
           id?: string
           is_active?: boolean | null
+          kitchen_access_code?: string | null
+          kitchen_access_enabled?: boolean
           logo_url?: string | null
           loyalty_discount_type?: string | null
           loyalty_discount_value?: number | null

@@ -185,7 +185,7 @@ Deno.serve(async (req) => {
     }
 
     const normalizedPhone = normalizePhone(to_phone);
-    await admin.from("whatsapp_messages_log").insert({
+    const { data: logRow } = await admin.from("whatsapp_messages_log").insert({
       restaurant_id,
       to_phone: normalizedPhone,
       template_name: template_name ?? null,
@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
       raw_response: rawResponse,
       sent_at: sentAt,
       order_id,
-    });
+    }).select("id").maybeSingle();
 
     await admin.from("customer_messages").insert({
       restaurant_id,
@@ -209,7 +209,7 @@ Deno.serve(async (req) => {
       direction: "outbound",
       message_text: image_url ? (caption || finalMessage || "Imagem enviada") : finalMessage,
       message_type,
-      source_id,
+      source_id: source_id ?? logRow?.id ?? null,
       status: providerStatus,
     });
 

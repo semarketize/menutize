@@ -47,3 +47,6 @@ verify_jwt = false
 
 [functions.kitchen-orders]
 verify_jwt = false
+
+[functions.whatsapp-process-queue]
+verify_jwt = false

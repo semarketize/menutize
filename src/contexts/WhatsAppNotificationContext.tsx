@@ -73,12 +73,18 @@ export function WhatsAppNotificationProvider({ children }: { children: ReactNode
 
           if (!initialLoadRef.current) return;
 
-          // Suprimir toast se já estiver na conversa correspondente
+          // Suprimir toast se o usuário já está olhando a mesma conversa.
+          // Conversations vivem em /admin/crm?tab=conversations (rota nova)
+          // e por compatibilidade também em /admin/whatsapp-api?tab=conversas.
           const loc = locationRef.current;
+          const params = new URLSearchParams(loc.search);
+          const onCrmConversations =
+            loc.pathname.startsWith("/admin/crm") && params.get("tab") === "conversations";
           const onWhatsAppRoute = loc.pathname.startsWith("/admin/whatsapp-api");
-          const phoneInUrl = new URLSearchParams(loc.search).get("phone");
+          const onConversationView = onCrmConversations || onWhatsAppRoute;
+          const phoneInUrl = params.get("phone");
           const sameConversation =
-            onWhatsAppRoute &&
+            onConversationView &&
             phoneInUrl &&
             phoneInUrl.replace(/\D/g, "").endsWith(String(msg.customer_phone).replace(/\D/g, "").slice(-8));
 
@@ -100,7 +106,7 @@ export function WhatsAppNotificationProvider({ children }: { children: ReactNode
             action: {
               label: "Abrir",
               onClick: () => {
-                navigate(`/admin/whatsapp-api?tab=conversas&phone=${encodeURIComponent(msg.customer_phone)}`);
+                navigate(`/admin/crm?tab=conversations&phone=${encodeURIComponent(msg.customer_phone)}`);
               },
             },
           });

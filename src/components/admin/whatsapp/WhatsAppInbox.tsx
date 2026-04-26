@@ -78,6 +78,10 @@ export function WhatsAppInbox({ restaurantId }: Props) {
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [attachment, setAttachment] = useState<{ url: string; mimeType: string; previewUrl: string } | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [sending, setSending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const chatEndRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -268,23 +272,51 @@ export function WhatsAppInbox({ restaurantId }: Props) {
       toast.error("Conecte o WhatsApp antes de enviar mensagens.");
       return;
     }
-    if (!newMessage.trim() || !selectedPhone) return;
+    if (!selectedPhone) return;
+    if (!newMessage.trim() && !attachment) return;
     const customerName = conversations.find((c) => c.phone === selectedPhone)?.name || null;
     const text = newMessage;
+    const media = attachment;
     setNewMessage("");
+    setAttachment(null);
+    setSending(true);
     try {
       await invokeWhatsAppSend({
         restaurant_id: restaurantId,
         to_phone: selectedPhone,
         customer_name: customerName,
-        message: text,
+        message: media ? undefined : text,
+        image_url: media?.url ?? null,
+        caption: media ? text || null : null,
         message_type: "manual",
       });
       qc.invalidateQueries({ queryKey: ["whatsapp-inbox-messages", restaurantId] });
       qc.invalidateQueries({ queryKey: ["whatsapp-inbox-logs", restaurantId] });
     } catch (error: any) {
       setNewMessage(text);
+      setAttachment(media);
       toast.error(error instanceof Error ? error.message : "Erro ao enviar mensagem");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSelectFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (e.target) e.target.value = "";
+    if (!file) return;
+    setUploadingMedia(true);
+    try {
+      const uploaded = await uploadWhatsAppImage(restaurantId, file);
+      setAttachment({
+        url: uploaded.url,
+        mimeType: uploaded.mimeType,
+        previewUrl: uploaded.url,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Falha ao enviar a imagem");
+    } finally {
+      setUploadingMedia(false);
     }
   };
 

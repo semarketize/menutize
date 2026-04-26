@@ -30,6 +30,7 @@ import { MenuBannersTab } from "@/components/admin/MenuBannersTab";
 import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
 import { lazy, Suspense } from "react";
+import { KitchenAccessSettings } from "@/components/admin/KitchenAccessSettings";
 
 // Carregamento sob demanda para não pesar o bundle de Configurações
 const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));
@@ -399,6 +400,8 @@ export default function Restaurant() {
                   </div>
                 </CardContent>
               </Card>
+
+              <KitchenAccessSettings />
             </TabsContent>
 
             {/* LOCATION TAB */}

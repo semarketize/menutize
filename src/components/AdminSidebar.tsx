@@ -136,7 +136,7 @@ export function AdminSidebar() {
             </span>
           )}
           {item.url === "/admin/whatsapp-api" && whatsAppUnread > 0 && (
-            <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-success px-1.5 text-[10px] font-bold text-success-foreground shadow-sm shadow-success/30">
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-sm shadow-primary/30">
               {whatsAppUnread > 99 ? "99+" : whatsAppUnread}
             </span>
           )}

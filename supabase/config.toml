@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.pagarme-reconcile]
 verify_jwt = false
+
+[functions.zapi-webhook]
+verify_jwt = false

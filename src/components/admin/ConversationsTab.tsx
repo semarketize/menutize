@@ -54,6 +54,12 @@ interface Props {
   replaceVariables: (template: string, customer: CRMCustomer) => string;
   onUnreadChange?: (count: number) => void;
   embedded?: boolean;
+  /**
+   * Telefone (E.164 ou nacional) para pré-selecionar uma conversa no mount.
+   * Útil quando a aba é aberta a partir de uma notificação ou deep-link
+   * vindo de outra página (ex.: toast do WhatsAppNotificationContext).
+   */
+  initialPhone?: string | null;
 }
 
 interface Message {
@@ -77,9 +83,9 @@ interface Conversation {
   lastType: string;
 }
 
-export function ConversationsTab({ restaurantId, customers, replaceVariables, onUnreadChange, embedded = false }: Props) {
+export function ConversationsTab({ restaurantId, customers, replaceVariables, onUnreadChange, embedded = false, initialPhone = null }: Props) {
   const [search, setSearch] = useState("");
-  const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
+  const [selectedPhone, setSelectedPhone] = useState<string | null>(initialPhone);
   const [newMessage, setNewMessage] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
   const [filterType, setFilterType] = useState<string>("all");
@@ -88,6 +94,11 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
   const chatEndRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const qc = useQueryClient();
+
+  // Sincroniza pré-seleção quando o phone vindo do deep-link mudar.
+  useEffect(() => {
+    if (initialPhone) setSelectedPhone(initialPhone);
+  }, [initialPhone]);
   const { canSendMessages, connectionStatusLoading } = useWhatsAppIntegration();
 
   // Initialize notification sound

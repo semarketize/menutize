@@ -188,23 +188,30 @@ const App = () => (
               <Route path="restaurant" element={<Restaurant />} />
               <Route path="categories" element={<Categories />} />
               <Route path="products" element={<Products />} />
-              <Route path="orders" element={<Orders />} />
               <Route path="coupons" element={<Coupons />} />
-              <Route path="pos" element={<POS />} />
-              <Route path="cash-register" element={<CashRegisterPage />} />
               <Route path="cmv" element={<CMVPage />} />
               <Route path="crm" element={<CRM />} />
-              <Route path="kds" element={<KDS />} />
-              <Route path="fiado" element={<CustomerTabs />} />
-              <Route path="drivers" element={<Drivers />} />
               <Route path="financeiro" element={<Financeiro />} />
-              <Route path="waiter" element={<WaiterMode />} />
-              <Route path="qrcodes" element={<TableQRCodes />} />
               <Route path="preview" element={<MenuPreview />} />
               <Route path="reports" element={<Reports />} />
               <Route path="reviews" element={<Reviews />} />
-              <Route path="whatsapp-api" element={<WhatsAppApi />} />
               <Route path="profile" element={<Profile />} />
+
+              {/* Hubs novos (Pedidos & Entregas, Caixa & Vendas) */}
+              <Route path="pedidos" element={<Pedidos />} />
+              <Route path="caixa" element={<Caixa />} />
+
+              {/* Redirects retro-compatíveis para os hubs */}
+              <Route path="orders" element={<Navigate to="/admin/pedidos?tab=lista" replace />} />
+              <Route path="kds" element={<Navigate to="/admin/pedidos?tab=kds" replace />} />
+              <Route path="drivers" element={<Navigate to="/admin/pedidos?tab=entregadores" replace />} />
+              <Route path="waiter" element={<Navigate to="/admin/pedidos?tab=garcom" replace />} />
+              <Route path="pos" element={<Navigate to="/admin/caixa?tab=pdv" replace />} />
+              <Route path="cash-register" element={<Navigate to="/admin/caixa?tab=caixa" replace />} />
+              <Route path="fiado" element={<Navigate to="/admin/caixa?tab=fiado" replace />} />
+              {/* QR Codes e WhatsApp setup migraram para Configurações */}
+              <Route path="qrcodes" element={<Navigate to="/admin/restaurant?tab=tables" replace />} />
+              <Route path="whatsapp-api" element={<Navigate to="/admin/restaurant?tab=whatsapp" replace />} />
             </Route>
             <Route path="/superadmin" element={<SuperAdminLayout />}>
               <Route index element={<SuperDashboard />} />

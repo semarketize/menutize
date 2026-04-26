@@ -9,17 +9,13 @@ import {
   Eye,
   LogOut,
   Shield,
-  QrCode,
   Ticket,
   Star,
   MonitorSmartphone,
   Wallet,
   Package,
-  ChefHat,
-  Receipt,
+  Megaphone,
 } from "lucide-react";
-import { HelmetIcon } from "@/components/icons/HelmetIcon";
-import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
@@ -46,10 +42,12 @@ import logo from "@/assets/logo-menutize.png";
 
 const criticalAdminImports: Record<string, () => Promise<unknown>> = {
   "/admin": () => import("@/pages/admin/Dashboard"),
-  "/admin/orders": () => import("@/pages/admin/Orders"),
+  "/admin/pedidos": () => import("@/pages/admin/Pedidos"),
+  "/admin/caixa": () => import("@/pages/admin/Caixa"),
   "/admin/products": () => import("@/pages/admin/Products"),
   "/admin/restaurant": () => import("@/pages/admin/Restaurant"),
   "/admin/reports": () => import("@/pages/admin/Reports"),
+  "/admin/crm": () => import("@/pages/admin/CRM"),
 };
 
 function prefetchAdminRoute(path: string) {
@@ -57,11 +55,26 @@ function prefetchAdminRoute(path: string) {
   void criticalAdminImports[path]?.().catch(() => undefined);
 }
 
+/**
+ * Estrutura do menu lateral organizada por intenção do usuário, não por entidade.
+ * - Operação: o que move o dia (atender pedido + bater caixa)
+ * - Cardápio: o que vendemos
+ * - Marketing: relacionamento com cliente
+ * - Financeiro & Análise: dinheiro e leitura de números
+ * - Conta: configurações da conta/restaurante
+ */
 const menuGroups = [
   {
     label: "Principal",
     items: [
       { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: "Operação",
+    items: [
+      { title: "Pedidos & Entregas", url: "/admin/pedidos", icon: ClipboardList },
+      { title: "Caixa & Vendas", url: "/admin/caixa", icon: MonitorSmartphone },
     ],
   },
   {
@@ -72,28 +85,19 @@ const menuGroups = [
     ],
   },
   {
-    label: "Operação",
+    label: "Marketing",
     items: [
-      { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
-      { title: "Cozinha (KDS)", url: "/admin/kds", icon: ChefHat },
-      { title: "Entregadores", url: "/admin/drivers", icon: HelmetIcon },
-      { title: "PDV / Caixa", url: "/admin/pos", icon: MonitorSmartphone },
-      { title: "Operadores", url: "/admin/cash-register", icon: Wallet },
-      { title: "Modo Garçom", url: "/admin/waiter", icon: Users },
-      { title: "QR Codes", url: "/admin/qrcodes", icon: QrCode },
+      { title: "Clientes (CRM)", url: "/admin/crm", icon: Users },
+      { title: "Cupons", url: "/admin/coupons", icon: Ticket },
+      { title: "Avaliações", url: "/admin/reviews", icon: Star },
     ],
   },
   {
-    label: "Negócio",
+    label: "Financeiro & Análise",
     items: [
-      { title: "Clientes (CRM)", url: "/admin/crm", icon: Users },
-      { title: "Fiado", url: "/admin/fiado", icon: Receipt },
-      { title: "Cupons", url: "/admin/coupons", icon: Ticket },
-      { title: "WhatsApp", url: "/admin/whatsapp-api", icon: WhatsAppIcon },
-      { title: "CMV", url: "/admin/cmv", icon: Package },
       { title: "Conta Online", url: "/admin/financeiro", icon: Wallet },
+      { title: "CMV", url: "/admin/cmv", icon: Package },
       { title: "Relatórios", url: "/admin/reports", icon: BarChart3 },
-      { title: "Avaliações", url: "/admin/reviews", icon: Star },
     ],
   },
 ];
@@ -130,12 +134,14 @@ export function AdminSidebar() {
         >
           <item.icon className="mr-3 h-[18px] w-[18px] shrink-0 transition-colors" />
           <span>{item.title}</span>
-          {item.url === "/admin/orders" && pendingCount > 0 && (
+          {/* Badge de pedidos pendentes — agora no hub Pedidos & Entregas */}
+          {item.url === "/admin/pedidos" && pendingCount > 0 && (
             <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
               {pendingCount > 99 ? "99+" : pendingCount}
             </span>
           )}
-          {item.url === "/admin/whatsapp-api" && whatsAppUnread > 0 && (
+          {/* Badge global de não-lidas WhatsApp — agora no CRM, onde vivem as conversas */}
+          {item.url === "/admin/crm" && whatsAppUnread > 0 && (
             <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-sm shadow-primary/30">
               {whatsAppUnread > 99 ? "99+" : whatsAppUnread}
             </span>

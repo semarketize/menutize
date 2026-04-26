@@ -211,6 +211,8 @@ Deno.serve(async (req) => {
       message_type,
       source_id: source_id ?? logRow?.id ?? null,
       status: providerStatus,
+      media_url: image_url ?? null,
+      media_type: image_url ? "image" : null,
     });
 
     return new Response(JSON.stringify({ success: true, provider_message_id: providerMessageId, provider_status: providerStatus }), {

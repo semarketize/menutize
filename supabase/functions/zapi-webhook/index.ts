@@ -171,6 +171,37 @@ Deno.serve(async (req) => {
         status: "received",
       });
 
+      // ============= OPT-OUT AUTOMÁTICO =============
+      // Detecta palavras-chave de descadastro nas mensagens recebidas e marca o cliente
+      // como opt-out para que campanhas e automações pulem esse número.
+      const optoutKeywords = [
+        "parar", "sair", "stop", "cancelar", "remover", "descadastrar",
+        "nao quero", "não quero", "para de mandar", "pare de mandar",
+      ];
+      const lower = (text || "").toLowerCase().trim();
+      const isOptout = optoutKeywords.some((kw) =>
+        lower === kw || lower.startsWith(kw + " ") || lower.endsWith(" " + kw),
+      );
+      if (isOptout) {
+        await admin.from("whatsapp_opt_outs").upsert(
+          {
+            restaurant_id: restaurantId,
+            customer_phone: normalized,
+            reason: "keyword_detected",
+            source: "zapi_webhook",
+            keyword: lower.slice(0, 200),
+          },
+          { onConflict: "restaurant_id,customer_phone" },
+        );
+        // Cancela mensagens ainda na fila para esse número
+        await admin
+          .from("whatsapp_send_queue")
+          .update({ status: "skipped_optout", last_error: "customer_opted_out" })
+          .eq("restaurant_id", restaurantId)
+          .eq("to_phone", normalized)
+          .eq("status", "queued");
+      }
+
       return new Response("ok", { status: 200, headers: corsHeaders });
     }
 

@@ -1,4 +1,4 @@
-import { ClipboardList, ChefHat, Users } from "lucide-react";
+import { ClipboardList, ChefHat, Users, Tv } from "lucide-react";
 import { HelmetIcon } from "@/components/icons/HelmetIcon";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { HubTabs, type HubTabDefinition } from "@/components/admin/HubTabs";
@@ -28,6 +28,12 @@ export default function Pedidos() {
       label: "Cozinha (KDS)",
       icon: ChefHat,
       loader: () => import("./KDS"),
+    },
+    {
+      value: "modo-cozinha",
+      label: "Modo Cozinha",
+      icon: Tv,
+      loader: () => import("./KitchenView"),
     },
     {
       value: "entregadores",

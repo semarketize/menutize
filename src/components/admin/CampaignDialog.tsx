@@ -13,7 +13,9 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
-import { MessageCircle, Send, Loader2, Eye, Ticket } from "lucide-react";
+import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip } from "lucide-react";
+import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
+import { useRef } from "react";
 
 const segmentLabels: Record<CustomerSegment, string> = {
   all: "Todos os Clientes",
@@ -65,6 +67,9 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
   const [sending, setSending] = useState(false);
   const [attachCoupon, setAttachCoupon] = useState(false);
   const [selectedCouponId, setSelectedCouponId] = useState("");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const qc = useQueryClient();
   const { canSendMessages } = useWhatsAppIntegration();
@@ -143,7 +148,9 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
             restaurant_id: restaurantId,
             to_phone: c.phone,
             customer_name: c.name,
-            message: msg,
+            message: imageUrl ? undefined : msg,
+            image_url: imageUrl,
+            caption: imageUrl ? msg : null,
             message_type: "campaign",
             source_id: data.id,
           });
@@ -219,6 +226,53 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
               <div className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{previewMessage}</div>
             </div>
           )}
+
+          <Separator />
+
+          {/* Coupon attachment */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <ImageIcon className="h-4 w-4 text-primary" />
+              <Label>Anexar Imagem (opcional)</Label>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (e.target) e.target.value = "";
+                if (!file) return;
+                setUploadingImage(true);
+                try {
+                  const uploaded = await uploadWhatsAppImage(restaurantId, file);
+                  setImageUrl(uploaded.url);
+                } catch (err: any) {
+                  toast({ title: "Erro no upload", description: err?.message || "Tente novamente.", variant: "destructive" });
+                } finally {
+                  setUploadingImage(false);
+                }
+              }}
+            />
+            {imageUrl ? (
+              <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-2">
+                <img src={imageUrl} alt="Anexo" className="h-16 w-16 rounded object-cover" />
+                <div className="flex-1 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground">Imagem anexada</p>
+                  <p>Será enviada para todos os clientes da campanha junto com o texto como legenda.</p>
+                </div>
+                <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => setImageUrl(null)} aria-label="Remover imagem">
+                  <XIcon className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={uploadingImage}>
+                {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Paperclip className="h-4 w-4 mr-1" />}
+                Anexar imagem (JPG/PNG/WEBP, até 5MB)
+              </Button>
+            )}
+          </div>
 
           <Separator />
 

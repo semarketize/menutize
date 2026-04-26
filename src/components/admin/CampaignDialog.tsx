@@ -13,6 +13,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
+import { enqueueWhatsAppMessages } from "@/lib/whatsapp-queue";
 import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip } from "lucide-react";
 import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 import { useRef } from "react";
@@ -142,20 +143,31 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
         }));
         await supabase.from("customer_campaign_logs").insert(logs);
 
-        for (const c of targetCustomers) {
+        // Enfileira tudo. O worker (cron 1 min) cuida de:
+        // - respeitar janela horária / limite diário / pausa
+        // - intervalo + jitter entre envios (anti-ban)
+        // - pular opt-outs e clientes sem nenhum pedido prévio
+        const rows = targetCustomers.map((c) => {
           const msg = replaceVariables ? replaceVariables(finalTemplate, c) : finalTemplate.replace(/\{nome\}/g, c.name);
-          await invokeWhatsAppSend({
+          return {
             restaurant_id: restaurantId,
             to_phone: c.phone,
             customer_name: c.name,
-            message: imageUrl ? undefined : msg,
+            message: imageUrl ? null : msg,
             image_url: imageUrl,
             caption: imageUrl ? msg : null,
-            message_type: "campaign",
+            message_type: "campaign" as const,
             source_id: data.id,
-          });
-        }
-        toast({ title: "Campanha enviada com sucesso!" });
+          };
+        });
+        const result = await enqueueWhatsAppMessages(rows);
+        const skipped = result.skipped_optout + result.skipped_no_relationship;
+        toast({
+          title: `${result.enqueued} mensagem(ns) na fila`,
+          description: skipped > 0
+            ? `Puladas ${skipped}: ${result.skipped_optout} opt-out e ${result.skipped_no_relationship} sem pedido prévio. Envio gradual respeitando janela e limite diário.`
+            : "Envio gradual respeitando janela horária e limite diário.",
+        });
       } else {
         toast({ title: "Campanha salva como rascunho" });
       }

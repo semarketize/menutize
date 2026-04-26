@@ -272,6 +272,7 @@ export default function CRM() {
               replaceVariables={crm.replaceVariables}
               onUnreadChange={setUnreadMessages}
               embedded={false}
+              initialPhone={conversationPhone}
             />
           )}
         </TabsContent>

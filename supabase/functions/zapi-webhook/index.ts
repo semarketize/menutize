@@ -72,7 +72,7 @@ function extractStatus(payload: any) {
   return { status: status ? String(status).toUpperCase() : null, ids: Array.from(new Set(ids)) };
 }
 
-async function findIntegrationByInstance(admin: ReturnType<typeof createClient>, instanceId: string | null) {
+async function findIntegrationByInstance(admin: any, instanceId: string | null) {
   if (!instanceId) return null;
   const { data } = await admin
     .from("whatsapp_integrations")

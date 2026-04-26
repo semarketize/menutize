@@ -251,9 +251,8 @@ async function maybeOptOut(
     {
       restaurant_id: restaurantId,
       customer_phone: phone,
-      reason: "keyword_detected",
-      source,
-      keyword: lower.slice(0, 200),
+      reason: "keyword_stop",
+      notes: `via ${source}: "${lower.slice(0, 180)}"`,
     },
     { onConflict: "restaurant_id,customer_phone" },
   );

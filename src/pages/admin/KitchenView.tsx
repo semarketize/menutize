@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { KitchenBoard } from "@/components/kitchen/KitchenBoard";
 import type { KitchenOrder } from "@/components/kitchen/KitchenOrderCard";
 
-const ACTIVE_STATUSES = ["pending", "confirmed", "preparing", "ready"];
+const ACTIVE_STATUSES = ["pending", "confirmed", "preparing", "ready"] as const;
 
 /**
  * Aba "Modo Cozinha" dentro do hub Pedidos.
@@ -38,7 +38,7 @@ export default function KitchenView() {
           "id, order_number, status, order_type, table_number, customer_name, items, notes, scheduled_date, scheduled_time, created_at",
         )
         .eq("restaurant_id", restaurant!.id)
-        .in("status", ACTIVE_STATUSES)
+        .in("status", ACTIVE_STATUSES as unknown as string[])
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data as unknown as KitchenOrder[];

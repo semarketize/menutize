@@ -479,6 +479,8 @@ export function WhatsAppInbox({ restaurantId }: Props) {
                           read_at: log?.read_at,
                           failed_at: log?.failed_at,
                           error_message: log?.error_message,
+                          media_url: m.media_url,
+                          media_type: m.media_type,
                         };
                         return <MessageBubble key={m.id} message={data} />;
                       })}
@@ -491,12 +493,53 @@ export function WhatsAppInbox({ restaurantId }: Props) {
 
             {/* Composer */}
             <div className="space-y-2 border-t p-3">
+              {attachment && (
+                <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-2">
+                  <img
+                    src={attachment.previewUrl}
+                    alt="Anexo"
+                    className="h-16 w-16 rounded object-cover"
+                  />
+                  <div className="flex-1 text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground">Imagem pronta para envio</p>
+                    <p>Adicione uma legenda (opcional) e clique em enviar.</p>
+                  </div>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 shrink-0"
+                    onClick={() => setAttachment(null)}
+                    aria-label="Remover anexo"
+                  >
+                    <XIcon className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
               <div className="flex gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handleSelectFile}
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-10 w-10 shrink-0"
+                  disabled={!canSendMessages || connectionStatusLoading || uploadingMedia || sending}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Anexar imagem"
+                  title="Anexar imagem (JPG, PNG ou WEBP, até 5MB)"
+                >
+                  {uploadingMedia ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
+                </Button>
                 <Textarea
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
                   disabled={!canSendMessages || connectionStatusLoading}
-                  placeholder="Digite uma mensagem…"
+                  placeholder={attachment ? "Adicione uma legenda (opcional)…" : "Digite uma mensagem…"}
                   className="max-h-[120px] min-h-[40px] resize-none text-sm"
                   rows={1}
                   onKeyDown={(e) => {
@@ -509,11 +552,11 @@ export function WhatsAppInbox({ restaurantId }: Props) {
                 <Button
                   size="icon"
                   className="h-10 w-10 shrink-0"
-                  disabled={!newMessage.trim() || !canSendMessages || connectionStatusLoading}
+                  disabled={(!newMessage.trim() && !attachment) || !canSendMessages || connectionStatusLoading || uploadingMedia || sending}
                   onClick={handleSendMessage}
                   aria-label="Enviar mensagem"
                 >
-                  <Send className="h-4 w-4" />
+                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </Button>
               </div>
               {!canSendMessages && (

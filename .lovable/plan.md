@@ -1,112 +1,159 @@
-## Objetivo
+# 🛡️ Plano: Proteção contra banimento de WhatsApp
 
-Criar um **"Modo Cozinha / Painel de Retirada"** — uma visualização limpa, otimizada para TV/tablet, que o restaurante possa deixar fixa na cozinha e/ou no balcão de retirada, **sem expor dados sensíveis** (valores, cliente completo, endereço, pagamento) e com **dois modos de operação**: somente visualização (para a TV pública) e gestão (dentro do admin).
+## 🎯 Diagnóstico atual
 
-Nada do cardápio público é alterado.
+Hoje, os disparos (campanhas e automações) chamam `invokeWhatsAppSend` em **loop síncrono `for...of**`, sem nenhum intervalo entre mensagens, sem limite diário, sem checagem de relacionamento e sem opt-out. Isso é exatamente o que dispara os algoritmos anti-spam da Meta/Z-API. Fluxos afetados:
 
----
+- `src/components/admin/CampaignDialog.tsx` (linhas 145-157) — campanhas em massa.
+- `src/components/admin/AutomationsTab.tsx` (linhas 128-142) — execução manual de automações.
+- `src/components/admin/CustomerProfile.tsx` — envio individual (mais seguro, mas sem opt-out).
 
-## 1. Nova rota pública: `/kitchen/:slug`
+A Z-API e a Meta consideram comportamento "banível":
 
-Página standalone (fora do `AdminLayout`), pensada para ficar 24/7 numa TV.
+1. Mensagens para números que **nunca interagiram** com o número remetente.
+2. Disparos **simultâneos / sub-segundo** entre mensagens.
+3. Mesmo template repetido para **muitos contatos em sequência**.
+4. **Sem mecanismo de descadastro** (cliente não consegue parar de receber).
+5. **Volumes diários** muito acima do baseline da conta.
 
-**Acesso:**
-- Aberta **sem login**, mas exige `?code=XXXX` que bate com `restaurants.kitchen_access_code`.
-- Se `kitchen_access_enabled = false` ou código inválido → tela de bloqueio com instrução "Ative o Modo Cozinha em Configurações".
-- Espelha o padrão já usado pelo `/waiter/:id`, inclusive revogação por troca de código.
+## ✅ Estratégia em 4 camadas
 
-**Layout (grid de cards / "bilhetes"), tela cheia, fundo escuro:**
-- Header preto compacto: nome do restaurante, relógio grande, contador de pedidos ativos, indicador de Realtime.
-- Área principal dividida em **duas zonas lado a lado**:
-  - **Esquerda — "Em preparo"** (cozinha): cards dos pedidos com `status ∈ {pending, confirmed, preparing}`. Mostra: nº do pedido (XL), tipo (Mesa 4 / Delivery / Retirada / Balcão), itens com quantidade em destaque, opções/adicionais agrupados, observações em amarelo, agendamento se houver, cronômetro com cor (verde <10min, amarelo 10–20, vermelho >20 ou >30 preparando — pulsa).
-  - **Direita — "Pronto para retirada"** (expedição/cliente): cards grandes só com **nº do pedido + primeiro nome do cliente + tipo**. Status `ready`. Cards somem quando avançam para `out_for_delivery` / `delivered` / `picked_up`.
-- Sem botões, sem preços, sem endereço, sem telefone, sem total. **100% read-only.**
-- Som opcional (toggle no header) ao chegar pedido novo e ao mover para `ready`.
-- Auto-fullscreen via botão (mesma lógica do KDS atual).
+### Camada 1 — **Opt-in por relacionamento** (eligibilidade)
 
-**Dados:**
-- Mesma seleção do KDS atual (`status IN ('pending','confirmed','preparing','ready')`), mas via **Edge Function pública** `kitchen-orders` que recebe `slug + code`, valida no servidor e retorna apenas: `id, order_number, status, order_type, table_number, customer_name, items, notes, scheduled_date, scheduled_time, created_at`. Nada de `total_amount`, `customer_phone`, `delivery_address`, `payment_*`.
-- Como a página é pública (sem JWT), Realtime direto não dá. Solução: **polling leve a cada 8s** + revalidação imediata em `visibilitychange`/`focus`. Simples, robusto, suficiente.
+Regra de ouro: **só permitir disparo e mensagens para clientes que já têm pedido registrado** no restaurante. Isso já é majoritariamente o caso (o CRM agrega por `customer_phone` da tabela `orders`), mas precisa virar uma **trava server-side**, não só client-side.
 
----
+**Mudanças:**
 
-## 2. Aba dentro do admin: "Modo Cozinha" (gestão)
+- **Edge Function `whatsapp-send**` ganha verificação obrigatória quando `message_type` é `campaign` ou `automation`:
+  - Consulta se existe pelo menos 1 pedido em `orders` com aquele `customer_phone` para aquele `restaurant_id`.
+  - Se não existir → retorna `403 { error: "no_relationship" }` e **não envia, não loga**.
+  - Exceções: `message_type` em `manual` (atendente respondendo conversa ativa < 24h) e `order_status` (notificação transacional do próprio pedido) ficam liberadas.
+- `**useCRM**` já filtra por `customer_phone IS NOT NULL`, então o universo de campanhas naturalmente respeita isso. A trava no servidor é a **defesa real** contra alguém burlando pelo client.
 
-Nova aba dentro do hub `/admin/pedidos` (ao lado de Lista, Cozinha (KDS), Entregadores, Garçom).
+### Camada 2 — **Fila com throttling, jitter e janela diurna**
 
-- Renderiza o **mesmo componente visual** do `/kitchen/:slug` (read-only), porém com camada extra: cada card "Em preparo" ganha botão grande **"Pronto"** e cada card "Pronto para retirada" ganha **"Entregue/Retirado"**. Avança status com 1 toque.
-- Usa Realtime direto (logado), não precisa do polling.
-- Botão "Abrir em nova aba" → leva à URL pública com o code embutido (link copiável também).
+Substituir o loop síncrono por uma **fila persistente** processada em background pela Edge Function existente (mas chamada por um cron a cada 1 min em vez de tudo de uma vez).
 
-> O KDS Kanban atual (`/admin/pedidos?tab=kds`, 4 colunas com avançar status) **fica como está**. O Modo Cozinha é uma visão complementar voltada à TV.
-
----
-
-## 3. Configuração em "Configurações do Restaurante"
-
-Nova seção em `src/pages/admin/Restaurant.tsx`, espelhando a UI do bloco "Modo Garçom":
-
-- Toggle **"Modo Cozinha ativo"** (`kitchen_access_enabled`).
-- Campo de código de 4–6 dígitos (`kitchen_access_code`) com botão "Gerar código" e "Copiar".
-- Link pronto: `https://<dominio>/kitchen/<slug>?code=XXXX` com **Copiar** e **Abrir**.
-- Texto curto: "Use esse link na TV da cozinha. Trocar o código revoga o acesso anterior."
-
----
-
-## 4. Banco de dados
+**Nova tabela `whatsapp_send_queue**` (migration):
 
 ```sql
-ALTER TABLE public.restaurants
-  ADD COLUMN IF NOT EXISTS kitchen_access_enabled boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS kitchen_access_code text;
+create table public.whatsapp_send_queue (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  to_phone text not null,
+  customer_name text,
+  message text,
+  image_url text,
+  caption text,
+  message_type text not null,
+  source_id uuid,
+  status text not null default 'queued', -- queued | sending | sent | failed | skipped_optout | skipped_no_relationship
+  scheduled_for timestamptz not null default now(),
+  attempts int not null default 0,
+  last_error text,
+  sent_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index on public.whatsapp_send_queue (status, scheduled_for) where status = 'queued';
+create index on public.whatsapp_send_queue (restaurant_id, created_at desc);
+-- RLS: dono do restaurante e super_admin podem ler; insert apenas via edge function (service role)
 ```
 
-Sem alteração de RLS em `orders` — o acesso público à cozinha passa **exclusivamente** pela Edge Function (Service Role + validação do par slug+code), nunca direto pelo cliente. Padrão idêntico ao já usado em `verify-waiter-code` / `search-orders-by-phone`.
+**Nova Edge Function `whatsapp-process-queue**` (cron a cada 1 min, `verify_jwt = false`, validada por header secreto):
+
+- Pega até **N mensagens "due"** por execução, agrupadas por restaurante.
+- Para cada restaurante, respeita:
+  - **Intervalo mínimo entre mensagens**: 8–15 segundos (com **jitter aleatório** ±30% para não parecer robô).
+  - **Limite por minuto**: máx. 4 mensagens/min por restaurante.
+  - **Limite diário**: configurável (default **80 msg/dia** — ajustável por restaurante em `restaurants.whatsapp_daily_limit`).
+  - **Janela horária permitida**: default 09:00–20:00 (configurável em `restaurants.whatsapp_send_window_start/end`). Fora da janela → reagenda para o próximo início de janela.
+- Atualiza `status` da fila e cria registro normal em `whatsapp_messages_log` quando enviado.
+
+`**CampaignDialog` e `AutomationsTab` mudam para apenas enfileirar** (insert em massa na fila com `scheduled_for` espaçado a partir de `now()` — ex.: `now() + i*10s + jitter`). O usuário vê toast: *"Campanha enfileirada — 142 mensagens serão enviadas ao longo das próximas ~30 min."* Isso elimina o teto rígido de 10 envios e dá visibilidade real do progresso.
+
+**Página de monitoramento** (nova aba dentro de CRM → Campanhas, ou em `/admin/whatsapp-api`):
+
+- Status da fila atual: enfileiradas, enviadas hoje, falhas, opt-outs.
+- Botão **"Pausar fila"** (define `restaurants.whatsapp_queue_paused = true`) para emergências.
+- Botão **"Cancelar campanha X"** (marca todos os `queued` daquela `source_id` como `cancelled`).
+
+### Camada 3 — **Opt-out automático** (descadastro)
+
+**Nova tabela `whatsapp_opt_outs**`:
+
+```sql
+create table public.whatsapp_opt_outs (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  customer_phone text not null,
+  reason text, -- 'keyword_stop' | 'manual' | 'meta_block'
+  created_at timestamptz not null default now(),
+  unique (restaurant_id, customer_phone)
+);
+```
+
+**Mudanças:**
+
+- `**zapi-webhook**` e `**whatsapp-webhook**` (mensagens inbound): ao receber mensagem do cliente, normalizar texto e checar palavras-chave `**PARAR`, `SAIR`, `CANCELAR`, `STOP`, `DESCADASTRAR**` → insert em `whatsapp_opt_outs` + responder automaticamente com confirmação *"Você foi descadastrado das nossas comunicações. Para voltar a receber, responda VOLTAR."* (envio é `manual` então não bloqueia). Também detecta `**VOLTAR`/`RECEBER**` → remove o opt-out.
+- **Erro 131026 da Meta** ("recipient is not a valid WhatsApp user") ou bloqueio Z-API no webhook → cria opt-out automático com `reason='meta_block'`.
+- `**whatsapp-process-queue**` consulta opt-outs antes de enviar; se existir, marca como `skipped_optout` na fila e **não envia**.
+- **CRM e perfil do cliente**: badge "Não receber" visível, botão para opt-out manual feito pelo dono.
+- **Footer obrigatório nas campanhas**: o `CampaignDialog` ganha um aviso (não-removível) na composição: *"Adicionando ao final: 'Para parar de receber mensagens, responda PARAR.'"* — texto curto anexado no envio.
+
+### Camada 4 — **Pré-flight de risco no CampaignDialog**
+
+Antes de enfileirar, mostrar um **resumo de segurança** com semáforo:
+
+- ✅ X clientes com pedido confirmado nos últimos 90 dias (baixo risco).
+- ⚠️ Y clientes inativos > 90 dias (médio risco — Meta penaliza taxa de bloqueio).
+- ❌ Z clientes em opt-out (serão pulados).
+- ❌ N clientes que ultrapassam o **limite diário** (serão agendados para amanhã).
+- 📊 Tempo estimado de envio: `ceil(total / 4) min`.
+- 📅 Janela de envio: hoje 09:00–20:00.
+
+Se a campanha contiver > 200 destinatários OU > 50% inativos > 90 dias, exigir **confirmação dupla** ("Entendo o risco e quero prosseguir").
 
 ---
 
-## 5. Edge Function: `kitchen-orders`
+## 📋 Arquivos afetados
 
-- Pública (sem JWT, registrada em `supabase/config.toml`).
-- Input: `{ slug, code }`.
-- Valida: `restaurants.slug = slug AND kitchen_access_enabled = true AND kitchen_access_code = code`.
-- Retorna pedidos ativos só com **campos seguros** listados acima.
-- CORS aberto. Sem cache. Resposta enxuta para suportar polling de 8s.
+**Migrations (schema)**
 
----
+- `supabase/migrations/<ts>_whatsapp_anti_ban.sql`:
+  - cria `whatsapp_send_queue`
+  - cria `whatsapp_opt_outs`
+  - adiciona `whatsapp_daily_limit`, `whatsapp_send_window_start`, `whatsapp_send_window_end`, `whatsapp_queue_paused` em `restaurants`
+  - RLS de ambas as tabelas
+  - `pg_cron` agendando `whatsapp-process-queue` a cada 1 min (insert via tool, não via migration — usa secret específica)
 
-## 6. Sidebar e navegação
+**Edge Functions**
 
-- O hub `/admin/pedidos` ganha a aba **"Modo Cozinha"** (ícone `Tv`/`MonitorPlay`).
-- Nada muda no Sidebar — segue a organização aprovada.
-- Ordem das abas: Lista | Cozinha (KDS) | **Modo Cozinha** | Entregadores | Garçom.
+- ✏️ `supabase/functions/whatsapp-send/index.ts` — adiciona checagem de relacionamento e de opt-out para `campaign|automation` (defesa server-side mesmo se chamado direto).
+- ✏️ `supabase/functions/zapi-webhook/index.ts` — detecta keywords PARAR/VOLTAR e cria/remove opt-out.
+- ✏️ `supabase/functions/whatsapp-webhook/index.ts` — idem para a integração Meta.
+- ➕ `supabase/functions/whatsapp-process-queue/index.ts` — worker da fila (throttling, jitter, janela, limite diário, opt-out, pausa).
+- ➕ `supabase/config.toml` — registra `verify_jwt = false` para `whatsapp-process-queue` (usa header secreto `WHATSAPP_QUEUE_CRON_SECRET`).
 
----
+**Frontend**
 
-## 7. Arquivos envolvidos
+- ✏️ `src/components/admin/CampaignDialog.tsx` — substitui loop direto por insert em fila + tela de pré-flight com semáforo.
+- ✏️ `src/components/admin/AutomationsTab.tsx` — mesma troca; toast informa "enfileirado".
+- ✏️ `src/components/admin/CustomerProfile.tsx` — botão de opt-out manual + indicador visual quando o cliente está em opt-out.
+- ➕ `src/components/admin/whatsapp/QueueMonitor.tsx` — nova aba/painel: enfileiradas, enviadas hoje, falhas, pausar fila, cancelar campanha.
+- ✏️ `src/pages/admin/CRM.tsx` ou `/admin/whatsapp-api` — adiciona o `QueueMonitor` como sub-aba.
+- ✏️ `src/lib/whatsapp-send.ts` — exporta nova função `enqueueWhatsAppSends(items[])` que faz insert direto em `whatsapp_send_queue` (com fallback para envio direto em casos transacionais).
 
-**Novos:**
-- `src/pages/Kitchen.tsx` — rota pública `/kitchen/:slug`.
-- `src/components/kitchen/KitchenBoard.tsx` — visual compartilhado, prop `mode: 'public' | 'admin'`.
-- `src/components/kitchen/KitchenOrderCard.tsx` — card individual.
-- `src/pages/admin/KitchenView.tsx` — wrapper da aba no hub Pedidos.
-- `supabase/functions/kitchen-orders/index.ts` — Edge Function pública.
-- Migration adicionando as duas colunas em `restaurants`.
+**Secrets**
 
-**Editados:**
-- `src/App.tsx` — adicionar rota pública `/kitchen/:slug` fora do `AdminLayout`.
-- `src/pages/admin/Pedidos.tsx` — incluir aba "Modo Cozinha".
-- `src/pages/admin/Restaurant.tsx` — bloco de configuração (toggle + código + link copiável).
-- `supabase/config.toml` — registrar `kitchen-orders` com `verify_jwt = false`.
-
-**NÃO mexer:**
-- Nada do cardápio público (`PublicMenu`, `MenuLayout`, `src/components/menu/*`).
-- KDS atual (`src/pages/admin/KDS.tsx`) permanece intacto.
+- ➕ `WHATSAPP_QUEUE_CRON_SECRET` — para autenticar a chamada do cron na função `whatsapp-process-queue`.
 
 ---
 
-## 8. Fora de escopo (decidido)
+## 🔒 Garantias finais
 
-- Marcação item-a-item (checkbox por item) — fica para v2 se a cozinha pedir.
-- Push notifications no celular — já cobertas pelo `WhatsAppNotificationContext` global.
-- Multi-estação (quente/fria/bar) — evolução futura (filtro por categoria de produto).
+- **Notificações transacionais de pedido** (status: confirmado, pronto, saiu para entrega) **continuam diretas** (não passam pela fila), porque são mensagens de "utility/serviço" disparadas por ação do próprio cliente — risco mínimo de banimento e expectativa de entrega imediata.
+- **Conversas 1:1 manuais** do inbox (CRM → Conversas) continuam diretas, pois são respostas dentro da janela de 24h da Meta — categoria "service", grátis e sem risco.
+- **Apenas campanhas e automações** (broadcast) passam pela fila + throttling + opt-out. É exatamente onde o risco existe.
+- O dono do restaurante mantém **controle total**: pode pausar a fila, cancelar uma campanha em andamento, ajustar limites diários e a janela horária na tela de Configurações.
+
+Tudo isso preserva a UI/UX atual do cardápio público (não mexemos lá) e a organização recente do painel admin.

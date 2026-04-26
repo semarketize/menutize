@@ -17,9 +17,10 @@ import { cn } from "@/lib/utils";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import {
-  MessageCircle, Search, Send, User, ArrowLeft, ExternalLink, Loader2,
+  MessageCircle, Search, Send, User, ArrowLeft, ExternalLink, Loader2, Paperclip, X as XIcon,
 } from "lucide-react";
 import { MessageBubble, MessageBubbleData } from "./MessageBubble";
+import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 
 interface Props {
   restaurantId: string;
@@ -36,6 +37,8 @@ interface Message {
   status: string;
   read_at: string | null;
   created_at: string;
+  media_url: string | null;
+  media_type: string | null;
 }
 
 interface LogRow {
@@ -95,7 +98,7 @@ export function WhatsAppInbox({ restaurantId }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("customer_messages")
-        .select("id, customer_phone, customer_name, direction, message_text, message_type, source_id, status, read_at, created_at")
+        .select("id, customer_phone, customer_name, direction, message_text, message_type, source_id, status, read_at, created_at, media_url, media_type")
         .eq("restaurant_id", restaurantId)
         .order("created_at", { ascending: false })
         .limit(2000);

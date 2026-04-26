@@ -75,7 +75,7 @@ function AdminHeaderContent() {
   useEffect(() => {
     if (!canPrefetchOnCurrentConnection()) return;
 
-    const warmRoutes = ["/admin", "/admin/orders", "/admin/products", "/admin/restaurant", "/admin/reports"];
+    const warmRoutes = ["/admin", "/admin/pedidos", "/admin/caixa", "/admin/products", "/admin/restaurant", "/admin/reports"];
     const nextRoutes = warmRoutes.filter((path) => path !== location.pathname).slice(0, 3);
 
     let cancelled = false;
@@ -183,7 +183,7 @@ function AdminHeaderContent() {
               >
                 <div className="relative">
                   <item.icon className="h-5 w-5" />
-                  {item.url === "/admin/orders" && pendingCount > 0 && (
+                  {item.url === "/admin/pedidos" && pendingCount > 0 && (
                     <span className="absolute -top-1.5 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-destructive px-1 text-[8px] font-bold text-destructive-foreground">
                       {pendingCount > 9 ? "9+" : pendingCount}
                     </span>

@@ -303,6 +303,8 @@ export default function Restaurant() {
               <TabsTrigger value="printer" className="gap-1.5 shrink-0"><Printer className="h-4 w-4" /> Impressora</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
               <TabsTrigger value="banners" className="gap-1.5 shrink-0"><Images className="h-4 w-4" /> Banners</TabsTrigger>
+              <TabsTrigger value="tables" className="gap-1.5 shrink-0"><QrCodeIcon className="h-4 w-4" /> Mesas & QR</TabsTrigger>
+              <TabsTrigger value="whatsapp" className="gap-1.5 shrink-0"><WhatsAppIcon className="h-4 w-4" /> WhatsApp</TabsTrigger>
               <TabsTrigger value="domain" className="gap-1.5 shrink-0"><Globe className="h-4 w-4" /> Domínio</TabsTrigger>
             </TabsList>
 

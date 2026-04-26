@@ -187,9 +187,8 @@ Deno.serve(async (req) => {
           {
             restaurant_id: restaurantId,
             customer_phone: normalized,
-            reason: "keyword_detected",
-            source: "zapi_webhook",
-            keyword: lower.slice(0, 200),
+            reason: "keyword_stop",
+            notes: `via zapi_webhook: "${lower.slice(0, 180)}"`,
           },
           { onConflict: "restaurant_id,customer_phone" },
         );

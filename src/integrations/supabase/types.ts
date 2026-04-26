@@ -511,6 +511,7 @@ export type Database = {
           id: string
           message_text: string
           message_type: string
+          read_at: string | null
           restaurant_id: string
           source_id: string | null
           status: string
@@ -523,6 +524,7 @@ export type Database = {
           id?: string
           message_text: string
           message_type?: string
+          read_at?: string | null
           restaurant_id: string
           source_id?: string | null
           status?: string
@@ -535,6 +537,7 @@ export type Database = {
           id?: string
           message_text?: string
           message_type?: string
+          read_at?: string | null
           restaurant_id?: string
           source_id?: string | null
           status?: string
@@ -2644,6 +2647,10 @@ export type Database = {
       increment_loyalty: {
         Args: { _customer_phone: string; _restaurant_id: string }
         Returns: Json
+      }
+      mark_conversation_read: {
+        Args: { _phone: string; _restaurant_id: string }
+        Returns: number
       }
       search_orders_by_phone_digits: {
         Args: { _digits: string; _restaurant_id: string }

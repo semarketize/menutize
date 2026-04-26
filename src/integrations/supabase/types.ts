@@ -1967,6 +1967,11 @@ export type Database = {
           updated_at: string
           waiter_access_code: string | null
           waiter_access_enabled: boolean | null
+          whatsapp_daily_limit: number
+          whatsapp_min_interval_seconds: number
+          whatsapp_queue_paused: boolean
+          whatsapp_send_window_end: number
+          whatsapp_send_window_start: number
           working_hours: Json | null
         }
         Insert: {
@@ -2012,6 +2017,11 @@ export type Database = {
           updated_at?: string
           waiter_access_code?: string | null
           waiter_access_enabled?: boolean | null
+          whatsapp_daily_limit?: number
+          whatsapp_min_interval_seconds?: number
+          whatsapp_queue_paused?: boolean
+          whatsapp_send_window_end?: number
+          whatsapp_send_window_start?: number
           working_hours?: Json | null
         }
         Update: {
@@ -2057,6 +2067,11 @@ export type Database = {
           updated_at?: string
           waiter_access_code?: string | null
           waiter_access_enabled?: boolean | null
+          whatsapp_daily_limit?: number
+          whatsapp_min_interval_seconds?: number
+          whatsapp_queue_paused?: boolean
+          whatsapp_send_window_end?: number
+          whatsapp_send_window_start?: number
           working_hours?: Json | null
         }
         Relationships: []
@@ -2343,6 +2358,106 @@ export type Database = {
           },
           {
             foreignKeyName: "whatsapp_messages_log_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_opt_outs: {
+        Row: {
+          created_at: string
+          customer_phone: string
+          id: string
+          notes: string | null
+          reason: string | null
+          restaurant_id: string
+        }
+        Insert: {
+          created_at?: string
+          customer_phone: string
+          id?: string
+          notes?: string | null
+          reason?: string | null
+          restaurant_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_phone?: string
+          id?: string
+          notes?: string | null
+          reason?: string | null
+          restaurant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_opt_outs_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_send_queue: {
+        Row: {
+          attempts: number
+          caption: string | null
+          created_at: string
+          customer_name: string | null
+          id: string
+          image_url: string | null
+          last_error: string | null
+          message: string | null
+          message_type: string
+          restaurant_id: string
+          scheduled_for: string
+          sent_at: string | null
+          source_id: string | null
+          status: string
+          to_phone: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          caption?: string | null
+          created_at?: string
+          customer_name?: string | null
+          id?: string
+          image_url?: string | null
+          last_error?: string | null
+          message?: string | null
+          message_type: string
+          restaurant_id: string
+          scheduled_for?: string
+          sent_at?: string | null
+          source_id?: string | null
+          status?: string
+          to_phone: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          caption?: string | null
+          created_at?: string
+          customer_name?: string | null
+          id?: string
+          image_url?: string | null
+          last_error?: string | null
+          message?: string | null
+          message_type?: string
+          restaurant_id?: string
+          scheduled_for?: string
+          sent_at?: string | null
+          source_id?: string | null
+          status?: string
+          to_phone?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_send_queue_restaurant_id_fkey"
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"

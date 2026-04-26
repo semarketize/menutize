@@ -24,6 +24,7 @@ import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrderNotifications } from "@/contexts/OrderNotificationContext";
 import { useRestaurant } from "@/hooks/useRestaurant";
+import { useUnreadWhatsApp } from "@/hooks/useUnreadWhatsApp";
 import { isRestaurantOpen } from "@/lib/restaurant-hours";
 import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
 import {
@@ -101,6 +102,7 @@ export function AdminSidebar() {
   const { signOut, isSuperAdmin, loading, user } = useAuth();
   const { pendingCount } = useOrderNotifications();
   const { restaurant } = useRestaurant();
+  const { unreadCount: whatsAppUnread } = useUnreadWhatsApp();
 
   const userInitial = user?.email?.[0]?.toUpperCase() || "U";
 
@@ -131,6 +133,11 @@ export function AdminSidebar() {
           {item.url === "/admin/orders" && pendingCount > 0 && (
             <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground shadow-sm shadow-destructive/30 animate-pulse">
               {pendingCount > 99 ? "99+" : pendingCount}
+            </span>
+          )}
+          {item.url === "/admin/whatsapp-api" && whatsAppUnread > 0 && (
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-sm shadow-primary/30">
+              {whatsAppUnread > 99 ? "99+" : whatsAppUnread}
             </span>
           )}
         </NavLink>

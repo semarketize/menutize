@@ -184,6 +184,9 @@ const App = () => (
             {/* Public waiter mode */}
             <Route path="/waiter/:slugOrId" element={withRouteSuspense(<WaiterPublic />)} />
 
+            {/* Public kitchen TV view (Modo Cozinha) — requires ?code=XXXX */}
+            <Route path="/kitchen/:slug" element={withRouteSuspense(<Kitchen />)} />
+
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="restaurant" element={<Restaurant />} />

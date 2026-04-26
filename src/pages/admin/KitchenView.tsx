@@ -38,7 +38,7 @@ export default function KitchenView() {
           "id, order_number, status, order_type, table_number, customer_name, items, notes, scheduled_date, scheduled_time, created_at",
         )
         .eq("restaurant_id", restaurant!.id)
-        .in("status", ACTIVE_STATUSES as unknown as string[])
+        .in("status", ACTIVE_STATUSES as unknown as ("pending" | "confirmed" | "preparing" | "ready")[])
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data as unknown as KitchenOrder[];

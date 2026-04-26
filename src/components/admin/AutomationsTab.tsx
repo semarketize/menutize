@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { CRMCustomer } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
+import { enqueueWhatsAppMessages } from "@/lib/whatsapp-queue";
 import { Zap, Plus, Play, Pencil, Trash2, MessageCircle, Loader2 } from "lucide-react";
 
 const triggerLabels: Record<string, string> = {
@@ -125,27 +126,34 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
         ? activeCoupons.find((c: any) => c.id === automation.coupon_id)
         : null;
 
-      for (const c of batch) {
+      const rows = batch.map((c) => {
         let msg = replaceVariables(automation.message_template || "", c);
         if (coupon) {
           const discountLabel = coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : `R$ ${coupon.discount_value}`;
           msg += `\n\n🎁 Use o cupom ${coupon.code} e ganhe ${discountLabel} de desconto!`;
         }
-        await invokeWhatsAppSend({
+        return {
           restaurant_id: restaurantId,
           to_phone: c.phone,
           customer_name: c.name,
           message: msg,
-          message_type: "automation",
+          message_type: "automation" as const,
           source_id: automation.id,
-        });
-      }
+        };
+      });
+      const result = await enqueueWhatsAppMessages(rows);
 
       qc.invalidateQueries({ queryKey: ["crm-automations"] });
       qc.invalidateQueries({ queryKey: ["crm-campaigns"] });
       qc.invalidateQueries({ queryKey: ["crm-campaign-logs"] });
 
-      toast.success(`Automação executada para ${eligible.length} cliente(s)`);
+      const skipped = result.skipped_optout + result.skipped_no_relationship;
+      toast.success(
+        `${result.enqueued} cliente(s) na fila` +
+          (skipped > 0
+            ? ` (puladas ${result.skipped_optout} opt-out e ${result.skipped_no_relationship} sem pedido prévio)`
+            : ""),
+      );
     } catch (e: any) {
       toast.error(e.message || "Erro ao executar automação");
     } finally {

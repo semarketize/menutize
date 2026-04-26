@@ -16,7 +16,7 @@ import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state"
 import RouteContentFallback from "@/components/RouteContentFallback";
 import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
 
-import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, ChefHat, Menu as MenuIcon } from "lucide-react";
+import { Bell, ExternalLink, LayoutDashboard, ClipboardList, ShoppingBag, MonitorSmartphone, Menu as MenuIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 const routeTitles: Record<string, string> = {
@@ -24,21 +24,16 @@ const routeTitles: Record<string, string> = {
   "/admin/restaurant": "Configurações",
   "/admin/categories": "Categorias",
   "/admin/products": "Produtos",
-  "/admin/orders": "Pedidos",
-  "/admin/kds": "Cozinha (KDS)",
+  "/admin/pedidos": "Pedidos & Entregas",
+  "/admin/caixa": "Caixa & Vendas",
   "/admin/coupons": "Cupons",
-  "/admin/waiter": "Modo Garçom",
-  "/admin/qrcodes": "QR Codes",
   "/admin/reports": "Relatórios",
   "/admin/reviews": "Avaliações",
   "/admin/preview": "Preview",
   "/admin/profile": "Meu Perfil",
   "/admin/cmv": "CMV",
   "/admin/crm": "Clientes (CRM)",
-  "/admin/fiado": "Fiado",
-  "/admin/drivers": "Entregadores",
-  "/admin/pos": "PDV / Caixa",
-  "/admin/cash-register": "Operadores",
+  "/admin/financeiro": "Conta Online",
 };
 
 function getGreeting(): string {
@@ -50,14 +45,15 @@ function getGreeting(): string {
 
 const mobileNavItems = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
-  { title: "Pedidos", url: "/admin/orders", icon: ClipboardList },
-  { title: "KDS", url: "/admin/kds", icon: ChefHat },
+  { title: "Pedidos", url: "/admin/pedidos", icon: ClipboardList },
+  { title: "Caixa", url: "/admin/caixa", icon: MonitorSmartphone },
   { title: "Produtos", url: "/admin/products", icon: ShoppingBag },
 ];
 
 const criticalAdminImports: Record<string, () => Promise<unknown>> = {
   "/admin": () => import("@/pages/admin/Dashboard"),
-  "/admin/orders": () => import("@/pages/admin/Orders"),
+  "/admin/pedidos": () => import("@/pages/admin/Pedidos"),
+  "/admin/caixa": () => import("@/pages/admin/Caixa"),
   "/admin/products": () => import("@/pages/admin/Products"),
   "/admin/restaurant": () => import("@/pages/admin/Restaurant"),
   "/admin/reports": () => import("@/pages/admin/Reports"),

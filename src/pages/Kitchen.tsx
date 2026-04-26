@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Maximize, Minimize, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -91,6 +90,15 @@ export default function Kitchen() {
   const orders = query.data?.orders ?? [];
   const restaurantName = query.data?.restaurant?.name ?? "Cozinha";
 
+  // Atualiza título da aba (substitui Helmet, evita dependência extra).
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `Cozinha — ${restaurantName}`;
+    return () => {
+      document.title = previous;
+    };
+  }, [restaurantName]);
+
   // Detect new arrivals + new "ready" status to play a beep.
   useEffect(() => {
     if (!query.data) return;
@@ -174,10 +182,6 @@ export default function Kitchen() {
   if (errorState) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <Helmet>
-          <title>Modo Cozinha — Acesso bloqueado</title>
-          <meta name="robots" content="noindex,nofollow" />
-        </Helmet>
         <div className="max-w-md text-center space-y-3">
           <WifiOff className="h-10 w-10 mx-auto text-muted-foreground" />
           <h1 className="text-2xl font-bold">{errorState.title}</h1>
@@ -189,11 +193,6 @@ export default function Kitchen() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
-      <Helmet>
-        <title>{`Cozinha — ${restaurantName}`}</title>
-        <meta name="robots" content="noindex,nofollow" />
-      </Helmet>
-
       {/* Header */}
       <header className="bg-foreground text-background px-4 py-2 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3 min-w-0">

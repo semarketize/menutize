@@ -208,6 +208,19 @@ Deno.serve(async (req) => {
       supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
     ]);
 
+    // Bloqueia a cobrança online quando o recebedor do restaurante ainda não está apto.
+    // Sem essa guarda, o pagamento sairia sem split e o valor inteiro cairia na conta master.
+    if (settings?.onboarding_status !== "approved" || !recipient?.external_recipient_id) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error:
+            "Pagamento online indisponível: a conta de recebimento deste restaurante ainda não foi aprovada pela Pagar.me. Use pagamento na entrega ou tente novamente após a aprovação.",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const phone = splitPhone(order.customer_phone);
     const document = onlyDigits(order.customer_cpf);
     if (!isValidCPF(document)) {

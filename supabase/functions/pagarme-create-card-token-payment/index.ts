@@ -398,6 +398,15 @@ Deno.serve(async (req) => {
       supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
       supabase.from("restaurants").select("id, name, address, slug").eq("id", order.restaurant_id).maybeSingle(),
     ]);
+
+    // Bloqueia cobrança online se o restaurante ainda não pode receber via split.
+    // Sem essa guarda, o valor cheio cairia na conta master.
+    if (settings?.onboarding_status !== "approved" || !recipient?.external_recipient_id) {
+      throw new Error(
+        "Pagamento com cartão indisponível: a conta de recebimento deste restaurante ainda não foi aprovada pela Pagar.me. Tente novamente após a aprovação.",
+      );
+    }
+
     const splitCtx = buildSplit(amount, settings, recipient);
 
     // Valida acesso ao recipient antes de criar a cobrança para falhar com erro claro

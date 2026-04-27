@@ -358,8 +358,15 @@ Deno.serve(async (req) => {
       card_installments_max: existingSettings?.card_installments_max ?? 6,
       fallback_to_offline: existingSettings?.fallback_to_offline ?? true,
       platform_fee_mode: existingSettings?.platform_fee_mode ?? "percentage",
-      platform_fee_percentage: existingSettings?.platform_fee_percentage ?? (accepted_fees?.platform_pct ?? 1.5),
-      platform_fee_fixed_amount: existingSettings?.platform_fee_fixed_amount ?? (accepted_fees?.platform_fixed ?? 0),
+      // Garante mínimo de 1,5% mesmo quando o registro pré-existente está zerado.
+      platform_fee_percentage: Math.max(
+        Number(existingSettings?.platform_fee_percentage ?? 0) || 0,
+        Number(accepted_fees?.platform_pct ?? 1.5) || 0,
+        1.5,
+      ),
+      platform_fee_fixed_amount: Number(
+        existingSettings?.platform_fee_fixed_amount ?? (accepted_fees?.platform_fixed ?? 0),
+      ),
       onboarding_payload: { company, bank: { ...bank, account: undefined, account_dv: undefined }, accepted_fees },
     }, { onConflict: "restaurant_id" });
 

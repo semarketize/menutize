@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, CreditCard, Loader2, QrCode, ShieldCheck, Wallet } from "lucide-react";
+import { AlertTriangle, ChevronDown, CreditCard, Loader2, QrCode, RotateCcw, ShieldCheck, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -402,6 +402,33 @@ export function PaymentSettingsPanel({ restaurantId }: Props) {
                     defaultValue={Number(settings.platform_fee_percentage ?? 1.5)}
                     onBlur={(e) => saveMutation.mutate({ platform_fee_percentage: Number(e.target.value || 0) })}
                   />
+                  {Number(settings.platform_fee_percentage ?? 0) === 0 &&
+                    settings.onboarding_status === "approved" && (
+                      <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 space-y-2">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
+                          <div className="text-xs text-destructive space-y-1">
+                            <p className="font-semibold">Split desativado: taxa 0%</p>
+                            <p>
+                              Como a taxa está zerada, os pagamentos online estão sendo
+                              processados sem split — o valor inteiro cai na conta master
+                              em vez de ir direto para o restaurante. Restaure 1,5%
+                              para reativar o split automático.
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => saveMutation.mutate({ platform_fee_percentage: 1.5 })}
+                          disabled={saveMutation.isPending}
+                        >
+                          <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                          Restaurar 1,5% padrão
+                        </Button>
+                      </div>
+                    )}
                 </div>
               </CardContent>
             </Card>

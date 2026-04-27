@@ -883,14 +883,14 @@ export default function Orders() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center justify-between">
-                  <span className="flex items-center gap-2"><PaymentMethodIcon method={selected.payment_method} size="md" />Pedido #{selected.order_number}</span>
+                  <span className="flex items-center gap-2"><PaymentMethodIcon method={selected.payment_method} size="md" />Pedido #{getDisplayOrderNumber(selected)}</span>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(selected)}>
                       <Printer className="h-4 w-4" />
                     </Button>
                     {selected.customer_phone && (
                       <>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" disabled={!canSendMessages} onClick={() => openWhatsApp(selected.customer_phone, selected.order_number)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" disabled={!canSendMessages} onClick={() => openWhatsAppForOrder(selected)}>
                           <MessageCircle className="h-4 w-4" />
                         </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" title="Ver no CRM" onClick={() => { setSelected(null); navigate(`/admin/crm?phone=${encodeURIComponent(selected.customer_phone!)}`) }}>

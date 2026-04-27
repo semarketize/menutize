@@ -16,7 +16,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, CalendarIcon, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2, ShieldAlert, X } from "lucide-react";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -83,6 +86,76 @@ const nextStatus: Record<string, string> = {
 };
 
 const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready", "out_for_delivery"] as const;
+
+type DatePreset = "today" | "yesterday" | "7d" | "14d" | "30d" | "60d" | "90d" | "max" | "custom";
+
+const datePresetOptions: Array<{ value: DatePreset; label: string }> = [
+  { value: "today", label: "Hoje" },
+  { value: "yesterday", label: "Ontem" },
+  { value: "7d", label: "Últimos 7 dias" },
+  { value: "14d", label: "Últimos 14 dias" },
+  { value: "30d", label: "Últimos 30 dias" },
+  { value: "60d", label: "Últimos 60 dias" },
+  { value: "90d", label: "Últimos 90 dias" },
+  { value: "max", label: "Máximo (todo histórico)" },
+  { value: "custom", label: "Personalizado…" },
+];
+
+/**
+ * Resolve um preset para um intervalo {from,to} (inclusivo, com horas no
+ * limite) que pode ser aplicado direto via gte/lte em created_at.
+ * Retorna `null` para "max" (sem filtro de data).
+ */
+function resolveDatePreset(
+  preset: DatePreset,
+  custom?: { from?: Date; to?: Date },
+): { from: Date; to: Date } | null {
+  const now = new Date();
+  const start = (d: Date) => {
+    const x = new Date(d);
+    x.setHours(0, 0, 0, 0);
+    return x;
+  };
+  const end = (d: Date) => {
+    const x = new Date(d);
+    x.setHours(23, 59, 59, 999);
+    return x;
+  };
+  const daysAgo = (n: number) => {
+    const x = new Date(now);
+    x.setDate(x.getDate() - n);
+    return start(x);
+  };
+  switch (preset) {
+    case "today":
+      return { from: start(now), to: end(now) };
+    case "yesterday": {
+      const y = new Date(now);
+      y.setDate(y.getDate() - 1);
+      return { from: start(y), to: end(y) };
+    }
+    case "7d":
+      return { from: daysAgo(6), to: end(now) };
+    case "14d":
+      return { from: daysAgo(13), to: end(now) };
+    case "30d":
+      return { from: daysAgo(29), to: end(now) };
+    case "60d":
+      return { from: daysAgo(59), to: end(now) };
+    case "90d":
+      return { from: daysAgo(89), to: end(now) };
+    case "max":
+      return null;
+    case "custom":
+      if (custom?.from && custom?.to) {
+        return { from: start(custom.from), to: end(custom.to) };
+      }
+      if (custom?.from) {
+        return { from: start(custom.from), to: end(custom.from) };
+      }
+      return null;
+  }
+}
 
 function OrdersSkeleton() {
   return (

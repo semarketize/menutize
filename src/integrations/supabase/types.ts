@@ -474,6 +474,7 @@ export type Database = {
           message_template: string | null
           name: string
           restaurant_id: string
+          scheduled_for: string | null
           sent_count: number
           status: string
           target_segment: Json | null
@@ -487,6 +488,7 @@ export type Database = {
           message_template?: string | null
           name: string
           restaurant_id: string
+          scheduled_for?: string | null
           sent_count?: number
           status?: string
           target_segment?: Json | null
@@ -500,6 +502,7 @@ export type Database = {
           message_template?: string | null
           name?: string
           restaurant_id?: string
+          scheduled_for?: string | null
           sent_count?: number
           status?: string
           target_segment?: Json | null

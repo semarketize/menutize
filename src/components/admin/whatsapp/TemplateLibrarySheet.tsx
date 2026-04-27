@@ -560,13 +560,19 @@ export function TemplateLibrarySheet({
                   </div>
 
                   <ScrollArea className="flex-1 p-4">
-                    <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
-                      {previewBody}
-                    </div>
+                    {previewIsRendered ? (
+                      <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
+                        {previewBody}
+                      </div>
+                    ) : (
+                      <PreviewBody body={previewBody} />
+                    )}
 
                     {selected.suggested_variables.length > 0 && (
                       <div className="mt-3">
-                        <p className="text-[10px] uppercase text-muted-foreground mb-1.5">Variáveis usadas</p>
+                        <p className="text-[10px] uppercase text-muted-foreground mb-1.5">
+                          Variáveis (preenchidas automaticamente no envio)
+                        </p>
                         <div className="flex flex-wrap gap-1">
                           {selected.suggested_variables.map((v) => (
                             <Badge key={v} variant="outline" className="text-[10px]">{v}</Badge>
@@ -578,7 +584,21 @@ export function TemplateLibrarySheet({
                     {hasCouponVar && (
                       <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
                         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
-                        <span>Este template menciona <code className="font-mono">{"{cupom_codigo}"}</code>. Lembre-se de anexar um cupom abaixo.</span>
+                        <span>
+                          Este template usa <strong>código de cupom</strong>. Após escolher o template, selecione um cupom no
+                          campo <em>"Cupom"</em> do formulário (campanha ou automação) — sem isso, a variável não será preenchida e o
+                          texto será enviado em branco.
+                        </span>
+                      </div>
+                    )}
+
+                    {selected.restaurant_id === null && (
+                      <div className="mt-3 flex items-start gap-2 rounded-lg border bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                        <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          Este é um template do sistema (somente leitura). Para personalizar o texto, clique em{" "}
+                          <strong>Duplicar</strong> — uma cópia editável aparecerá em <em>Meus templates</em>.
+                        </span>
                       </div>
                     )}
 

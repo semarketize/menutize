@@ -46,7 +46,7 @@ export function useCRM() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("customer_phone, customer_name, total_amount, created_at, order_type, status, items, payment_method, payment_status")
+        .select("customer_phone, customer_name, customer_birthdate, total_amount, created_at, order_type, status, items, payment_method, payment_status")
         .eq("restaurant_id", rid!)
         .not("customer_phone", "is", null)
         .in("status", ["confirmed", "preparing", "ready", "out_for_delivery", "delivered"])

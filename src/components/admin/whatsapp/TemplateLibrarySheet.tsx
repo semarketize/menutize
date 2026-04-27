@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { TemplateEditorDialog } from "./TemplateEditorDialog";
 import {
@@ -17,11 +18,14 @@ import {
 } from "@/hooks/useWhatsAppTemplates";
 import { useTemplatesInUse, templatesMatch, type TemplateUsage } from "@/hooks/useTemplatesInUse";
 import { useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import {
   Search, Star, Copy, Pencil, Trash2, Plus, Library, AlertTriangle,
   Ticket, Gift, Cake, Heart, Crown, Sparkles, Zap, Star as StarIcon,
   MessageSquare, ChefHat, Truck, Trophy, PartyPopper, Award, Flame, Flower,
-  Activity, Megaphone, ExternalLink,
+  Activity, Megaphone, ExternalLink, Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +36,66 @@ const ICON_MAP: Record<string, any> = {
 
 function getIcon(name: string) {
   return ICON_MAP[name] || MessageSquare;
+}
+
+/**
+ * Rótulos amigáveis exibidos no preview no lugar das chaves técnicas {variavel}.
+ * Mantém o template legível sem fingir um valor real (evita "Olá Maria" enganoso).
+ */
+const VARIABLE_LABELS: Record<string, string> = {
+  nome: "nome do cliente",
+  nome_restaurante: "nome do restaurante",
+  cupom_codigo: "código do cupom",
+  cupom_desconto: "valor do desconto",
+  ultimo_produto: "último produto pedido",
+  dias_ausente: "dias sem pedir",
+  ticket_medio: "ticket médio",
+  total_pedidos: "total de pedidos",
+  numero_pedido: "número do pedido",
+  tempo_estimado: "tempo estimado",
+  valor_total: "valor total",
+  link_rastreamento: "link de rastreamento",
+};
+
+/**
+ * Renderer padrão de preview: substitui {variavel} por um marcador visual amigável,
+ * deixando claro que é um placeholder e não um valor literal.
+ * Retorna segmentos para que o componente renderize as chaves com destaque.
+ */
+function tokenizePreview(body: string): Array<{ type: "text" | "var"; value: string }> {
+  const segments: Array<{ type: "text" | "var"; value: string }> = [];
+  const regex = /\{([a-z_]+)\}/g;
+  let lastIdx = 0;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(body)) !== null) {
+    if (m.index > lastIdx) segments.push({ type: "text", value: body.slice(lastIdx, m.index) });
+    const key = m[1];
+    segments.push({ type: "var", value: VARIABLE_LABELS[key] || key.replace(/_/g, " ") });
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < body.length) segments.push({ type: "text", value: body.slice(lastIdx) });
+  return segments;
+}
+
+function PreviewBody({ body }: { body: string }) {
+  const segments = tokenizePreview(body);
+  return (
+    <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap leading-relaxed">
+      {segments.map((seg, i) =>
+        seg.type === "text" ? (
+          <span key={i}>{seg.value}</span>
+        ) : (
+          <span
+            key={i}
+            className="inline-flex items-center rounded-md bg-primary/10 text-primary px-1.5 py-0.5 mx-0.5 text-[12px] font-medium align-baseline"
+            title="Será substituído pelo valor real ao enviar"
+          >
+            {seg.value}
+          </span>
+        ),
+      )}
+    </div>
+  );
 }
 
 interface Props {

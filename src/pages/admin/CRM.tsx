@@ -312,8 +312,8 @@ export default function CRM() {
           </Card>
 
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-            {segmentOptions.filter(s => s.value !== "all").map(s => (
-              <Card key={s.value} className="border-border/40 cursor-pointer hover:border-primary/30 transition-colors" onClick={() => { setSegment(s.value); setTab("customers"); }}>
+            {segmentOptions.map(s => (
+              <Card key={s.value} className={`cursor-pointer hover:border-primary/30 transition-colors ${s.value === "all" ? "border-primary/40 bg-primary/5" : "border-border/40"}`} onClick={() => { setSegment(s.value); setTab("customers"); }}>
                 <CardContent className="pt-4 pb-3 px-4">
                   <div className="flex items-center justify-between mb-3">
                     <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -321,8 +321,12 @@ export default function CRM() {
                     </div>
                     <Badge variant="secondary" className="text-lg font-bold px-3">{crm.segments[s.value]}</Badge>
                   </div>
-                  <p className="font-semibold text-sm">{s.label}</p>
+                  <p className="font-semibold text-sm flex items-center gap-1.5">
+                    {s.label}
+                    {s.value === "all" && <Badge variant="outline" className="text-[9px] py-0 px-1.5">Toda a base</Badge>}
+                  </p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {s.value === "all" && "Todos os clientes cadastrados"}
                     {s.value === "active" && "Último pedido nos últimos 30 dias"}
                     {s.value === "inactive" && "Sem pedido há mais de 30 dias"}
                     {s.value === "new" && "Apenas 1 pedido realizado"}

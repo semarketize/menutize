@@ -600,6 +600,45 @@ export default function Restaurant() {
 
               <Card>
                 <CardHeader>
+                  <CardTitle>Talheres</CardTitle>
+                  <CardDescription>
+                    Pergunta no fim do checkout (delivery e retirada) se o cliente precisa de talheres descartáveis.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="cutlery_enabled" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border border-border p-3">
+                      <div className="space-y-0.5">
+                        <FormLabel className="m-0">Perguntar sobre talheres</FormLabel>
+                        <FormDescription className="text-xs">
+                          Mostra a pergunta no checkout para pedidos de delivery e retirada. Não aparece em consumo no local.
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )} />
+                  {form.watch("cutlery_enabled") !== false && (
+                    <FormField control={form.control} name="cutlery_ask_quantity" render={({ field }) => (
+                      <FormItem className="flex items-center justify-between rounded-lg border border-border p-3">
+                        <div className="space-y-0.5">
+                          <FormLabel className="m-0">Perguntar a quantidade</FormLabel>
+                          <FormDescription className="text-xs">
+                            Quando ligado, o cliente escolhe quantos kits de talher quer (1 a 20). Desligado, aparece apenas “Sim/Não”.
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
+                        </FormControl>
+                      </FormItem>
+                    )} />
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
                   <CardTitle>Mesas & Modo Garçom</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">

@@ -709,15 +709,56 @@ export default function Orders() {
             className="pl-9 h-9"
           />
         </div>
-        <div className="relative">
-          <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-          <Input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="pl-9 h-9 w-40"
-          />
-        </div>
+        {/* Filtro de período: presets + range customizado */}
+        <Select value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}>
+          <SelectTrigger className="w-[180px] h-9">
+            <CalendarIcon className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
+            <SelectValue placeholder="Período" />
+          </SelectTrigger>
+          <SelectContent>
+            {datePresetOptions.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {datePreset === "custom" && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn(
+                  "h-9 px-3 text-xs font-normal justify-start",
+                  !customRange.from && "text-muted-foreground",
+                )}
+              >
+                <CalendarIcon className="h-3.5 w-3.5 mr-1.5" />
+                {customRange.from && customRange.to
+                  ? `${format(customRange.from, "dd/MM/yyyy", { locale: ptBR })} → ${format(customRange.to, "dd/MM/yyyy", { locale: ptBR })}`
+                  : customRange.from
+                  ? `${format(customRange.from, "dd/MM/yyyy", { locale: ptBR })} → …`
+                  : "Selecionar intervalo"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <CalendarPicker
+                mode="range"
+                numberOfMonths={2}
+                selected={
+                  customRange.from || customRange.to
+                    ? { from: customRange.from, to: customRange.to }
+                    : undefined
+                }
+                onSelect={(range) =>
+                  setCustomRange({ from: range?.from, to: range?.to })
+                }
+                disabled={(d) => d > new Date()}
+                initialFocus
+                className={cn("p-3 pointer-events-auto")}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
         {viewMode === "table" && (
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-40 h-9"><SelectValue placeholder="Status" /></SelectTrigger>
@@ -734,9 +775,23 @@ export default function Orders() {
             {Object.entries(orderTypeLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
           </SelectContent>
         </Select>
-        {(searchQuery || dateFilter) && (
-          <Button variant="ghost" size="sm" onClick={() => { setSearchQuery(""); setDateFilter(""); }} className="h-9 text-xs">
-            Limpar filtros
+        {(searchQuery ||
+          datePreset !== "30d" ||
+          statusFilter !== "all" ||
+          typeFilter !== "all") && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSearchQuery("");
+              setDatePreset("30d");
+              setCustomRange({});
+              setStatusFilter("all");
+              setTypeFilter("all");
+            }}
+            className="h-9 text-xs"
+          >
+            <X className="h-3.5 w-3.5 mr-1" /> Limpar filtros
           </Button>
         )}
       </div>

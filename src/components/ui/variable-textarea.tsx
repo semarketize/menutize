@@ -213,7 +213,7 @@ export const VariableTextarea = React.forwardRef<HTMLTextAreaElement, VariableTe
           {...props}
         />
         {warning && (
-          <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+          <p className="flex items-center gap-1.5 text-xs text-destructive">
             <AlertCircle className="h-3 w-3" />
             {warning}
           </p>

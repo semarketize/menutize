@@ -1022,10 +1022,10 @@ export default function Orders() {
       )}
 
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden">
           {selected && (
             <>
-              <DialogHeader>
+              <DialogHeader className="px-6 pt-6 pb-3 border-b shrink-0">
                 <DialogTitle className="flex items-center justify-between">
                   <span className="flex items-center gap-2"><PaymentMethodIcon method={selected.payment_method} size="md" />Pedido #{getDisplayOrderNumber(selected)}</span>
                   <div className="flex gap-1">
@@ -1045,7 +1045,7 @@ export default function Orders() {
                   </div>
                 </DialogTitle>
               </DialogHeader>
-              <div className="space-y-3">
+              <div className="space-y-3 px-6 py-4 overflow-y-auto flex-1 min-h-0">
                 {/* Banner de destaque: cartão recusado / em análise */}
                 {selected.payment_method === "credit_card" && cardAttempts.data && cardAttempts.data.length > 0 && (() => {
                   const last = cardAttempts.data[0] as any;
@@ -1308,7 +1308,7 @@ export default function Orders() {
                   />
                 )}
               </div>
-              <DialogFooter className="flex-col gap-2 sm:flex-col">
+              <DialogFooter className="flex-col gap-2 sm:flex-col px-6 py-4 border-t shrink-0 bg-background">
                 {nextStatus[selected.status] && (
                   <Button
                     className="w-full"

@@ -10,7 +10,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
-import { Search, Download, RefreshCw, Loader2 } from "lucide-react";
+import {
+  Search,
+  Download,
+  RefreshCw,
+  Loader2,
+  Send,
+  CheckCheck,
+  Eye,
+  MessageCircleReply,
+  XCircle,
+  Users,
+  CalendarRange,
+} from "lucide-react";
+import { useCampaignProgress } from "@/hooks/useCampaignProgress";
 
 interface Props {
   open: boolean;
@@ -49,6 +62,34 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [retrying, setRetrying] = useState(false);
+
+  // Dados da campanha (para descobrir restaurante, agendamento e limite diário)
+  const campaignQuery = useQuery({
+    queryKey: ["campaign-meta", campaignId],
+    enabled: open && !!campaignId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_campaigns")
+        .select("id, restaurant_id, created_at, scheduled_for, status")
+        .eq("id", campaignId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      const { data: r } = await supabase
+        .from("restaurants")
+        .select("whatsapp_daily_limit")
+        .eq("id", data.restaurant_id)
+        .maybeSingle();
+      return { ...data, dailyLimit: r?.whatsapp_daily_limit ?? 150 };
+    },
+  });
+
+  const meta = campaignQuery.data;
+  const progress = useCampaignProgress(
+    open ? campaignId : null,
+    meta?.dailyLimit ?? 150,
+    meta?.restaurant_id ?? null,
+  ).data;
 
   const listQuery = useQuery({
     queryKey: ["campaign-recipients", campaignId, statusFilter, search],
@@ -121,14 +162,91 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
     URL.revokeObjectURL(url);
   };
 
+  // ---- Período da campanha ----
+  // "Início" = primeiro envio realizado, ou data de agendamento, ou data de criação.
+  const startDate = progress?.startedAt
+    ? new Date(progress.startedAt)
+    : meta?.scheduled_for
+      ? new Date(meta.scheduled_for)
+      : meta?.created_at
+        ? new Date(meta.created_at)
+        : null;
+
+  // "Fim" = último envio realizado, ou ETA estimada (quando ainda há fila).
+  const endDate = progress?.etaDate
+    ? new Date(progress.etaDate)
+    : progress?.lastSentAt
+      ? new Date(progress.lastSentAt)
+      : null;
+
+  const periodLabel = (() => {
+    if (!startDate) return "—";
+    const start = format(startDate, "dd/MM/yyyy", { locale: ptBR });
+    if (!endDate) return `Desde ${start}`;
+    const end = format(endDate, "dd/MM/yyyy", { locale: ptBR });
+    return start === end ? start : `${start} → ${end}`;
+  })();
+
+  const durationLabel = (() => {
+    if (progress?.etaDays && progress.etaDays > 0) {
+      return `~${progress.etaDays} dia${progress.etaDays > 1 ? "s" : ""} restantes`;
+    }
+    if (progress?.durationDays && progress.durationDays > 0) {
+      return `${progress.durationDays} dia${progress.durationDays > 1 ? "s" : ""} de envio`;
+    }
+    if (meta?.scheduled_for && !progress?.startedAt) {
+      return `Inicia ${format(new Date(meta.scheduled_for), "dd/MM 'às' HH:mm", { locale: ptBR })}`;
+    }
+    return "Envio único";
+  })();
+
+  const metrics = [
+    { key: "total", label: "Destinatários", value: progress?.total ?? 0, Icon: Users, cls: "text-foreground" },
+    { key: "sent", label: "Enviadas", value: progress?.sent ?? 0, Icon: Send, cls: "text-blue-600" },
+    { key: "delivered", label: "Entregues", value: progress?.delivered ?? 0, Icon: CheckCheck, cls: "text-emerald-600" },
+    { key: "read", label: "Lidas", value: progress?.read ?? 0, Icon: Eye, cls: "text-violet-600" },
+    { key: "replied", label: "Com resposta", value: progress?.replied ?? 0, Icon: MessageCircleReply, cls: "text-primary" },
+    { key: "failed", label: "Falhas", value: progress?.failed ?? 0, Icon: XCircle, cls: "text-destructive" },
+  ];
+
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
         <SheetHeader>
-          <SheetTitle className="text-base">Destinatários — {campaignName}</SheetTitle>
+          <SheetTitle className="text-base">{campaignName}</SheetTitle>
         </SheetHeader>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
+          {/* Período + duração */}
+          <div className="rounded-lg border bg-muted/30 p-3 flex items-start gap-3">
+            <CalendarRange className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
+            <div className="text-xs space-y-0.5 min-w-0">
+              <p className="font-medium text-foreground">{periodLabel}</p>
+              <p className="text-muted-foreground">{durationLabel}</p>
+              {meta?.scheduled_for && !progress?.startedAt && (
+                <p className="text-[11px] text-muted-foreground">
+                  Agendada para {format(new Date(meta.scheduled_for), "dd 'de' MMMM 'às' HH:mm", { locale: ptBR })}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Métricas */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {metrics.map(({ key, label, value, Icon, cls }) => (
+              <div key={key} className="rounded-lg border p-2.5 bg-background">
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <Icon className={`h-3.5 w-3.5 ${cls}`} />
+                  {label}
+                </div>
+                <p className={`text-xl font-semibold tabular-nums mt-0.5 ${cls}`}>{value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="border-t pt-3">
+            <p className="text-xs font-medium mb-2">Destinatários</p>
+
           <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -153,7 +271,7 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
             </Select>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 mt-2">
             <p className="text-[11px] text-muted-foreground">
               Mostrando até {PAGE} resultados — use os filtros para refinar.
             </p>
@@ -169,7 +287,7 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
           </div>
 
           {listQuery.isLoading ? (
-            <div className="space-y-2">
+            <div className="space-y-2 mt-2">
               {[...Array(6)].map((_, i) => (
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
@@ -179,7 +297,7 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
               Nenhum destinatário encontrado para os filtros selecionados.
             </p>
           ) : (
-            <div className="rounded-md border divide-y">
+            <div className="rounded-md border divide-y mt-2">
               {rows.map((r) => {
                 const meta = STATUS_LABEL[r.status] || { label: r.status, cls: "" };
                 return (
@@ -210,6 +328,7 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
               })}
             </div>
           )}
+          </div>
         </div>
       </SheetContent>
     </Sheet>

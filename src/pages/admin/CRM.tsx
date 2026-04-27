@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -53,33 +53,24 @@ export default function CRM() {
   const [segment, setSegment] = useState<CustomerSegment>("all");
   const [selectedCustomer, setSelectedCustomer] = useState<CRMCustomer | null>(null);
   const [showCampaign, setShowCampaign] = useState(false);
-  const [tab, setTab] = useState(() => searchParams.get("tab") || "customers");
   const [unreadMessages, setUnreadMessages] = useState(0);
-  // Telefone vindo do deep-link (ex.: toast do WhatsApp). Usado pela aba Conversas.
-  const [conversationPhone, setConversationPhone] = useState<string | null>(() => {
-    const t = searchParams.get("tab");
-    return t === "conversations" ? searchParams.get("phone") : null;
-  });
 
-  // Mantém estado <-> URL em sincronia (preserva deep-links e back/forward).
-  useEffect(() => {
+  // Aba ativa derivada diretamente da URL (única fonte de verdade — evita
+  // loops de sincronização entre useState e useSearchParams).
+  const tab = searchParams.get("tab") || "customers";
+  // Telefone vindo do deep-link (ex.: toast do WhatsApp) para a aba Conversas.
+  const conversationPhone = tab === "conversations" ? searchParams.get("phone") : null;
+
+  const setTab = useCallback((value: string) => {
     const next = new URLSearchParams(searchParams);
-    if (tab === "customers") next.delete("tab");
-    else next.set("tab", tab);
+    if (value === "customers") next.delete("tab");
+    else next.set("tab", value);
     // Limpa phone se o usuário trocou de aba manualmente
-    if (tab !== "conversations") next.delete("phone");
+    if (value !== "conversations") next.delete("phone");
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
-
-  // Sincroniza navegação por deep-link (ex.: Biblioteca -> "Editar" em automação em uso)
-  // com a aba visual ativa. Sem isso, a URL muda, mas o conteúdo da aba antiga continua montado.
-  useEffect(() => {
-    const urlTab = searchParams.get("tab") || "customers";
-    if (urlTab !== tab) setTab(urlTab);
-  }, [searchParams, tab]);
+  }, [searchParams, setSearchParams]);
 
   // Auto-select customer from query param (e.g. from Orders page) — somente quando
   // a aba ativa NÃO é "conversations". Para conversations, o phone vai como

@@ -695,6 +695,20 @@ Deno.serve(async (req) => {
     const totalGross = Number(order.total_amount || 0);
     const platformFeeReais = splitCtx.platformFeeAmount / 100;
     const merchantNetReais = splitCtx.merchantAmount / 100;
+    // Extrai a taxa real cobrada pela Pagar.me (acquirer fee + antifraude).
+    // Esse valor é debitado do recebedor (porque marcamos liable=true), então o
+    // líquido real do lojista é gross - platform_fee - gateway_fee.
+    const gatewayFeeCents = Number(transaction?.fee ?? charge?.fee ?? 0) || 0;
+    const gatewayFeeReais = gatewayFeeCents / 100;
+    const acquirerName = transaction?.acquirer_name || transaction?.acquirer || null;
+    const feeBreakdown = {
+      gateway_fee_cents: gatewayFeeCents,
+      acquirer_name: acquirerName,
+      acquirer_return_code: acquirerReturnCode || null,
+      antifraud_fee_cents: Number((transaction?.antifraud_fee as number) || 0) || 0,
+      raw_charge_fee: charge?.fee ?? null,
+      raw_transaction_fee: transaction?.fee ?? null,
+    };
     const txStatus: "pending" | "paid" | "failed" =
       mapped.payment_status === "paid" ? "paid" : mapped.payment_status === "failed" ? "failed" : "pending";
 
@@ -712,9 +726,14 @@ Deno.serve(async (req) => {
       payment_method: "credit_card",
       transaction_status: txStatus,
       amount_gross: totalGross,
-      amount_net: splitCtx.splits.length > 0 ? merchantNetReais : totalGross,
+      // Líquido = bruto - taxa plataforma - taxa gateway (que é debitada do lojista
+      // porque o split foi configurado com liable=true no recebedor).
+      amount_net: splitCtx.splits.length > 0
+        ? Math.max(0, merchantNetReais - gatewayFeeReais)
+        : Math.max(0, totalGross - gatewayFeeReais),
       platform_fee_amount: splitCtx.splits.length > 0 ? platformFeeReais : 0,
-      gateway_fee_amount: 0,
+      gateway_fee_amount: gatewayFeeReais,
+      provider_fee_breakdown: feeBreakdown,
       external_checkout_id: pagarmeOrder?.id || null,
       external_charge_id: charge?.id || null,
       split_snapshot: splitCtx.snapshot,

@@ -316,6 +316,10 @@ async function reconcileOrder(
       .limit(1)
       .maybeSingle();
 
+    // Extrai a taxa real cobrada pelo gateway. lastTx?.fee vem em centavos.
+    const gatewayFeeCents = Number(lastTx?.fee ?? charge?.fee ?? 0) || 0;
+    const acquirerName = (lastTx?.acquirer_name as string | undefined) || null;
+
     const txMetadataPatch = {
       ...((existingTx?.transaction_metadata as Record<string, unknown> | null) ?? {}),
       last_reconciled_at: new Date().toISOString(),
@@ -337,6 +341,23 @@ async function reconcileOrder(
     if (mapped.transaction_status) {
       txUpdate.transaction_status = mapped.transaction_status;
     }
+
+    // Atualiza fee real apenas quando a Pagar.me reportou um valor.
+    if (gatewayFeeCents > 0 || (existingTx && Number(existingTx.gateway_fee_amount) === 0)) {
+      const feeReais = gatewayFeeCents / 100;
+      txUpdate.gateway_fee_amount = feeReais;
+      const grossReais = Number(existingTx?.amount_gross ?? order.total_amount ?? 0);
+      const platformFeeReais = Number(existingTx?.platform_fee_amount ?? 0);
+      txUpdate.amount_net = Math.max(0, grossReais - platformFeeReais - feeReais);
+      txUpdate.provider_fee_breakdown = {
+        ...((existingTx?.provider_fee_breakdown as Record<string, unknown> | null) ?? {}),
+        gateway_fee_cents: gatewayFeeCents,
+        acquirer_name: acquirerName,
+        synced_via: "reconcile",
+        synced_at: new Date().toISOString(),
+      };
+    }
+
     if (
       mapped.transaction_timestampField &&
       !existingTx?.[mapped.transaction_timestampField as keyof typeof existingTx]

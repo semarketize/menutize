@@ -1,87 +1,98 @@
 
-## Diagnóstico — o que está acontecendo no CRM "Menu Tizi"
+## Contexto
 
-Após inspecionar `src/hooks/useCRM.ts` e `src/pages/admin/CRM.tsx`, encontrei **4 problemas reais** que tornam a aba de Campanhas confusa e o botão "Criar Campanha" inacessível:
+Hoje o sistema **já segue as boas práticas da Z-API** para envio de imagens em campanhas em massa: o arquivo é comprimido no browser, enviado pro bucket público `restaurant-assets` e o **endpoint `send-image` da Z-API é chamado com `image: <URL pública>` + `caption`** (ver `supabase/functions/whatsapp-send/index.ts` e `whatsapp-process-queue/index.ts`). A tabela `whatsapp_send_queue` já tem `image_url` e `caption`, e `customer_messages` já registra `media_url` + `media_type`.
 
-### Problema 1: Lógica de status mutuamente exclusiva (bug conceitual)
-No hook `useCRM`, o status de cada cliente é calculado assim:
-```ts
-let status = "active";
-if (orders.length === 1) status = "new";        // ← um cliente novo NÃO conta como ativo
-else if (lastDate < thirtyDaysAgo) status = "inactive";
-```
-Resultado: um cliente com **1 pedido recente** entra apenas em "Novos" — nunca em "Ativos". Como a "Menu Tizi" tem clientes com poucos pedidos, o segmento "Ativos" fica zerado.
+**O que falta:** habilitar o mesmo fluxo em **dois lugares**:
 
-> Conceitualmente, **todo cliente novo também é ativo** (acabou de comprar). O segmento "Ativos" deveria significar "comprou nos últimos 30 dias", independente de ser novo ou recorrente.
+1. **Conversas do CRM** (`ConversationsTab.tsx`) — composer só aceita texto.
+2. **Automações** (`AutomationDialog.tsx` + tabela `campaign_automations` + crons que disparam automações) — não há campo de imagem.
 
-### Problema 2: Botão "Criar Campanha" desabilitado sem motivo claro
-```tsx
-<Button disabled={filtered.length === 0 || !canSendMessages}>
-```
-- Se o WhatsApp não está conectado → botão fica cinza, mas o tooltip só diz "Criar campanha para 0 clientes". O dono não entende **por que** está bloqueado.
-- O botão fica escondido apenas dentro da aba "Clientes" e nos cards da aba "Segmentos" — quem entra direto em "Campanhas" só vê o estado vazio sem CTA claro.
-
-### Problema 3: Aba "Campanhas" sem ponto de entrada para criar
-A aba só mostra histórico ou um EmptyState com botão "Ir para Segmentos". O usuário precisa pular entre abas para entender o fluxo. Não há um botão "Nova Campanha" direto na aba.
-
-### Problema 4: Falta o segmento "Todos os clientes" como card clicável
-A aba "Segmentos" lista Novos / Ativos / Inativos / VIP / Frequentes, mas **omite "Todos"** — justamente o caso de uso do dono que quer mandar mensagem para a base inteira.
+Vou reusar o utilitário existente `uploadWhatsAppImage` (`src/lib/whatsapp-media-upload.ts`) que já valida tipo (JPG/PNG/WEBP), tamanho (≤5 MB) e comprime via `browser-image-compression` — exatamente como o `CampaignDialog` faz hoje.
 
 ---
 
-## Plano de correção
+## Mudanças
 
-### 1. Corrigir lógica de status no `useCRM.ts`
-Tornar status **não exclusivos**: novo, ativo e inativo passam a ser independentes.
+### 1) Conversas do CRM — anexar imagem no chat 1‑a‑1
 
-```ts
-// Novo: lógica baseada em recência (regra de negócio padrão CRM)
-let status: "new" | "active" | "inactive" = "inactive";
-if (lastDate >= thirtyDaysAgo) status = "active";   // comprou nos últimos 30d
-if (orders.length === 1) status = "new";            // ainda flagra como "novo"
-// "new" implica "active" no filtro, mas mantém label no perfil
+**Arquivo:** `src/components/admin/ConversationsTab.tsx`
+
+- Adicionar no composer (acima do `Textarea`):
+  - Botão **📎 Anexar imagem** (ícone `Paperclip`) ao lado do botão Send.
+  - Input file escondido aceitando `image/jpeg,image/png,image/webp`.
+  - Estados locais: `imageUrl: string | null`, `uploadingImage: boolean`.
+  - Preview da imagem anexada (thumb 64×64 + botão X pra remover) acima do textarea.
+  - Quando há imagem anexada, o textarea passa a ser **legenda opcional** (placeholder muda pra "Adicione uma legenda…").
+- `handleSendMessage` passa a montar o payload corretamente:
+  - **Sem imagem:** continua como hoje (`message: resolvedMsg`).
+  - **Com imagem:** envia `image_url: imageUrl`, `caption: resolvedMsg || null`, `message: null` para o `invokeWhatsAppSend` — o backend já faz o resto (chama `/send-image` e loga `media_url`/`media_type` em `customer_messages`).
+- Limpa `imageUrl` após envio bem-sucedido.
+
+**Renderização do histórico:** mensagens com `media_url` precisam mostrar a imagem.
+
+- Estender o tipo local `Message` com `media_url?: string | null` e `media_type?: string | null` (a tabela já retorna esses campos via `select("*")`).
+- No bloco `groupedMessages.map`, quando `m.media_url && m.media_type === "image"`, renderizar `<img src={m.media_url}>` (max 240px, rounded) acima do texto da legenda.
+
+### 2) Automações — anexar imagem no template
+
+**a) Migration**
+
+Adicionar colunas opcionais em `campaign_automations`:
+
+```sql
+ALTER TABLE public.campaign_automations
+  ADD COLUMN IF NOT EXISTS image_url text,
+  ADD COLUMN IF NOT EXISTS image_caption text;
 ```
 
-E ajustar `filterBySegment` e `segments` para que:
-- **`active`** inclua novos + recorrentes recentes (todos com pedido nos últimos 30d).
-- **`new`** continue filtrando só quem tem 1 pedido.
-- **Contadores** refletem a nova regra (ex: "Ativos: 3" passa a contar também os novos recentes).
+(Sem trigger, sem CHECK — apenas storage pra URL.)
 
-### 2. Adicionar segmento "Todos os clientes" na aba Segmentos
-Mostrar um card destacado **"Todos os clientes"** (com `Users` icon) no topo da grid de segmentos, antes dos filtros específicos. Clicar leva para Clientes com filtro `all` ou abre o diálogo de campanha direto.
+**b) UI — `src/components/admin/AutomationDialog.tsx`**
 
-### 3. Tornar o botão "Criar Campanha" inteligente e visível em todo lugar
-- **Mensagens de tooltip específicas**:
-  - Se `!canSendMessages` → "Conecte o WhatsApp Cloud API em **Configurações → WhatsApp** para enviar campanhas" + link.
-  - Se `filtered.length === 0` → "Selecione um segmento que contenha clientes".
-  - Caso normal → "Enviar para X clientes do segmento Y".
-- **Mostrar visualmente o motivo do bloqueio**: badge ao lado do botão indicando "WhatsApp desconectado" quando aplicável (em vermelho discreto).
-- **Adicionar botão "Nova Campanha" no header da aba Campanhas** — abre um seletor rápido de segmento e em seguida o `CampaignDialog`.
+- Importar `uploadWhatsAppImage`, `useRef`, ícones `Paperclip`/`ImageIcon`/`X`.
+- Estados: `imageUrl`, `uploadingImage`, `fileInputRef`.
+- Inicializar a partir do `editing` (se `editing.image_url` existir).
+- Adicionar **antes do bloco "Anexar Cupom"** uma seção **"Anexar Imagem (opcional)"** idêntica visualmente à do `CampaignDialog` (botão de anexar + preview + remover).
+- Quando há imagem, exibir um aviso curto: *"A mensagem será enviada como legenda da imagem."*
+- Em `handleSave`, incluir `image_url: imageUrl` e `image_caption: imageUrl ? template : null` no `payload` enviado pro `campaign_automations`.
 
-### 4. Criar fluxo guiado dentro da aba "Campanhas"
-Substituir o EmptyState atual por um **wizard de 2 cliques**:
-1. "Para quem você quer enviar?" → grid com os 6 segmentos (incluindo Todos), mostrando contagem em cada card.
-2. Ao clicar no segmento → abre direto o `CampaignDialog` já com o segmento selecionado.
+**c) Propagação nos disparadores de automação**
 
-Isso elimina a necessidade do dono saber que precisa "ir para a aba Segmentos primeiro".
+Os crons que disparam automações montam a mensagem e chamam `whatsapp-send`. Ajustar para passar `image_url`/`caption` quando a automação tiver imagem:
 
-### 5. Banner explicativo no topo da aba Campanhas
-Pequeno card informativo (estilo dos demais HubTabs do projeto) explicando em 1 linha:
-> "Crie envios em massa via WhatsApp para grupos de clientes. Escolha um segmento → personalize a mensagem → envie. O sistema respeita janela horária e limite diário definidos pela plataforma para evitar banimento."
+- `supabase/functions/cart-recovery-cron/index.ts` — após carregar a automação, se `image_url` existir, enviar `image_url` e usar a `message_template` final como `caption` (e `message: null`).
+- `supabase/functions/pix-pending-reminder-cron/index.ts` — mesma alteração no `select` (incluir `image_url`) e no payload.
+- Hook de `status_update` em `Orders.tsx` (e qualquer outro trigger que use `campaign_automations.message_template` para chamar `invokeWhatsAppSend`): propagar `image_url`/`caption`. Vou rastrear todos os usos via `rg "campaign_automations"` e ajustar cada chamador.
+
+**d) Hook de defaults**
+
+Quando o owner cria uma automação nova, `image_url` fica `null` (default). Nada quebra para automações já existentes.
+
+### 3) Storage / RLS
+
+Sem mudanças. O bucket `restaurant-assets` já é **público** e a função SQL `can_manage_restaurant_asset_for_user` já permite que o dono do restaurante faça upload em `<restaurant_id>/whatsapp/...` (path usado por `uploadWhatsAppImage`).
+
+### 4) Garantias de boas práticas Z-API
+
+- ✅ URL pública e estável (Supabase Storage público, não expira).
+- ✅ Formatos aceitos: JPG/PNG/WEBP (rejeitados antes do upload).
+- ✅ Tamanho ≤ 5 MB + compressão pra ≤ 1 MB / 1280px (já feito por `uploadWhatsAppImage`).
+- ✅ Endpoint correto: `POST /send-image` com `{ phone, image, caption }` — já implementado em `whatsapp-send` e `whatsapp-process-queue`.
+- ✅ Worker da fila respeita janela horária / limite diário / intervalo + jitter — também vale pra mensagens com imagem.
 
 ---
 
-## Arquivos a modificar
-- **`src/hooks/useCRM.ts`** — corrigir cálculo de `status` e `segments` (problemas 1).
-- **`src/pages/admin/CRM.tsx`** — adicionar card "Todos" na aba Segmentos, refatorar a aba Campanhas com wizard + CTA + banner explicativo, melhorar tooltip do botão Criar Campanha (problemas 2, 3, 4, 5).
-- **`src/components/admin/CampaignDialog.tsx`** — pequena melhoria: aceitar abertura sem segmento pré-definido (modo "escolher segmento dentro do diálogo") para suportar o novo fluxo da aba Campanhas.
+## Arquivos afetados
 
-## O que NÃO muda
-- Permanecem inalterados: `customer_campaigns` schema, lógica anti-ban (continua só editável no superadmin), envio em massa via fila WhatsApp, templates e cupons anexáveis.
-- A regra de "exibir só clientes com telefone" continua igual.
+- **Novo migration:** `ALTER TABLE campaign_automations ADD COLUMN image_url, image_caption`.
+- **Editar:** `src/components/admin/ConversationsTab.tsx` (composer + render do histórico).
+- **Editar:** `src/components/admin/AutomationDialog.tsx` (seção de imagem + payload de save).
+- **Editar:** `supabase/functions/cart-recovery-cron/index.ts` (propaga image_url).
+- **Editar:** `supabase/functions/pix-pending-reminder-cron/index.ts` (propaga image_url).
+- **Editar:** demais chamadores de `invokeWhatsAppSend` que leem `campaign_automations` (a confirmar via `rg` na implementação).
 
-## Resultado esperado
-- "Menu Tizi" passará a ver seus clientes em **"Ativos"** (não só em "Novos") porque eles têm pedido recente.
-- Existirá segmento **"Todos os clientes"** acessível em 1 clique para envio à base completa.
-- O botão "Criar Campanha" sempre dirá **por que** está bloqueado quando estiver.
-- A aba "Campanhas" terá CTA próprio e fluxo guiado, sem precisar pular entre abas.
+## Fora do escopo
+
+- Áudio/vídeo/documento — apenas imagem nesta entrega (consistente com Campanhas hoje).
+- Galeria de mídias reutilizáveis — pode vir depois se houver demanda; por ora cada upload é independente.

@@ -441,6 +441,80 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
               </Select>
             </div>
 
+            {/* Filtro por intervalo de envio */}
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <span className="text-[11px] text-muted-foreground">Enviado entre:</span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={cn(
+                      "h-8 px-2 text-xs font-normal",
+                      !dateFrom && "text-muted-foreground",
+                    )}
+                  >
+                    <CalendarIcon className="h-3.5 w-3.5 mr-1" />
+                    {dateFrom ? format(dateFrom, "dd/MM/yyyy", { locale: ptBR }) : "Data inicial"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={dateFrom}
+                    onSelect={setDateFrom}
+                    disabled={(d) => (dateTo ? d > dateTo : false)}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                  />
+                </PopoverContent>
+              </Popover>
+              <span className="text-[11px] text-muted-foreground">e</span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={cn(
+                      "h-8 px-2 text-xs font-normal",
+                      !dateTo && "text-muted-foreground",
+                    )}
+                  >
+                    <CalendarIcon className="h-3.5 w-3.5 mr-1" />
+                    {dateTo ? format(dateTo, "dd/MM/yyyy", { locale: ptBR }) : "Data final"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={dateTo}
+                    onSelect={setDateTo}
+                    disabled={(d) => (dateFrom ? d < dateFrom : false)}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                  />
+                </PopoverContent>
+              </Popover>
+              {(dateFrom || dateTo) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2 text-xs text-muted-foreground"
+                  onClick={() => {
+                    setDateFrom(undefined);
+                    setDateTo(undefined);
+                  }}
+                >
+                  <X className="h-3.5 w-3.5 mr-1" /> Limpar datas
+                </Button>
+              )}
+              {(dateFrom || dateTo) && (
+                <span className="text-[11px] text-muted-foreground">
+                  · Mostrando apenas mensagens já enviadas no intervalo
+                </span>
+              )}
+            </div>
+
             <div className="flex items-center justify-between gap-2 mt-2">
               <p className="text-[11px] text-muted-foreground">
                 Mostrando até {PAGE} resultados — use os filtros para refinar.

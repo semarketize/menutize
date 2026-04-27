@@ -16,7 +16,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, Calendar, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Loader2, Eye, Printer, ClipboardList, LayoutList, Columns3, Clock, ChevronRight, Search, Download, MessageCircle, CalendarIcon, Trash2, Users, ShoppingBag, TrendingUp, QrCode, CreditCard, Banknote, Wallet, HelpCircle, AlertTriangle, CheckCircle2, ShieldAlert, X } from "lucide-react";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -83,6 +86,76 @@ const nextStatus: Record<string, string> = {
 };
 
 const KANBAN_COLUMNS = ["pending", "confirmed", "preparing", "ready", "out_for_delivery"] as const;
+
+type DatePreset = "today" | "yesterday" | "7d" | "14d" | "30d" | "60d" | "90d" | "max" | "custom";
+
+const datePresetOptions: Array<{ value: DatePreset; label: string }> = [
+  { value: "today", label: "Hoje" },
+  { value: "yesterday", label: "Ontem" },
+  { value: "7d", label: "Últimos 7 dias" },
+  { value: "14d", label: "Últimos 14 dias" },
+  { value: "30d", label: "Últimos 30 dias" },
+  { value: "60d", label: "Últimos 60 dias" },
+  { value: "90d", label: "Últimos 90 dias" },
+  { value: "max", label: "Máximo (todo histórico)" },
+  { value: "custom", label: "Personalizado…" },
+];
+
+/**
+ * Resolve um preset para um intervalo {from,to} (inclusivo, com horas no
+ * limite) que pode ser aplicado direto via gte/lte em created_at.
+ * Retorna `null` para "max" (sem filtro de data).
+ */
+function resolveDatePreset(
+  preset: DatePreset,
+  custom?: { from?: Date; to?: Date },
+): { from: Date; to: Date } | null {
+  const now = new Date();
+  const start = (d: Date) => {
+    const x = new Date(d);
+    x.setHours(0, 0, 0, 0);
+    return x;
+  };
+  const end = (d: Date) => {
+    const x = new Date(d);
+    x.setHours(23, 59, 59, 999);
+    return x;
+  };
+  const daysAgo = (n: number) => {
+    const x = new Date(now);
+    x.setDate(x.getDate() - n);
+    return start(x);
+  };
+  switch (preset) {
+    case "today":
+      return { from: start(now), to: end(now) };
+    case "yesterday": {
+      const y = new Date(now);
+      y.setDate(y.getDate() - 1);
+      return { from: start(y), to: end(y) };
+    }
+    case "7d":
+      return { from: daysAgo(6), to: end(now) };
+    case "14d":
+      return { from: daysAgo(13), to: end(now) };
+    case "30d":
+      return { from: daysAgo(29), to: end(now) };
+    case "60d":
+      return { from: daysAgo(59), to: end(now) };
+    case "90d":
+      return { from: daysAgo(89), to: end(now) };
+    case "max":
+      return null;
+    case "custom":
+      if (custom?.from && custom?.to) {
+        return { from: start(custom.from), to: end(custom.to) };
+      }
+      if (custom?.from) {
+        return { from: start(custom.from), to: end(custom.from) };
+      }
+      return null;
+  }
+}
 
 function OrdersSkeleton() {
   return (
@@ -232,7 +305,10 @@ export default function Orders() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [dateFilter, setDateFilter] = useState<string>("");
+  // Filtro de período: preset ativo + range customizado quando preset === "custom"
+  const [datePreset, setDatePreset] = useState<DatePreset>("30d");
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const dateRange = resolveDatePreset(datePreset, customRange);
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
@@ -356,14 +432,31 @@ export default function Orders() {
   useEffect(() => { clearNotifications(); }, [clearNotifications]);
 
   const { data: orders = [], isLoading } = useQuery({
-    queryKey: ["admin-orders", restaurant?.id, user?.id, statusFilter, typeFilter],
+    queryKey: [
+      "admin-orders",
+      restaurant?.id,
+      user?.id,
+      statusFilter,
+      typeFilter,
+      datePreset,
+      dateRange?.from?.toISOString() ?? null,
+      dateRange?.to?.toISOString() ?? null,
+    ],
     queryFn: async () => {
       await ensureActiveSession();
 
-      let q = supabase.from("orders").select("*")
+      // Sem filtro de data ("Máximo") usamos um teto maior para não cortar
+      // o histórico; com filtro mantemos um limite alto mas seguro.
+      let q = supabase
+        .from("orders")
+        .select("*")
         .eq("restaurant_id", restaurant!.id)
         .order("created_at", { ascending: false })
-        .limit(200);
+        .limit(dateRange ? 1000 : 2000);
+      if (dateRange) {
+        q = q.gte("created_at", dateRange.from.toISOString())
+             .lte("created_at", dateRange.to.toISOString());
+      }
       if (statusFilter !== "all") q = q.eq("status", statusFilter as any);
       if (typeFilter !== "all") q = q.eq("order_type", typeFilter as any);
       const { data, error } = await q;
@@ -380,10 +473,6 @@ export default function Orders() {
       const matchPhone = o.customer_phone?.includes(q);
       const matchNumber = String(o.order_number).includes(q);
       if (!matchName && !matchPhone && !matchNumber) return false;
-    }
-    if (dateFilter) {
-      const orderDate = format(new Date(o.created_at), "yyyy-MM-dd");
-      if (orderDate !== dateFilter) return false;
     }
     return true;
   });
@@ -620,15 +709,56 @@ export default function Orders() {
             className="pl-9 h-9"
           />
         </div>
-        <div className="relative">
-          <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-          <Input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="pl-9 h-9 w-40"
-          />
-        </div>
+        {/* Filtro de período: presets + range customizado */}
+        <Select value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}>
+          <SelectTrigger className="w-[180px] h-9">
+            <CalendarIcon className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
+            <SelectValue placeholder="Período" />
+          </SelectTrigger>
+          <SelectContent>
+            {datePresetOptions.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {datePreset === "custom" && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn(
+                  "h-9 px-3 text-xs font-normal justify-start",
+                  !customRange.from && "text-muted-foreground",
+                )}
+              >
+                <CalendarIcon className="h-3.5 w-3.5 mr-1.5" />
+                {customRange.from && customRange.to
+                  ? `${format(customRange.from, "dd/MM/yyyy", { locale: ptBR })} → ${format(customRange.to, "dd/MM/yyyy", { locale: ptBR })}`
+                  : customRange.from
+                  ? `${format(customRange.from, "dd/MM/yyyy", { locale: ptBR })} → …`
+                  : "Selecionar intervalo"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <CalendarPicker
+                mode="range"
+                numberOfMonths={2}
+                selected={
+                  customRange.from || customRange.to
+                    ? { from: customRange.from, to: customRange.to }
+                    : undefined
+                }
+                onSelect={(range) =>
+                  setCustomRange({ from: range?.from, to: range?.to })
+                }
+                disabled={(d) => d > new Date()}
+                initialFocus
+                className={cn("p-3 pointer-events-auto")}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
         {viewMode === "table" && (
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-40 h-9"><SelectValue placeholder="Status" /></SelectTrigger>
@@ -645,9 +775,23 @@ export default function Orders() {
             {Object.entries(orderTypeLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
           </SelectContent>
         </Select>
-        {(searchQuery || dateFilter) && (
-          <Button variant="ghost" size="sm" onClick={() => { setSearchQuery(""); setDateFilter(""); }} className="h-9 text-xs">
-            Limpar filtros
+        {(searchQuery ||
+          datePreset !== "30d" ||
+          statusFilter !== "all" ||
+          typeFilter !== "all") && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSearchQuery("");
+              setDatePreset("30d");
+              setCustomRange({});
+              setStatusFilter("all");
+              setTypeFilter("all");
+            }}
+            className="h-9 text-xs"
+          >
+            <X className="h-3.5 w-3.5 mr-1" /> Limpar filtros
           </Button>
         )}
       </div>

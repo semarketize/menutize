@@ -11,6 +11,7 @@ const orderTypeLabels: Record<string, string> = {
 
 interface OrderData {
   order_number: number;
+  display_number?: number | null;
   created_at: string;
   order_type: string;
   customer_name?: string | null;
@@ -57,7 +58,7 @@ export function printReceipt(order: OrderData, restaurantName?: string) {
     .join("");
 
   w.document.write(`<!DOCTYPE html>
-<html><head><title>Comanda #${order.order_number}</title>
+<html><head><title>Comanda #${order.display_number ?? order.order_number}</title>
 <style>
   @page { margin: 0; size: 80mm auto; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -77,7 +78,7 @@ export function printReceipt(order: OrderData, restaurantName?: string) {
 </head><body>
   <div class="center">
     ${restaurantName ? `<div class="title">${restaurantName}</div>` : ""}
-    <div class="order-num">#${order.order_number}</div>
+    <div class="order-num">#${order.display_number ?? order.order_number}</div>
     <div style="font-size:11px;margin:2px 0">${format(new Date(order.created_at), "dd/MM/yyyy HH:mm")}</div>
     <div style="font-size:13px;font-weight:bold;margin:4px 0;padding:2px 8px;border:1px solid #000;display:inline-block">
       ${orderTypeLabels[order.order_type] || order.order_type}

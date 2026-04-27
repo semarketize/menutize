@@ -41,6 +41,13 @@ import {
   isPaidOnline,
   getPaymentMethodLabel,
 } from "@/lib/payment-channel";
+import {
+  isPaid,
+  isAwaitingPayment,
+  isPaymentFailed,
+} from "@/lib/payment-channel";
+import { OrdersMetricsPanel } from "@/components/admin/orders/OrdersMetricsPanel";
+import { getDisplayOrderNumber } from "@/lib/order-display";
 
 type Order = Tables<"orders">;
 
@@ -232,6 +239,63 @@ function PaymentMethodIcon({ method, size = "sm" }: { method: string | null | un
   );
 }
 
+/**
+ * Badge compacto que mostra o status do pagamento do pedido. Usa os helpers de
+ * `payment-channel.ts` para garantir semântica consistente com Checkout/CRM/POS.
+ * - Pago (online/offline) → verde
+ * - Aguardando → amarelo
+ * - Falhou/expirado → vermelho
+ * - A combinar (sem método) → cinza
+ */
+function PaymentStatusBadge({ order }: { order: Order }) {
+  if (isPaid(order)) {
+    const channel = isPaidOnline(order) ? "online" : "offline";
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-medium border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+        title={`Pagamento confirmado (${channel})`}
+      >
+        ✓ Pago {channel === "online" ? "online" : "offline"}
+      </Badge>
+    );
+  }
+  if (isAwaitingPayment(order)) {
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-medium border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
+        title="Aguardando confirmação do pagamento"
+      >
+        ⧗ Aguardando
+      </Badge>
+    );
+  }
+  if (isPaymentFailed(order)) {
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-medium border-red-300 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400"
+        title="Pagamento falhou ou expirou"
+      >
+        ✕ Falhou
+      </Badge>
+    );
+  }
+  if (!order.payment_method) {
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-normal text-muted-foreground"
+        title="Forma de pagamento ainda não definida"
+      >
+        A combinar
+      </Badge>
+    );
+  }
+  return null;
+}
+
 function KanbanCard({ order, onView, onAdvance, isPending }: {
   order: Order; onView: () => void; onAdvance?: () => void; isPending: boolean;
 }) {
@@ -243,12 +307,13 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
   return (
     <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]} ${isUrgent ? "!border-destructive ring-2 ring-destructive/20 animate-pulse" : ""}`}>
       <div className="flex items-center justify-between">
-        <span className="font-bold text-sm flex items-center gap-1.5"><PaymentMethodIcon method={order.payment_method} />#{order.order_number}</span>
+        <span className="font-bold text-sm flex items-center gap-1.5"><PaymentMethodIcon method={order.payment_method} />#{getDisplayOrderNumber(order)}</span>
         <span className={`text-xs flex items-center gap-1 ${isUrgent ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
           <Clock className="h-3 w-3" />
           {formatElapsed(elapsed)}
         </span>
       </div>
+      <PaymentStatusBadge order={order} />
       {(order.customer_name || order.table_number) && (
         <p className="text-sm font-medium truncate">
           {order.customer_name || "—"}
@@ -291,6 +356,10 @@ function openWhatsApp(phone: string | null | undefined, orderNumber: number) {
   const num = clean.startsWith("55") ? clean : `55${clean}`;
   const msg = encodeURIComponent(`Olá! Sobre o pedido #${orderNumber}, como posso ajudar?`);
   window.open(`https://wa.me/${num}?text=${msg}`, "_blank");
+}
+
+function openWhatsAppForOrder(order: Order) {
+  openWhatsApp(order.customer_phone, getDisplayOrderNumber(order) as number);
 }
 
 export default function Orders() {
@@ -466,12 +535,29 @@ export default function Orders() {
     enabled: !!restaurant && isAuthReady,
   });
 
+  // Total histórico do restaurante (toda a vida) — usa head:true para não baixar linhas.
+  const { data: lifetimeTotal } = useQuery({
+    queryKey: ["orders-lifetime-count", restaurant?.id],
+    enabled: !!restaurant && isAuthReady,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("orders")
+        .select("*", { count: "exact", head: true })
+        .eq("restaurant_id", restaurant!.id);
+      if (error) throw error;
+      return count ?? 0;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
   const filteredOrders = orders.filter((o) => {
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const matchName = o.customer_name?.toLowerCase().includes(q);
       const matchPhone = o.customer_phone?.includes(q);
-      const matchNumber = String(o.order_number).includes(q);
+      const matchNumber =
+        String(o.order_number).includes(q) ||
+        String((o as any).display_number ?? "").includes(q);
       if (!matchName && !matchPhone && !matchNumber) return false;
     }
     return true;
@@ -699,6 +785,8 @@ export default function Orders() {
         </div>
       </PageHeader>
 
+      <OrdersMetricsPanel orders={filteredOrders} lifetimeTotal={lifetimeTotal} />
+
       <div className="filter-bar">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors" />
@@ -820,10 +908,27 @@ export default function Orders() {
 
                   return (
                     <TableRow key={o.id} className="admin-table-row">
-                      <TableCell className="font-medium text-sm"><span className="inline-flex items-center gap-2"><PaymentMethodIcon method={o.payment_method} />#{o.order_number}</span></TableCell>
-                      <TableCell className="text-sm">{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
+                      <TableCell className="font-medium text-sm">
+                        <span className="inline-flex items-center gap-2">
+                          <PaymentMethodIcon method={o.payment_method} />#{getDisplayOrderNumber(o)}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        <div className="flex flex-col gap-0.5">
+                          <span>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</span>
+                          {/* Tipo agora visível também no mobile, reforçando a unificação dos canais */}
+                          <Badge variant="outline" className="md:hidden w-fit text-[9px] h-4 px-1.5 font-normal">
+                            {orderTypeLabels[o.order_type]}
+                          </Badge>
+                        </div>
+                      </TableCell>
                       <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
-                      <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
+                      <TableCell className="text-sm">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-medium">{fmt(Number(o.total_amount))}</span>
+                          <PaymentStatusBadge order={o} />
+                        </div>
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col items-start gap-1">
                           <Select
@@ -858,7 +963,7 @@ export default function Orders() {
                           <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
                           {o.customer_phone && (
                             <>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" disabled={!canSendMessages} onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" disabled={!canSendMessages} onClick={() => openWhatsAppForOrder(o)}>
                                 <MessageCircle className="h-4 w-4" />
                               </Button>
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-primary opacity-70 hover:opacity-100" title="Ver no CRM" onClick={() => navigate(`/admin/crm?phone=${encodeURIComponent(o.customer_phone!)}`)}>
@@ -922,14 +1027,14 @@ export default function Orders() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center justify-between">
-                  <span className="flex items-center gap-2"><PaymentMethodIcon method={selected.payment_method} size="md" />Pedido #{selected.order_number}</span>
+                  <span className="flex items-center gap-2"><PaymentMethodIcon method={selected.payment_method} size="md" />Pedido #{getDisplayOrderNumber(selected)}</span>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(selected)}>
                       <Printer className="h-4 w-4" />
                     </Button>
                     {selected.customer_phone && (
                       <>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" disabled={!canSendMessages} onClick={() => openWhatsApp(selected.customer_phone, selected.order_number)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" disabled={!canSendMessages} onClick={() => openWhatsAppForOrder(selected)}>
                           <MessageCircle className="h-4 w-4" />
                         </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-primary" title="Ver no CRM" onClick={() => { setSelected(null); navigate(`/admin/crm?phone=${encodeURIComponent(selected.customer_phone!)}`) }}>
@@ -1257,7 +1362,7 @@ export default function Orders() {
           onOpenChange={(open) => !open && setEvidenceTarget(null)}
           orderId={evidenceTarget.id}
           restaurantId={evidenceTarget.restaurant_id}
-          orderNumber={evidenceTarget.order_number}
+          orderNumber={(evidenceTarget as any).display_number ?? evidenceTarget.order_number}
         />
       )}
 
@@ -1271,7 +1376,7 @@ export default function Orders() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir pedido #{deleteTarget?.order_number}?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir pedido #{deleteTarget ? getDisplayOrderNumber(deleteTarget) : ""}?</AlertDialogTitle>
             <AlertDialogDescription>
               Esta ação não pode ser desfeita. O pedido será removido permanentemente.
             </AlertDialogDescription>
@@ -1302,7 +1407,7 @@ export default function Orders() {
             <DialogTitle>Selecionar Entregador</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Pedido #{driverDialogOrder?.order_number} — escolha o entregador para esta entrega.
+            Pedido #{driverDialogOrder ? getDisplayOrderNumber(driverDialogOrder) : ""} — escolha o entregador para esta entrega.
           </p>
           <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
             <SelectTrigger><SelectValue placeholder="Selecione um entregador" /></SelectTrigger>

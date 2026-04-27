@@ -35,7 +35,7 @@ export default function KitchenView() {
       const { data, error } = await supabase
         .from("orders")
         .select(
-          "id, order_number, status, order_type, table_number, customer_name, items, notes, scheduled_date, scheduled_time, created_at",
+          "id, order_number, display_number, status, order_type, table_number, customer_name, items, notes, scheduled_date, scheduled_time, created_at",
         )
         .eq("restaurant_id", restaurant!.id)
         .in("status", ACTIVE_STATUSES as unknown as ("pending" | "confirmed" | "preparing" | "ready")[])

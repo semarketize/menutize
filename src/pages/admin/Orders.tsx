@@ -478,11 +478,14 @@ export default function Orders() {
             automation: automation ?? null,
           });
 
+          const automationImage = (automation as any)?.image_url ?? null;
           await invokeWhatsAppSend({
             restaurant_id: restaurant.id,
             to_phone: updatedOrder.customer_phone,
             customer_name: updatedOrder.customer_name,
-            message,
+            message: automationImage ? null : message,
+            image_url: automationImage,
+            caption: automationImage ? message : null,
             message_type: "automation",
             source_id: sourceId,
             order_id: updatedOrder.id,

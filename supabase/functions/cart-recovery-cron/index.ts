@@ -55,16 +55,16 @@ Deno.serve(async (req) => {
     // 1) Carrega automações ativas do tipo payment_link_recovery.
     const { data: automations, error: autoErr } = await supabase
       .from("campaign_automations")
-      .select("restaurant_id, trigger_config")
+      .select("restaurant_id, trigger_config, image_url")
       .eq("trigger_type", "payment_link_recovery")
       .eq("is_active", true);
     if (autoErr) throw autoErr;
 
-    const byRestaurant = new Map<string, { minutes: number }>();
+    const byRestaurant = new Map<string, { minutes: number; imageUrl: string | null }>();
     for (const a of automations || []) {
       const cfg = (a.trigger_config as any) || {};
       const min = Math.max(5, parseInt(cfg.minutes ?? DEFAULT_MIN_MINUTES, 10) || DEFAULT_MIN_MINUTES);
-      byRestaurant.set(a.restaurant_id, { minutes: min });
+      byRestaurant.set(a.restaurant_id, { minutes: min, imageUrl: (a as any).image_url ?? null });
     }
 
     if (byRestaurant.size === 0) {
@@ -146,6 +146,7 @@ Deno.serve(async (req) => {
           customer_name: cart.customer_name,
           message,
           message_type: "cart_recovery_link",
+          image_url: cfg.imageUrl,
           idempotency_key: `cart_recovery:${cart.id}`,
         });
 

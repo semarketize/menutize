@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,8 +11,9 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Zap, Eye, Ticket, Loader2 } from "lucide-react";
+import { Zap, Eye, Ticket, Loader2, Image as ImageIcon, Paperclip, X as XIcon } from "lucide-react";
 import { STATUS_UPDATE_DEFAULT_TEMPLATE } from "@/lib/whatsapp-templates";
+import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 
 const triggerTypes = [
   { value: "post_first_order", label: "Pós-primeiro pedido", desc: "Enviar boas-vindas após o 1º pedido do cliente", configLabel: "" },
@@ -102,6 +103,8 @@ interface AutomationData {
   message_template: string;
   coupon_id: string | null;
   is_active: boolean;
+  image_url?: string | null;
+  image_caption?: string | null;
 }
 
 interface Props {
@@ -121,6 +124,9 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
   const [selectedCouponId, setSelectedCouponId] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
 
   const isDefault = !!(editing && (editing as any).trigger_config && typeof (editing as any).trigger_config === "object" && ((editing as any).trigger_config as any).is_default);
@@ -136,6 +142,7 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
         setAttachCoupon(true);
         setSelectedCouponId(editing.coupon_id);
       }
+      setImageUrl((editing as any).image_url ?? null);
     } else {
       setName("");
       setTriggerType("inactive_days");
@@ -144,6 +151,7 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
       setAttachCoupon(false);
       setSelectedCouponId("");
       setIsActive(true);
+      setImageUrl(null);
     }
   }, [editing, open]);
 
@@ -183,6 +191,8 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
         message_template: template,
         coupon_id: attachCoupon && selectedCouponId ? selectedCouponId : null,
         is_active: isDefault ? true : isActive,
+        image_url: imageUrl,
+        image_caption: imageUrl ? template : null,
       };
 
       // Se for padrão da plataforma, preserva is_default e o trigger original
@@ -362,6 +372,53 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
                   ))}
                 </SelectContent>
               </Select>
+            )}
+          </div>
+
+          <Separator />
+
+          {/* Image */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <ImageIcon className="h-4 w-4 text-primary" />
+              <Label>Anexar Imagem (opcional)</Label>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (e.target) e.target.value = "";
+                if (!file) return;
+                setUploadingImage(true);
+                try {
+                  const uploaded = await uploadWhatsAppImage(restaurantId, file);
+                  setImageUrl(uploaded.url);
+                } catch (err: any) {
+                  toast.error(err?.message || "Erro no upload da imagem");
+                } finally {
+                  setUploadingImage(false);
+                }
+              }}
+            />
+            {imageUrl ? (
+              <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-2">
+                <img src={imageUrl} alt="Anexo" className="h-16 w-16 rounded object-cover" />
+                <div className="flex-1 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground">Imagem anexada</p>
+                  <p>A mensagem acima será enviada como legenda da imagem.</p>
+                </div>
+                <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => setImageUrl(null)} aria-label="Remover imagem">
+                  <XIcon className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={uploadingImage}>
+                {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Paperclip className="h-4 w-4 mr-1" />}
+                Anexar imagem (JPG/PNG/WEBP, até 5MB)
+              </Button>
             )}
           </div>
 

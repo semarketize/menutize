@@ -43,18 +43,19 @@ Deno.serve(async (req) => {
     // 1) Carrega automações ativas do tipo pix_pending_reminder, agrupadas por restaurante.
     const { data: automations, error: autoErr } = await supabase
       .from("campaign_automations")
-      .select("restaurant_id, trigger_config, message_template")
+      .select("restaurant_id, trigger_config, message_template, image_url")
       .eq("trigger_type", "pix_pending_reminder")
       .eq("is_active", true);
     if (autoErr) throw autoErr;
 
-    const byRestaurant = new Map<string, { minutes: number; template: string | null }>();
+    const byRestaurant = new Map<string, { minutes: number; template: string | null; imageUrl: string | null }>();
     for (const a of automations || []) {
       const cfg = (a.trigger_config as any) || {};
       const min = Math.max(1, parseInt(cfg.minutes ?? DEFAULT_MIN_MINUTES, 10) || DEFAULT_MIN_MINUTES);
       byRestaurant.set(a.restaurant_id, {
         minutes: min,
         template: a.message_template ?? null,
+        imageUrl: (a as any).image_url ?? null,
       });
     }
 
@@ -130,6 +131,7 @@ Deno.serve(async (req) => {
           message: intro,
           message_type: "pix_pending_reminder_intro",
           order_id: order.id,
+          image_url: cfg.imageUrl,
           idempotency_key: `pix_pending_reminder_intro:${order.id}`,
         });
 

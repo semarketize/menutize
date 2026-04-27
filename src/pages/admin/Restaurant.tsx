@@ -93,6 +93,8 @@ const schema = z.object({
   loyalty_orders_required: z.coerce.number().min(2).optional(),
   loyalty_discount_type: z.enum(["percentage", "fixed"]).optional(),
   loyalty_discount_value: z.coerce.number().min(0).optional(),
+  cutlery_enabled: z.boolean().optional(),
+  cutlery_ask_quantity: z.boolean().optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -188,6 +190,8 @@ export default function Restaurant() {
       loyalty_orders_required: 10,
       loyalty_discount_type: "percentage" as const,
       loyalty_discount_value: 10,
+      cutlery_enabled: true,
+      cutlery_ask_quantity: true,
     },
   });
 
@@ -223,6 +227,8 @@ export default function Restaurant() {
         loyalty_orders_required: (restaurant as any).loyalty_orders_required || 10,
         loyalty_discount_type: (restaurant as any).loyalty_discount_type || "percentage",
         loyalty_discount_value: (restaurant as any).loyalty_discount_value || 10,
+        cutlery_enabled: (restaurant as any).cutlery_enabled ?? true,
+        cutlery_ask_quantity: (restaurant as any).cutlery_ask_quantity ?? true,
       });
       setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
       setDeliveryZones((restaurant.delivery_zones as unknown as DeliveryZone[]) || []);
@@ -268,6 +274,8 @@ export default function Restaurant() {
       loyalty_orders_required: values.loyalty_orders_required || 10,
       loyalty_discount_type: values.loyalty_discount_type || "percentage",
       loyalty_discount_value: values.loyalty_discount_value || 10,
+      cutlery_enabled: values.cutlery_enabled ?? true,
+      cutlery_ask_quantity: values.cutlery_ask_quantity ?? true,
       scheduling_config: {
         enabled: schedulingEnabled,
         min_advance_hours: schedulingMinHours,

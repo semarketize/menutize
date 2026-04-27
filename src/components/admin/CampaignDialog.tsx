@@ -53,13 +53,26 @@ const messageVariables = [
   { var: "{dia_preferido}", desc: "Dia preferido" },
 ];
 
+// Variáveis adicionais que só fazem sentido quando há um cupom anexado.
+const couponVariables = [
+  { var: "{cupom_codigo}", desc: "Código do cupom" },
+  { var: "{cupom_desconto}", desc: "Valor do desconto" },
+];
+
 interface Props {
   open: boolean;
   onClose: () => void;
   restaurantId: string;
   segment: CustomerSegment;
   targetCustomers: CRMCustomer[];
-  replaceVariables?: (template: string, customer: CRMCustomer) => string;
+  replaceVariables?: (
+    template: string,
+    customer: CRMCustomer,
+    orderContext?: {
+      coupon?: { code: string; discount_type: string; discount_value: number } | null;
+      [key: string]: any;
+    },
+  ) => string;
   logMessage?: (params: { phone: string; name: string | null; text: string; type: string; sourceId?: string }) => Promise<void>;
 }
 
@@ -74,6 +87,9 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // Cliente usado na prévia. Permite alternar entre destinatários reais para
+  // verificar como cada substituição (nome, último produto, etc.) ficará.
+  const [previewIndex, setPreviewIndex] = useState(0);
   // Agendamento (opcional). Quando habilitado, a campanha entra na fila com
   // `scheduled_for` futuro e fica salva como `scheduled` em customer_campaigns.
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
@@ -133,11 +149,26 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
     setTemplate(templateSuggestions[v] || templateSuggestions.custom);
   };
 
-  // Preview with first customer's data
-  const previewCustomer = targetCustomers[0];
+  // Preview — usa o cliente escolhido pelo dono e já leva em conta o cupom
+  // anexado, para que o que se vê seja exatamente o que cada cliente receberá.
+  const safePreviewIndex = Math.min(previewIndex, Math.max(0, targetCustomers.length - 1));
+  const previewCustomer = targetCustomers[safePreviewIndex];
+  const previewCoupon = attachCoupon
+    ? activeCoupons.find((c: any) => c.id === selectedCouponId)
+    : null;
+  // Aplica também o sufixo automático "Use o cupom..." quando houver cupom,
+  // para a prévia bater com a mensagem real enviada.
+  const templateForPreview = (() => {
+    if (!previewCoupon) return template;
+    const discountLabel =
+      previewCoupon.discount_type === "percentage"
+        ? `${previewCoupon.discount_value}%`
+        : `R$ ${previewCoupon.discount_value}`;
+    return `${template}\n\n🎁 Use o cupom ${previewCoupon.code} e ganhe ${discountLabel} de desconto!`;
+  })();
   const previewMessage = previewCustomer && replaceVariables
-    ? replaceVariables(template, previewCustomer)
-    : template;
+    ? replaceVariables(templateForPreview, previewCustomer, previewCoupon ? { coupon: previewCoupon as any } : undefined)
+    : templateForPreview;
 
   // Combina data + hora locais em ISO. Retorna null se inválido / passado.
   const buildScheduledISO = (): { iso: string; date: Date } | null => {
@@ -218,7 +249,9 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
         // Quando agendada, todas as linhas vão com `scheduled_for` futuro
         // e o worker só vai começar a despachar a partir desse instante.
         const rows = targetCustomers.map((c) => {
-          const msg = replaceVariables ? replaceVariables(finalTemplate, c) : finalTemplate.replace(/\{nome\}/g, c.name);
+          const msg = replaceVariables
+            ? replaceVariables(finalTemplate, c, selectedCoupon ? { coupon: selectedCoupon as any } : undefined)
+            : finalTemplate.replace(/\{nome\}/g, c.name);
           return {
             restaurant_id: restaurantId,
             to_phone: c.phone,
@@ -331,7 +364,25 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
                   {v.var}
                 </Badge>
               ))}
+              {attachCoupon && selectedCouponId &&
+                couponVariables.map(v => (
+                  <Badge
+                    key={v.var}
+                    variant="outline"
+                    className="text-[10px] cursor-pointer hover:bg-primary/10 border-primary/40 text-primary"
+                    onClick={() => setTemplate(prev => prev + v.var)}
+                    title={v.desc}
+                  >
+                    {v.var}
+                  </Badge>
+                ))}
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              Clique para inserir. Cada cliente recebe a mensagem com seus próprios dados.
+              {attachCoupon && selectedCouponId && (
+                <> O cupom anexado preenche automaticamente <code className="text-primary">{"{cupom_codigo}"}</code> e <code className="text-primary">{"{cupom_desconto}"}</code>.</>
+              )}
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -347,8 +398,37 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
           {/* Preview */}
           {previewCustomer && (
             <div className="space-y-1.5">
-              <Label className="text-xs flex items-center gap-1"><Eye className="h-3 w-3" /> Preview ({previewCustomer.name})</Label>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <Label className="text-xs flex items-center gap-1">
+                  <Eye className="h-3 w-3" /> Prévia para
+                </Label>
+                {targetCustomers.length > 1 && (
+                  <Select
+                    value={String(safePreviewIndex)}
+                    onValueChange={(v) => setPreviewIndex(Number(v))}
+                  >
+                    <SelectTrigger className="h-7 text-xs w-auto min-w-[180px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {targetCustomers.slice(0, 50).map((c, i) => (
+                        <SelectItem key={c.phone} value={String(i)} className="text-xs">
+                          {c.name} • {c.phone}
+                        </SelectItem>
+                      ))}
+                      {targetCustomers.length > 50 && (
+                        <div className="px-2 py-1 text-[10px] text-muted-foreground">
+                          Mostrando 50 de {targetCustomers.length}
+                        </div>
+                      )}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
               <div className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{previewMessage}</div>
+              <p className="text-[11px] text-muted-foreground">
+                Esta é exatamente a mensagem que <strong>{previewCustomer.name}</strong> vai receber.
+              </p>
             </div>
           )}
 

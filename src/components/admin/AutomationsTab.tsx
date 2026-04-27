@@ -13,7 +13,8 @@ import { CRMCustomer } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { enqueueWhatsAppMessages } from "@/lib/whatsapp-queue";
-import { Zap, Plus, Play, Pencil, Trash2, MessageCircle, Loader2 } from "lucide-react";
+import { Zap, Plus, Play, Pencil, Trash2, MessageCircle, Loader2, Sparkles, Lock } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const triggerLabels: Record<string, string> = {
   post_first_order: "Pós-primeiro pedido",
@@ -76,6 +77,12 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
   }, [searchParams, automations, setSearchParams]);
 
   const handleToggle = async (id: string, active: boolean) => {
+    const target = automations.find((a: any) => a.id === id);
+    const isDefault = target?.trigger_config && typeof target.trigger_config === "object" && (target.trigger_config as any).is_default;
+    if (isDefault && !active) {
+      toast.warning("Esta automação é recomendada pela plataforma e não pode ser desativada. Você pode editar a mensagem se quiser personalizar.");
+      return;
+    }
     const { error } = await supabase.from("campaign_automations").update({ is_active: active }).eq("id", id);
     if (error) {
       toast.error("Erro ao atualizar automação");
@@ -197,6 +204,19 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
         </Button>
       </div>
 
+      {/* Aviso sobre as automações padrão da plataforma */}
+      <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-xs text-foreground flex gap-2 items-start">
+        <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <p className="font-medium">Automações recomendadas já configuradas</p>
+          <p className="text-muted-foreground">
+            Criamos algumas automações essenciais (confirmação, status, lembrete de retirada, avaliação e aniversário)
+            já ativadas com mensagens prontas. Você pode <strong>editar a mensagem</strong> para deixar com a sua cara,
+            mas elas <strong>não podem ser desativadas</strong> — são fundamentais para a experiência do cliente.
+          </p>
+        </div>
+      </div>
+
       {!canUseAutomation && (
         <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
           As automações ficam bloqueadas até a integração Z-API estar conectada.
@@ -217,9 +237,10 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
             const eligible = evaluateAutomation(a);
             const colorClass = triggerColors[a.trigger_type] || "bg-muted text-foreground";
             const isExec = executing === a.id;
+            const isDefault = a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default;
 
             return (
-              <Card key={a.id} className="border-border/40">
+              <Card key={a.id} className={`border-border/40 ${isDefault ? "bg-primary/[0.02]" : ""}`}>
                 <CardContent className="py-4 px-5">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
@@ -229,8 +250,10 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
                         <Badge variant="outline" className={`text-[10px] shrink-0 ${colorClass}`}>
                           {triggerLabels[a.trigger_type] || a.trigger_type}
                         </Badge>
-                        {a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default && (
-                          <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary border-primary/20">Padrão</Badge>
+                        {isDefault && (
+                          <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary border-primary/20 gap-1">
+                            <Sparkles className="h-2.5 w-2.5" /> Padrão da plataforma
+                          </Badge>
                         )}
                         {!a.is_active && (
                           <Badge variant="secondary" className="text-[10px]">Inativa</Badge>
@@ -273,10 +296,27 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <Switch
-                        checked={a.is_active}
-                        onCheckedChange={v => handleToggle(a.id, v)}
-                      />
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span>
+                              <Switch
+                                checked={a.is_active}
+                                disabled={isDefault}
+                                onCheckedChange={v => handleToggle(a.id, v)}
+                              />
+                            </span>
+                          </TooltipTrigger>
+                          {isDefault && (
+                            <TooltipContent side="left" className="max-w-[220px] text-xs">
+                              <div className="flex gap-1.5 items-start">
+                                <Lock className="h-3 w-3 mt-0.5 shrink-0" />
+                                <span>Automação recomendada pela plataforma. Você pode editar a mensagem, mas ela não pode ser desativada.</span>
+                              </div>
+                            </TooltipContent>
+                          )}
+                        </Tooltip>
+                      </TooltipProvider>
                       <Button
                         size="sm"
                         variant="outline"
@@ -288,7 +328,7 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
                       <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(a); setShowDialog(true); }}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
-                      {!(a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default) && (
+                      {!isDefault && (
                         <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" onClick={() => handleDelete(a.id)}>
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>

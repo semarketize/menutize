@@ -12,6 +12,18 @@ export interface CampaignProgress {
   skippedOptout: number;
   skippedNoRel: number;
   skippedDailyLimit: number;
+  /** Entregues (status >= delivered em customer_messages) */
+  delivered: number;
+  /** Lidas (status='read' ou read_at != null) */
+  read: number;
+  /** Telefones únicos que responderam após o início da campanha */
+  replied: number;
+  /** Início efetivo: primeira mensagem enviada (ou agendamento, quando ainda não rodou) */
+  startedAt: string | null;
+  /** Última mensagem enviada (define o "fim" do período já realizado) */
+  lastSentAt: string | null;
+  /** Duração em dias entre primeira e última mensagem (mín. 1) */
+  durationDays: number;
   /** Estimativa: dias úteis restantes para terminar com base no limite diário */
   etaDays: number;
   /** Data prevista de término (ISO date sem hora) */
@@ -28,9 +40,10 @@ export interface CampaignProgress {
 export function useCampaignProgress(
   campaignId: string | null | undefined,
   dailyLimit: number = 150,
+  restaurantId?: string | null,
 ) {
   return useQuery<CampaignProgress | null>({
-    queryKey: ["campaign-progress", campaignId],
+    queryKey: ["campaign-progress", campaignId, restaurantId ?? null],
     enabled: !!campaignId,
     refetchInterval: 20_000,
     queryFn: async () => {
@@ -91,6 +104,80 @@ export function useCampaignProgress(
       const done = s + skipped + c + f;
       const pctDone = t > 0 ? Math.min(100, Math.round((done / t) * 100)) : 0;
 
+      // ----- Métricas de entrega/leitura/resposta -----
+      // customer_messages guarda status real do WhatsApp (sent/delivered/read)
+      // e mensagens inbound = respostas. Cruzamos pelo source_id da campanha.
+      const msgBase = () =>
+        supabase
+          .from("customer_messages" as any)
+          .select("id", { count: "exact", head: true })
+          .eq("source_id", campaignId)
+          .eq("direction", "outbound");
+
+      const [
+        { count: deliveredCount },
+        { count: readCount },
+        firstSentRes,
+        lastSentRes,
+      ] = await Promise.all([
+        // delivered ou read contam como entregues
+        msgBase().in("status", ["delivered", "read"]),
+        msgBase().eq("status", "read"),
+        supabase
+          .from("customer_messages" as any)
+          .select("created_at")
+          .eq("source_id", campaignId)
+          .eq("direction", "outbound")
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("customer_messages" as any)
+          .select("created_at")
+          .eq("source_id", campaignId)
+          .eq("direction", "outbound")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      const startedAt = (firstSentRes.data as any)?.created_at ?? null;
+      const lastSentAt = (lastSentRes.data as any)?.created_at ?? null;
+
+      // Respostas: telefones únicos que mandaram inbound depois do startedAt.
+      // Sem source_id em inbound, filtramos por restaurante + janela.
+      let replied = 0;
+      if (startedAt && restaurantId) {
+        // Lista de telefones que receberam essa campanha (limit alto p/ caber)
+        const recipients = await supabase
+          .from("customer_messages" as any)
+          .select("customer_phone")
+          .eq("source_id", campaignId)
+          .eq("direction", "outbound")
+          .limit(5000);
+        const phones = Array.from(
+          new Set(((recipients.data as any[]) ?? []).map((r) => r.customer_phone).filter(Boolean)),
+        );
+        if (phones.length > 0) {
+          const replies = await supabase
+            .from("customer_messages" as any)
+            .select("customer_phone")
+            .eq("restaurant_id", restaurantId)
+            .eq("direction", "inbound")
+            .gte("created_at", startedAt)
+            .in("customer_phone", phones)
+            .limit(5000);
+          replied = new Set(((replies.data as any[]) ?? []).map((r) => r.customer_phone)).size;
+        }
+      }
+
+      // Duração em dias (do primeiro ao último envio). Se ainda não rodou: 0.
+      let durationDays = 0;
+      if (startedAt && lastSentAt) {
+        const ms = new Date(lastSentAt).getTime() - new Date(startedAt).getTime();
+        durationDays = Math.max(1, Math.ceil(ms / 86_400_000));
+      }
+
       return {
         total: t,
         sent: s,
@@ -102,6 +189,12 @@ export function useCampaignProgress(
         skippedOptout: so,
         skippedNoRel: sn,
         skippedDailyLimit: sd,
+        delivered: deliveredCount ?? 0,
+        read: readCount ?? 0,
+        replied,
+        startedAt,
+        lastSentAt,
+        durationDays,
         etaDays,
         etaDate,
         pctDone,

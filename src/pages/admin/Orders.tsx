@@ -305,7 +305,10 @@ export default function Orders() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [dateFilter, setDateFilter] = useState<string>("");
+  // Filtro de período: preset ativo + range customizado quando preset === "custom"
+  const [datePreset, setDatePreset] = useState<DatePreset>("30d");
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const dateRange = resolveDatePreset(datePreset, customRange);
   const [selected, setSelected] = useState<Order | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);

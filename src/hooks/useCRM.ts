@@ -266,6 +266,7 @@ export function useCRM() {
         avgTicket: totalSpent / orders.length, firstOrder, lastOrder,
         status, orderTypes: [...new Set(orders.map(o => o.order_type))],
         favoriteProducts,
+        birthdate: orders.find((o: any) => o.customer_birthdate)?.customer_birthdate || null,
       };
     }).sort((a, b) => b.totalSpent - a.totalSpent);
   }, [ordersQuery.data]);

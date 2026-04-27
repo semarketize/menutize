@@ -43,6 +43,7 @@ const SuperHealth = lazy(() => import("./pages/superadmin/SuperHealth"));
 const SuperAdoption = lazy(() => import("./pages/superadmin/SuperAdoption"));
 const SuperDocs = lazy(() => import("./pages/superadmin/SuperDocs"));
 const SuperWhatsAppAnalysis = lazy(() => import("./pages/superadmin/SuperWhatsAppAnalysis"));
+const SuperWhatsAppAntibanQueue = lazy(() => import("./pages/superadmin/SuperWhatsAppAntibanQueue"));
 const SuperPaymentsE2ETest = lazy(() => import("./pages/superadmin/SuperPaymentsE2ETest"));
 const SuperPaymentActivations = lazy(() => import("./pages/superadmin/SuperPaymentActivations"));
 const Checkout = lazy(() => import("./pages/Checkout"));
@@ -227,6 +228,7 @@ const App = () => (
               <Route path="health" element={<SuperHealth />} />
               <Route path="adoption" element={<SuperAdoption />} />
               <Route path="whatsapp-strategy" element={<SuperWhatsAppAnalysis />} />
+              <Route path="whatsapp-antiban" element={<SuperWhatsAppAntibanQueue />} />
               <Route path="docs" element={<SuperDocs />} />
               <Route path="payments-e2e-test" element={<SuperPaymentsE2ETest />} />
               <Route path="payment-activations" element={<SuperPaymentActivations />} />

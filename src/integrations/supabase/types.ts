@@ -924,6 +924,7 @@ export type Database = {
           delivery_number: string | null
           delivery_state: string | null
           delivery_street: string | null
+          display_number: number | null
           driver_id: string | null
           id: string
           items: Json
@@ -981,6 +982,7 @@ export type Database = {
           delivery_number?: string | null
           delivery_state?: string | null
           delivery_street?: string | null
+          display_number?: number | null
           driver_id?: string | null
           id?: string
           items?: Json
@@ -1038,6 +1040,7 @@ export type Database = {
           delivery_number?: string | null
           delivery_state?: string | null
           delivery_street?: string | null
+          display_number?: number | null
           driver_id?: string | null
           id?: string
           items?: Json

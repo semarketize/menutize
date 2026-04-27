@@ -7,6 +7,7 @@ import {
   ClipboardList,
   FileText,
   FlaskConical,
+  Gauge,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -62,6 +63,7 @@ const menuGroups: Array<{ label: string; items: SuperMenuItem[] }> = [
       { title: "Usuários e acessos", url: "/superadmin/users", icon: Users },
       { title: "Ativações de pagamento", url: "/superadmin/payment-activations", icon: BadgeCheck, superOnly: true },
       { title: "WhatsApp API", url: "/superadmin/whatsapp-strategy", icon: WhatsAppIcon, superOnly: true },
+      { title: "Fila antibanimento", url: "/superadmin/whatsapp-antiban", icon: Gauge, superOnly: true },
     ],
   },
   {

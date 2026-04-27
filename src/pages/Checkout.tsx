@@ -640,11 +640,14 @@ export default function Checkout() {
               automation,
             });
 
+            const automationImage = (automation as any)?.image_url ?? null;
             const result = await invokeWhatsAppSend({
               restaurant_id: restaurantId!,
               to_phone: values.customer_phone,
               customer_name: values.customer_name,
-              message,
+              message: automationImage ? undefined : message,
+              image_url: automationImage,
+              caption: automationImage ? message : null,
               message_type: "automation",
               source_id: sourceId,
               order_id: data.id,

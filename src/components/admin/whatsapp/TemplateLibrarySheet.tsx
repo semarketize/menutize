@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { TemplateEditorDialog } from "./TemplateEditorDialog";
 import {
@@ -17,11 +18,14 @@ import {
 } from "@/hooks/useWhatsAppTemplates";
 import { useTemplatesInUse, templatesMatch, type TemplateUsage } from "@/hooks/useTemplatesInUse";
 import { useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import {
   Search, Star, Copy, Pencil, Trash2, Plus, Library, AlertTriangle,
   Ticket, Gift, Cake, Heart, Crown, Sparkles, Zap, Star as StarIcon,
   MessageSquare, ChefHat, Truck, Trophy, PartyPopper, Award, Flame, Flower,
-  Activity, Megaphone, ExternalLink,
+  Activity, Megaphone, ExternalLink, Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +36,66 @@ const ICON_MAP: Record<string, any> = {
 
 function getIcon(name: string) {
   return ICON_MAP[name] || MessageSquare;
+}
+
+/**
+ * Rótulos amigáveis exibidos no preview no lugar das chaves técnicas {variavel}.
+ * Mantém o template legível sem fingir um valor real (evita "Olá Maria" enganoso).
+ */
+const VARIABLE_LABELS: Record<string, string> = {
+  nome: "nome do cliente",
+  nome_restaurante: "nome do restaurante",
+  cupom_codigo: "código do cupom",
+  cupom_desconto: "valor do desconto",
+  ultimo_produto: "último produto pedido",
+  dias_ausente: "dias sem pedir",
+  ticket_medio: "ticket médio",
+  total_pedidos: "total de pedidos",
+  numero_pedido: "número do pedido",
+  tempo_estimado: "tempo estimado",
+  valor_total: "valor total",
+  link_rastreamento: "link de rastreamento",
+};
+
+/**
+ * Renderer padrão de preview: substitui {variavel} por um marcador visual amigável,
+ * deixando claro que é um placeholder e não um valor literal.
+ * Retorna segmentos para que o componente renderize as chaves com destaque.
+ */
+function tokenizePreview(body: string): Array<{ type: "text" | "var"; value: string }> {
+  const segments: Array<{ type: "text" | "var"; value: string }> = [];
+  const regex = /\{([a-z_]+)\}/g;
+  let lastIdx = 0;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(body)) !== null) {
+    if (m.index > lastIdx) segments.push({ type: "text", value: body.slice(lastIdx, m.index) });
+    const key = m[1];
+    segments.push({ type: "var", value: VARIABLE_LABELS[key] || key.replace(/_/g, " ") });
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < body.length) segments.push({ type: "text", value: body.slice(lastIdx) });
+  return segments;
+}
+
+function PreviewBody({ body }: { body: string }) {
+  const segments = tokenizePreview(body);
+  return (
+    <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap leading-relaxed">
+      {segments.map((seg, i) =>
+        seg.type === "text" ? (
+          <span key={i}>{seg.value}</span>
+        ) : (
+          <span
+            key={i}
+            className="inline-flex items-center rounded-md bg-primary/10 text-primary px-1.5 py-0.5 mx-0.5 text-[12px] font-medium align-baseline"
+            title="Será substituído pelo valor real ao enviar"
+          >
+            {seg.value}
+          </span>
+        ),
+      )}
+    </div>
+  );
 }
 
 interface Props {
@@ -57,6 +121,7 @@ export function TemplateLibrarySheet({
   const usageQuery = useTemplatesInUse(restaurantId);
   const usages = usageQuery.data || [];
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [scope, setScope] = useState<Scope>("system");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<TemplateCategory | "all">(defaultCategory || "all");
@@ -64,6 +129,24 @@ export function TemplateLibrarySheet({
   const [selectedUsageId, setSelectedUsageId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<WhatsAppTemplate | null>(null);
+
+  // Toggle de ativação para automações listadas em "Em uso".
+  // Campanhas têm ciclo próprio (rascunho/enviada) — para elas, navegamos até a aba.
+  const toggleAutomation = useMutation({
+    mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
+      const { error } = await supabase
+        .from("campaign_automations")
+        .update({ is_active: active })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_d, vars) => {
+      toast.success(vars.active ? "Automação ativada" : "Automação pausada");
+      qc.invalidateQueries({ queryKey: ["templates-in-use", restaurantId] });
+      qc.invalidateQueries({ queryKey: ["automations", restaurantId] });
+    },
+    onError: (e: any) => toast.error(e.message || "Erro ao atualizar"),
+  });
 
   // template.id -> automações/campanhas usando exatamente esse texto
   const usageByTemplateId = useMemo(() => {
@@ -121,13 +204,13 @@ export function TemplateLibrarySheet({
     [filteredUsages, selectedUsageId],
   );
 
-  const previewBody = selected
-    ? (renderPreview ? renderPreview(selected.body) : selected.body.replace(/\{nome\}/g, "Maria"))
-    : "";
-
+  // Mantemos o body bruto e deixamos o componente PreviewBody desenhar os placeholders.
+  // Quando o consumidor passa renderPreview (ex.: AutomationDialog com contexto), usamos o texto pronto.
+  const previewBody = selected ? (renderPreview ? renderPreview(selected.body) : selected.body) : "";
   const usagePreviewBody = selectedUsage
-    ? (renderPreview ? renderPreview(selectedUsage.body) : selectedUsage.body.replace(/\{nome\}/g, "Maria"))
+    ? (renderPreview ? renderPreview(selectedUsage.body) : selectedUsage.body)
     : "";
+  const previewIsRendered = !!renderPreview;
 
   const hasCouponVar = !!selected?.body.includes("{cupom_codigo}");
   const usageOfSelected = selected ? usageByTemplateId.get(selected.id) || [] : [];
@@ -151,9 +234,9 @@ export function TemplateLibrarySheet({
   const goToUsage = (u: TemplateUsage) => {
     onClose();
     if (u.source === "automation") {
-      navigate("/admin/crm?tab=automations");
+      navigate(`/admin/crm?tab=automations&edit=${u.id}`);
     } else {
-      navigate("/admin/crm?tab=campaigns");
+      navigate(`/admin/crm?tab=campaigns&edit=${u.id}`);
     }
   };
 
@@ -266,8 +349,30 @@ export function TemplateLibrarySheet({
                             )}>
                               <SourceIcon className={cn("h-4 w-4", u.is_active ? "text-emerald-600" : "text-muted-foreground")} />
                             </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-medium text-sm truncate">{u.name}</p>
+                          <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-medium text-sm truncate">{u.name}</p>
+                                {u.source === "automation" && (
+                                  <div onClick={(e) => e.stopPropagation()}>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <div>
+                                          <Switch
+                                            checked={u.is_active}
+                                            disabled={toggleAutomation.isPending}
+                                            onCheckedChange={(v) =>
+                                              toggleAutomation.mutate({ id: u.id, active: v })
+                                            }
+                                          />
+                                        </div>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        {u.is_active ? "Pausar automação" : "Ativar automação"}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </div>
+                                )}
+                              </div>
                               <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">{u.body}</p>
                               <div className="flex items-center gap-1 mt-1.5 flex-wrap">
                                 <Badge variant="outline" className="text-[9px]">
@@ -373,12 +478,20 @@ export function TemplateLibrarySheet({
                       </div>
                     </div>
                     <ScrollArea className="flex-1 p-4">
-                      <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
-                        {usagePreviewBody}
+                      {previewIsRendered ? (
+                        <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
+                          {usagePreviewBody}
+                        </div>
+                      ) : (
+                        <PreviewBody body={usagePreviewBody} />
+                      )}
+                      <div className="mt-3 flex items-start gap-2 rounded-lg border bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                        <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          Os termos destacados serão substituídos pelos dados reais no momento do envio. Para alterar a
+                          mensagem ou o gatilho, clique em <strong>Editar</strong> acima.
+                        </span>
                       </div>
-                      <p className="text-[10px] text-muted-foreground mt-3">
-                        Para mudar essa mensagem, abra a {selectedUsage.source === "automation" ? "automação" : "campanha"} correspondente.
-                      </p>
                     </ScrollArea>
                   </>
                 ) : (
@@ -447,13 +560,19 @@ export function TemplateLibrarySheet({
                   </div>
 
                   <ScrollArea className="flex-1 p-4">
-                    <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
-                      {previewBody}
-                    </div>
+                    {previewIsRendered ? (
+                      <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
+                        {previewBody}
+                      </div>
+                    ) : (
+                      <PreviewBody body={previewBody} />
+                    )}
 
                     {selected.suggested_variables.length > 0 && (
                       <div className="mt-3">
-                        <p className="text-[10px] uppercase text-muted-foreground mb-1.5">Variáveis usadas</p>
+                        <p className="text-[10px] uppercase text-muted-foreground mb-1.5">
+                          Variáveis (preenchidas automaticamente no envio)
+                        </p>
                         <div className="flex flex-wrap gap-1">
                           {selected.suggested_variables.map((v) => (
                             <Badge key={v} variant="outline" className="text-[10px]">{v}</Badge>
@@ -465,7 +584,21 @@ export function TemplateLibrarySheet({
                     {hasCouponVar && (
                       <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
                         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
-                        <span>Este template menciona <code className="font-mono">{"{cupom_codigo}"}</code>. Lembre-se de anexar um cupom abaixo.</span>
+                        <span>
+                          Este template usa <strong>código de cupom</strong>. Após escolher o template, selecione um cupom no
+                          campo <em>"Cupom"</em> do formulário (campanha ou automação) — sem isso, a variável não será preenchida e o
+                          texto será enviado em branco.
+                        </span>
+                      </div>
+                    )}
+
+                    {selected.restaurant_id === null && (
+                      <div className="mt-3 flex items-start gap-2 rounded-lg border bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                        <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          Este é um template do sistema (somente leitura). Para personalizar o texto, clique em{" "}
+                          <strong>Duplicar</strong> — uma cópia editável aparecerá em <em>Meus templates</em>.
+                        </span>
                       </div>
                     )}
 

@@ -14,7 +14,7 @@ import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { enqueueWhatsAppMessages } from "@/lib/whatsapp-queue";
-import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip, Library } from "lucide-react";
+import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip, Library, CalendarClock } from "lucide-react";
 import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 import { useRef } from "react";
 import { TemplateLibrarySheet } from "@/components/admin/whatsapp/TemplateLibrarySheet";
@@ -93,6 +93,34 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
   });
 
   const activeCoupons = couponsQuery.data || [];
+
+  // Limites da fila (definidos pela plataforma) — usados para mostrar
+  // ao dono o cronograma estimado antes de disparar.
+  const queueSettingsQuery = useQuery({
+    queryKey: ["wa-queue-settings-dialog", restaurantId],
+    enabled: !!restaurantId && open,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("restaurants")
+        .select("whatsapp_daily_limit, whatsapp_send_window_start, whatsapp_send_window_end")
+        .eq("id", restaurantId)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const dailyLimit = queueSettingsQuery.data?.whatsapp_daily_limit ?? 150;
+  const windowStart = queueSettingsQuery.data?.whatsapp_send_window_start ?? 9;
+  const windowEnd = queueSettingsQuery.data?.whatsapp_send_window_end ?? 20;
+  const recipientCount = targetCustomers.length;
+  const etaDays = recipientCount > 0 ? Math.ceil(recipientCount / Math.max(1, dailyLimit)) : 0;
+  const etaDate = (() => {
+    if (etaDays === 0) return null;
+    const d = new Date();
+    d.setDate(d.getDate() + etaDays);
+    return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" });
+  })();
 
   const handleTypeChange = (v: string) => {
     setType(v);
@@ -200,6 +228,28 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
             <Badge variant="secondary">{segmentLabels[segment]}</Badge>
             <Badge variant="outline">{targetCustomers.length} clientes</Badge>
           </div>
+
+          {/* Cronograma estimado — só mostra quando há destinatários */}
+          {recipientCount > 0 && (
+            <div className="rounded-lg border bg-primary/5 border-primary/20 p-3 flex items-start gap-2.5">
+              <CalendarClock className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              <div className="text-xs space-y-0.5">
+                <p className="font-medium text-foreground">
+                  Cronograma estimado:
+                  {etaDays <= 1 ? (
+                    <> entrega <strong>hoje mesmo</strong> dentro da janela.</>
+                  ) : (
+                    <> ~<strong>{etaDays} dias</strong> (até {etaDate}).</>
+                  )}
+                </p>
+                <p className="text-muted-foreground">
+                  {recipientCount.toLocaleString("pt-BR")} mensagem{recipientCount === 1 ? "" : "s"} • limite de {dailyLimit}/dia entre{" "}
+                  {String(windowStart).padStart(2, "0")}h e {String(windowEnd).padStart(2, "0")}h.
+                  {" "}O envio é gradual para proteger seu número — você pode pausar a qualquer momento.
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label>Nome da Campanha</Label>

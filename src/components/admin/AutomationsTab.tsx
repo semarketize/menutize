@@ -28,6 +28,9 @@ const triggerLabels: Record<string, string> = {
   pickup_reminder: "Lembrete de retirada",
   review_request: "Pedir avaliação",
   birthday: "Aniversário do cliente",
+  pix_pending_reminder: "PIX pendente",
+  payment_link_recovery: "Link de pagamento",
+  payment_failed_recovery: "Pagamento recusado",
 };
 
 const triggerColors: Record<string, string> = {
@@ -42,6 +45,9 @@ const triggerColors: Record<string, string> = {
   pickup_reminder: "bg-indigo-500/10 text-indigo-700 border-indigo-200",
   review_request: "bg-yellow-500/10 text-yellow-700 border-yellow-200",
   birthday: "bg-pink-500/10 text-pink-700 border-pink-200",
+  pix_pending_reminder: "bg-amber-500/10 text-amber-700 border-amber-200",
+  payment_link_recovery: "bg-blue-500/10 text-blue-700 border-blue-200",
+  payment_failed_recovery: "bg-rose-500/10 text-rose-700 border-rose-200",
 };
 
 interface Props {

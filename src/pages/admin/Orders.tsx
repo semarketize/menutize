@@ -442,6 +442,21 @@ export default function Orders() {
     enabled: !!restaurant && isAuthReady,
   });
 
+  // Total histórico do restaurante (toda a vida) — usa head:true para não baixar linhas.
+  const { data: lifetimeTotal } = useQuery({
+    queryKey: ["orders-lifetime-count", restaurant?.id],
+    enabled: !!restaurant && isAuthReady,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("orders")
+        .select("*", { count: "exact", head: true })
+        .eq("restaurant_id", restaurant!.id);
+      if (error) throw error;
+      return count ?? 0;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
   const filteredOrders = orders.filter((o) => {
     if (searchQuery) {
       const q = searchQuery.toLowerCase();

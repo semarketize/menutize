@@ -13,6 +13,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Zap, Eye, Ticket, Loader2 } from "lucide-react";
 import { STATUS_UPDATE_DEFAULT_TEMPLATE } from "@/lib/whatsapp-templates";
+import { Library } from "lucide-react";
+import { TemplateLibrarySheet } from "@/components/admin/whatsapp/TemplateLibrarySheet";
+import type { TemplateCategory } from "@/hooks/useWhatsAppTemplates";
 
 const triggerTypes = [
   { value: "post_first_order", label: "Pós-primeiro pedido", desc: "Enviar boas-vindas após o 1º pedido do cliente", configLabel: "" },
@@ -63,6 +66,51 @@ const messageVariables = [
   { var: "{taxa_entrega}", desc: "Taxa de entrega" },
 ];
 
+/** Mapeia o gatilho da automação para a categoria sugerida da biblioteca de templates. */
+const TRIGGER_TO_CATEGORY: Record<string, TemplateCategory> = {
+  post_first_order: "welcome",
+  inactive_days: "reactivation",
+  frequency_drop: "reactivation",
+  anniversary: "seasonal",
+  vip_inactive: "reactivation",
+  post_order: "post_order",
+  status_update: "order_status",
+  abandoned_cart: "cart_recovery",
+};
+
+/** Valores de exemplo para o preview do template, calibrados por gatilho. */
+function buildPreviewContext(triggerType: string, restaurantName: string): Record<string, string> {
+  return {
+    nome: "Maria",
+    nome_restaurante: restaurantName || "seu restaurante",
+    telefone_restaurante: "(11) 99999-0000",
+    ultimo_produto: "Pizza Margherita",
+    dias_ausente: triggerType === "vip_inactive" ? "15" : "30",
+    ticket_medio: "R$ 78,90",
+    total_pedidos: "12",
+    dia_preferido: "sexta-feira",
+    numero_pedido: "1042",
+    status_pedido: "Confirmado",
+    tempo_estimado: "30–45 min",
+    link_rastreamento: "https://exemplo.com/pedido/1042",
+    itens_pedido: "• 1x Pizza Margherita — R$ 49,90\n• 1x Refrigerante 2L — R$ 12,00",
+    valor_total: "R$ 61,90",
+    endereco_entrega: "\n🏠 Entrega: Rua das Flores, 123 — Centro",
+    link_localizacao: "https://maps.google.com",
+    forma_pagamento: "PIX",
+    taxa_entrega: "R$ 6,00",
+    cupom_codigo: "VOLTA10",
+    cupom_desconto: "10%",
+  };
+}
+
+function renderTemplatePreview(body: string, ctx: Record<string, string>): string {
+  return Object.entries(ctx).reduce(
+    (acc, [key, value]) => acc.replace(new RegExp(`\\{${key}\\}`, "g"), value),
+    body,
+  );
+}
+
 interface AutomationData {
   id?: string;
   name: string;
@@ -90,6 +138,7 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
   const [selectedCouponId, setSelectedCouponId] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -115,6 +164,8 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
   }, [editing, open]);
 
   const currentTrigger = triggerTypes.find(t => t.value === triggerType);
+  const suggestedCategory = TRIGGER_TO_CATEGORY[triggerType];
+  const previewCtx = buildPreviewContext(triggerType, "");
 
   const handleTriggerChange = (v: string) => {
     setTriggerType(v);
@@ -243,7 +294,19 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
           </div>
 
           <div className="space-y-2">
-            <Label>Mensagem</Label>
+            <div className="flex items-center justify-between">
+              <Label>Mensagem</Label>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={() => setLibraryOpen(true)}
+              >
+                <Library className="h-3.5 w-3.5 mr-1" />
+                Escolher template
+              </Button>
+            </div>
             <Textarea value={template} onChange={e => setTemplate(e.target.value)} rows={4} />
             {triggerType === "status_update" && (
               <p className="text-xs text-muted-foreground">
@@ -301,5 +364,26 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <TemplateLibrarySheet
+      open={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      restaurantId={restaurantId}
+      defaultCategory={suggestedCategory}
+      hint={
+        currentTrigger
+          ? `Sugestões para o gatilho "${currentTrigger.label}". Filtre por outra categoria se preferir.`
+          : undefined
+      }
+      renderPreview={(body) => renderTemplatePreview(body, previewCtx)}
+      onSelect={(body) => {
+        const hasContent = template.trim().length > 0;
+        if (hasContent && !confirm("Substituir a mensagem atual pelo template selecionado?")) {
+          return;
+        }
+        setTemplate(body);
+      }}
+    />
+    </>
   );
 }

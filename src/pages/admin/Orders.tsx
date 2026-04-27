@@ -67,6 +67,20 @@ const statusVariant: Record<string, "default" | "secondary" | "destructive" | "o
   pending: "outline", confirmed: "secondary", preparing: "default",
   ready: "default", out_for_delivery: "default", delivered: "secondary", cancelled: "destructive",
 };
+/**
+ * Classes adicionais para o Badge de status. Usamos cores específicas (não só
+ * o variant default) para que "Entregue" fique claramente verde (sucesso) em
+ * vez de cinza neutro, que parece ambíguo na UI.
+ */
+const statusBadgeClass: Record<string, string> = {
+  pending: "border-amber-400 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300",
+  confirmed: "border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300",
+  preparing: "border-orange-400 bg-orange-50 text-orange-700 dark:bg-orange-950/30 dark:text-orange-300",
+  ready: "border-emerald-400 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+  out_for_delivery: "border-violet-400 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300",
+  delivered: "border-emerald-500 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
+  cancelled: "",
+};
 const statusColors: Record<string, string> = {
   pending: "border-yellow-400 bg-yellow-50 dark:bg-yellow-950/20",
   confirmed: "border-blue-400 bg-blue-50 dark:bg-blue-950/20",

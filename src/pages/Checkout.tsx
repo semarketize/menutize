@@ -532,6 +532,15 @@ export default function Checkout() {
         status: "pending",
       };
 
+      // Talheres (delivery/pickup apenas, e só se o restaurante perguntou)
+      if ((isDelivery || isPickup) && restaurant?.cutlery_enabled && values.cutlery_requested) {
+        const wantsCutlery = values.cutlery_requested === "yes";
+        orderData.cutlery_requested = wantsCutlery;
+        orderData.cutlery_quantity = wantsCutlery && restaurant.cutlery_ask_quantity
+          ? Math.min(20, Math.max(1, Number(values.cutlery_quantity || 1)))
+          : null;
+      }
+
       // Métodos sufixados em _online indicam pagamento via gateway. Sem sufixo = offline (na entrega).
       const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix_online" && onlinePixEnabled;
       const wantsOnlineCard = (isDelivery || isPickup) && values.payment_method === "credit_card_online" && onlineCardEnabled;

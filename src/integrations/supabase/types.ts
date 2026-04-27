@@ -1391,6 +1391,7 @@ export type Database = {
           payment_method: Database["public"]["Enums"]["payment_method"] | null
           platform_fee_amount: number
           provider: Database["public"]["Enums"]["payment_gateway_provider"]
+          provider_fee_breakdown: Json
           refunded_at: string | null
           restaurant_id: string
           split_snapshot: Json
@@ -1419,6 +1420,7 @@ export type Database = {
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           platform_fee_amount?: number
           provider: Database["public"]["Enums"]["payment_gateway_provider"]
+          provider_fee_breakdown?: Json
           refunded_at?: string | null
           restaurant_id: string
           split_snapshot?: Json
@@ -1447,6 +1449,7 @@ export type Database = {
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           platform_fee_amount?: number
           provider?: Database["public"]["Enums"]["payment_gateway_provider"]
+          provider_fee_breakdown?: Json
           refunded_at?: string | null
           restaurant_id?: string
           split_snapshot?: Json

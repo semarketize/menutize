@@ -312,18 +312,47 @@ function mapStatus(status?: string | null) {
   return { payment_status: "awaiting_payment" };
 }
 
+/**
+ * Avalia se o restaurante pode receber pagamentos online via split.
+ * Sinal canônico: status do recipient na Pagar.me (não onboarding_status).
+ * `registration`/`affiliation` PODEM transacionar, só não podem sacar.
+ */
+function evaluateRecipientEligibility(settings: any, recipient: any): {
+  canTransact: boolean;
+  blockReason?: string;
+} {
+  if (!recipient?.external_recipient_id) {
+    return { canTransact: false, blockReason: "missing_recipient" };
+  }
+  if (!PAGARME_MASTER_RECIPIENT_ID) {
+    return { canTransact: false, blockReason: "missing_master_recipient" };
+  }
+  if (settings?.payment_online_enabled === false) {
+    return { canTransact: false, blockReason: "online_disabled" };
+  }
+  const meta = (recipient?.recipient_metadata as Record<string, unknown> | null) || {};
+  const metaCanTransact = meta?.can_transact;
+  const status = String(recipient?.recipient_status || "").toLowerCase();
+  const statusAllowsTransact = ["active", "registration", "affiliation"].includes(status);
+  const canTransact =
+    typeof metaCanTransact === "boolean" ? metaCanTransact : statusAllowsTransact;
+  if (!canTransact) {
+    return { canTransact: false, blockReason: `recipient_status_${status || "unknown"}` };
+  }
+  return { canTransact: true };
+}
+
 function buildSplit(amountCents: number, settings: any, recipient: any) {
   const merchantRecipientId = recipient?.external_recipient_id || null;
-  if (
-    !merchantRecipientId ||
-    !PAGARME_MASTER_RECIPIENT_ID ||
-    settings?.onboarding_status !== "approved" ||
-    !settings?.payment_online_enabled
-  ) {
+  const eligibility = evaluateRecipientEligibility(settings, recipient);
+  if (!eligibility.canTransact) {
     return { splits: [] as Array<Record<string, unknown>>, snapshot: { applied: false } as Record<string, unknown>, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
   }
   const pct = Number(settings?.platform_fee_percentage || 0);
   const fixed = Number(settings?.platform_fee_fixed_amount || 0);
+  if (pct < 0 || pct > 50) {
+    throw new Error(`Configuração inválida: platform_fee_percentage = ${pct}% fora do intervalo permitido (0–50%).`);
+  }
   const platformFeeAmount = Math.max(0, Math.round((amountCents * pct) / 100 + fixed * 100));
   const merchantAmount = Math.max(0, amountCents - platformFeeAmount);
   if (platformFeeAmount === 0 || merchantAmount === 0) {
@@ -400,11 +429,19 @@ Deno.serve(async (req) => {
     ]);
 
     // Bloqueia cobrança online se o restaurante ainda não pode receber via split.
-    // Sem essa guarda, o valor cheio cairia na conta master.
-    if (settings?.onboarding_status !== "approved" || !recipient?.external_recipient_id) {
-      throw new Error(
-        "Pagamento com cartão indisponível: a conta de recebimento deste restaurante ainda não foi aprovada pela Pagar.me. Tente novamente após a aprovação.",
-      );
+    // Usa o status real do recipient (segue regra Pagar.me).
+    const eligibility = evaluateRecipientEligibility(settings, recipient);
+    if (!eligibility.canTransact) {
+      const messageMap: Record<string, string> = {
+        missing_recipient: "Pagamento com cartão indisponível: a conta de recebimento ainda não foi cadastrada na Pagar.me.",
+        missing_master_recipient: "Pagamento com cartão indisponível: configuração da plataforma incompleta. Contate o suporte.",
+        online_disabled: "Pagamento com cartão está desativado para este restaurante.",
+      };
+      const reason = eligibility.blockReason || "unknown";
+      const friendly =
+        messageMap[reason] ||
+        "Pagamento com cartão indisponível: a conta de recebimento foi bloqueada/recusada pela Pagar.me. Tente outro método.";
+      throw new Error(friendly);
     }
 
     const splitCtx = buildSplit(amount, settings, recipient);
@@ -658,6 +695,20 @@ Deno.serve(async (req) => {
     const totalGross = Number(order.total_amount || 0);
     const platformFeeReais = splitCtx.platformFeeAmount / 100;
     const merchantNetReais = splitCtx.merchantAmount / 100;
+    // Extrai a taxa real cobrada pela Pagar.me (acquirer fee + antifraude).
+    // Esse valor é debitado do recebedor (porque marcamos liable=true), então o
+    // líquido real do lojista é gross - platform_fee - gateway_fee.
+    const gatewayFeeCents = Number(transaction?.fee ?? charge?.fee ?? 0) || 0;
+    const gatewayFeeReais = gatewayFeeCents / 100;
+    const acquirerName = transaction?.acquirer_name || transaction?.acquirer || null;
+    const feeBreakdown = {
+      gateway_fee_cents: gatewayFeeCents,
+      acquirer_name: acquirerName,
+      acquirer_return_code: acquirerReturnCode || null,
+      antifraud_fee_cents: Number((transaction?.antifraud_fee as number) || 0) || 0,
+      raw_charge_fee: charge?.fee ?? null,
+      raw_transaction_fee: transaction?.fee ?? null,
+    };
     const txStatus: "pending" | "paid" | "failed" =
       mapped.payment_status === "paid" ? "paid" : mapped.payment_status === "failed" ? "failed" : "pending";
 
@@ -675,9 +726,14 @@ Deno.serve(async (req) => {
       payment_method: "credit_card",
       transaction_status: txStatus,
       amount_gross: totalGross,
-      amount_net: splitCtx.splits.length > 0 ? merchantNetReais : totalGross,
+      // Líquido = bruto - taxa plataforma - taxa gateway (que é debitada do lojista
+      // porque o split foi configurado com liable=true no recebedor).
+      amount_net: splitCtx.splits.length > 0
+        ? Math.max(0, merchantNetReais - gatewayFeeReais)
+        : Math.max(0, totalGross - gatewayFeeReais),
       platform_fee_amount: splitCtx.splits.length > 0 ? platformFeeReais : 0,
-      gateway_fee_amount: 0,
+      gateway_fee_amount: gatewayFeeReais,
+      provider_fee_breakdown: feeBreakdown,
       external_checkout_id: pagarmeOrder?.id || null,
       external_charge_id: charge?.id || null,
       split_snapshot: splitCtx.snapshot,

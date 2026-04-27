@@ -103,18 +103,53 @@ type SplitContext = {
   merchantRecipientId: string | null;
 };
 
+/**
+ * Avalia se o restaurante pode receber pagamentos online via split.
+ * O sinal canônico é o status do recipient na Pagar.me:
+ *  - `active`               → pode receber e sacar
+ *  - `registration` / `affiliation` → pode receber, ainda NÃO pode sacar (até 72h)
+ *  - demais (refused/blocked/...) → bloqueado
+ * Antes usávamos `onboarding_status === 'approved'`, o que rejeitava restaurantes
+ * em affiliation indevidamente e fazia 100% do dinheiro cair na master.
+ */
+function evaluateRecipientEligibility(settings: any, recipient: any): {
+  canTransact: boolean;
+  blockReason?: string;
+} {
+  if (!recipient?.external_recipient_id) {
+    return { canTransact: false, blockReason: "missing_recipient" };
+  }
+  if (!PAGARME_MASTER_RECIPIENT_ID) {
+    return { canTransact: false, blockReason: "missing_master_recipient" };
+  }
+  if (settings?.payment_online_enabled === false) {
+    return { canTransact: false, blockReason: "online_disabled" };
+  }
+  const meta = (recipient?.recipient_metadata as Record<string, unknown> | null) || {};
+  const metaCanTransact = meta?.can_transact;
+  const status = String(recipient?.recipient_status || "").toLowerCase();
+  const statusAllowsTransact = ["active", "registration", "affiliation"].includes(status);
+  const canTransact =
+    typeof metaCanTransact === "boolean" ? metaCanTransact : statusAllowsTransact;
+  if (!canTransact) {
+    return { canTransact: false, blockReason: `recipient_status_${status || "unknown"}` };
+  }
+  return { canTransact: true };
+}
+
 function buildSplit(amountCents: number, settings: any, recipient: any): SplitContext {
   const merchantRecipientId = recipient?.external_recipient_id || null;
-  if (
-    !merchantRecipientId ||
-    !PAGARME_MASTER_RECIPIENT_ID ||
-    settings?.onboarding_status !== "approved" ||
-    !settings?.payment_online_enabled
-  ) {
+  const eligibility = evaluateRecipientEligibility(settings, recipient);
+  if (!eligibility.canTransact) {
     return { splits: [], snapshot: { applied: false }, platformFeeAmount: 0, merchantAmount: amountCents, merchantRecipientId };
   }
   const pct = Number(settings?.platform_fee_percentage || 0);
   const fixed = Number(settings?.platform_fee_fixed_amount || 0);
+  // Defesa em profundidade: a trigger no banco já bloqueia >50%, mas se chegar
+  // aqui por bug ou cache, abortamos antes de gerar split inválido.
+  if (pct < 0 || pct > 50) {
+    throw new Error(`Configuração inválida: platform_fee_percentage = ${pct}% fora do intervalo permitido (0–50%).`);
+  }
   const platformFeeAmount = Math.max(0, Math.round((amountCents * pct) / 100 + fixed * 100));
   const merchantAmount = Math.max(0, amountCents - platformFeeAmount);
   if (platformFeeAmount === 0 || merchantAmount === 0) {
@@ -210,12 +245,25 @@ Deno.serve(async (req) => {
 
     // Bloqueia a cobrança online quando o recebedor do restaurante ainda não está apto.
     // Sem essa guarda, o pagamento sairia sem split e o valor inteiro cairia na conta master.
-    if (settings?.onboarding_status !== "approved" || !recipient?.external_recipient_id) {
+    // Usa o status real do recipient (segue regra Pagar.me: registration/affiliation
+    // PODEM transacionar, só não podem sacar). Antes exigíamos onboarding_status='approved'
+    // o que rejeitava restaurantes em affiliation indevidamente.
+    const eligibility = evaluateRecipientEligibility(settings, recipient);
+    if (!eligibility.canTransact) {
+      const messageMap: Record<string, string> = {
+        missing_recipient: "Pagamento online indisponível: a conta de recebimento ainda não foi cadastrada na Pagar.me.",
+        missing_master_recipient: "Pagamento online indisponível: configuração da plataforma incompleta. Contate o suporte.",
+        online_disabled: "Pagamento online está desativado para este restaurante.",
+      };
+      const reason = eligibility.blockReason || "unknown";
+      const friendly =
+        messageMap[reason] ||
+        "Pagamento online indisponível: a conta de recebimento foi bloqueada/recusada pela Pagar.me. Use pagamento na entrega ou contate o suporte.";
       return new Response(
         JSON.stringify({
           success: false,
-          error:
-            "Pagamento online indisponível: a conta de recebimento deste restaurante ainda não foi aprovada pela Pagar.me. Use pagamento na entrega ou tente novamente após a aprovação.",
+          error: friendly,
+          block_reason: reason,
         }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );

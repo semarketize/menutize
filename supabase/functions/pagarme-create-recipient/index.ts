@@ -377,6 +377,24 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Dispara um sync proativo do recipient para puxar o status verdadeiro
+    // imediatamente após a criação. A Pagar.me às vezes leva alguns segundos
+    // para processar a aprovação inicial — sem isso o painel mostraria
+    // "in_review" mesmo quando o recipient já está em affiliation/active.
+    // Fire-and-forget: não bloqueia a resposta nem falha o fluxo.
+    try {
+      void fetch(`${SUPABASE_URL}/functions/v1/pagarme-sync-recipient`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-internal-token": SERVICE_KEY,
+        },
+        body: JSON.stringify({ restaurant_id }),
+      });
+    } catch (syncErr) {
+      console.warn("[pagarme-create-recipient] post-create sync dispatch failed", syncErr);
+    }
+
     return new Response(JSON.stringify({ success: true, recipient_id: recipientId, status: "in_review" }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

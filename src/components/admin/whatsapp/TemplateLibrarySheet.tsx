@@ -240,7 +240,24 @@ export function TemplateLibrarySheet({
                         )}
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => duplicate(selected)}>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7"
+                              onClick={async () => {
+                                try {
+                                  const created = await duplicate(selected);
+                                  if (created) {
+                                    setScope("mine");
+                                    setSelectedId(created.id);
+                                    setEditing(created);
+                                    setEditorOpen(true);
+                                  }
+                                } catch {
+                                  // erro já tratado pela mutation (toast)
+                                }
+                              }}
+                            >
                               <Copy className="h-3.5 w-3.5" />
                             </Button>
                           </TooltipTrigger>

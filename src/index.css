@@ -203,7 +203,8 @@
 .status-dot-confirmed { background: hsl(217 91% 60%); }
 .status-dot-preparing { background: hsl(24 85% 55%); }
 .status-dot-ready { background: hsl(142 70% 45%); }
-.status-dot-delivered { background: hsl(var(--muted-foreground)); }
+.status-dot-out_for_delivery { background: hsl(262 83% 58%); }
+.status-dot-delivered { background: hsl(142 70% 45%); }
 .status-dot-cancelled { background: hsl(var(--destructive)); }
 
 .sidebar-item-glow {

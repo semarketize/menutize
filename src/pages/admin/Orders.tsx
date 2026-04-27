@@ -38,6 +38,13 @@ import {
   isPaidOnline,
   getPaymentMethodLabel,
 } from "@/lib/payment-channel";
+import {
+  isPaid,
+  isAwaitingPayment,
+  isPaymentFailed,
+} from "@/lib/payment-channel";
+import { OrdersMetricsPanel } from "@/components/admin/orders/OrdersMetricsPanel";
+import { getDisplayOrderNumber } from "@/lib/order-display";
 
 type Order = Tables<"orders">;
 

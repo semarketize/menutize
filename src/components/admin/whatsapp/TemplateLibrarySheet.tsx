@@ -121,6 +121,7 @@ export function TemplateLibrarySheet({
   const usageQuery = useTemplatesInUse(restaurantId);
   const usages = usageQuery.data || [];
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [scope, setScope] = useState<Scope>("system");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<TemplateCategory | "all">(defaultCategory || "all");
@@ -128,6 +129,24 @@ export function TemplateLibrarySheet({
   const [selectedUsageId, setSelectedUsageId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<WhatsAppTemplate | null>(null);
+
+  // Toggle de ativação para automações listadas em "Em uso".
+  // Campanhas têm ciclo próprio (rascunho/enviada) — para elas, navegamos até a aba.
+  const toggleAutomation = useMutation({
+    mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
+      const { error } = await supabase
+        .from("campaign_automations")
+        .update({ is_active: active })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_d, vars) => {
+      toast.success(vars.active ? "Automação ativada" : "Automação pausada");
+      qc.invalidateQueries({ queryKey: ["templates-in-use", restaurantId] });
+      qc.invalidateQueries({ queryKey: ["automations", restaurantId] });
+    },
+    onError: (e: any) => toast.error(e.message || "Erro ao atualizar"),
+  });
 
   // template.id -> automações/campanhas usando exatamente esse texto
   const usageByTemplateId = useMemo(() => {
@@ -185,13 +204,13 @@ export function TemplateLibrarySheet({
     [filteredUsages, selectedUsageId],
   );
 
-  const previewBody = selected
-    ? (renderPreview ? renderPreview(selected.body) : selected.body.replace(/\{nome\}/g, "Maria"))
-    : "";
-
+  // Mantemos o body bruto e deixamos o componente PreviewBody desenhar os placeholders.
+  // Quando o consumidor passa renderPreview (ex.: AutomationDialog com contexto), usamos o texto pronto.
+  const previewBody = selected ? (renderPreview ? renderPreview(selected.body) : selected.body) : "";
   const usagePreviewBody = selectedUsage
-    ? (renderPreview ? renderPreview(selectedUsage.body) : selectedUsage.body.replace(/\{nome\}/g, "Maria"))
+    ? (renderPreview ? renderPreview(selectedUsage.body) : selectedUsage.body)
     : "";
+  const previewIsRendered = !!renderPreview;
 
   const hasCouponVar = !!selected?.body.includes("{cupom_codigo}");
   const usageOfSelected = selected ? usageByTemplateId.get(selected.id) || [] : [];
@@ -215,9 +234,9 @@ export function TemplateLibrarySheet({
   const goToUsage = (u: TemplateUsage) => {
     onClose();
     if (u.source === "automation") {
-      navigate("/admin/crm?tab=automations");
+      navigate(`/admin/crm?tab=automations&edit=${u.id}`);
     } else {
-      navigate("/admin/crm?tab=campaigns");
+      navigate(`/admin/crm?tab=campaigns&edit=${u.id}`);
     }
   };
 

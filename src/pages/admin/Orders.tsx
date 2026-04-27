@@ -764,10 +764,27 @@ export default function Orders() {
 
                   return (
                     <TableRow key={o.id} className="admin-table-row">
-                      <TableCell className="font-medium text-sm"><span className="inline-flex items-center gap-2"><PaymentMethodIcon method={o.payment_method} />#{o.order_number}</span></TableCell>
-                      <TableCell className="text-sm">{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</TableCell>
+                      <TableCell className="font-medium text-sm">
+                        <span className="inline-flex items-center gap-2">
+                          <PaymentMethodIcon method={o.payment_method} />#{getDisplayOrderNumber(o)}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        <div className="flex flex-col gap-0.5">
+                          <span>{o.customer_name || "—"}{o.table_number ? ` (Mesa ${o.table_number})` : ""}</span>
+                          {/* Tipo agora visível também no mobile, reforçando a unificação dos canais */}
+                          <Badge variant="outline" className="md:hidden w-fit text-[9px] h-4 px-1.5 font-normal">
+                            {orderTypeLabels[o.order_type]}
+                          </Badge>
+                        </div>
+                      </TableCell>
                       <TableCell className="hidden md:table-cell"><Badge variant="outline" className="text-[10px] font-normal">{orderTypeLabels[o.order_type]}</Badge></TableCell>
-                      <TableCell className="font-medium text-sm">{fmt(Number(o.total_amount))}</TableCell>
+                      <TableCell className="text-sm">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-medium">{fmt(Number(o.total_amount))}</span>
+                          <PaymentStatusBadge order={o} />
+                        </div>
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col items-start gap-1">
                           <Select

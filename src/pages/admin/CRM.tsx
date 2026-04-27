@@ -27,6 +27,9 @@ import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
+import { CampaignProgressCard } from "@/components/admin/crm/CampaignProgressCard";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -55,6 +58,24 @@ export default function CRM() {
   const [selectedCustomer, setSelectedCustomer] = useState<CRMCustomer | null>(null);
   const [showCampaign, setShowCampaign] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
+
+  // Limite diário do restaurante (definido pelo super-admin) — usado para
+  // calcular ETA de cada campanha no histórico.
+  const restaurantId = crm.restaurant?.id;
+  const limitsQuery = useQuery({
+    queryKey: ["crm-restaurant-limits", restaurantId],
+    enabled: !!restaurantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("restaurants")
+        .select("whatsapp_daily_limit")
+        .eq("id", restaurantId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const dailyLimit = limitsQuery.data?.whatsapp_daily_limit ?? 150;
 
   // Aba ativa derivada diretamente da URL (única fonte de verdade — evita
   // loops de sincronização entre useState e useSearchParams).

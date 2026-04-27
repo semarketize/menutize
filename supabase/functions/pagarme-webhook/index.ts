@@ -471,6 +471,33 @@ async function handleAccountEvent(
       });
     }
 
+    // Transição active → affiliation/registration: marca como "in_review" mas
+    // mantém payment_online_enabled (a Pagar.me ainda permite TRANSACIONAR,
+    // só bloqueia saque). Antes essa transição não era tratada e o
+    // onboarding_status ficava preso em "approved", mascarando o real estado.
+    if (
+      ["affiliation", "registration"].includes(normalized) &&
+      previousStatus === "active"
+    ) {
+      await supabase
+        .from("restaurant_payment_settings")
+        .update({
+          onboarding_status: "in_review",
+          status_reason:
+            `Pagar.me reverteu a conta para "${rawStatus}". Você ainda pode receber pagamentos, mas saques estão temporariamente bloqueados (até 72h).`,
+        })
+        .eq("restaurant_id", existing.restaurant_id);
+
+      await supabase.from("admin_notifications").insert({
+        restaurant_id: existing.restaurant_id,
+        type: "pagarme_recipient_pending_review",
+        title: "⏳ Sua conta voltou para análise",
+        message:
+          "Você continua podendo receber pagamentos online, mas a Pagar.me suspendeu temporariamente os saques. Em geral resolve sozinho em até 72h.",
+        data: { recipient_id: externalRecipientId, status: rawStatus, previous_status: previousStatus },
+      });
+    }
+
     if (["refused", "suspended", "blocked", "inactive"].includes(normalized)) {
       await supabase
         .from("restaurant_payment_settings")

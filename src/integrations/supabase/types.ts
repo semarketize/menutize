@@ -1982,6 +1982,7 @@ export type Database = {
           waiter_access_code: string | null
           waiter_access_enabled: boolean | null
           whatsapp_daily_limit: number
+          whatsapp_daily_limit_max: number
           whatsapp_min_interval_seconds: number
           whatsapp_queue_paused: boolean
           whatsapp_send_window_end: number
@@ -2034,6 +2035,7 @@ export type Database = {
           waiter_access_code?: string | null
           waiter_access_enabled?: boolean | null
           whatsapp_daily_limit?: number
+          whatsapp_daily_limit_max?: number
           whatsapp_min_interval_seconds?: number
           whatsapp_queue_paused?: boolean
           whatsapp_send_window_end?: number
@@ -2086,6 +2088,7 @@ export type Database = {
           waiter_access_code?: string | null
           waiter_access_enabled?: boolean | null
           whatsapp_daily_limit?: number
+          whatsapp_daily_limit_max?: number
           whatsapp_min_interval_seconds?: number
           whatsapp_queue_paused?: boolean
           whatsapp_send_window_end?: number

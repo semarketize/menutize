@@ -819,7 +819,7 @@ export default function Orders() {
                           <Button variant="ghost" size="icon" className="h-8 w-8 opacity-70 hover:opacity-100" onClick={() => handlePrint(o)}><Printer className="h-4 w-4" /></Button>
                           {o.customer_phone && (
                             <>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" disabled={!canSendMessages} onClick={() => openWhatsApp(o.customer_phone, o.order_number)}>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 opacity-70 hover:opacity-100" disabled={!canSendMessages} onClick={() => openWhatsAppForOrder(o)}>
                                 <MessageCircle className="h-4 w-4" />
                               </Button>
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-primary opacity-70 hover:opacity-100" title="Ver no CRM" onClick={() => navigate(`/admin/crm?phone=${encodeURIComponent(o.customer_phone!)}`)}>

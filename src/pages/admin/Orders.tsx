@@ -1308,7 +1308,7 @@ export default function Orders() {
                   />
                 )}
               </div>
-              <DialogFooter className="flex-col gap-2 sm:flex-col">
+              <DialogFooter className="flex-col gap-2 sm:flex-col px-6 py-4 border-t shrink-0 bg-background">
                 {nextStatus[selected.status] && (
                   <Button
                     className="w-full"

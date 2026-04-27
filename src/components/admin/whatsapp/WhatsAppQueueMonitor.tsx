@@ -194,7 +194,7 @@ export function WhatsAppQueueMonitor({ restaurantId }: Props) {
         </div>
 
         {/* Configurações inline */}
-        {draft && (
+        {draft && isSuperAdmin && (
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t">
             <div className="space-y-1">
               <Label className="text-[11px]">Limite por dia</Label>
@@ -243,6 +243,35 @@ export function WhatsAppQueueMonitor({ restaurantId }: Props) {
                 onBlur={(e) => saveSettings({ whatsapp_min_interval_seconds: Number(e.target.value) })}
                 className="h-8"
               />
+            </div>
+          </div>
+        )}
+
+        {/* Visão somente leitura para administradores de restaurante.
+            Os limites são definidos pela plataforma (super admin) para evitar banimento do número. */}
+        {draft && !isSuperAdmin && (
+          <div className="space-y-2 pt-2 border-t">
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Lock className="h-3 w-3" />
+              Limites definidos pela plataforma — alteráveis apenas pelo suporte.
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="rounded-md border bg-muted/20 p-2">
+                <p className="text-[10px] uppercase text-muted-foreground">Limite por dia</p>
+                <p className="text-sm font-semibold">{draft.whatsapp_daily_limit} msgs</p>
+              </div>
+              <div className="rounded-md border bg-muted/20 p-2">
+                <p className="text-[10px] uppercase text-muted-foreground">Janela início</p>
+                <p className="text-sm font-semibold">{String(draft.whatsapp_send_window_start).padStart(2, "0")}:00</p>
+              </div>
+              <div className="rounded-md border bg-muted/20 p-2">
+                <p className="text-[10px] uppercase text-muted-foreground">Janela fim</p>
+                <p className="text-sm font-semibold">{String(draft.whatsapp_send_window_end).padStart(2, "0")}:00</p>
+              </div>
+              <div className="rounded-md border bg-muted/20 p-2">
+                <p className="text-[10px] uppercase text-muted-foreground">Intervalo mín.</p>
+                <p className="text-sm font-semibold">{draft.whatsapp_min_interval_seconds}s</p>
+              </div>
             </div>
           </div>
         )}

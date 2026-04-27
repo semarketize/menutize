@@ -15,6 +15,7 @@ export interface CRMCustomer {
   status: "new" | "active" | "inactive";
   orderTypes: string[];
   favoriteProducts: { name: string; count: number }[];
+  birthdate?: string | null;
 }
 
 export interface CustomerBehavior {
@@ -45,7 +46,7 @@ export function useCRM() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("customer_phone, customer_name, total_amount, created_at, order_type, status, items, payment_method, payment_status")
+        .select("customer_phone, customer_name, customer_birthdate, total_amount, created_at, order_type, status, items, payment_method, payment_status")
         .eq("restaurant_id", rid!)
         .not("customer_phone", "is", null)
         .in("status", ["confirmed", "preparing", "ready", "out_for_delivery", "delivered"])
@@ -265,6 +266,7 @@ export function useCRM() {
         avgTicket: totalSpent / orders.length, firstOrder, lastOrder,
         status, orderTypes: [...new Set(orders.map(o => o.order_type))],
         favoriteProducts,
+        birthdate: orders.find((o: any) => o.customer_birthdate)?.customer_birthdate || null,
       };
     }).sort((a, b) => b.totalSpent - a.totalSpent);
   }, [ordersQuery.data]);
@@ -429,6 +431,48 @@ export function useCRM() {
         case "status_update":
           // Informational — show all active customers
           return c.status === "active";
+
+        case "pickup_reminder": {
+          // Cliente com pedido de retirada que ficou pronto há X minutos e ainda não foi buscado.
+          // Aproximação client-side: olha o último pedido do cliente, valida tipo retirada
+          // e tempo desde a criação (proxy para "pronto há X min" — exato é resolvido no Orders.tsx ao mudar status).
+          const minutes = config.minutes || 10;
+          const orders = getCustomerOrders(c.phone);
+          const lastPickup = orders
+            .filter((o: any) => o.order_type === "pickup" && (o.status === "ready" || o.status === "preparing"))
+            .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+          if (!lastPickup) return false;
+          const minSince = (now.getTime() - new Date(lastPickup.created_at).getTime()) / (1000 * 60);
+          return lastPickup.status === "ready" && minSince >= minutes;
+        }
+
+        case "review_request": {
+          // Pedidos entregues há X horas (default 1h) — solicita avaliação.
+          const hours = config.hours || 1;
+          const orders = getCustomerOrders(c.phone);
+          const lastDelivered = orders
+            .filter((o: any) => o.status === "delivered")
+            .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+          if (!lastDelivered) return false;
+          const hoursSinceDelivered = (now.getTime() - new Date(lastDelivered.created_at).getTime()) / (1000 * 60 * 60);
+          return hoursSinceDelivered >= hours && hoursSinceDelivered <= hours + 24; // janela de elegibilidade
+        }
+
+        case "birthday": {
+          // Cliente faz aniversário hoje (ou nos próximos N dias, se configurado).
+          if (!c.birthdate) return false;
+          const windowDays = config.window_days || 0;
+          const bd = new Date(c.birthdate);
+          if (isNaN(bd.getTime())) return false;
+          // Compara apenas dia/mês — ignora ano.
+          const todayMD = now.getMonth() * 100 + now.getDate();
+          const bdMD = bd.getMonth() * 100 + bd.getDate();
+          if (windowDays <= 0) return todayMD === bdMD;
+          // Janela: compara distância em dias dentro do ano corrente
+          const thisYearBd = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
+          const diffDays = Math.round((thisYearBd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+          return diffDays >= 0 && diffDays <= windowDays;
+        }
 
         default:
           return false;

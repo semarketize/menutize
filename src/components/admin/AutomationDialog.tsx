@@ -23,6 +23,9 @@ const triggerTypes = [
   { value: "post_order", label: "Após pedidos", desc: "Mensagem após a confirmação do pedido", configLabel: "" },
   { value: "status_update", label: "Atualização de status", desc: "Quando o status do pedido muda", configLabel: "" },
   { value: "abandoned_cart", label: "Carrinho abandonado", desc: "Cliente adicionou itens mas não finalizou o pedido", configLabel: "Minutos após abandono" },
+  { value: "pickup_reminder", label: "Lembrete de retirada", desc: "Pedido pronto para retirada e ainda não foi buscado", configLabel: "Minutos após ficar pronto" },
+  { value: "review_request", label: "Pedir avaliação", desc: "Solicitar avaliação após a entrega para melhorar a reputação", configLabel: "Horas após a entrega" },
+  { value: "birthday", label: "Aniversário do cliente", desc: "Mensagem com cupom no aniversário do cliente", configLabel: "Dias de antecedência (0 = no dia)" },
 ];
 
 const defaultTemplates: Record<string, string> = {
@@ -40,6 +43,17 @@ const defaultTemplates: Record<string, string> = {
     "Qualquer dúvida é só chamar por aqui. 😊",
   status_update: STATUS_UPDATE_DEFAULT_TEMPLATE,
   abandoned_cart: "Olá {nome}! 🛒 Você deixou itens no carrinho da {nome_restaurante}. Finalize antes que esgote — estamos te esperando! 😊",
+  pickup_reminder:
+    "Oi {nome}! 👋 Seu pedido *#{numero_pedido}* já está *prontinho* na {nome_restaurante} esperando você. 🛍️\n\n" +
+    "Quando puder vir buscar, é só chegar — está quentinho! 🔥",
+  review_request:
+    "Oi {nome}! 🍽️ Esperamos que você tenha curtido seu pedido na {nome_restaurante}.\n\n" +
+    "Se puder, deixe sua avaliação aqui — leva só 10 segundos e nos ajuda muito a melhorar:\n" +
+    "{link_rastreamento}\n\n" +
+    "Obrigado pela preferência! 💚",
+  birthday:
+    "Olá {nome}! 🎂🎉 Hoje é seu dia e a {nome_restaurante} quer comemorar com você!\n\n" +
+    "Preparamos um mimo especial — aproveite e peça aquilo que você mais gosta. 💚",
 };
 
 const messageVariables = [
@@ -124,6 +138,10 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
       frequency_drop: { multiplier: 2 },
       anniversary: { months: 12 },
       vip_inactive: { days: 15 },
+      pickup_reminder: { minutes: 10 },
+      review_request: { hours: 1 },
+      birthday: { window_days: 0 },
+      abandoned_cart: { minutes: 30 },
     };
     setTriggerConfig(defaults[v] || {});
   };
@@ -226,6 +244,31 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
                   min={1}
                   value={triggerConfig.months || 12}
                   onChange={e => setTriggerConfig({ ...triggerConfig, months: parseInt(e.target.value) || 12 })}
+                />
+              )}
+              {(triggerType === "pickup_reminder" || triggerType === "abandoned_cart") && (
+                <Input
+                  type="number"
+                  min={1}
+                  value={triggerConfig.minutes || (triggerType === "pickup_reminder" ? 10 : 30)}
+                  onChange={e => setTriggerConfig({ ...triggerConfig, minutes: parseInt(e.target.value) || 10 })}
+                />
+              )}
+              {triggerType === "review_request" && (
+                <Input
+                  type="number"
+                  min={1}
+                  value={triggerConfig.hours || 1}
+                  onChange={e => setTriggerConfig({ ...triggerConfig, hours: parseInt(e.target.value) || 1 })}
+                />
+              )}
+              {triggerType === "birthday" && (
+                <Input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={triggerConfig.window_days ?? 0}
+                  onChange={e => setTriggerConfig({ ...triggerConfig, window_days: parseInt(e.target.value) || 0 })}
                 />
               )}
             </div>

@@ -146,6 +146,7 @@ Deno.serve(async (req) => {
           customer_name: cart.customer_name,
           message,
           message_type: "cart_recovery_link",
+          image_url: cfg.imageUrl,
           idempotency_key: `cart_recovery:${cart.id}`,
         });
 

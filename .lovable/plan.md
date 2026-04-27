@@ -1,98 +1,116 @@
 
-## Contexto
+## Contexto: o que já funciona hoje
 
-Hoje o sistema **já segue as boas práticas da Z-API** para envio de imagens em campanhas em massa: o arquivo é comprimido no browser, enviado pro bucket público `restaurant-assets` e o **endpoint `send-image` da Z-API é chamado com `image: <URL pública>` + `caption`** (ver `supabase/functions/whatsapp-send/index.ts` e `whatsapp-process-queue/index.ts`). A tabela `whatsapp_send_queue` já tem `image_url` e `caption`, e `customer_messages` já registra `media_url` + `media_type`.
+Boa notícia — a parte difícil já está pronta. Quando uma campanha é disparada para 1.500 clientes:
 
-**O que falta:** habilitar o mesmo fluxo em **dois lugares**:
+1. **`CampaignDialog.tsx`** insere as 1.500 linhas na tabela `whatsapp_send_queue` (status `queued`).
+2. O worker **`whatsapp-process-queue`** roda **a cada 1 minuto** via `pg_cron` e processa cada restaurante respeitando:
+   - **Pausa de emergência** (`whatsapp_queue_paused`)
+   - **Janela horária** (default 09:00–20:00)
+   - **Limite diário** (default 80, configurável só pelo super-admin)
+   - **Intervalo mínimo entre envios** (default 12s + jitter ±30%) → anti-ban
+   - **Opt-outs** (clientes que pediram pra parar)
+   - **Sem relacionamento** (clientes sem nenhum pedido)
+3. Cada envio bem-sucedido é gravado em `customer_messages` + `whatsapp_messages_log` + status `sent` na fila.
+4. **`customer_campaign_logs`** já vincula cada mensagem à campanha de origem via `source_id`.
 
-1. **Conversas do CRM** (`ConversationsTab.tsx`) — composer só aceita texto.
-2. **Automações** (`AutomationDialog.tsx` + tabela `campaign_automations` + crons que disparam automações) — não há campo de imagem.
+**Conclusão:** o sistema **já distribui automaticamente** as 1.500 mensagens ao longo dos dias necessários. Para 1.500 clientes com limite de 80/dia, leva **~19 dias**. Tudo no piloto automático — o dono do restaurante não precisa fazer nada manualmente.
 
-Vou reusar o utilitário existente `uploadWhatsAppImage` (`src/lib/whatsapp-media-upload.ts`) que já valida tipo (JPG/PNG/WEBP), tamanho (≤5 MB) e comprime via `browser-image-compression` — exatamente como o `CampaignDialog` faz hoje.
+## O problema real (UX)
 
----
+O dono **não enxerga** isso. Ele clica "Enviar campanha", vê o toast "1.500 mensagens na fila" e fica perdido:
+- Quem já recebeu? Quem ainda não?
+- Quanto tempo vai levar?
+- Posso pausar/cancelar?
+- E se o WhatsApp desconectar no meio?
 
-## Mudanças
+E hoje, o limite default de **80/dia é baixo demais** para uma base de 1.500 — vamos subir o default razoável e deixar mais claro pro super-admin.
 
-### 1) Conversas do CRM — anexar imagem no chat 1‑a‑1
+## O que vou implementar
 
-**Arquivo:** `src/components/admin/ConversationsTab.tsx`
+### 1) Painel de Progresso da Campanha (UI nova)
 
-- Adicionar no composer (acima do `Textarea`):
-  - Botão **📎 Anexar imagem** (ícone `Paperclip`) ao lado do botão Send.
-  - Input file escondido aceitando `image/jpeg,image/png,image/webp`.
-  - Estados locais: `imageUrl: string | null`, `uploadingImage: boolean`.
-  - Preview da imagem anexada (thumb 64×64 + botão X pra remover) acima do textarea.
-  - Quando há imagem anexada, o textarea passa a ser **legenda opcional** (placeholder muda pra "Adicione uma legenda…").
-- `handleSendMessage` passa a montar o payload corretamente:
-  - **Sem imagem:** continua como hoje (`message: resolvedMsg`).
-  - **Com imagem:** envia `image_url: imageUrl`, `caption: resolvedMsg || null`, `message: null` para o `invokeWhatsAppSend` — o backend já faz o resto (chama `/send-image` e loga `media_url`/`media_type` em `customer_messages`).
-- Limpa `imageUrl` após envio bem-sucedido.
+Em `src/pages/admin/CRM.tsx` aba **Campanhas**, transformar a lista atual num painel rico. Para cada campanha listar:
 
-**Renderização do histórico:** mensagens com `media_url` precisam mostrar a imagem.
+- **Barra de progresso visual**: `enviadas / total` (ex: 240 / 1.500 = 16%)
+- **Status agregado** com badges coloridos:
+  - 🟢 Enviadas (`sent`)
+  - 🟡 Na fila (`queued` + `sending`)
+  - ⏸️ Pausadas hoje (limite diário batido)
+  - ⏭️ Puladas (`skipped_optout`, `skipped_no_relationship`)
+  - 🔴 Falhadas (`failed`)
+- **ETA estimado**: "Conclusão prevista: 14/05 (em ~19 dias úteis)" — calculado a partir de `(restantes / limite_diário)` × dias da janela.
+- **Botões de ação por campanha**:
+  - **Pausar/Retomar** — atualiza `whatsapp_send_queue` SET status='cancelled' WHERE source_id=X AND status='queued' (pausar) / re-insere as canceladas (retomar).
+  - **Cancelar** — cancela todas as restantes em definitivo.
+  - **Ver detalhes** → drawer com lista paginada de destinatários: nome, telefone, status, hora de envio, tentativas, último erro.
 
-- Estender o tipo local `Message` com `media_url?: string | null` e `media_type?: string | null` (a tabela já retorna esses campos via `select("*")`).
-- No bloco `groupedMessages.map`, quando `m.media_url && m.media_type === "image"`, renderizar `<img src={m.media_url}>` (max 240px, rounded) acima do texto da legenda.
+**Componente novo:** `src/components/admin/crm/CampaignProgressCard.tsx` + `src/components/admin/crm/CampaignDetailsDrawer.tsx`.
 
-### 2) Automações — anexar imagem no template
+**Hook novo:** `src/hooks/useCampaignProgress.ts` — agrega `whatsapp_send_queue` por `source_id` (counts por status) e calcula ETA.
 
-**a) Migration**
+### 2) Preview de cronograma ANTES de disparar
 
-Adicionar colunas opcionais em `campaign_automations`:
+Em `CampaignDialog.tsx`, adicionar bloco de **"Cronograma estimado"** logo abaixo do segmento, com:
 
-```sql
-ALTER TABLE public.campaign_automations
-  ADD COLUMN IF NOT EXISTS image_url text,
-  ADD COLUMN IF NOT EXISTS image_caption text;
-```
+> 📅 Esta campanha tem **1.500 mensagens**.
+> Limite diário do seu restaurante: **80/dia** entre 09:00 e 20:00.
+> **Conclusão prevista: ~19 dias úteis** (até 16/maio).
+> O envio será gradual — você pode pausar a qualquer momento.
 
-(Sem trigger, sem CHECK — apenas storage pra URL.)
+Assim ele decide com expectativa correta antes de clicar "Enviar".
 
-**b) UI — `src/components/admin/AutomationDialog.tsx`**
+### 3) Banner de status global da fila
 
-- Importar `uploadWhatsAppImage`, `useRef`, ícones `Paperclip`/`ImageIcon`/`X`.
-- Estados: `imageUrl`, `uploadingImage`, `fileInputRef`.
-- Inicializar a partir do `editing` (se `editing.image_url` existir).
-- Adicionar **antes do bloco "Anexar Cupom"** uma seção **"Anexar Imagem (opcional)"** idêntica visualmente à do `CampaignDialog` (botão de anexar + preview + remover).
-- Quando há imagem, exibir um aviso curto: *"A mensagem será enviada como legenda da imagem."*
-- Em `handleSave`, incluir `image_url: imageUrl` e `image_caption: imageUrl ? template : null` no `payload` enviado pro `campaign_automations`.
+Em `CRM.tsx` (acima das abas), card persistente quando há campanha em andamento:
 
-**c) Propagação nos disparadores de automação**
+> ⚡ Você tem **3 campanhas ativas** com **2.340 mensagens** restantes.
+> Próximo envio: hoje às 09:00 · Janela: 09h–20h · Limite: 80/dia
+> [Ver detalhes] [Pausar todas]
 
-Os crons que disparam automações montam a mensagem e chamam `whatsapp-send`. Ajustar para passar `image_url`/`caption` quando a automação tiver imagem:
+### 4) Subir defaults globais (migration)
 
-- `supabase/functions/cart-recovery-cron/index.ts` — após carregar a automação, se `image_url` existir, enviar `image_url` e usar a `message_template` final como `caption` (e `message: null`).
-- `supabase/functions/pix-pending-reminder-cron/index.ts` — mesma alteração no `select` (incluir `image_url`) e no payload.
-- Hook de `status_update` em `Orders.tsx` (e qualquer outro trigger que use `campaign_automations.message_template` para chamar `invokeWhatsAppSend`): propagar `image_url`/`caption`. Vou rastrear todos os usos via `rg "campaign_automations"` e ajustar cada chamador.
+A coluna `whatsapp_daily_limit` hoje vem `80`. Para uma base média ser viável, vou:
 
-**d) Hook de defaults**
+- Subir o **default da coluna** para `150` em `restaurants` (sem alterar restaurantes existentes — eles já têm o valor escolhido pelo super-admin).
+- Adicionar coluna `whatsapp_daily_limit_max` (default `300`) — teto absoluto que o super-admin pode liberar caso a conta da Z-API/restaurante tenha histórico bom.
 
-Quando o owner cria uma automação nova, `image_url` fica `null` (default). Nada quebra para automações já existentes.
+Isso é só metadado/configuração; quem altera continua sendo só o super-admin (trigger `protect_whatsapp_queue_settings` permanece).
 
-### 3) Storage / RLS
+### 5) Notificação automática quando uma campanha grande termina
 
-Sem mudanças. O bucket `restaurant-assets` já é **público** e a função SQL `can_manage_restaurant_asset_for_user` já permite que o dono do restaurante faça upload em `<restaurant_id>/whatsapp/...` (path usado por `uploadWhatsAppImage`).
+Quando a última mensagem `queued` de um `source_id` vira `sent`, inserir em `admin_notifications`:
+> 🎉 Campanha "Reativação Janeiro" concluída — 1.487 enviadas, 13 puladas.
 
-### 4) Garantias de boas práticas Z-API
+Vou criar uma **edge function trigger-driven** simples ou um pedaço dentro do próprio `whatsapp-process-queue` que verifica, ao terminar de processar um restaurante, se alguma campanha zerou seu `queued`.
 
-- ✅ URL pública e estável (Supabase Storage público, não expira).
-- ✅ Formatos aceitos: JPG/PNG/WEBP (rejeitados antes do upload).
-- ✅ Tamanho ≤ 5 MB + compressão pra ≤ 1 MB / 1280px (já feito por `uploadWhatsAppImage`).
-- ✅ Endpoint correto: `POST /send-image` com `{ phone, image, caption }` — já implementado em `whatsapp-send` e `whatsapp-process-queue`.
-- ✅ Worker da fila respeita janela horária / limite diário / intervalo + jitter — também vale pra mensagens com imagem.
+### 6) Reabastecimento "retentar falhadas"
 
----
+Botão no painel da campanha: **"Retentar falhadas"** — re-enfileira as linhas com `status='failed'` voltando-as para `queued` com `attempts=0` e `scheduled_for=now()`. Vai pra fila normal e respeita os mesmos limites.
 
 ## Arquivos afetados
 
-- **Novo migration:** `ALTER TABLE campaign_automations ADD COLUMN image_url, image_caption`.
-- **Editar:** `src/components/admin/ConversationsTab.tsx` (composer + render do histórico).
-- **Editar:** `src/components/admin/AutomationDialog.tsx` (seção de imagem + payload de save).
-- **Editar:** `supabase/functions/cart-recovery-cron/index.ts` (propaga image_url).
-- **Editar:** `supabase/functions/pix-pending-reminder-cron/index.ts` (propaga image_url).
-- **Editar:** demais chamadores de `invokeWhatsAppSend` que leem `campaign_automations` (a confirmar via `rg` na implementação).
+- **Novo:** `src/hooks/useCampaignProgress.ts`
+- **Novo:** `src/components/admin/crm/CampaignProgressCard.tsx`
+- **Novo:** `src/components/admin/crm/CampaignDetailsDrawer.tsx`
+- **Novo:** `src/components/admin/crm/QueueGlobalBanner.tsx`
+- **Editar:** `src/pages/admin/CRM.tsx` — reescrever aba "Campanhas" usando os novos componentes + banner global
+- **Editar:** `src/components/admin/CampaignDialog.tsx` — bloco "Cronograma estimado" antes do botão enviar
+- **Editar:** `supabase/functions/whatsapp-process-queue/index.ts` — emitir `admin_notifications` quando uma campanha conclui
+- **Migration nova:** alterar default de `restaurants.whatsapp_daily_limit` para 150 + adicionar `whatsapp_daily_limit_max` (300, super-admin only)
 
 ## Fora do escopo
 
-- Áudio/vídeo/documento — apenas imagem nesta entrega (consistente com Campanhas hoje).
-- Galeria de mídias reutilizáveis — pode vir depois se houver demanda; por ora cada upload é independente.
+- **Ajuste manual de prioridade** entre campanhas (qual rola primeiro se houver 3 ativas) — hoje é FIFO por `scheduled_for`. Se virar dor, viramos uma issue separada.
+- **Templates aprovados pela Meta (HSM)** — continua sendo Z-API com texto livre.
+- **Redistribuição automática quando o restaurante fica fechado** — a janela horária já evita envio fora do expediente; dia da semana ainda não é considerado e fica pra um próximo passo se aparecer demanda.
+
+## Resposta direta à sua dúvida
+
+> "Como ele vai saber quais já mandou e quais não?"
+
+Hoje já está gravado em `whatsapp_send_queue.status` por destinatário, mas **não há tela**. Depois desta entrega, na aba **Campanhas** ele vai ver: barra de progresso + lista detalhada por destinatário com data/hora de envio + status, podendo filtrar "ainda não enviados" e exportar CSV se quiser.
+
+> "Vai dividir em 10 dias, como ele programa isso?"
+
+Ele **não programa nada** — o sistema já divide automaticamente respeitando os limites anti-ban da Z-API. Ele só precisa entender o cronograma antes de clicar (preview no dialog) e acompanhar depois (painel de progresso).

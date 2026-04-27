@@ -129,6 +129,10 @@ Deno.serve(async (req) => {
     if (stats.restaurants >= MAX_RESTAURANTS_PER_RUN) break;
     stats.restaurants++;
 
+    // Set de IDs de campanhas tocadas nesta rodada por este restaurante.
+    // Usado no fim para emitir notificação quando uma campanha conclui.
+    const touchedCampaignIds = new Set<string>();
+
     // Carrega restaurante e integração (1 query cada)
     const [{ data: restaurant }, { data: integration }, { data: optouts }] = await Promise.all([
       admin
@@ -311,6 +315,10 @@ Deno.serve(async (req) => {
         remainingToday--;
         processedThisRestaurant++;
 
+        if (item.message_type === "campaign" && item.source_id) {
+          touchedCampaignIds.add(item.source_id);
+        }
+
         // Espera com jitter antes do próximo envio do mesmo restaurante
         if (processedThisRestaurant < MAX_PER_RUN_PER_RESTAURANT && remainingToday > 0) {
           const wait = jitter(minInterval) * 1000;
@@ -327,6 +335,59 @@ Deno.serve(async (req) => {
           })
           .eq("id", item.id);
         stats.failed++;
+      }
+    }
+
+    // Para cada campanha tocada, verifica se ainda há mensagens pendentes.
+    // Se não houver, emite uma notificação no painel do dono.
+    for (const campaignId of touchedCampaignIds) {
+      try {
+        const { count: pending } = await admin
+          .from("whatsapp_send_queue")
+          .select("id", { count: "exact", head: true })
+          .eq("source_id", campaignId)
+          .in("status", ["queued", "sending"]);
+
+        if ((pending ?? 0) > 0) continue;
+
+        // Já emitiu notificação para essa campanha? Evita duplicata.
+        const { data: existingNotif } = await admin
+          .from("admin_notifications")
+          .select("id")
+          .eq("restaurant_id", restaurantId)
+          .eq("type", "campaign_completed")
+          .contains("data", { campaign_id: campaignId })
+          .limit(1)
+          .maybeSingle();
+        if (existingNotif) continue;
+
+        // Conta totais finais
+        const base = () =>
+          admin
+            .from("whatsapp_send_queue")
+            .select("id", { count: "exact", head: true })
+            .eq("source_id", campaignId);
+        const [{ count: total }, { count: sent }, { count: failed }] = await Promise.all([
+          base(),
+          base().eq("status", "sent"),
+          base().eq("status", "failed"),
+        ]);
+
+        const { data: campaign } = await admin
+          .from("customer_campaigns")
+          .select("name")
+          .eq("id", campaignId)
+          .maybeSingle();
+
+        await admin.from("admin_notifications").insert({
+          restaurant_id: restaurantId,
+          type: "campaign_completed",
+          title: `Campanha "${campaign?.name ?? "(sem nome)"}" concluída`,
+          message: `${sent ?? 0} de ${total ?? 0} mensagens enviadas${(failed ?? 0) > 0 ? ` • ${failed} falharam` : ""}.`,
+          data: { campaign_id: campaignId, total, sent, failed },
+        });
+      } catch (e) {
+        console.error("[wa-queue] notify completion error:", (e as Error).message);
       }
     }
   }

@@ -1132,7 +1132,15 @@ export default function Orders() {
                   );
                 })()}
 
-                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Status</span><Badge variant={statusVariant[selected.status]}>{statusLabels[selected.status]}</Badge></div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Status</span>
+                  <Badge
+                    variant={selected.status === "cancelled" ? "destructive" : "outline"}
+                    className={selected.status === "cancelled" ? "" : statusBadgeClass[selected.status]}
+                  >
+                    {statusLabels[selected.status]}
+                  </Badge>
+                </div>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Tipo</span><span>{orderTypeLabels[selected.order_type]}</span></div>
                 {selected.customer_name && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Cliente</span><span>{selected.customer_name}</span></div>}
                 {selected.customer_phone && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Telefone</span><span>{selected.customer_phone}</span></div>}

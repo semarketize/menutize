@@ -5,6 +5,7 @@ import { MenuSkeleton } from "@/components/menu/MenuSkeleton";
 import { Suspense, useEffect } from "react";
 import RouteContentFallback from "@/components/RouteContentFallback";
 import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
+import { CartRecoveryHandler } from "@/components/menu/CartRecoveryHandler";
 
 function deliveryModeSupports(mode: string | null | undefined, target: "delivery" | "dine_in"): boolean {
   const m = mode || "both";
@@ -144,6 +145,7 @@ export default function MenuLayout({ orderType }: { orderType: "delivery" | "din
 
   return (
     <CartProvider orderType={orderType} restaurantId={restaurant.id} slug={restaurant.slug} tableNumber={tableNumber}>
+      <CartRecoveryHandler restaurantId={restaurant.id} slug={restaurant.slug} />
       <Suspense fallback={data ? null : <RouteContentFallback compact />}>
         <Outlet context={{ menuData: data }} />
       </Suspense>

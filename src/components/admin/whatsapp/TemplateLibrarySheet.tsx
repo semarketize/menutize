@@ -349,8 +349,30 @@ export function TemplateLibrarySheet({
                             )}>
                               <SourceIcon className={cn("h-4 w-4", u.is_active ? "text-emerald-600" : "text-muted-foreground")} />
                             </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-medium text-sm truncate">{u.name}</p>
+                          <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-medium text-sm truncate">{u.name}</p>
+                                {u.source === "automation" && (
+                                  <div onClick={(e) => e.stopPropagation()}>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <div>
+                                          <Switch
+                                            checked={u.is_active}
+                                            disabled={toggleAutomation.isPending}
+                                            onCheckedChange={(v) =>
+                                              toggleAutomation.mutate({ id: u.id, active: v })
+                                            }
+                                          />
+                                        </div>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        {u.is_active ? "Pausar automação" : "Ativar automação"}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </div>
+                                )}
+                              </div>
                               <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">{u.body}</p>
                               <div className="flex items-center gap-1 mt-1.5 flex-wrap">
                                 <Badge variant="outline" className="text-[9px]">
@@ -456,12 +478,20 @@ export function TemplateLibrarySheet({
                       </div>
                     </div>
                     <ScrollArea className="flex-1 p-4">
-                      <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
-                        {usagePreviewBody}
+                      {previewIsRendered ? (
+                        <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
+                          {usagePreviewBody}
+                        </div>
+                      ) : (
+                        <PreviewBody body={usagePreviewBody} />
+                      )}
+                      <div className="mt-3 flex items-start gap-2 rounded-lg border bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                        <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          Os termos destacados serão substituídos pelos dados reais no momento do envio. Para alterar a
+                          mensagem ou o gatilho, clique em <strong>Editar</strong> acima.
+                        </span>
                       </div>
-                      <p className="text-[10px] text-muted-foreground mt-3">
-                        Para mudar essa mensagem, abra a {selectedUsage.source === "automation" ? "automação" : "campanha"} correspondente.
-                      </p>
                     </ScrollArea>
                   </>
                 ) : (

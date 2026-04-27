@@ -7,6 +7,7 @@ import { VariableTextarea } from "@/components/ui/variable-textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { enqueueWhatsAppMessages } from "@/lib/whatsapp-queue";
-import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip, Library, CalendarClock } from "lucide-react";
+import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip, Library, CalendarClock, Clock } from "lucide-react";
 import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 import { useRef } from "react";
 import { TemplateLibrarySheet } from "@/components/admin/whatsapp/TemplateLibrarySheet";
@@ -73,6 +74,11 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // Agendamento (opcional). Quando habilitado, a campanha entra na fila com
+  // `scheduled_for` futuro e fica salva como `scheduled` em customer_campaigns.
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleTime, setScheduleTime] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -133,7 +139,18 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
     ? replaceVariables(template, previewCustomer)
     : template;
 
-  const handleSave = async (andSend: boolean) => {
+  // Combina data + hora locais em ISO. Retorna null se inválido / passado.
+  const buildScheduledISO = (): { iso: string; date: Date } | null => {
+    if (!scheduleEnabled) return null;
+    if (!scheduleDate || !scheduleTime) return null;
+    const dt = new Date(`${scheduleDate}T${scheduleTime}`);
+    if (isNaN(dt.getTime())) return null;
+    if (dt.getTime() <= Date.now() + 60_000) return null; // mínimo 1 min no futuro
+    return { iso: dt.toISOString(), date: dt };
+  };
+
+  const handleSave = async (mode: "draft" | "send" | "schedule") => {
+    const andSend = mode === "send" || mode === "schedule";
     if (andSend && !canSendMessages) {
       toast({ title: "Conecte a Z-API para enviar campanhas", variant: "destructive" });
       return;
@@ -141,6 +158,18 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
     if (!name.trim()) {
       toast({ title: "Nome da campanha é obrigatório", variant: "destructive" });
       return;
+    }
+    let scheduled: { iso: string; date: Date } | null = null;
+    if (mode === "schedule") {
+      scheduled = buildScheduledISO();
+      if (!scheduled) {
+        toast({
+          title: "Data e horário inválidos",
+          description: "Escolha uma data e horário pelo menos 1 minuto no futuro.",
+          variant: "destructive",
+        });
+        return;
+      }
     }
     setSaving(true);
     try {
@@ -151,15 +180,23 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
         finalTemplate += `\n\n🎁 Use o cupom ${selectedCoupon.code} e ganhe ${discountLabel} de desconto!`;
       }
 
+      // Status:
+      //  - "draft"     → só salva
+      //  - "send"      → enfileira agora (status "sent" mantém compatibilidade com histórico atual)
+      //  - "schedule"  → enfileira com scheduled_for futuro (status "scheduled")
+      const campaignStatus =
+        mode === "draft" ? "draft" : mode === "schedule" ? "scheduled" : "sent";
+
       const { data, error } = await supabase.from("customer_campaigns").insert({
         restaurant_id: restaurantId,
         name: name.trim(),
         type,
         message_template: finalTemplate,
         target_segment: { segment, count: targetCustomers.length },
-        status: andSend ? "sent" : "draft",
+        status: campaignStatus,
         sent_count: andSend ? targetCustomers.length : 0,
         coupon_id: selectedCoupon?.id || null,
+        scheduled_for: scheduled?.iso ?? null,
       }).select().single();
 
       if (error) throw error;
@@ -178,6 +215,8 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
         // - respeitar janela horária / limite diário / pausa
         // - intervalo + jitter entre envios (anti-ban)
         // - pular opt-outs e clientes sem nenhum pedido prévio
+        // Quando agendada, todas as linhas vão com `scheduled_for` futuro
+        // e o worker só vai começar a despachar a partir desse instante.
         const rows = targetCustomers.map((c) => {
           const msg = replaceVariables ? replaceVariables(finalTemplate, c) : finalTemplate.replace(/\{nome\}/g, c.name);
           return {
@@ -189,16 +228,32 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
             caption: imageUrl ? msg : null,
             message_type: "campaign" as const,
             source_id: data.id,
+            scheduled_for: scheduled?.iso,
           };
         });
-        const result = await enqueueWhatsAppMessages(rows);
-        const skipped = result.skipped_optout + result.skipped_no_relationship;
-        toast({
-          title: `${result.enqueued} mensagem(ns) na fila`,
-          description: skipped > 0
-            ? `Puladas ${skipped}: ${result.skipped_optout} opt-out e ${result.skipped_no_relationship} sem pedido prévio. Envio gradual respeitando janela e limite diário.`
-            : "Envio gradual respeitando janela horária e limite diário.",
-        });
+        try {
+          const result = await enqueueWhatsAppMessages(rows);
+          const skipped = result.skipped_optout + result.skipped_no_relationship;
+          const whenLabel = scheduled
+            ? ` Início agendado para ${scheduled.date.toLocaleString("pt-BR", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" })}.`
+            : "";
+          toast({
+            title: `${result.enqueued} mensagem(ns) na fila`,
+            description:
+              (skipped > 0
+                ? `Puladas ${skipped}: ${result.skipped_optout} opt-out e ${result.skipped_no_relationship} sem pedido prévio. `
+                : "") +
+              "Envio gradual respeitando janela e limite diário." +
+              whenLabel,
+          });
+        } catch (queueErr: any) {
+          // Falha ao enfileirar: marca a campanha como "failed" para feedback.
+          await supabase
+            .from("customer_campaigns")
+            .update({ status: "failed" })
+            .eq("id", data.id);
+          throw queueErr;
+        }
       } else {
         toast({ title: "Campanha salva como rascunho" });
       }

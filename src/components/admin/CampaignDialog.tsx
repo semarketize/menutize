@@ -53,6 +53,12 @@ const messageVariables = [
   { var: "{dia_preferido}", desc: "Dia preferido" },
 ];
 
+// Variáveis adicionais que só fazem sentido quando há um cupom anexado.
+const couponVariables = [
+  { var: "{cupom_codigo}", desc: "Código do cupom" },
+  { var: "{cupom_desconto}", desc: "Valor do desconto" },
+];
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -74,6 +80,9 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // Cliente usado na prévia. Permite alternar entre destinatários reais para
+  // verificar como cada substituição (nome, último produto, etc.) ficará.
+  const [previewIndex, setPreviewIndex] = useState(0);
   // Agendamento (opcional). Quando habilitado, a campanha entra na fila com
   // `scheduled_for` futuro e fica salva como `scheduled` em customer_campaigns.
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
@@ -133,11 +142,26 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
     setTemplate(templateSuggestions[v] || templateSuggestions.custom);
   };
 
-  // Preview with first customer's data
-  const previewCustomer = targetCustomers[0];
+  // Preview — usa o cliente escolhido pelo dono e já leva em conta o cupom
+  // anexado, para que o que se vê seja exatamente o que cada cliente receberá.
+  const safePreviewIndex = Math.min(previewIndex, Math.max(0, targetCustomers.length - 1));
+  const previewCustomer = targetCustomers[safePreviewIndex];
+  const previewCoupon = attachCoupon
+    ? activeCoupons.find((c: any) => c.id === selectedCouponId)
+    : null;
+  // Aplica também o sufixo automático "Use o cupom..." quando houver cupom,
+  // para a prévia bater com a mensagem real enviada.
+  const templateForPreview = (() => {
+    if (!previewCoupon) return template;
+    const discountLabel =
+      previewCoupon.discount_type === "percentage"
+        ? `${previewCoupon.discount_value}%`
+        : `R$ ${previewCoupon.discount_value}`;
+    return `${template}\n\n🎁 Use o cupom ${previewCoupon.code} e ganhe ${discountLabel} de desconto!`;
+  })();
   const previewMessage = previewCustomer && replaceVariables
-    ? replaceVariables(template, previewCustomer)
-    : template;
+    ? replaceVariables(templateForPreview, previewCustomer, previewCoupon ? { coupon: previewCoupon as any } : undefined)
+    : templateForPreview;
 
   // Combina data + hora locais em ISO. Retorna null se inválido / passado.
   const buildScheduledISO = (): { iso: string; date: Date } | null => {
@@ -218,7 +242,9 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
         // Quando agendada, todas as linhas vão com `scheduled_for` futuro
         // e o worker só vai começar a despachar a partir desse instante.
         const rows = targetCustomers.map((c) => {
-          const msg = replaceVariables ? replaceVariables(finalTemplate, c) : finalTemplate.replace(/\{nome\}/g, c.name);
+          const msg = replaceVariables
+            ? replaceVariables(finalTemplate, c, selectedCoupon ? { coupon: selectedCoupon as any } : undefined)
+            : finalTemplate.replace(/\{nome\}/g, c.name);
           return {
             restaurant_id: restaurantId,
             to_phone: c.phone,

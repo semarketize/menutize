@@ -138,6 +138,10 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
       frequency_drop: { multiplier: 2 },
       anniversary: { months: 12 },
       vip_inactive: { days: 15 },
+      pickup_reminder: { minutes: 10 },
+      review_request: { hours: 1 },
+      birthday: { window_days: 0 },
+      abandoned_cart: { minutes: 30 },
     };
     setTriggerConfig(defaults[v] || {});
   };

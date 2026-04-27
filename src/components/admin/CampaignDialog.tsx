@@ -364,7 +364,25 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
                   {v.var}
                 </Badge>
               ))}
+              {attachCoupon && selectedCouponId &&
+                couponVariables.map(v => (
+                  <Badge
+                    key={v.var}
+                    variant="outline"
+                    className="text-[10px] cursor-pointer hover:bg-primary/10 border-primary/40 text-primary"
+                    onClick={() => setTemplate(prev => prev + v.var)}
+                    title={v.desc}
+                  >
+                    {v.var}
+                  </Badge>
+                ))}
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              Clique para inserir. Cada cliente recebe a mensagem com seus próprios dados.
+              {attachCoupon && selectedCouponId && (
+                <> O cupom anexado preenche automaticamente <code className="text-primary">{"{cupom_codigo}"}</code> e <code className="text-primary">{"{cupom_desconto}"}</code>.</>
+              )}
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -380,8 +398,37 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
           {/* Preview */}
           {previewCustomer && (
             <div className="space-y-1.5">
-              <Label className="text-xs flex items-center gap-1"><Eye className="h-3 w-3" /> Preview ({previewCustomer.name})</Label>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <Label className="text-xs flex items-center gap-1">
+                  <Eye className="h-3 w-3" /> Prévia para
+                </Label>
+                {targetCustomers.length > 1 && (
+                  <Select
+                    value={String(safePreviewIndex)}
+                    onValueChange={(v) => setPreviewIndex(Number(v))}
+                  >
+                    <SelectTrigger className="h-7 text-xs w-auto min-w-[180px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {targetCustomers.slice(0, 50).map((c, i) => (
+                        <SelectItem key={c.phone} value={String(i)} className="text-xs">
+                          {c.name} • {c.phone}
+                        </SelectItem>
+                      ))}
+                      {targetCustomers.length > 50 && (
+                        <div className="px-2 py-1 text-[10px] text-muted-foreground">
+                          Mostrando 50 de {targetCustomers.length}
+                        </div>
+                      )}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
               <div className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{previewMessage}</div>
+              <p className="text-[11px] text-muted-foreground">
+                Esta é exatamente a mensagem que <strong>{previewCustomer.name}</strong> vai receber.
+              </p>
             </div>
           )}
 

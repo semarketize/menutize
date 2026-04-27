@@ -387,7 +387,6 @@ export default function CRM() {
 
         {/* TAB: Insights */}
         <TabsContent value="insights">
-          {null}
           {crm.customers.length === 0 ? (
             <EmptyState
               icon={<BarChart3 className="h-10 w-10" />}
@@ -397,6 +396,11 @@ export default function CRM() {
           ) : (
             <CRMInsights customers={crm.customers} segments={crm.segments} recurrenceStats={crm.recurrenceStats} />
           )}
+        </TabsContent>
+
+        {/* TAB: Templates */}
+        <TabsContent value="templates">
+          {crm.restaurant && <TemplatesTab restaurantId={crm.restaurant.id} />}
         </TabsContent>
       </Tabs>
 

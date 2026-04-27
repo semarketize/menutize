@@ -253,6 +253,17 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
                         {a.trigger_config?.months && (
                           <span className="text-muted-foreground">{a.trigger_config.months} meses</span>
                         )}
+                        {a.trigger_config?.minutes && (
+                          <span className="text-muted-foreground">{a.trigger_config.minutes} min</span>
+                        )}
+                        {a.trigger_config?.hours && (
+                          <span className="text-muted-foreground">{a.trigger_config.hours}h após entrega</span>
+                        )}
+                        {a.trigger_type === "birthday" && (
+                          <span className="text-muted-foreground">
+                            {(a.trigger_config?.window_days ?? 0) === 0 ? "no dia" : `até ${a.trigger_config.window_days} dia(s) antes`}
+                          </span>
+                        )}
                         {a.last_run_at && (
                           <span className="text-muted-foreground">
                             Última execução: {new Date(a.last_run_at).toLocaleDateString("pt-BR")}

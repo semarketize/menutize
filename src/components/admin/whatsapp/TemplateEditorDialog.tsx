@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { VariableTextarea } from "@/components/ui/variable-textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Save } from "lucide-react";
@@ -147,7 +147,7 @@ export function TemplateEditorDialog({ open, onClose, restaurantId, editing, def
 
           <div className="space-y-2">
             <Label>Mensagem</Label>
-            <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={6} placeholder="Olá {nome}! ..." />
+            <VariableTextarea value={body} onChange={setBody} rows={6} placeholder="Olá {nome}! ..." />
           </div>
         </div>
 

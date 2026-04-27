@@ -478,25 +478,37 @@ export default function CRM() {
             />
           ) : (
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-muted-foreground px-1">Histórico de campanhas</h3>
-              {crm.campaigns.map((c: any) => (
-                <Card key={c.id} className="border-border/40">
-                  <CardContent className="py-4 px-5 flex items-center justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <p className="font-semibold text-sm">{c.name}</p>
-                        <Badge variant={c.status === "sent" ? "default" : "secondary"} className="text-[10px]">
-                          {c.status === "sent" ? "Enviada" : "Rascunho"}
-                        </Badge>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {format(new Date(c.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR })} • {c.sent_count} envios
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="text-[10px]">{c.type}</Badge>
-                  </CardContent>
-                </Card>
-              ))}
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-sm font-semibold text-muted-foreground">Histórico de campanhas</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Atualiza automaticamente — acompanhe enviadas, na fila e ETA.
+                </p>
+              </div>
+              {crm.campaigns
+                .filter((c: any) => c.status !== "draft")
+                .map((c: any) => (
+                  <CampaignProgressCard key={c.id} campaign={c} dailyLimit={dailyLimit} />
+                ))}
+              {crm.campaigns.some((c: any) => c.status === "draft") && (
+                <div className="space-y-2 pt-2">
+                  <h4 className="text-xs font-semibold text-muted-foreground px-1">Rascunhos</h4>
+                  {crm.campaigns
+                    .filter((c: any) => c.status === "draft")
+                    .map((c: any) => (
+                      <Card key={c.id} className="border-border/40">
+                        <CardContent className="py-3 px-4 flex items-center justify-between">
+                          <div>
+                            <p className="font-semibold text-sm">{c.name}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {format(new Date(c.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                            </p>
+                          </div>
+                          <Badge variant="secondary" className="text-[10px]">Rascunho</Badge>
+                        </CardContent>
+                      </Card>
+                    ))}
+                </div>
+              )}
             </div>
           )}
         </TabsContent>

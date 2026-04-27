@@ -234,12 +234,13 @@ function KanbanCard({ order, onView, onAdvance, isPending }: {
   return (
     <div className={`rounded-lg border-2 p-3 space-y-2 transition-all hover:shadow-md ${statusColors[order.status]} ${isUrgent ? "!border-destructive ring-2 ring-destructive/20 animate-pulse" : ""}`}>
       <div className="flex items-center justify-between">
-        <span className="font-bold text-sm flex items-center gap-1.5"><PaymentMethodIcon method={order.payment_method} />#{order.order_number}</span>
+        <span className="font-bold text-sm flex items-center gap-1.5"><PaymentMethodIcon method={order.payment_method} />#{getDisplayOrderNumber(order)}</span>
         <span className={`text-xs flex items-center gap-1 ${isUrgent ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
           <Clock className="h-3 w-3" />
           {formatElapsed(elapsed)}
         </span>
       </div>
+      <PaymentStatusBadge order={order} />
       {(order.customer_name || order.table_number) && (
         <p className="text-sm font-medium truncate">
           {order.customer_name || "—"}

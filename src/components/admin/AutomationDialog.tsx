@@ -106,6 +106,8 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
   const [saving, setSaving] = useState(false);
   const qc = useQueryClient();
 
+  const isDefault = !!(editing && (editing as any).trigger_config && typeof (editing as any).trigger_config === "object" && ((editing as any).trigger_config as any).is_default);
+
   useEffect(() => {
     if (editing) {
       setName(editing.name);
@@ -153,15 +155,21 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
     }
     setSaving(true);
     try {
-      const payload = {
+      const payload: any = {
         restaurant_id: restaurantId,
         name: name.trim(),
         trigger_type: triggerType,
         trigger_config: triggerConfig,
         message_template: template,
         coupon_id: attachCoupon && selectedCouponId ? selectedCouponId : null,
-        is_active: isActive,
+        is_active: isDefault ? true : isActive,
       };
+
+      // Se for padrão da plataforma, preserva is_default e o trigger original
+      if (isDefault && editing) {
+        payload.trigger_type = (editing as any).trigger_type;
+        payload.trigger_config = { ...(editing as any).trigger_config, ...triggerConfig, is_default: true };
+      }
 
       if (editing?.id) {
         const { error } = await supabase.from("campaign_automations").update(payload).eq("id", editing.id);
@@ -193,14 +201,24 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
         </DialogHeader>
 
         <div className="space-y-4">
+          {isDefault && (
+            <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-xs space-y-1">
+              <p className="font-medium text-primary">✨ Automação recomendada pela plataforma</p>
+              <p className="text-muted-foreground">
+                Você pode personalizar a mensagem, ajustar o tempo do gatilho e anexar um cupom.
+                O tipo de gatilho e a ativação são fixos para garantir a melhor experiência ao cliente.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label>Nome</Label>
-            <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Reativação de inativos" />
+            <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Reativação de inativos" disabled={isDefault} />
           </div>
 
           <div className="space-y-2">
             <Label>Gatilho</Label>
-            <Select value={triggerType} onValueChange={handleTriggerChange}>
+            <Select value={triggerType} onValueChange={handleTriggerChange} disabled={isDefault}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {triggerTypes.map(t => (
@@ -330,8 +348,13 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
           <Separator />
 
           <div className="flex items-center justify-between">
-            <Label>Ativa</Label>
-            <Switch checked={isActive} onCheckedChange={setIsActive} />
+            <div className="space-y-0.5">
+              <Label>Ativa</Label>
+              {isDefault && (
+                <p className="text-[11px] text-muted-foreground">Sempre ativa — automação essencial.</p>
+              )}
+            </div>
+            <Switch checked={isDefault ? true : isActive} onCheckedChange={setIsActive} disabled={isDefault} />
           </div>
         </div>
 

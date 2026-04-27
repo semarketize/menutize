@@ -169,8 +169,11 @@ export function useCRM() {
     const existing = automationsQuery.data;
     const hasPostOrder = existing.some((a: any) => a.trigger_type === "post_order" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
     const hasStatusUpdate = existing.some((a: any) => a.trigger_type === "status_update" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
-    
-    if (hasPostOrder && hasStatusUpdate) return;
+    const hasPickupReminder = existing.some((a: any) => a.trigger_type === "pickup_reminder" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+    const hasReviewRequest = existing.some((a: any) => a.trigger_type === "review_request" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+    const hasBirthday = existing.some((a: any) => a.trigger_type === "birthday" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+
+    if (hasPostOrder && hasStatusUpdate && hasPickupReminder && hasReviewRequest && hasBirthday) return;
     seededRef.current = true;
 
     const toInsert: any[] = [];
@@ -191,6 +194,44 @@ export function useCRM() {
         trigger_type: "status_update",
         trigger_config: { is_default: true },
         message_template: "Olá {nome}! 📦 Seu pedido #{numero_pedido} está agora: {status_pedido}",
+        is_active: true,
+      });
+    }
+    if (!hasPickupReminder) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Lembrete de Retirada",
+        trigger_type: "pickup_reminder",
+        trigger_config: { is_default: true, minutes: 10 },
+        message_template:
+          "Oi {nome}! 👋 Seu pedido *#{numero_pedido}* já está *prontinho* na {nome_restaurante} esperando você. 🛍️\n\n" +
+          "Quando puder vir buscar, é só chegar — está quentinho! 🔥",
+        is_active: true,
+      });
+    }
+    if (!hasReviewRequest) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Pedir Avaliação",
+        trigger_type: "review_request",
+        trigger_config: { is_default: true, hours: 1 },
+        message_template:
+          "Oi {nome}! 🍽️ Esperamos que você tenha curtido seu pedido na {nome_restaurante}.\n\n" +
+          "Se puder, deixe sua avaliação aqui — leva só 10 segundos e nos ajuda muito a melhorar:\n" +
+          "{link_rastreamento}\n\n" +
+          "Obrigado pela preferência! 💚",
+        is_active: true,
+      });
+    }
+    if (!hasBirthday) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Aniversário do Cliente",
+        trigger_type: "birthday",
+        trigger_config: { is_default: true, window_days: 0 },
+        message_template:
+          "Olá {nome}! 🎂🎉 Hoje é seu dia e a {nome_restaurante} quer comemorar com você!\n\n" +
+          "Preparamos um mimo especial — aproveite e peça aquilo que você mais gosta. 💚",
         is_active: true,
       });
     }

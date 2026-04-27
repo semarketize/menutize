@@ -18,3 +18,9 @@ type: feature
 - Perfil do cliente: histórico, produtos favoritos, fidelidade, avaliações, tags, notas, campanhas recebidas
 - Rota: `/admin/crm` com 5 abas (Clientes, RFV, Segmentos, Campanhas, Insights)
 - Sidebar: "Clientes (CRM)" no grupo Negócio
+- **Automações padrão da plataforma** (auto-criadas com `trigger_config.is_default=true`, sempre ativas, mensagem editável mas tipo de gatilho/ativação travados):
+  1. Confirmação de Pedido (`post_order`)
+  2. Atualização de Status (`status_update`)
+  3. Lembrete de Retirada (`pickup_reminder`, 10min)
+  4. Pedir Avaliação (`review_request`, 1h após entrega)
+  5. Aniversário do Cliente (`birthday`, no dia)

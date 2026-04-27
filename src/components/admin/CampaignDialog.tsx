@@ -432,13 +432,20 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
 
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button variant="secondary" onClick={() => handleSave(false)} disabled={saving}>
+          <Button variant="secondary" onClick={() => handleSave("draft")} disabled={saving}>
             Salvar Rascunho
           </Button>
-          <Button onClick={() => handleSave(true)} disabled={saving || sending || !canSendMessages}>
-            {sending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <MessageCircle className="h-4 w-4 mr-1" />}
-            Enviar via WhatsApp
-          </Button>
+          {scheduleEnabled ? (
+            <Button onClick={() => handleSave("schedule")} disabled={saving || sending || !canSendMessages}>
+              {sending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Clock className="h-4 w-4 mr-1" />}
+              Agendar envio
+            </Button>
+          ) : (
+            <Button onClick={() => handleSave("send")} disabled={saving || sending || !canSendMessages}>
+              {sending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <MessageCircle className="h-4 w-4 mr-1" />}
+              Enviar via WhatsApp
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
 

@@ -246,6 +246,31 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
                   onChange={e => setTriggerConfig({ ...triggerConfig, months: parseInt(e.target.value) || 12 })}
                 />
               )}
+              {(triggerType === "pickup_reminder" || triggerType === "abandoned_cart") && (
+                <Input
+                  type="number"
+                  min={1}
+                  value={triggerConfig.minutes || (triggerType === "pickup_reminder" ? 10 : 30)}
+                  onChange={e => setTriggerConfig({ ...triggerConfig, minutes: parseInt(e.target.value) || 10 })}
+                />
+              )}
+              {triggerType === "review_request" && (
+                <Input
+                  type="number"
+                  min={1}
+                  value={triggerConfig.hours || 1}
+                  onChange={e => setTriggerConfig({ ...triggerConfig, hours: parseInt(e.target.value) || 1 })}
+                />
+              )}
+              {triggerType === "birthday" && (
+                <Input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={triggerConfig.window_days ?? 0}
+                  onChange={e => setTriggerConfig({ ...triggerConfig, window_days: parseInt(e.target.value) || 0 })}
+                />
+              )}
             </div>
           )}
 

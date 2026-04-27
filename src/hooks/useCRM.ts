@@ -15,6 +15,7 @@ export interface CRMCustomer {
   status: "new" | "active" | "inactive";
   orderTypes: string[];
   favoriteProducts: { name: string; count: number }[];
+  birthdate?: string | null;
 }
 
 export interface CustomerBehavior {

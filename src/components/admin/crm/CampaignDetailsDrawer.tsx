@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
@@ -22,6 +25,8 @@ import {
   XCircle,
   Users,
   CalendarRange,
+  CalendarIcon,
+  X,
 } from "lucide-react";
 import { useCampaignProgress } from "@/hooks/useCampaignProgress";
 
@@ -70,6 +75,8 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [retrying, setRetrying] = useState(false);
+  const [dateFrom, setDateFrom] = useState<Date | undefined>();
+  const [dateTo, setDateTo] = useState<Date | undefined>();
 
   // Busca metadados da campanha (restaurante, agendamento, limite diário)
   const campaignQuery = useQuery({
@@ -100,7 +107,14 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
   ).data;
 
   const listQuery = useQuery({
-    queryKey: ["campaign-recipients", campaignId, statusFilter, search],
+    queryKey: [
+      "campaign-recipients",
+      campaignId,
+      statusFilter,
+      search,
+      dateFrom?.toISOString() ?? null,
+      dateTo?.toISOString() ?? null,
+    ],
     enabled: open && !!campaignId,
     refetchInterval: 30_000,
     queryFn: async () => {
@@ -114,6 +128,17 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
       if (search.trim()) {
         const term = search.trim();
         q = q.or(`to_phone.ilike.%${term}%,customer_name.ilike.%${term}%`);
+      }
+      // Filtro por data de envio (sent_at). Se ainda não enviada, fica fora.
+      if (dateFrom) {
+        const start = new Date(dateFrom);
+        start.setHours(0, 0, 0, 0);
+        q = q.gte("sent_at", start.toISOString());
+      }
+      if (dateTo) {
+        const end = new Date(dateTo);
+        end.setHours(23, 59, 59, 999);
+        q = q.lte("sent_at", end.toISOString());
       }
       const { data, error } = await q;
       if (error) throw error;

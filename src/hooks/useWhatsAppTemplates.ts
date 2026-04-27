@@ -9,7 +9,10 @@ export type TemplateCategory =
   | "post_order"
   | "welcome"
   | "loyalty"
-  | "review";
+  | "review"
+  | "order_status"
+  | "payment"
+  | "cart_recovery";
 
 export interface WhatsAppTemplate {
   id: string;
@@ -32,6 +35,9 @@ export const TEMPLATE_CATEGORIES: { value: TemplateCategory; label: string; emoj
   { value: "reactivation", label: "Reativação", emoji: "💚" },
   { value: "seasonal", label: "Datas comemorativas", emoji: "🎉" },
   { value: "post_order", label: "Pós-pedido", emoji: "✅" },
+  { value: "order_status", label: "Status do pedido", emoji: "📦" },
+  { value: "payment", label: "Pagamento", emoji: "💳" },
+  { value: "cart_recovery", label: "Carrinho abandonado", emoji: "🛒" },
   { value: "welcome", label: "Boas-vindas", emoji: "👋" },
   { value: "loyalty", label: "Fidelidade", emoji: "💎" },
   { value: "review", label: "Avaliação", emoji: "⭐" },

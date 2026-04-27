@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { VariableTextarea } from "@/components/ui/variable-textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -325,7 +326,7 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
 
           <div className="space-y-2">
             <Label>Mensagem</Label>
-            <Textarea value={template} onChange={e => setTemplate(e.target.value)} rows={4} />
+            <VariableTextarea value={template} onChange={setTemplate} rows={4} />
             {triggerType === "status_update" && (
               <p className="text-xs text-muted-foreground">
                 💡 Mantendo a mensagem padrão acima, o sistema envia uma mensagem específica

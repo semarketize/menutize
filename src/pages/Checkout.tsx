@@ -249,6 +249,8 @@ export default function Checkout() {
           payment_method: availablePayments[0]?.value || "pix",
           payment_other_note: "",
           notes: "",
+          cutlery_requested: undefined,
+          cutlery_quantity: 1,
         }
       : isPickup
         ? {
@@ -260,6 +262,8 @@ export default function Checkout() {
             payment_method: availablePayments[0]?.value || "pix",
             payment_other_note: "",
             notes: "",
+            cutlery_requested: undefined,
+            cutlery_quantity: 1,
           }
         : {
             customer_name: savedCustomer?.customer_name || "",

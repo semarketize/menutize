@@ -1,98 +1,42 @@
-## Objetivo
-Permitir que o cliente informe, no checkout, se quer talheres e quantos — replicando o padrão usado por iFood/Rappi. O dono do restaurante decide se essa pergunta aparece (alguns negócios não fornecem talheres) e se quer pedir a quantidade ou só sim/não.
+## Problema
 
----
+Ao navegar entre abas no CRM (`/admin/crm`), a página fica "piscando" e a aba não troca. A causa é um **loop bidirecional** entre dois `useEffect` em `src/pages/admin/CRM.tsx`:
 
-## 1. Banco de dados (migration)
+- **Effect A** (linha 65-75): quando `tab` muda → escreve na URL via `setSearchParams`
+- **Effect B** (linha 79-82): quando `searchParams` muda → escreve em `tab` via `setTab`
 
-### `restaurants` — 2 colunas novas
-- `cutlery_enabled boolean DEFAULT true` — se a pergunta aparece no checkout
-- `cutlery_ask_quantity boolean DEFAULT true` — se pede quantos talheres ou só sim/não
+Como ambos rodam após cada render, e o Effect A ainda faz `next.delete("phone")`, qualquer alteração em `searchParams` (inclusive disparada por outro effect na linha 87-96 que chama `setSearchParams({}, { replace: true })`) provoca uma cascata de re-renders, deixando a UI presa.
 
-Default `true` em ambas para que restaurantes existentes já recebam a feature ativa (pode ser desligada).
+## Solução
 
-### `orders` — 2 colunas novas
-- `cutlery_requested boolean` — sim/não que o cliente respondeu (null = não perguntado)
-- `cutlery_quantity integer` — quantos talheres (null quando o restaurante só pergunta sim/não, ou quando a resposta foi não)
+Eliminar o estado local `tab` e usar a **URL como única fonte de verdade**, exatamente como o componente `HubTabs` (já existente em `src/components/admin/HubTabs.tsx`) faz para outros hubs do admin.
 
-Sem CHECK constraints rígidos (regra é validada no front via Zod) para não engessar.
+### Mudanças em `src/pages/admin/CRM.tsx`
 
----
+1. **Remover** o `useState` para `tab` (linha 56) e os dois `useEffect` de sincronização (linhas 65-82).
+2. **Derivar** o valor da aba diretamente de `searchParams.get("tab") || "customers"` em cada render.
+3. **Criar** um handler `handleTabChange(value: string)` que atualiza apenas a URL (com `replace: true`), removendo `tab` quando volta para o default `customers` e limpando `phone` quando sai de `conversations`.
+4. **Passar** esse handler como `onValueChange` do `<Tabs>` (linha 144).
+5. **Ajustar** o handler do card de segmento (linha 316) para chamar `handleTabChange("customers")` em vez de `setTab("customers")`.
+6. **Manter** o effect de auto-seleção de cliente por `phone` (linhas 87-96) intacto, pois ele já depende corretamente da URL.
+7. **Manter** o cálculo de `conversationPhone` (linhas 59-62), mas convertê-lo em um valor derivado (`useMemo`) ou simplesmente computado em cada render, já que não é mais necessário estado local.
 
-## 2. Configuração no painel admin
+### Por que isso resolve
 
-**Arquivo:** `src/pages/admin/Restaurant.tsx`
+- Sem estado local duplicado, não há loop possível.
+- O `Tabs` do Radix lê o `value` controlado direto do `searchParams`, então mudar de aba é uma única operação síncrona (clique → `setSearchParams` → re-render → nova aba ativa).
+- O padrão fica consistente com `HubTabs.tsx` usado nos hubs `/admin/pedidos` e `/admin/caixa`, onde a navegação por abas funciona sem flicker.
 
-Adicionar nova seção **"Talheres"** dentro de Informações (perto de Tempos de Entrega/Retirada), com:
-- Switch **"Perguntar sobre talheres no checkout"** → controla `cutlery_enabled`
-- Switch (visível só se o anterior estiver ligado) **"Permitir que o cliente escolha a quantidade"** → controla `cutlery_ask_quantity`
-- Texto explicativo curto: *"Quando ativada, uma pergunta aparece no fim do checkout para pedidos de delivery e retirada. Não aparece em consumo no local."*
+## Validação
 
----
+Após a correção, vou verificar visualmente que:
+- Trocar entre as 8 abas (Clientes, Conversas, RFV, Segmentos, Campanhas, Automações, Templates, Insights) é instantâneo, sem piscar.
+- Deep-links funcionam: `/admin/crm?tab=conversations&phone=+5511...` abre a aba certa com o telefone selecionado.
+- Clicar num card de segmento ainda navega corretamente para a aba "Clientes" com o filtro aplicado.
+- Botão "voltar" do navegador alterna entre as abas visitadas.
 
-## 3. Checkout — campo novo
+## Arquivos afetados
 
-**Arquivo:** `src/pages/Checkout.tsx`
+- `src/pages/admin/CRM.tsx` — única edição.
 
-### Schema (Zod)
-Adicionar nos schemas `deliverySchema` e `pickupSchema` (não no `dineInSchema` — não faz sentido perguntar talheres na mesa):
-```ts
-cutlery_requested: z.boolean().optional(),
-cutlery_quantity: z.coerce.number().int().min(1).max(20).optional(),
-```
-
-### UI
-Logo acima do campo "Observações" (linha 1283), renderizar **só se `restaurant.cutlery_enabled === true` e `!isDineIn`**:
-
-- Card pequeno com ícone `UtensilsCrossed` e título **"Talheres"**
-- RadioGroup: ⦿ Sim, preciso · ⦾ Não, obrigado
-- Se respondeu Sim **e** `restaurant.cutlery_ask_quantity === true`: aparece um stepper compacto (− 1 +) limitado entre 1 e 20, default 1
-- Mensagem auxiliar: *"Ajuda o restaurante a preparar o pedido sem desperdício."*
-
-Default do RadioGroup: nenhuma opção marcada (deixa explícito que é uma escolha do cliente — evita "consentimento implícito").
-
-### Submit
-Em `orderData` (linha 514+), passar:
-```ts
-cutlery_requested: isDineIn ? null : (values.cutlery_requested ?? null),
-cutlery_quantity: values.cutlery_requested && restaurant.cutlery_ask_quantity 
-  ? (values.cutlery_quantity || 1) 
-  : null,
-```
-
----
-
-## 4. Exibição em todos os pontos de visualização do pedido
-
-A informação de talheres precisa aparecer em **todos os lugares** onde o restaurante vê o pedido, senão o garçom/cozinha não sabe. Vou reaproveitar o padrão visual do campo `notes` que já é renderizado nesses lugares:
-
-| Local | Arquivo | O que mostrar |
-|---|---|---|
-| Comprovante térmico (impressão 80mm) | `src/lib/print-receipt.ts` (linha 109) | Linha "🍴 Talheres: 3" ou "🍴 Sem talheres" |
-| Card do KDS / cozinha | `src/components/kitchen/KitchenOrderCard.tsx` (linha 201) | Badge no rodapé com ícone `UtensilsCrossed` |
-| Detalhe do pedido (admin Pedidos) | `src/pages/admin/Pedidos.tsx` | Linha extra na seção "Observações do cliente" |
-| Mensagem WhatsApp de confirmação | `src/lib/whatsapp-order-messages.ts` | Linha "🍴 Talheres: Sim (3)" |
-| Acompanhamento do cliente (Order Tracking) | `src/pages/OrderTracking.tsx` | Linha discreta no resumo |
-| Tipos | `src/components/kitchen/KitchenOrderCard.tsx` interface, etc. | adicionar `cutlery_requested` e `cutlery_quantity` |
-
-Em todos os pontos: só mostrar se `cutlery_requested !== null` (pedidos antigos não exibem nada).
-
----
-
-## 5. Memória do projeto
-
-Adicionar `mem://funcionalidades/talheres-no-checkout.md` documentando:
-- Configuração em 2 níveis (perguntar / pedir quantidade)
-- Aparece só em delivery e retirada (não em dine_in)
-- Default ativo, com escolha do cliente sem default selecionado
-- Renderizado em comprovante, KDS, admin, WhatsApp, tracking
-
----
-
-## Decisões a confirmar (opcional)
-
-Tudo acima é o caminho recomendado. Se quiser ajustar algo antes de eu implementar, me diga — senão sigo com esse plano.
-
-1. **Mostrar talheres em consumo no local (`dine_in`)?** Recomendação: **não** (cliente já está no salão, garçom traz talher por padrão). Posso mudar se quiser.
-2. **Default do toggle no admin para restaurantes existentes:** ativo (já perguntando). Posso deixar inativo se preferir migração mais conservadora.
-3. **Limite máximo de talheres:** 20 (suficiente pra pedidos grandes; impede abuso/erro de digitação).
+Nenhuma migração de banco, edge function ou outro arquivo é necessária.

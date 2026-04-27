@@ -174,11 +174,19 @@ export default function CRM() {
             </Select>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button onClick={() => setShowCampaign(true)} disabled={filtered.length === 0 || !canSendMessages}>
-                  <Send className="h-4 w-4 mr-1" /> Criar Campanha
-                </Button>
+                <span className="inline-flex">
+                  <Button onClick={() => setShowCampaign(true)} disabled={filtered.length === 0 || !canSendMessages}>
+                    <Send className="h-4 w-4 mr-1" /> Criar Campanha
+                  </Button>
+                </span>
               </TooltipTrigger>
-              <TooltipContent>Criar campanha para {filtered.length} clientes do segmento selecionado</TooltipContent>
+              <TooltipContent className="max-w-[260px]">
+                {!canSendMessages
+                  ? "Conecte o WhatsApp em Configurações → WhatsApp para poder enviar campanhas em massa."
+                  : filtered.length === 0
+                    ? "Selecione um segmento que contenha clientes para criar uma campanha."
+                    : `Enviar para ${filtered.length} cliente${filtered.length === 1 ? "" : "s"} do segmento selecionado.`}
+              </TooltipContent>
             </Tooltip>
           </div>
 

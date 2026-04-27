@@ -285,6 +285,10 @@ function openWhatsApp(phone: string | null | undefined, orderNumber: number) {
   window.open(`https://wa.me/${num}?text=${msg}`, "_blank");
 }
 
+function openWhatsAppForOrder(order: Order) {
+  openWhatsApp(order.customer_phone, getDisplayOrderNumber(order) as number);
+}
+
 export default function Orders() {
   const navigate = useNavigate();
   const { restaurant, isLoading: loadingRestaurant } = useRestaurant();

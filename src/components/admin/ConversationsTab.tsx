@@ -18,9 +18,10 @@ import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
+import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 import {
   MessageCircle, Search, Send, Megaphone, Zap, Ticket, User,
-  ArrowLeft, Eye, CalendarIcon, Filter, X,
+  ArrowLeft, Eye, CalendarIcon, Filter, X, Paperclip, Loader2,
 } from "lucide-react";
 
 const typeIcons: Record<string, any> = {
@@ -72,6 +73,8 @@ interface Message {
   source_id: string | null;
   status: string;
   created_at: string;
+  media_url?: string | null;
+  media_type?: string | null;
 }
 
 interface Conversation {
@@ -91,6 +94,9 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
   const [filterType, setFilterType] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState<Date | undefined>();
   const [dateTo, setDateTo] = useState<Date | undefined>();
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const qc = useQueryClient();
@@ -267,18 +273,32 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
       toast.error("Conecte a Z-API para liberar o envio manual.");
       return;
     }
-    if (!newMessage.trim() || !selectedPhone) return;
+    if (!selectedPhone) return;
+    if (!newMessage.trim() && !attachedImage) return;
     const customer = customers.find(c => c.phone === selectedPhone);
-    const resolvedMsg = customer ? replaceVariables(newMessage, customer) : newMessage;
+    const resolvedMsg = newMessage.trim()
+      ? (customer ? replaceVariables(newMessage, customer) : newMessage)
+      : "";
 
     try {
-      await invokeWhatsAppSend({
-        restaurant_id: restaurantId,
-        to_phone: selectedPhone,
-        customer_name: customer?.name || null,
-        message: resolvedMsg,
-        message_type: "manual",
-      });
+      if (attachedImage) {
+        await invokeWhatsAppSend({
+          restaurant_id: restaurantId,
+          to_phone: selectedPhone,
+          customer_name: customer?.name || null,
+          image_url: attachedImage,
+          caption: resolvedMsg || null,
+          message_type: "manual",
+        });
+      } else {
+        await invokeWhatsAppSend({
+          restaurant_id: restaurantId,
+          to_phone: selectedPhone,
+          customer_name: customer?.name || null,
+          message: resolvedMsg,
+          message_type: "manual",
+        });
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro ao enviar mensagem");
       return;
@@ -286,6 +306,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
 
     qc.invalidateQueries({ queryKey: ["crm-messages"] });
     setNewMessage("");
+    setAttachedImage(null);
     toast.success("Mensagem enviada");
   };
 
@@ -482,6 +503,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
                       {group.messages.map(m => {
                         const TypeIcon = typeIcons[m.message_type] || MessageCircle;
                         const isOutbound = m.direction === "outbound";
+                        const hasImage = !!m.media_url && (m.media_type === "image" || !m.media_type);
                         return (
                           <div
                             key={m.id}
@@ -494,7 +516,24 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
                                   : "bg-muted rounded-bl-md"
                               }`}
                             >
-                              <p className="text-sm whitespace-pre-wrap">{m.message_text}</p>
+                              {hasImage && (
+                                <a
+                                  href={m.media_url!}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="block mb-2"
+                                >
+                                  <img
+                                    src={m.media_url!}
+                                    alt="Imagem"
+                                    className="rounded-lg max-w-full max-h-60 object-cover"
+                                    loading="lazy"
+                                  />
+                                </a>
+                              )}
+                              {m.message_text && (
+                                <p className="text-sm whitespace-pre-wrap">{m.message_text}</p>
+                              )}
                               <div className={`flex items-center gap-1.5 mt-1 ${isOutbound ? "justify-end" : ""}`}>
                                 <TypeIcon className={`h-3 w-3 ${isOutbound ? "text-primary-foreground/60" : "text-muted-foreground"}`} />
                                 <span className={`text-[10px] ${isOutbound ? "text-primary-foreground/60" : "text-muted-foreground"}`}>
@@ -520,6 +559,18 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
                   <span className="line-clamp-2">{previewMessage}</span>
                 </div>
               )}
+              {attachedImage && (
+                <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-2">
+                  <img src={attachedImage} alt="Anexo" className="h-14 w-14 rounded object-cover" />
+                  <div className="flex-1 text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground">Imagem anexada</p>
+                    <p>O texto abaixo será enviado como legenda.</p>
+                  </div>
+                  <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => setAttachedImage(null)} aria-label="Remover imagem">
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
               <div className="flex flex-wrap gap-1 mb-1">
                 {messageVariables.map(v => (
                   <Badge
@@ -533,11 +584,43 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
                 ))}
               </div>
               <div className="flex gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (e.target) e.target.value = "";
+                    if (!file) return;
+                    setUploadingImage(true);
+                    try {
+                      const uploaded = await uploadWhatsAppImage(restaurantId, file);
+                      setAttachedImage(uploaded.url);
+                    } catch (err: any) {
+                      toast.error(err?.message || "Erro no upload da imagem");
+                    } finally {
+                      setUploadingImage(false);
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-10 w-10 shrink-0"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={!canSendMessages || uploadingImage || connectionStatusLoading}
+                  aria-label="Anexar imagem"
+                  title="Anexar imagem (JPG/PNG/WEBP até 5MB)"
+                >
+                  {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
+                </Button>
                 <Textarea
                   value={newMessage}
                   onChange={e => setNewMessage(e.target.value)}
                   disabled={!canSendMessages || connectionStatusLoading}
-                  placeholder="Digite uma mensagem..."
+                  placeholder={attachedImage ? "Adicione uma legenda (opcional)..." : "Digite uma mensagem..."}
                   className="min-h-[40px] max-h-[120px] text-sm resize-none"
                   rows={1}
                   onKeyDown={e => {
@@ -550,7 +633,7 @@ export function ConversationsTab({ restaurantId, customers, replaceVariables, on
                 <Button
                   size="icon"
                   className="h-10 w-10 shrink-0"
-                  disabled={!newMessage.trim() || !canSendMessages || connectionStatusLoading}
+                  disabled={(!newMessage.trim() && !attachedImage) || !canSendMessages || connectionStatusLoading}
                   onClick={handleSendMessage}
                 >
                   <Send className="h-4 w-4" />

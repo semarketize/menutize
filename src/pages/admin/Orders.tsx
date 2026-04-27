@@ -166,6 +166,63 @@ function PaymentMethodIcon({ method, size = "sm" }: { method: string | null | un
   );
 }
 
+/**
+ * Badge compacto que mostra o status do pagamento do pedido. Usa os helpers de
+ * `payment-channel.ts` para garantir semântica consistente com Checkout/CRM/POS.
+ * - Pago (online/offline) → verde
+ * - Aguardando → amarelo
+ * - Falhou/expirado → vermelho
+ * - A combinar (sem método) → cinza
+ */
+function PaymentStatusBadge({ order }: { order: Order }) {
+  if (isPaid(order)) {
+    const channel = isPaidOnline(order) ? "online" : "offline";
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-medium border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+        title={`Pagamento confirmado (${channel})`}
+      >
+        ✓ Pago {channel === "online" ? "online" : "offline"}
+      </Badge>
+    );
+  }
+  if (isAwaitingPayment(order)) {
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-medium border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
+        title="Aguardando confirmação do pagamento"
+      >
+        ⧗ Aguardando
+      </Badge>
+    );
+  }
+  if (isPaymentFailed(order)) {
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-medium border-red-300 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400"
+        title="Pagamento falhou ou expirou"
+      >
+        ✕ Falhou
+      </Badge>
+    );
+  }
+  if (!order.payment_method) {
+    return (
+      <Badge
+        variant="outline"
+        className="text-[9px] h-4 px-1.5 font-normal text-muted-foreground"
+        title="Forma de pagamento ainda não definida"
+      >
+        A combinar
+      </Badge>
+    );
+  }
+  return null;
+}
+
 function KanbanCard({ order, onView, onAdvance, isPending }: {
   order: Order; onView: () => void; onAdvance?: () => void; isPending: boolean;
 }) {

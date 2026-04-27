@@ -15,10 +15,13 @@ import {
   type WhatsAppTemplate,
   type TemplateCategory,
 } from "@/hooks/useWhatsAppTemplates";
+import { useTemplatesInUse, templatesMatch, type TemplateUsage } from "@/hooks/useTemplatesInUse";
+import { useNavigate } from "react-router-dom";
 import {
   Search, Star, Copy, Pencil, Trash2, Plus, Library, AlertTriangle,
   Ticket, Gift, Cake, Heart, Crown, Sparkles, Zap, Star as StarIcon,
   MessageSquare, ChefHat, Truck, Trophy, PartyPopper, Award, Flame, Flower,
+  Activity, Megaphone, ExternalLink,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -45,20 +48,35 @@ interface Props {
   hint?: string;
 }
 
-type Scope = "system" | "mine" | "favorites";
+type Scope = "system" | "mine" | "favorites" | "in_use";
 
 export function TemplateLibrarySheet({
   open, onClose, restaurantId, onSelect, defaultCategory, renderPreview, hint,
 }: Props) {
   const { templates, isLoading, remove, duplicate, toggleFavorite } = useWhatsAppTemplates(restaurantId);
+  const usageQuery = useTemplatesInUse(restaurantId);
+  const usages = usageQuery.data || [];
+  const navigate = useNavigate();
   const [scope, setScope] = useState<Scope>("system");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<TemplateCategory | "all">(defaultCategory || "all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedUsageId, setSelectedUsageId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<WhatsAppTemplate | null>(null);
 
+  // template.id -> automações/campanhas usando exatamente esse texto
+  const usageByTemplateId = useMemo(() => {
+    const map = new Map<string, TemplateUsage[]>();
+    for (const t of templates) {
+      const matches = usages.filter((u) => templatesMatch(u.body, t.body));
+      if (matches.length > 0) map.set(t.id, matches);
+    }
+    return map;
+  }, [templates, usages]);
+
   const filtered = useMemo(() => {
+    if (scope === "in_use") return [] as WhatsAppTemplate[];
     let list = templates;
     if (scope === "system") list = list.filter((t) => t.restaurant_id === null);
     else if (scope === "mine") list = list.filter((t) => t.restaurant_id !== null);
@@ -78,29 +96,74 @@ export function TemplateLibrarySheet({
     return list;
   }, [templates, scope, categoryFilter, search]);
 
+  const filteredUsages = useMemo(() => {
+    if (scope !== "in_use") return [] as TemplateUsage[];
+    let list = usages;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        (u) => u.name.toLowerCase().includes(q) || u.body.toLowerCase().includes(q),
+      );
+    }
+    return [...list].sort((a, b) => {
+      if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+      return (b.updated_at || "").localeCompare(a.updated_at || "");
+    });
+  }, [usages, scope, search]);
+
   const selected = useMemo(
     () => filtered.find((t) => t.id === selectedId) || filtered[0] || null,
     [filtered, selectedId]
+  );
+
+  const selectedUsage = useMemo(
+    () => filteredUsages.find((u) => u.id === selectedUsageId) || filteredUsages[0] || null,
+    [filteredUsages, selectedUsageId],
   );
 
   const previewBody = selected
     ? (renderPreview ? renderPreview(selected.body) : selected.body.replace(/\{nome\}/g, "Maria"))
     : "";
 
+  const usagePreviewBody = selectedUsage
+    ? (renderPreview ? renderPreview(selectedUsage.body) : selectedUsage.body.replace(/\{nome\}/g, "Maria"))
+    : "";
+
   const hasCouponVar = !!selected?.body.includes("{cupom_codigo}");
+  const usageOfSelected = selected ? usageByTemplateId.get(selected.id) || [] : [];
 
   const counts = useMemo(() => {
     return {
       system: templates.filter((t) => t.restaurant_id === null).length,
       mine: templates.filter((t) => t.restaurant_id !== null).length,
       favorites: templates.filter((t) => t.is_favorite).length,
+      in_use: usages.length,
     };
-  }, [templates]);
+  }, [templates, usages]);
 
   const handleUse = () => {
     if (selected && onSelect) {
       onSelect(selected.body);
       onClose();
+    }
+  };
+
+  const goToUsage = (u: TemplateUsage) => {
+    onClose();
+    if (u.source === "automation") {
+      navigate("/admin/crm?tab=automations");
+    } else {
+      navigate("/admin/crm?tab=campaigns");
+    }
+  };
+
+  const handleDuplicate = async (t: WhatsAppTemplate) => {
+    const created = await duplicate(t);
+    if (created) {
+      setScope("mine");
+      setSelectedId(created.id);
+      setEditing(created);
+      setEditorOpen(true);
     }
   };
 
@@ -134,32 +197,35 @@ export function TemplateLibrarySheet({
             </div>
 
             <Tabs value={scope} onValueChange={(v) => setScope(v as Scope)}>
-              <TabsList className="grid grid-cols-3 w-full">
-                <TabsTrigger value="system">Sistema <Badge variant="secondary" className="ml-1 text-[9px]">{counts.system}</Badge></TabsTrigger>
-                <TabsTrigger value="mine">Meus <Badge variant="secondary" className="ml-1 text-[9px]">{counts.mine}</Badge></TabsTrigger>
-                <TabsTrigger value="favorites"><Star className="h-3 w-3 mr-1" /> Favoritos <Badge variant="secondary" className="ml-1 text-[9px]">{counts.favorites}</Badge></TabsTrigger>
+              <TabsList className="grid grid-cols-4 w-full">
+                <TabsTrigger value="system" className="text-xs">Sistema <Badge variant="secondary" className="ml-1 text-[9px]">{counts.system}</Badge></TabsTrigger>
+                <TabsTrigger value="mine" className="text-xs">Meus <Badge variant="secondary" className="ml-1 text-[9px]">{counts.mine}</Badge></TabsTrigger>
+                <TabsTrigger value="favorites" className="text-xs"><Star className="h-3 w-3 mr-1" /> Favoritos <Badge variant="secondary" className="ml-1 text-[9px]">{counts.favorites}</Badge></TabsTrigger>
+                <TabsTrigger value="in_use" className="text-xs"><Activity className="h-3 w-3 mr-1" /> Em uso <Badge variant="secondary" className="ml-1 text-[9px]">{counts.in_use}</Badge></TabsTrigger>
               </TabsList>
             </Tabs>
 
-            <div className="flex flex-wrap gap-1.5">
-              <Badge
-                variant={categoryFilter === "all" ? "default" : "outline"}
-                className="cursor-pointer text-[10px]"
-                onClick={() => setCategoryFilter("all")}
-              >
-                Todas
-              </Badge>
-              {TEMPLATE_CATEGORIES.map((c) => (
+            {scope !== "in_use" && (
+              <div className="flex flex-wrap gap-1.5">
                 <Badge
-                  key={c.value}
-                  variant={categoryFilter === c.value ? "default" : "outline"}
+                  variant={categoryFilter === "all" ? "default" : "outline"}
                   className="cursor-pointer text-[10px]"
-                  onClick={() => setCategoryFilter(c.value)}
+                  onClick={() => setCategoryFilter("all")}
                 >
-                  {c.emoji} {c.label}
+                  Todas
                 </Badge>
-              ))}
-            </div>
+                {TEMPLATE_CATEGORIES.map((c) => (
+                  <Badge
+                    key={c.value}
+                    variant={categoryFilter === c.value ? "default" : "outline"}
+                    className="cursor-pointer text-[10px]"
+                    onClick={() => setCategoryFilter(c.value)}
+                  >
+                    {c.emoji} {c.label}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Conteúdo: lista + preview */}
@@ -167,7 +233,67 @@ export function TemplateLibrarySheet({
             {/* Lista */}
             <ScrollArea className="border-r">
               <div className="p-3 space-y-2">
-                {isLoading ? (
+                {scope === "in_use" ? (
+                  usageQuery.isLoading ? (
+                    Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)
+                  ) : filteredUsages.length === 0 ? (
+                    <EmptyState
+                      icon={<Activity className="h-8 w-8" />}
+                      title="Nenhum template em uso"
+                      description="Crie uma automação ou campanha e ela aparecerá aqui."
+                    />
+                  ) : (
+                    filteredUsages.map((u) => {
+                      const isSel = selectedUsage?.id === u.id;
+                      const linkedTemplate = templates.find((t) => templatesMatch(t.body, u.body));
+                      const cat = linkedTemplate
+                        ? TEMPLATE_CATEGORIES.find((c) => c.value === linkedTemplate.category)
+                        : null;
+                      const SourceIcon = u.source === "automation" ? Zap : Megaphone;
+                      return (
+                        <div
+                          key={u.id}
+                          className={cn(
+                            "rounded-lg border p-3 cursor-pointer transition-colors",
+                            isSel ? "border-primary bg-primary/5" : "hover:bg-muted/50",
+                          )}
+                          onClick={() => setSelectedUsageId(u.id)}
+                        >
+                          <div className="flex items-start gap-2">
+                            <div className={cn(
+                              "h-8 w-8 rounded-lg flex items-center justify-center shrink-0",
+                              u.is_active ? "bg-emerald-500/10" : "bg-muted",
+                            )}>
+                              <SourceIcon className={cn("h-4 w-4", u.is_active ? "text-emerald-600" : "text-muted-foreground")} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-medium text-sm truncate">{u.name}</p>
+                              <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">{u.body}</p>
+                              <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                                <Badge variant="outline" className="text-[9px]">
+                                  {u.source === "automation" ? "Automação" : "Campanha"}
+                                </Badge>
+                                {u.is_active ? (
+                                  <Badge className="text-[9px] bg-emerald-500 hover:bg-emerald-500">Ativa</Badge>
+                                ) : (
+                                  <Badge variant="secondary" className="text-[9px]">Inativa</Badge>
+                                )}
+                                {cat && (
+                                  <Badge variant="outline" className="text-[9px]">{cat.emoji} {cat.label}</Badge>
+                                )}
+                                {!linkedTemplate && (
+                                  <Badge variant="outline" className="text-[9px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                                    Personalizada
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )
+                ) : isLoading ? (
                   Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)
                 ) : filtered.length === 0 ? (
                   <EmptyState
@@ -181,6 +307,7 @@ export function TemplateLibrarySheet({
                     const cat = TEMPLATE_CATEGORIES.find((c) => c.value === t.category);
                     const isSelected = selected?.id === t.id;
                     const isMine = t.restaurant_id !== null;
+                    const inUseCount = usageByTemplateId.get(t.id)?.length || 0;
                     return (
                       <div
                         key={t.id}
@@ -202,9 +329,14 @@ export function TemplateLibrarySheet({
                             {t.description && (
                               <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">{t.description}</p>
                             )}
-                            <div className="flex items-center gap-1 mt-1.5">
+                            <div className="flex items-center gap-1 mt-1.5 flex-wrap">
                               <Badge variant="outline" className="text-[9px]">{cat?.emoji} {cat?.label}</Badge>
                               {!isMine && <Badge variant="secondary" className="text-[9px]">Sistema</Badge>}
+                              {inUseCount > 0 && (
+                                <Badge className="text-[9px] bg-emerald-500 hover:bg-emerald-500 gap-0.5">
+                                  <Activity className="h-2.5 w-2.5" /> Em uso · {inUseCount}
+                                </Badge>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -217,7 +349,44 @@ export function TemplateLibrarySheet({
 
             {/* Preview */}
             <div className="flex flex-col bg-muted/20 min-h-0">
-              {selected ? (
+              {scope === "in_use" ? (
+                selectedUsage ? (
+                  <>
+                    <div className="p-4 border-b shrink-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm truncate">{selectedUsage.name}</p>
+                          <div className="flex items-center gap-1 mt-1 flex-wrap">
+                            <Badge variant="outline" className="text-[9px]">
+                              {selectedUsage.source === "automation" ? "Automação" : "Campanha"}
+                            </Badge>
+                            {selectedUsage.is_active ? (
+                              <Badge className="text-[9px] bg-emerald-500 hover:bg-emerald-500">Ativa</Badge>
+                            ) : (
+                              <Badge variant="secondary" className="text-[9px]">Inativa</Badge>
+                            )}
+                          </div>
+                        </div>
+                        <Button size="sm" variant="outline" onClick={() => goToUsage(selectedUsage)}>
+                          <ExternalLink className="h-3.5 w-3.5 mr-1" /> Editar
+                        </Button>
+                      </div>
+                    </div>
+                    <ScrollArea className="flex-1 p-4">
+                      <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap">
+                        {usagePreviewBody}
+                      </div>
+                      <p className="text-[10px] text-muted-foreground mt-3">
+                        Para mudar essa mensagem, abra a {selectedUsage.source === "automation" ? "automação" : "campanha"} correspondente.
+                      </p>
+                    </ScrollArea>
+                  </>
+                ) : (
+                  <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+                    Selecione um item à esquerda
+                  </div>
+                )
+              ) : selected ? (
                 <>
                   <div className="p-4 border-b shrink-0">
                     <div className="flex items-center justify-between">
@@ -240,24 +409,7 @@ export function TemplateLibrarySheet({
                         )}
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-7 w-7"
-                              onClick={async () => {
-                                try {
-                                  const created = await duplicate(selected);
-                                  if (created) {
-                                    setScope("mine");
-                                    setSelectedId(created.id);
-                                    setEditing(created);
-                                    setEditorOpen(true);
-                                  }
-                                } catch {
-                                  // erro já tratado pela mutation (toast)
-                                }
-                              }}
-                            >
+                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDuplicate(selected)}>
                               <Copy className="h-3.5 w-3.5" />
                             </Button>
                           </TooltipTrigger>
@@ -314,6 +466,38 @@ export function TemplateLibrarySheet({
                       <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
                         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                         <span>Este template menciona <code className="font-mono">{"{cupom_codigo}"}</code>. Lembre-se de anexar um cupom abaixo.</span>
+                      </div>
+                    )}
+
+                    {usageOfSelected.length > 0 && (
+                      <div className="mt-4">
+                        <p className="text-[10px] uppercase text-muted-foreground mb-1.5 flex items-center gap-1">
+                          <Activity className="h-3 w-3" /> Em uso em {usageOfSelected.length} {usageOfSelected.length === 1 ? "lugar" : "lugares"}
+                        </p>
+                        <div className="space-y-1.5">
+                          {usageOfSelected.map((u) => {
+                            const SourceIcon = u.source === "automation" ? Zap : Megaphone;
+                            return (
+                              <button
+                                key={u.id}
+                                onClick={() => goToUsage(u)}
+                                className="w-full text-left rounded-md border bg-background p-2 hover:bg-muted/50 transition-colors flex items-center gap-2"
+                              >
+                                <SourceIcon className={cn(
+                                  "h-3.5 w-3.5 shrink-0",
+                                  u.is_active ? "text-emerald-600" : "text-muted-foreground",
+                                )} />
+                                <span className="flex-1 text-xs truncate">{u.name}</span>
+                                {u.is_active ? (
+                                  <Badge className="text-[9px] bg-emerald-500 hover:bg-emerald-500">Ativa</Badge>
+                                ) : (
+                                  <Badge variant="secondary" className="text-[9px]">Inativa</Badge>
+                                )}
+                                <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0" />
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                   </ScrollArea>

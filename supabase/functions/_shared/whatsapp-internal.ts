@@ -40,6 +40,12 @@ export type InternalWhatsAppPayload = {
   to_phone: string;
   customer_name?: string | null;
   message: string;
+  /**
+   * URL pública da imagem (JPG/PNG/WEBP). Quando presente, o envio usa
+   * `/send-image` da Z-API com `image: <URL>` + `caption: <message>`,
+   * conforme boas práticas (URL hospedada, não base64).
+   */
+  image_url?: string | null;
   message_type?: string;
   source_id?: string | null;
   order_id?: string | null;
@@ -65,7 +71,8 @@ export async function sendWhatsAppInternal(
   if (!phone) {
     return { ok: false, reason: "invalid_phone" };
   }
-  if (!payload.message || !payload.message.trim()) {
+  const hasImage = !!payload.image_url;
+  if (!hasImage && (!payload.message || !payload.message.trim())) {
     return { ok: false, reason: "empty_message" };
   }
 
@@ -151,10 +158,14 @@ export async function sendWhatsAppInternal(
   let failure: { code?: string | null; message?: string | null } | null = null;
 
   try {
-    const response = await fetch(`${baseUrl}/send-text`, {
+    const endpoint = hasImage ? "send-image" : "send-text";
+    const body = hasImage
+      ? { phone, image: payload.image_url, caption: (payload.message || "").trim() || undefined }
+      : { phone, message: (payload.message || "").trim() };
+    const response = await fetch(`${baseUrl}/${endpoint}`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ phone, message: payload.message.trim() }),
+      body: JSON.stringify(body),
     });
     const json: any = await response.json().catch(() => ({}));
     rawResponse = json;
@@ -192,7 +203,9 @@ export async function sendWhatsAppInternal(
       provider_status: providerStatus,
       provider_message_id: providerMessageId,
       direction: "outbound",
-      message_type: messageType,
+      message_type: hasImage ? "image" : messageType,
+      media_url: payload.image_url ?? null,
+      caption: hasImage ? ((payload.message || "").trim() || null) : null,
       raw_response: rawResponse,
       sent_at: providerStatus === "sent" ? sentAt : null,
       failed_at: providerStatus === "failed" ? sentAt : null,
@@ -206,10 +219,14 @@ export async function sendWhatsAppInternal(
       customer_phone: phone,
       customer_name: payload.customer_name ?? null,
       direction: "outbound",
-      message_text: payload.message.trim(),
+      message_text: hasImage
+        ? ((payload.message || "").trim() || "Imagem enviada")
+        : payload.message.trim(),
       message_type: messageType,
       source_id: payload.source_id ?? null,
       status: providerStatus,
+      media_url: payload.image_url ?? null,
+      media_type: hasImage ? "image" : null,
     });
   } catch (e) {
     console.warn("[whatsapp-internal] falha ao gravar log", e);

@@ -19,7 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Loader2, ArrowLeft, Ticket, Check, X, MapPin, AlertTriangle,
-  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
+  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock,
+  UtensilsCrossed, Plus, Minus
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
@@ -63,6 +64,8 @@ const deliverySchema = z.object({
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+  cutlery_requested: z.enum(["yes", "no"]).optional(),
+  cutlery_quantity: z.coerce.number().int().min(1).max(20).optional(),
 }).superRefine((data, ctx) => {
   if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
     ctx.addIssue({
@@ -102,6 +105,8 @@ const pickupSchema = z.object({
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+  cutlery_requested: z.enum(["yes", "no"]).optional(),
+  cutlery_quantity: z.coerce.number().int().min(1).max(20).optional(),
 }).superRefine((data, ctx) => {
   if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
     ctx.addIssue({

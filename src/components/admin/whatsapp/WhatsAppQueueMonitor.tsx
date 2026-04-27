@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
 import { Clock, ShieldCheck, PauseCircle, PlayCircle, Send, AlertTriangle, Lock } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
 
 interface Props {
   restaurantId: string;
@@ -25,7 +24,6 @@ interface RestaurantSettings {
 export function WhatsAppQueueMonitor({ restaurantId }: Props) {
   const qc = useQueryClient();
   const [savingSettings, setSavingSettings] = useState(false);
-  const { isSuperAdmin } = useAuth();
 
   const settingsQuery = useQuery({
     queryKey: ["wa-restaurant-settings", restaurantId],
@@ -193,63 +191,10 @@ export function WhatsAppQueueMonitor({ restaurantId }: Props) {
           </div>
         </div>
 
-        {/* Configurações inline */}
-        {draft && isSuperAdmin && (
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t">
-            <div className="space-y-1">
-              <Label className="text-[11px]">Limite por dia</Label>
-              <Input
-                type="number"
-                min={1}
-                max={500}
-                value={draft.whatsapp_daily_limit}
-                onChange={(e) => setDraft({ ...draft, whatsapp_daily_limit: Number(e.target.value) })}
-                onBlur={(e) => saveSettings({ whatsapp_daily_limit: Number(e.target.value) })}
-                className="h-8"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px]">Janela início (h)</Label>
-              <Input
-                type="number"
-                min={0}
-                max={23}
-                value={draft.whatsapp_send_window_start}
-                onChange={(e) => setDraft({ ...draft, whatsapp_send_window_start: Number(e.target.value) })}
-                onBlur={(e) => saveSettings({ whatsapp_send_window_start: Number(e.target.value) })}
-                className="h-8"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px]">Janela fim (h)</Label>
-              <Input
-                type="number"
-                min={0}
-                max={23}
-                value={draft.whatsapp_send_window_end}
-                onChange={(e) => setDraft({ ...draft, whatsapp_send_window_end: Number(e.target.value) })}
-                onBlur={(e) => saveSettings({ whatsapp_send_window_end: Number(e.target.value) })}
-                className="h-8"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px]">Intervalo (s)</Label>
-              <Input
-                type="number"
-                min={5}
-                max={120}
-                value={draft.whatsapp_min_interval_seconds}
-                onChange={(e) => setDraft({ ...draft, whatsapp_min_interval_seconds: Number(e.target.value) })}
-                onBlur={(e) => saveSettings({ whatsapp_min_interval_seconds: Number(e.target.value) })}
-                className="h-8"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Visão somente leitura para administradores de restaurante.
-            Os limites são definidos pela plataforma (super admin) para evitar banimento do número. */}
-        {draft && !isSuperAdmin && (
+        {/* Visão somente leitura no painel do dono de restaurante.
+            Os limites são definidos pela plataforma (super admin) via
+            /superadmin/whatsapp-antiban para evitar banimento do número. */}
+        {draft && (
           <div className="space-y-2 pt-2 border-t">
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <Lock className="h-3 w-3" />

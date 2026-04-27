@@ -1033,6 +1033,19 @@ export default function Orders() {
                 <Separator />
                 <div className="flex justify-between font-bold"><span>Total</span><span className="text-primary">{fmt(Number(selected.total_amount))}</span></div>
                 {selected.notes && <><Separator /><p className="text-sm"><span className="text-muted-foreground">Obs:</span> {selected.notes}</p></>}
+                {typeof (selected as any).cutlery_requested === "boolean" && (
+                  <>
+                    <Separator />
+                    <p className="text-sm flex items-center gap-1.5">
+                      <span className="text-muted-foreground">🍴 Talheres:</span>
+                      <span className="font-medium">
+                        {(selected as any).cutlery_requested
+                          ? `Sim${(selected as any).cutlery_quantity ? ` — ${(selected as any).cutlery_quantity} ${(selected as any).cutlery_quantity === 1 ? "kit" : "kits"}` : ""}`
+                          : "Não"}
+                      </span>
+                    </p>
+                  </>
+                )}
 
                 {/* Painel de split só faz sentido para pedidos pagos via gateway online. */}
                 {getPaymentChannel(selected) === "online" && (

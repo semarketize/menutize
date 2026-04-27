@@ -326,9 +326,17 @@ export function useCRM() {
       const firstOrder = sorted[sorted.length - 1]?.created_at || "";
       const lastDate = new Date(lastOrder);
 
-      let status: CRMCustomer["status"] = "active";
+      // Status conceitual exibido no perfil do cliente:
+      // - "new": cliente que fez apenas 1 pedido (independente de quando)
+      // - "active": comprou nos últimos 30 dias (recorrente)
+      // - "inactive": sem pedido há mais de 30 dias
+      // OBS: "novo" e "ativo" NÃO são mutuamente exclusivos para fins de
+      // segmentação. Ver `filterBySegment` abaixo: o segmento "Ativos" inclui
+      // todos os clientes com pedido recente, sejam novos ou recorrentes.
+      let status: CRMCustomer["status"];
       if (orders.length === 1) status = "new";
-      else if (lastDate < thirtyDaysAgo) status = "inactive";
+      else if (lastDate >= thirtyDaysAgo) status = "active";
+      else status = "inactive";
 
       const prodCount = new Map<string, number>();
       for (const o of orders) {
@@ -355,6 +363,14 @@ export function useCRM() {
     }).sort((a, b) => b.totalSpent - a.totalSpent);
   }, [ordersQuery.data]);
 
+  // Predicado de "ativo" baseado em recência (últimos 30 dias). Usado tanto
+  // pelo filtro quanto pelo contador para que ambos fiquem em sincronia.
+  const isActive = (c: CRMCustomer) => {
+    if (!c.lastOrder) return false;
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    return new Date(c.lastOrder) >= thirtyDaysAgo;
+  };
+
   const segments = useMemo(() => {
     const total = customers.length;
     if (total === 0) return { all: 0, new: 0, active: 0, inactive: 0, vip: 0, frequent: 0 };
@@ -364,8 +380,9 @@ export function useCRM() {
     return {
       all: total,
       new: customers.filter(c => c.status === "new").length,
-      active: customers.filter(c => c.status === "active").length,
-      inactive: customers.filter(c => c.status === "inactive").length,
+      // "Ativos" = todos com pedido nos últimos 30 dias (inclui novos recentes).
+      active: customers.filter(isActive).length,
+      inactive: customers.filter(c => !isActive(c)).length,
       vip: vipPhones.size,
       frequent: customers.filter(c => c.totalOrders >= 5).length,
     };
@@ -374,8 +391,9 @@ export function useCRM() {
   const filterBySegment = (segment: CustomerSegment): CRMCustomer[] => {
     if (segment === "all") return customers;
     if (segment === "new") return customers.filter(c => c.status === "new");
-    if (segment === "active") return customers.filter(c => c.status === "active");
-    if (segment === "inactive") return customers.filter(c => c.status === "inactive");
+    // "Ativos" = comprou nos últimos 30 dias (independente de novo/recorrente).
+    if (segment === "active") return customers.filter(isActive);
+    if (segment === "inactive") return customers.filter(c => !isActive(c));
     if (segment === "frequent") return customers.filter(c => c.totalOrders >= 5);
     if (segment === "vip") {
       const n = Math.max(1, Math.floor(customers.length * 0.1));

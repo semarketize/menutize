@@ -22,7 +22,8 @@ import { TemplatesTab } from "@/components/admin/whatsapp/TemplatesTab";
 import { useCRM, CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { exportCustomersCSV } from "@/lib/export-customers";
-import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3, Zap, MessagesSquare, Library } from "lucide-react";
+import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3, Zap, MessagesSquare, Library, AlertCircle, WifiOff } from "lucide-react";
+import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
@@ -173,11 +174,19 @@ export default function CRM() {
             </Select>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button onClick={() => setShowCampaign(true)} disabled={filtered.length === 0 || !canSendMessages}>
-                  <Send className="h-4 w-4 mr-1" /> Criar Campanha
-                </Button>
+                <span className="inline-flex">
+                  <Button onClick={() => setShowCampaign(true)} disabled={filtered.length === 0 || !canSendMessages}>
+                    <Send className="h-4 w-4 mr-1" /> Criar Campanha
+                  </Button>
+                </span>
               </TooltipTrigger>
-              <TooltipContent>Criar campanha para {filtered.length} clientes do segmento selecionado</TooltipContent>
+              <TooltipContent className="max-w-[260px]">
+                {!canSendMessages
+                  ? "Conecte o WhatsApp em Configurações → WhatsApp para poder enviar campanhas em massa."
+                  : filtered.length === 0
+                    ? "Selecione um segmento que contenha clientes para criar uma campanha."
+                    : `Enviar para ${filtered.length} cliente${filtered.length === 1 ? "" : "s"} do segmento selecionado.`}
+              </TooltipContent>
             </Tooltip>
           </div>
 
@@ -303,8 +312,8 @@ export default function CRM() {
           </Card>
 
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-            {segmentOptions.filter(s => s.value !== "all").map(s => (
-              <Card key={s.value} className="border-border/40 cursor-pointer hover:border-primary/30 transition-colors" onClick={() => { setSegment(s.value); setTab("customers"); }}>
+            {segmentOptions.map(s => (
+              <Card key={s.value} className={`cursor-pointer hover:border-primary/30 transition-colors ${s.value === "all" ? "border-primary/40 bg-primary/5" : "border-border/40"}`} onClick={() => { setSegment(s.value); setTab("customers"); }}>
                 <CardContent className="pt-4 pb-3 px-4">
                   <div className="flex items-center justify-between mb-3">
                     <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -312,8 +321,12 @@ export default function CRM() {
                     </div>
                     <Badge variant="secondary" className="text-lg font-bold px-3">{crm.segments[s.value]}</Badge>
                   </div>
-                  <p className="font-semibold text-sm">{s.label}</p>
+                  <p className="font-semibold text-sm flex items-center gap-1.5">
+                    {s.label}
+                    {s.value === "all" && <Badge variant="outline" className="text-[9px] py-0 px-1.5">Toda a base</Badge>}
+                  </p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {s.value === "all" && "Todos os clientes cadastrados"}
                     {s.value === "active" && "Último pedido nos últimos 30 dias"}
                     {s.value === "inactive" && "Sem pedido há mais de 30 dias"}
                     {s.value === "new" && "Apenas 1 pedido realizado"}
@@ -336,16 +349,115 @@ export default function CRM() {
         {/* TAB: Campaigns */}
         <TabsContent value="campaigns" className="space-y-4">
           {crm.restaurant && <WhatsAppQueueMonitor restaurantId={crm.restaurant.id} />}
+
+          {/* Banner explicativo + alerta de WhatsApp desconectado */}
+          <Card className="border-primary/20 bg-primary/5">
+            <CardContent className="py-3 px-5 flex items-start gap-3">
+              <Lightbulb className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+              <div className="text-sm text-muted-foreground space-y-1">
+                <p>
+                  Crie envios em massa via WhatsApp para grupos de clientes. <strong>Escolha um grupo abaixo</strong>, personalize a mensagem e envie. O sistema respeita janela horária e limite diário definidos pela plataforma para evitar banimento do seu número.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {!canSendMessages && (
+            <Card className="border-destructive/30 bg-destructive/5">
+              <CardContent className="py-3 px-5 flex items-start gap-3">
+                <WifiOff className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+                <div className="flex-1 text-sm">
+                  <p className="font-semibold text-destructive">WhatsApp não conectado</p>
+                  <p className="text-muted-foreground mt-0.5">
+                    Para enviar campanhas em massa você precisa conectar seu WhatsApp Business.
+                  </p>
+                </div>
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/admin/whatsapp-api">Conectar agora</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Wizard "Para quem você quer enviar?" — sempre visível */}
+          <Card className="border-border/40">
+            <CardContent className="py-5 px-5 space-y-4">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h3 className="text-sm font-semibold">Nova campanha — para quem você quer enviar?</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Escolha um grupo abaixo para abrir o editor de mensagem.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                {segmentOptions.map(s => {
+                  const count = crm.segments[s.value] || 0;
+                  const disabled = count === 0 || !canSendMessages;
+                  const isAll = s.value === "all";
+                  return (
+                    <Tooltip key={s.value}>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => { setSegment(s.value); setShowCampaign(true); }}
+                          className={`text-left rounded-lg border p-3 transition-colors ${
+                            isAll ? "border-primary/40 bg-primary/5" : "border-border/40"
+                          } ${
+                            disabled
+                              ? "opacity-50 cursor-not-allowed"
+                              : "hover:border-primary/50 hover:bg-primary/5 cursor-pointer"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-2">
+                            <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${
+                              isAll ? "bg-primary/15" : "bg-primary/10"
+                            }`}>
+                              <s.icon className="h-4 w-4 text-primary" />
+                            </div>
+                            <Badge variant={isAll ? "default" : "secondary"} className="text-sm font-bold px-2.5">
+                              {count}
+                            </Badge>
+                          </div>
+                          <p className="font-semibold text-sm flex items-center gap-1.5">
+                            {s.label}
+                            {isAll && <Badge variant="outline" className="text-[9px] py-0 px-1.5">Toda a base</Badge>}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            {s.value === "all" && "Envia para todos os clientes cadastrados"}
+                            {s.value === "active" && "Comprou nos últimos 30 dias"}
+                            {s.value === "inactive" && "Sem pedido há mais de 30 dias"}
+                            {s.value === "new" && "Apenas 1 pedido realizado"}
+                            {s.value === "vip" && "Top 10% por valor gasto"}
+                            {s.value === "frequent" && "5 ou mais pedidos"}
+                          </p>
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-[240px]">
+                        {!canSendMessages
+                          ? "Conecte o WhatsApp para enviar campanhas."
+                          : count === 0
+                            ? "Este grupo está vazio no momento."
+                            : `Criar campanha para ${count} cliente${count === 1 ? "" : "s"}.`}
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Histórico de campanhas */}
           {crm.campaigns.length === 0 ? (
             <EmptyState
               icon={<Megaphone className="h-10 w-10" />}
-              title="Nenhuma campanha criada"
-              description="Crie sua primeira campanha selecionando um segmento de clientes na aba Segmentos e enviando uma mensagem personalizada via WhatsApp."
-              actionLabel="Ir para Segmentos"
-              onAction={() => setTab("segments")}
+              title="Nenhuma campanha criada ainda"
+              description="Quando você enviar sua primeira campanha, ela aparecerá aqui no histórico."
             />
           ) : (
             <div className="space-y-3">
+              <h3 className="text-sm font-semibold text-muted-foreground px-1">Histórico de campanhas</h3>
               {crm.campaigns.map((c: any) => (
                 <Card key={c.id} className="border-border/40">
                   <CardContent className="py-4 px-5 flex items-center justify-between">

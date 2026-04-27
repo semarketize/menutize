@@ -904,6 +904,8 @@ export type Database = {
           customer_email: string | null
           customer_name: string | null
           customer_phone: string | null
+          cutlery_quantity: number | null
+          cutlery_requested: boolean | null
           delivery_address: string | null
           delivery_cep: string | null
           delivery_city: string | null
@@ -959,6 +961,8 @@ export type Database = {
           customer_email?: string | null
           customer_name?: string | null
           customer_phone?: string | null
+          cutlery_quantity?: number | null
+          cutlery_requested?: boolean | null
           delivery_address?: string | null
           delivery_cep?: string | null
           delivery_city?: string | null
@@ -1014,6 +1018,8 @@ export type Database = {
           customer_email?: string | null
           customer_name?: string | null
           customer_phone?: string | null
+          cutlery_quantity?: number | null
+          cutlery_requested?: boolean | null
           delivery_address?: string | null
           delivery_cep?: string | null
           delivery_city?: string | null
@@ -1930,6 +1936,8 @@ export type Database = {
           cnpj: string | null
           created_at: string
           custom_payment_method: string | null
+          cutlery_ask_quantity: boolean
+          cutlery_enabled: boolean
           delivery_mode: Database["public"]["Enums"]["delivery_mode"] | null
           delivery_time_max: number | null
           delivery_time_min: number | null
@@ -1980,6 +1988,8 @@ export type Database = {
           cnpj?: string | null
           created_at?: string
           custom_payment_method?: string | null
+          cutlery_ask_quantity?: boolean
+          cutlery_enabled?: boolean
           delivery_mode?: Database["public"]["Enums"]["delivery_mode"] | null
           delivery_time_max?: number | null
           delivery_time_min?: number | null
@@ -2030,6 +2040,8 @@ export type Database = {
           cnpj?: string | null
           created_at?: string
           custom_payment_method?: string | null
+          cutlery_ask_quantity?: boolean
+          cutlery_enabled?: boolean
           delivery_mode?: Database["public"]["Enums"]["delivery_mode"] | null
           delivery_time_max?: number | null
           delivery_time_min?: number | null

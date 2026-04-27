@@ -102,6 +102,8 @@ export type Database = {
           coupon_id: string | null
           created_at: string
           id: string
+          image_caption: string | null
+          image_url: string | null
           is_active: boolean
           last_run_at: string | null
           message_template: string | null
@@ -115,6 +117,8 @@ export type Database = {
           coupon_id?: string | null
           created_at?: string
           id?: string
+          image_caption?: string | null
+          image_url?: string | null
           is_active?: boolean
           last_run_at?: string | null
           message_template?: string | null
@@ -128,6 +132,8 @@ export type Database = {
           coupon_id?: string | null
           created_at?: string
           id?: string
+          image_caption?: string | null
+          image_url?: string | null
           is_active?: boolean
           last_run_at?: string | null
           message_template?: string | null

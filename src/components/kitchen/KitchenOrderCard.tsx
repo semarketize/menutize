@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, ChefHat, Clock } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChefHat, Clock, UtensilsCrossed } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,8 @@ export interface KitchenOrder {
   scheduled_date?: string | null;
   scheduled_time?: string | null;
   created_at: string;
+  cutlery_requested?: boolean | null;
+  cutlery_quantity?: number | null;
 }
 
 const orderTypeLabels: Record<string, string> = {
@@ -201,6 +203,15 @@ export function KitchenOrderCard({
       {order.notes && (
         <p className="text-xs bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 p-2 rounded font-medium">
           📝 {order.notes}
+        </p>
+      )}
+
+      {typeof order.cutlery_requested === "boolean" && (
+        <p className="text-xs bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-300 p-2 rounded font-medium flex items-center gap-1.5">
+          <UtensilsCrossed className="h-3.5 w-3.5" />
+          {order.cutlery_requested
+            ? `Talheres: Sim${order.cutlery_quantity ? ` (${order.cutlery_quantity})` : ""}`
+            : "Sem talheres"}
         </p>
       )}
 

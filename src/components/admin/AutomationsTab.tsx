@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,22 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
   const [executing, setExecuting] = useState<string | null>(null);
   const qc = useQueryClient();
   const { canUseAutomation } = useWhatsAppIntegration();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Suporte a deep-link "?edit=<automationId>" vindo da Biblioteca de templates (aba "Em uso").
+  // Quando presente, abre o diálogo de edição da automação correspondente.
+  useEffect(() => {
+    const editId = searchParams.get("edit");
+    if (!editId || !automations?.length) return;
+    const target = automations.find((a) => a.id === editId);
+    if (target) {
+      setEditing(target);
+      setShowDialog(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("edit");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, automations, setSearchParams]);
 
   const handleToggle = async (id: string, active: boolean) => {
     const { error } = await supabase.from("campaign_automations").update({ is_active: active }).eq("id", id);

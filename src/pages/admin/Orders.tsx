@@ -1218,7 +1218,7 @@ export default function Orders() {
           onOpenChange={(open) => !open && setEvidenceTarget(null)}
           orderId={evidenceTarget.id}
           restaurantId={evidenceTarget.restaurant_id}
-          orderNumber={evidenceTarget.order_number}
+          orderNumber={(evidenceTarget as any).display_number ?? evidenceTarget.order_number}
         />
       )}
 
@@ -1232,7 +1232,7 @@ export default function Orders() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir pedido #{deleteTarget?.order_number}?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir pedido #{deleteTarget ? getDisplayOrderNumber(deleteTarget) : ""}?</AlertDialogTitle>
             <AlertDialogDescription>
               Esta ação não pode ser desfeita. O pedido será removido permanentemente.
             </AlertDialogDescription>
@@ -1263,7 +1263,7 @@ export default function Orders() {
             <DialogTitle>Selecionar Entregador</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Pedido #{driverDialogOrder?.order_number} — escolha o entregador para esta entrega.
+            Pedido #{driverDialogOrder ? getDisplayOrderNumber(driverDialogOrder) : ""} — escolha o entregador para esta entrega.
           </p>
           <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
             <SelectTrigger><SelectValue placeholder="Selecione um entregador" /></SelectTrigger>

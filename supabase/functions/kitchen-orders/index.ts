@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
   const { data: orders, error: ordersErr } = await supabase
     .from("orders")
     .select(
-      "id, order_number, status, order_type, table_number, customer_name, items, notes, scheduled_date, scheduled_time, created_at",
+      "id, order_number, status, order_type, table_number, customer_name, items, notes, scheduled_date, scheduled_time, created_at, cutlery_requested, cutlery_quantity",
     )
     .eq("restaurant_id", restaurant.id)
     .in("status", SAFE_STATUSES as unknown as string[])

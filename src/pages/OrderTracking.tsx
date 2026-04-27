@@ -765,6 +765,17 @@ export default function OrderTracking() {
                 </div>
               </>
             )}
+            {typeof (order as any).cutlery_requested === "boolean" && (
+              <>
+                <Separator />
+                <div className="text-sm">
+                  <span className="text-muted-foreground">Talheres: </span>
+                  {(order as any).cutlery_requested
+                    ? `Sim${(order as any).cutlery_quantity ? ` (${(order as any).cutlery_quantity})` : ""}`
+                    : "Não"}
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 

@@ -23,6 +23,8 @@ interface OrderData {
   total_amount: number;
   notes?: string | null;
   payment_method?: string | null;
+  cutlery_requested?: boolean | null;
+  cutlery_quantity?: number | null;
 }
 
 const paymentLabels: Record<string, string> = {
@@ -107,6 +109,15 @@ export function printReceipt(order: OrderData, restaurantName?: string) {
   </table>
   
   ${order.notes ? `<div class="divider"></div><div class="info"><b>Obs:</b> ${order.notes}</div>` : ""}
+  ${
+    typeof order.cutlery_requested === "boolean"
+      ? `<div class="divider"></div><div class="info"><b>Talheres:</b> ${
+          order.cutlery_requested
+            ? `Sim${order.cutlery_quantity ? ` (${order.cutlery_quantity})` : ""}`
+            : "Não"
+        }</div>`
+      : ""
+  }
   
   <div class="divider"></div>
   <div class="center footer">Obrigado pela preferência!</div>

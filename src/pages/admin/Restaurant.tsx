@@ -93,6 +93,8 @@ const schema = z.object({
   loyalty_orders_required: z.coerce.number().min(2).optional(),
   loyalty_discount_type: z.enum(["percentage", "fixed"]).optional(),
   loyalty_discount_value: z.coerce.number().min(0).optional(),
+  cutlery_enabled: z.boolean().optional(),
+  cutlery_ask_quantity: z.boolean().optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -188,6 +190,8 @@ export default function Restaurant() {
       loyalty_orders_required: 10,
       loyalty_discount_type: "percentage" as const,
       loyalty_discount_value: 10,
+      cutlery_enabled: true,
+      cutlery_ask_quantity: true,
     },
   });
 
@@ -223,6 +227,8 @@ export default function Restaurant() {
         loyalty_orders_required: (restaurant as any).loyalty_orders_required || 10,
         loyalty_discount_type: (restaurant as any).loyalty_discount_type || "percentage",
         loyalty_discount_value: (restaurant as any).loyalty_discount_value || 10,
+        cutlery_enabled: (restaurant as any).cutlery_enabled ?? true,
+        cutlery_ask_quantity: (restaurant as any).cutlery_ask_quantity ?? true,
       });
       setWorkingHours((restaurant.working_hours as unknown as WorkingHourSlot[]) || []);
       setDeliveryZones((restaurant.delivery_zones as unknown as DeliveryZone[]) || []);
@@ -268,6 +274,8 @@ export default function Restaurant() {
       loyalty_orders_required: values.loyalty_orders_required || 10,
       loyalty_discount_type: values.loyalty_discount_type || "percentage",
       loyalty_discount_value: values.loyalty_discount_value || 10,
+      cutlery_enabled: values.cutlery_enabled ?? true,
+      cutlery_ask_quantity: values.cutlery_ask_quantity ?? true,
       scheduling_config: {
         enabled: schedulingEnabled,
         min_advance_hours: schedulingMinHours,
@@ -586,6 +594,45 @@ export default function Restaurant() {
                         <Input type="number" min={1} max={30} value={schedulingMaxDays} onChange={(e) => setSchedulingMaxDays(Number(e.target.value) || 7)} />
                       </div>
                     </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Talheres</CardTitle>
+                  <CardDescription>
+                    Pergunta no fim do checkout (delivery e retirada) se o cliente precisa de talheres descartáveis.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={form.control} name="cutlery_enabled" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border border-border p-3">
+                      <div className="space-y-0.5">
+                        <FormLabel className="m-0">Perguntar sobre talheres</FormLabel>
+                        <FormDescription className="text-xs">
+                          Mostra a pergunta no checkout para pedidos de delivery e retirada. Não aparece em consumo no local.
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )} />
+                  {form.watch("cutlery_enabled") !== false && (
+                    <FormField control={form.control} name="cutlery_ask_quantity" render={({ field }) => (
+                      <FormItem className="flex items-center justify-between rounded-lg border border-border p-3">
+                        <div className="space-y-0.5">
+                          <FormLabel className="m-0">Perguntar a quantidade</FormLabel>
+                          <FormDescription className="text-xs">
+                            Quando ligado, o cliente escolhe quantos kits de talher quer (1 a 20). Desligado, aparece apenas “Sim/Não”.
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
+                        </FormControl>
+                      </FormItem>
+                    )} />
                   )}
                 </CardContent>
               </Card>

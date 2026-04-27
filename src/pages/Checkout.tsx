@@ -19,7 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Loader2, ArrowLeft, Ticket, Check, X, MapPin, AlertTriangle,
-  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock
+  ChevronDown, CreditCard, Banknote, QrCode, Wallet, ShoppingBag, CalendarClock,
+  UtensilsCrossed, Plus, Minus
 } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone, maskCEP, maskCPF, isValidCPF } from "@/lib/masks";
@@ -63,6 +64,8 @@ const deliverySchema = z.object({
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+  cutlery_requested: z.enum(["yes", "no"]).optional(),
+  cutlery_quantity: z.coerce.number().int().min(1).max(20).optional(),
 }).superRefine((data, ctx) => {
   if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
     ctx.addIssue({
@@ -102,6 +105,8 @@ const pickupSchema = z.object({
   change_for: z.string().trim().optional(),
   payment_other_note: z.string().trim().max(200).optional(),
   notes: z.string().max(500).optional(),
+  cutlery_requested: z.enum(["yes", "no"]).optional(),
+  cutlery_quantity: z.coerce.number().int().min(1).max(20).optional(),
 }).superRefine((data, ctx) => {
   if (data.payment_method === "other" && (!data.payment_other_note || data.payment_other_note.length < 3)) {
     ctx.addIssue({
@@ -244,6 +249,8 @@ export default function Checkout() {
           payment_method: availablePayments[0]?.value || "pix",
           payment_other_note: "",
           notes: "",
+          cutlery_requested: undefined,
+          cutlery_quantity: 1,
         }
       : isPickup
         ? {
@@ -255,6 +262,8 @@ export default function Checkout() {
             payment_method: availablePayments[0]?.value || "pix",
             payment_other_note: "",
             notes: "",
+            cutlery_requested: undefined,
+            cutlery_quantity: 1,
           }
         : {
             customer_name: savedCustomer?.customer_name || "",
@@ -522,6 +531,15 @@ export default function Checkout() {
         notes: values.notes || null,
         status: "pending",
       };
+
+      // Talheres (delivery/pickup apenas, e só se o restaurante perguntou)
+      if ((isDelivery || isPickup) && restaurant?.cutlery_enabled && values.cutlery_requested) {
+        const wantsCutlery = values.cutlery_requested === "yes";
+        orderData.cutlery_requested = wantsCutlery;
+        orderData.cutlery_quantity = wantsCutlery && restaurant.cutlery_ask_quantity
+          ? Math.min(20, Math.max(1, Number(values.cutlery_quantity || 1)))
+          : null;
+      }
 
       // Métodos sufixados em _online indicam pagamento via gateway. Sem sufixo = offline (na entrega).
       const wantsOnlinePix = (isDelivery || isPickup) && values.payment_method === "pix_online" && onlinePixEnabled;
@@ -1278,6 +1296,88 @@ export default function Checkout() {
                   }} />
                 )}
               </>
+            )}
+
+            {/* Talheres — só em delivery/pickup e se o restaurante ativou */}
+            {(isDelivery || isPickup) && (restaurant as any)?.cutlery_enabled && (
+              <FormField
+                control={form.control}
+                name="cutlery_requested"
+                render={({ field }) => {
+                  const askQty = (restaurant as any)?.cutlery_ask_quantity !== false;
+                  const wantsCutlery = field.value === "yes";
+                  const qty = Number(form.watch("cutlery_quantity") || 1);
+                  const setQty = (n: number) => form.setValue("cutlery_quantity", Math.min(20, Math.max(1, n)));
+                  return (
+                    <FormItem className="rounded-lg border border-border bg-card p-4 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <UtensilsCrossed className="h-4 w-4" style={{ color: primaryColor }} />
+                        <FormLabel className="m-0">Vai precisar de talheres?</FormLabel>
+                      </div>
+                      <FormControl>
+                        <RadioGroup
+                          value={field.value || ""}
+                          onValueChange={field.onChange}
+                          className="grid grid-cols-2 gap-2"
+                        >
+                          <Label
+                            htmlFor="cutlery-yes"
+                            className={`flex items-center gap-2 rounded-md border px-3 py-2.5 cursor-pointer text-sm transition-colors ${
+                              field.value === "yes" ? "border-2" : "border-border hover:bg-muted/40"
+                            }`}
+                            style={field.value === "yes" ? { borderColor: primaryColor, backgroundColor: `${primaryColor}10` } : undefined}
+                          >
+                            <RadioGroupItem id="cutlery-yes" value="yes" />
+                            Sim, preciso
+                          </Label>
+                          <Label
+                            htmlFor="cutlery-no"
+                            className={`flex items-center gap-2 rounded-md border px-3 py-2.5 cursor-pointer text-sm transition-colors ${
+                              field.value === "no" ? "border-2" : "border-border hover:bg-muted/40"
+                            }`}
+                            style={field.value === "no" ? { borderColor: primaryColor, backgroundColor: `${primaryColor}10` } : undefined}
+                          >
+                            <RadioGroupItem id="cutlery-no" value="no" />
+                            Não, obrigado
+                          </Label>
+                        </RadioGroup>
+                      </FormControl>
+                      {wantsCutlery && askQty && (
+                        <div className="flex items-center justify-between gap-3 pt-1">
+                          <span className="text-sm text-muted-foreground">Quantos kits de talher?</span>
+                          <div className="flex items-center gap-1 bg-muted/40 rounded-full px-1 py-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 rounded-full"
+                              onClick={() => setQty(qty - 1)}
+                              disabled={qty <= 1}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </Button>
+                            <span className="text-sm font-semibold w-6 text-center tabular-nums">{qty}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 rounded-full"
+                              onClick={() => setQty(qty + 1)}
+                              disabled={qty >= 20}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        Ajuda o restaurante a preparar seu pedido sem desperdício.
+                      </p>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
+              />
             )}
 
             <FormField control={form.control} name="notes" render={({ field }) => (

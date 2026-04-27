@@ -170,11 +170,14 @@ export function AutomationsTab({ automations, restaurantId, activeCoupons, evalu
           const discountLabel = coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : `R$ ${coupon.discount_value}`;
           msg += `\n\n🎁 Use o cupom ${coupon.code} e ganhe ${discountLabel} de desconto!`;
         }
+        const imgUrl = (automation as any).image_url ?? null;
         return {
           restaurant_id: restaurantId,
           to_phone: c.phone,
           customer_name: c.name,
-          message: msg,
+          message: imgUrl ? null : msg,
+          image_url: imgUrl,
+          caption: imgUrl ? msg : null,
           message_type: "automation" as const,
           source_id: automation.id,
         };

@@ -14,9 +14,11 @@ import { CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { invokeWhatsAppSend } from "@/lib/whatsapp-send";
 import { enqueueWhatsAppMessages } from "@/lib/whatsapp-queue";
-import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip } from "lucide-react";
+import { MessageCircle, Send, Loader2, Eye, Ticket, Image as ImageIcon, X as XIcon, Paperclip, Library } from "lucide-react";
 import { uploadWhatsAppImage } from "@/lib/whatsapp-media-upload";
 import { useRef } from "react";
+import { TemplateLibrarySheet } from "@/components/admin/whatsapp/TemplateLibrarySheet";
+import type { TemplateCategory } from "@/hooks/useWhatsAppTemplates";
 
 const segmentLabels: Record<CustomerSegment, string> = {
   all: "Todos os Clientes",
@@ -70,6 +72,7 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
   const [selectedCouponId, setSelectedCouponId] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -227,7 +230,12 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
           </div>
 
           <div className="space-y-2">
-            <Label>Mensagem</Label>
+            <div className="flex items-center justify-between">
+              <Label>Mensagem</Label>
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setLibraryOpen(true)}>
+                <Library className="h-3.5 w-3.5 mr-1" /> Escolher template
+              </Button>
+            </div>
             <Textarea value={template} onChange={e => setTemplate(e.target.value)} rows={4} />
           </div>
 
@@ -328,6 +336,19 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <TemplateLibrarySheet
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        restaurantId={restaurantId}
+        defaultCategory={(type === "reactivation" ? "reactivation" : type === "loyalty_reward" ? "loyalty" : type === "welcome_back" ? "welcome" : "coupon") as TemplateCategory}
+        renderPreview={(body) => previewCustomer && replaceVariables ? replaceVariables(body, previewCustomer) : body}
+        hint="Selecione um template pronto para preencher a mensagem da campanha."
+        onSelect={(body) => {
+          if (template.trim() && template !== templateSuggestions[type] && !confirm("Substituir o texto atual pela mensagem do template?")) return;
+          setTemplate(body);
+        }}
+      />
     </Dialog>
   );
 }

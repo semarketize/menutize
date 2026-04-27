@@ -447,7 +447,9 @@ export default function Orders() {
       const q = searchQuery.toLowerCase();
       const matchName = o.customer_name?.toLowerCase().includes(q);
       const matchPhone = o.customer_phone?.includes(q);
-      const matchNumber = String(o.order_number).includes(q);
+      const matchNumber =
+        String(o.order_number).includes(q) ||
+        String((o as any).display_number ?? "").includes(q);
       if (!matchName && !matchPhone && !matchNumber) return false;
     }
     if (dateFilter) {

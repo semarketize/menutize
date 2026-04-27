@@ -299,7 +299,7 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
           ) : (
             <div className="rounded-md border divide-y mt-2">
               {rows.map((r) => {
-                const meta = STATUS_LABEL[r.status] || { label: r.status, cls: "" };
+                const statusMeta = STATUS_LABEL[r.status] || { label: r.status, cls: "" };
                 return (
                   <div key={r.id} className="px-3 py-2.5 text-sm flex flex-col gap-0.5">
                     <div className="flex items-center justify-between gap-2">
@@ -307,8 +307,8 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
                         <p className="font-medium truncate">{r.customer_name || "(sem nome)"}</p>
                         <p className="text-[11px] text-muted-foreground">{r.to_phone}</p>
                       </div>
-                      <Badge variant="outline" className={`text-[10px] shrink-0 ${meta.cls}`}>
-                        {meta.label}
+                      <Badge variant="outline" className={`text-[10px] shrink-0 ${statusMeta.cls}`}>
+                        {statusMeta.label}
                       </Badge>
                     </div>
                     <div className="text-[11px] text-muted-foreground flex flex-wrap gap-x-3">

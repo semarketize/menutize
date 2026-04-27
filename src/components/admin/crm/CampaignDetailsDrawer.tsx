@@ -147,20 +147,101 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
     }
   };
 
-  const exportCsv = () => {
+  const fmtDate = (v?: string | null) =>
+    v ? format(new Date(v), "dd/MM/yyyy HH:mm:ss") : "";
+
+  const exportCsv = async () => {
     if (rows.length === 0) return;
-    const header = ["Telefone", "Cliente", "Status", "Agendado", "Enviado", "Tentativas", "Erro"];
-    const lines = rows.map((r) => [
-      r.to_phone,
-      r.customer_name || "",
-      STATUS_LABEL[r.status]?.label || r.status,
-      r.scheduled_for ? format(new Date(r.scheduled_for), "dd/MM/yyyy HH:mm") : "",
-      r.sent_at ? format(new Date(r.sent_at), "dd/MM/yyyy HH:mm") : "",
-      String(r.attempts ?? 0),
-      (r.last_error || "").replace(/"/g, "'"),
-    ]);
-    const csv =
-      [header, ...lines].map((row) => row.map((c) => `"${c}"`).join(";")).join("\n");
+    const phones = Array.from(new Set(rows.map((r) => r.to_phone).filter(Boolean)));
+
+    // Busca status reais (delivered/read) em customer_messages para esta campanha
+    const { data: msgs } = await supabase
+      .from("customer_messages" as any)
+      .select("customer_phone, status, created_at")
+      .eq("source_id", campaignId)
+      .eq("direction", "outbound")
+      .in("customer_phone", phones);
+
+    // Mantemos o "melhor" status por telefone (read > delivered > sent)
+    const rank: Record<string, number> = { sent: 1, delivered: 2, read: 3 };
+    const bestByPhone = new Map<string, { status: string; at: string | null }>();
+    for (const m of (msgs as any[]) ?? []) {
+      const cur = bestByPhone.get(m.customer_phone);
+      const nextRank = rank[m.status] ?? 0;
+      const curRank = cur ? rank[cur.status] ?? 0 : -1;
+      if (nextRank > curRank) {
+        bestByPhone.set(m.customer_phone, { status: m.status, at: m.created_at });
+      }
+    }
+
+    // Busca respostas inbound dos destinatários após o início da campanha
+    const repliesByPhone = new Map<string, string>();
+    if (progress?.startedAt && meta?.restaurant_id && phones.length > 0) {
+      const { data: replies } = await supabase
+        .from("customer_messages" as any)
+        .select("customer_phone, created_at")
+        .eq("restaurant_id", meta.restaurant_id)
+        .eq("direction", "inbound")
+        .gte("created_at", progress.startedAt)
+        .in("customer_phone", phones)
+        .order("created_at", { ascending: true });
+      for (const r of (replies as any[]) ?? []) {
+        if (!repliesByPhone.has(r.customer_phone)) {
+          repliesByPhone.set(r.customer_phone, r.created_at);
+        }
+      }
+    }
+
+    // Monta status final do destinatário (failed/cancelled/skipped vencem o status real)
+    const finalStatus = (queueStatus: string, realStatus?: string) => {
+      if (queueStatus === "failed" || queueStatus === "cancelled" || queueStatus.startsWith("skipped")) {
+        return queueStatus;
+      }
+      return realStatus || queueStatus;
+    };
+
+    const header = [
+      "Telefone",
+      "Cliente",
+      "Status final",
+      "Status fila",
+      "Enviado em",
+      "Entregue em",
+      "Lido em",
+      "Respondeu",
+      "Respondeu em",
+      "Agendado para",
+      "Tentativas",
+      "Erro",
+    ];
+
+    const lines = rows.map((r) => {
+      const real = bestByPhone.get(r.to_phone);
+      const final = finalStatus(r.status, real?.status);
+      const replyAt = repliesByPhone.get(r.to_phone);
+      // "Enviado em": preferimos sent_at da fila; caímos no created_at do customer_messages
+      const sentAt = r.sent_at || (real?.status === "sent" ? real.at : null);
+      const deliveredAt = real && (real.status === "delivered" || real.status === "read") ? real.at : null;
+      const readAt = real?.status === "read" ? real.at : null;
+      return [
+        r.to_phone,
+        r.customer_name || "",
+        final,
+        r.status,
+        fmtDate(sentAt),
+        fmtDate(deliveredAt),
+        fmtDate(readAt),
+        replyAt ? "Sim" : "Não",
+        fmtDate(replyAt),
+        fmtDate(r.scheduled_for),
+        String(r.attempts ?? 0),
+        (r.last_error || "").replace(/"/g, "'"),
+      ];
+    });
+
+    const csv = [header, ...lines]
+      .map((row) => row.map((c) => `"${String(c)}"`).join(";"))
+      .join("\n");
     const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -168,6 +249,7 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
     a.download = `campanha-${campaignName.replace(/\W+/g, "-")}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    toast.success(`CSV exportado com ${lines.length} destinatário(s)`);
   };
 
   // ---- Período da campanha ----

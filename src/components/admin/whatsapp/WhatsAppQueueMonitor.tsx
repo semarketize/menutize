@@ -3,12 +3,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
-import { Clock, ShieldCheck, PauseCircle, PlayCircle, Send, AlertTriangle, Loader2 } from "lucide-react";
+import { Clock, ShieldCheck, PauseCircle, PlayCircle, Send, AlertTriangle, Lock } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Props {
   restaurantId: string;
@@ -25,6 +25,7 @@ interface RestaurantSettings {
 export function WhatsAppQueueMonitor({ restaurantId }: Props) {
   const qc = useQueryClient();
   const [savingSettings, setSavingSettings] = useState(false);
+  const { isSuperAdmin } = useAuth();
 
   const settingsQuery = useQuery({
     queryKey: ["wa-restaurant-settings", restaurantId],

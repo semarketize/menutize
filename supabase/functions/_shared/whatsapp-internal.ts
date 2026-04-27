@@ -272,6 +272,130 @@ export function buildPixGeneratedMessage(args: {
   return lines.join("\n");
 }
 
+/* ===========================================================================
+ * NOVO — PIX gerado em DUAS PARTES:
+ *   1) Mensagem explicativa amigável (texto)
+ *   2) Código PIX puro (copia-e-cola), sem nenhum texto adicional, para que
+ *      o cliente consiga copiar com 1 toque no WhatsApp.
+ *
+ * Use `buildPixGeneratedIntro` + envie o `qr_code` cru como segunda mensagem.
+ * Mantemos `buildPixGeneratedMessage` (acima) para compat / casos legados.
+ * ========================================================================*/
+export function buildPixGeneratedIntro(args: {
+  customerName?: string | null;
+  orderNumber: number | string;
+  totalAmount: number;
+  expiresAt?: string | null;
+  restaurantName?: string | null;
+  trackingLink?: string | null;
+}): string {
+  const greeting = args.customerName ? `Olá, ${args.customerName}!` : "Olá!";
+  const restaurant = args.restaurantName ? ` no ${args.restaurantName}` : "";
+  const lines: string[] = [
+    `${greeting} 👋`,
+    "",
+    `Recebemos seu pedido *#${args.orderNumber}*${restaurant}.`,
+    `Para confirmarmos, falta apenas o pagamento do PIX de *${fmtBRL(args.totalAmount)}*.`,
+    "",
+    "👇 Em seguida vou te enviar o *código PIX copia-e-cola*. Basta tocar nele para copiar e colar no app do seu banco.",
+  ];
+
+  if (args.expiresAt) {
+    try {
+      const exp = new Date(args.expiresAt);
+      const fmt = new Intl.DateTimeFormat("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+      }).format(exp);
+      lines.push("", `⏱ Pague até *${fmt}* para garantir seu pedido.`);
+    } catch { /* ignore */ }
+  }
+
+  if (args.trackingLink) {
+    lines.push("", `Acompanhe seu pedido: ${args.trackingLink}`);
+  }
+
+  lines.push("", "Assim que o pagamento for confirmado, começaremos o preparo. 🍔");
+  return lines.join("\n");
+}
+
+/* ===========================================================================
+ * Lembrete de PIX pendente (gerado, não pago, ainda não expirado).
+ * Disparado pelo cron `pix-pending-reminder-cron`. Também envia em 2 partes:
+ * texto curto + código copia-e-cola.
+ * ========================================================================*/
+export function buildPixPendingReminderIntro(args: {
+  customerName?: string | null;
+  orderNumber: number | string;
+  totalAmount: number;
+  expiresAt?: string | null;
+  restaurantName?: string | null;
+}): string {
+  const greeting = args.customerName ? `Oi, ${args.customerName}!` : "Oi!";
+  const restaurant = args.restaurantName ? ` na ${args.restaurantName}` : "";
+  const lines: string[] = [
+    `${greeting} 👋`,
+    "",
+    `Vimos que o PIX do seu pedido *#${args.orderNumber}*${restaurant} ainda está aguardando pagamento.`,
+    `Valor: *${fmtBRL(args.totalAmount)}*`,
+    "",
+    "Vou te enviar o *código PIX* novamente abaixo — é só tocar para copiar e colar no app do banco. 👇",
+  ];
+
+  if (args.expiresAt) {
+    try {
+      const exp = new Date(args.expiresAt);
+      const fmt = new Intl.DateTimeFormat("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+      }).format(exp);
+      lines.push("", `⏱ Pague até *${fmt}* para que seu pedido seja confirmado.`);
+    } catch { /* ignore */ }
+  }
+
+  return lines.join("\n");
+}
+
+/* ===========================================================================
+ * Recuperação de carrinho abandonado com link de pagamento.
+ * Disparado pelo cron `cart-recovery-cron`.
+ * ========================================================================*/
+export function buildCartRecoveryMessage(args: {
+  customerName?: string | null;
+  subtotal: number;
+  itemsPreview?: string | null;
+  recoveryLink: string;
+  restaurantName?: string | null;
+}): string {
+  const greeting = args.customerName ? `Oi, ${args.customerName}!` : "Oi!";
+  const restaurant = args.restaurantName ? ` da ${args.restaurantName}` : "";
+  const lines: string[] = [
+    `${greeting} 👋`,
+    "",
+    `Vimos que você começou um pedido${restaurant} mas não chegou a finalizar.`,
+  ];
+
+  if (args.itemsPreview && args.itemsPreview.trim()) {
+    lines.push("", `🛒 *Seu carrinho:*`, args.itemsPreview.trim());
+  }
+
+  lines.push(
+    "",
+    `💰 Total: *${fmtBRL(args.subtotal)}*`,
+    "",
+    "👉 *Continue de onde parou e finalize em segundos:*",
+    args.recoveryLink,
+    "",
+    "Estamos prontos para preparar seu pedido! 🍔",
+  );
+
+  return lines.join("\n");
+}
+
 export function buildCardRefusedMessage(args: {
   customerName?: string | null;
   orderNumber: number | string;

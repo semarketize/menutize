@@ -23,6 +23,10 @@ const triggerLabels: Record<string, string> = {
   vip_inactive: "VIP sem compra recente",
   post_order: "Após pedidos",
   status_update: "Atualização de status",
+  abandoned_cart: "Carrinho abandonado",
+  pickup_reminder: "Lembrete de retirada",
+  review_request: "Pedir avaliação",
+  birthday: "Aniversário do cliente",
 };
 
 const triggerColors: Record<string, string> = {
@@ -33,6 +37,10 @@ const triggerColors: Record<string, string> = {
   vip_inactive: "bg-orange-500/10 text-orange-700 border-orange-200",
   post_order: "bg-emerald-500/10 text-emerald-700 border-emerald-200",
   status_update: "bg-cyan-500/10 text-cyan-700 border-cyan-200",
+  abandoned_cart: "bg-slate-500/10 text-slate-700 border-slate-200",
+  pickup_reminder: "bg-indigo-500/10 text-indigo-700 border-indigo-200",
+  review_request: "bg-yellow-500/10 text-yellow-700 border-yellow-200",
+  birthday: "bg-pink-500/10 text-pink-700 border-pink-200",
 };
 
 interface Props {

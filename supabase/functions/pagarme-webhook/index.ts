@@ -922,6 +922,23 @@ async function processWebhook(rawBody: string, req: Request) {
       .limit(1)
       .maybeSingle();
 
+    // Tenta extrair a taxa real do gateway do payload do webhook. Eventos
+    // charge.paid/captured trazem `last_transaction.fee` em centavos; eventos
+    // de order trazem `charges[0].last_transaction.fee`. Persistir esse valor
+    // permite mostrar o líquido REAL no dashboard do lojista.
+    const chargeObj =
+      (payload.charge as Record<string, unknown> | undefined) ||
+      ((payload.data as Record<string, unknown> | undefined)?.charge as
+        | Record<string, unknown>
+        | undefined) ||
+      ((((payload.data as Record<string, unknown> | undefined)?.charges as
+        | Array<Record<string, unknown>>
+        | undefined) || [])[0]) ||
+      undefined;
+    const lastTx = (chargeObj?.last_transaction as Record<string, unknown> | undefined) || undefined;
+    const gatewayFeeCents = Number(lastTx?.fee ?? chargeObj?.fee ?? 0) || 0;
+    const acquirerName = (lastTx?.acquirer_name as string | undefined) || null;
+
     const txUpdate: Record<string, unknown> = {
       external_charge_id: ids.externalPaymentId ?? existingTx?.external_charge_id ?? null,
       external_checkout_id: ids.checkoutId ?? existingTx?.external_checkout_id ?? null,
@@ -936,6 +953,24 @@ async function processWebhook(rawBody: string, req: Request) {
 
     if (mapped.transaction_status) {
       txUpdate.transaction_status = mapped.transaction_status;
+    }
+
+    // Atualiza fee + amount_net apenas quando o webhook traz fee real (>0)
+    // ou quando ainda não tínhamos um valor persistido. Evita sobrescrever
+    // com zero em eventos secundários (ex.: status_changed sem charge).
+    if (gatewayFeeCents > 0 || (existingTx && Number(existingTx.gateway_fee_amount) === 0)) {
+      const feeReais = gatewayFeeCents / 100;
+      txUpdate.gateway_fee_amount = feeReais;
+      const grossReais = Number(existingTx?.amount_gross ?? order.total_amount ?? 0);
+      const platformFeeReais = Number(existingTx?.platform_fee_amount ?? 0);
+      txUpdate.amount_net = Math.max(0, grossReais - platformFeeReais - feeReais);
+      txUpdate.provider_fee_breakdown = {
+        ...((existingTx?.provider_fee_breakdown as Record<string, unknown> | null) ?? {}),
+        gateway_fee_cents: gatewayFeeCents,
+        acquirer_name: acquirerName,
+        synced_via: "webhook",
+        synced_at: new Date().toISOString(),
+      };
     }
 
     if (

@@ -428,6 +428,60 @@ export function CampaignDialog({ open, onClose, restaurantId, segment, targetCus
               </Select>
             )}
           </div>
+
+          <Separator />
+
+          {/* Agendamento */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-primary" />
+                <Label htmlFor="schedule-toggle" className="cursor-pointer">
+                  Agendar envio
+                </Label>
+              </div>
+              <Switch
+                id="schedule-toggle"
+                checked={scheduleEnabled}
+                onCheckedChange={(v) => {
+                  setScheduleEnabled(v);
+                  if (v && !scheduleDate) {
+                    // Pré-preenche com amanhã 09:00 como padrão sensato.
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    setScheduleDate(d.toISOString().slice(0, 10));
+                    setScheduleTime("09:00");
+                  }
+                }}
+              />
+            </div>
+            {scheduleEnabled && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Data</Label>
+                    <Input
+                      type="date"
+                      value={scheduleDate}
+                      min={new Date().toISOString().slice(0, 10)}
+                      onChange={(e) => setScheduleDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Horário</Label>
+                    <Input
+                      type="time"
+                      value={scheduleTime}
+                      onChange={(e) => setScheduleTime(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  As mensagens entram na fila imediatamente, mas o envio só inicia a partir do horário escolhido — sempre respeitando a janela horária e o limite diário do anti-banimento.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
 
         <DialogFooter className="gap-2">

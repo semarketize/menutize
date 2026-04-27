@@ -65,7 +65,14 @@ interface Props {
   restaurantId: string;
   segment: CustomerSegment;
   targetCustomers: CRMCustomer[];
-  replaceVariables?: (template: string, customer: CRMCustomer) => string;
+  replaceVariables?: (
+    template: string,
+    customer: CRMCustomer,
+    orderContext?: {
+      coupon?: { code: string; discount_type: string; discount_value: number } | null;
+      [key: string]: any;
+    },
+  ) => string;
   logMessage?: (params: { phone: string; name: string | null; text: string; type: string; sourceId?: string }) => Promise<void>;
 }
 

@@ -26,6 +26,8 @@ type OrderLike = {
   delivery_complement?: string | null;
   delivery_neighborhood?: string | null;
   delivery_cep?: string | null;
+  cutlery_requested?: boolean | null;
+  cutlery_quantity?: number | null;
 };
 
 type AutomationLike = {
@@ -100,13 +102,20 @@ export function buildOrderMessageContext(order: OrderLike, restaurant: Restauran
     ? `${window.location.origin}/menu/${restaurant.slug}/pedidos`
     : "";
 
+  const cutleryText =
+    typeof order.cutlery_requested === "boolean"
+      ? order.cutlery_requested
+        ? `\n🍴 *Talheres:* Sim${order.cutlery_quantity ? ` (${order.cutlery_quantity})` : ""}`
+        : "\n🍴 *Talheres:* Não"
+      : "";
+
   return {
     nome: order.customer_name || "Cliente",
     numero_pedido: String(order.order_number),
     status_pedido: STATUS_LABELS[order.status] || order.status,
     itens_pedido: itemsText || "• Pedido recebido",
     valor_total: fmt(order.total_amount),
-    endereco_entrega: addressText,
+    endereco_entrega: addressText + cutleryText,
     link_localizacao: locationLink,
     tempo_estimado: etaText,
     link_rastreamento: trackingLink,

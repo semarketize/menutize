@@ -1,134 +1,142 @@
-## Objetivo
+## 🔍 Diagnóstico — Por que a taxa apareceu 0,0%
 
-Tornar a tela **Pedidos** (`/admin/pedidos` → `src/pages/admin/Orders.tsx`) uma visão completa e unificada da operação do restaurante, com:
+Investiguei o pagamento do "Menutize" no banco. O que aconteceu:
 
-1. **Painel de métricas** no topo (período-aware, respeita o filtro de período já existente).
-2. **Visão unificada** (mesa, balcão, delivery, retirada) com indicadores claros de pagamento (pago online, pago offline, aguardando, cancelado-mas-pago, falhou).
-3. **Numeração sequencial por restaurante** começando em 1 (sem quebrar o histórico nem conflitar com o histórico de outros restaurantes).
+| Campo | Valor encontrado |
+|---|---|
+| `onboarding_status` | ✅ `approved` |
+| `payment_online_enabled` | ✅ `true` |
+| `external_recipient_id` | ✅ `re_cmod2m3iozfp00l9to6o5dpso` |
+| **`platform_fee_percentage`** | ❌ **`0.00`** |
+| `platform_fee_fixed_amount` | `0.00` |
+| `split_snapshot` da transação | `{ applied: false, reason: "fee_zero" }` |
 
-Tudo respeitando o RLS por `restaurant_id` e os helpers já existentes em `src/lib/payment-channel.ts` (`getPaymentChannel`, `isPaidOnline`, `isPaid`, `isAwaitingPayment`, `isPaymentFailed`).
+**A conta NÃO está como "afiliado bloqueado"** — ela está aprovada e ativa. O motivo real do split não ter sido aplicado é que **a coluna `platform_fee_percentage` está zerada** nas configurações deste restaurante.
 
----
-
-## 1. Painel de métricas no topo
-
-Novo componente local `OrdersMetricsPanel` renderizado entre o `PageHeader` e a `filter-bar`. Calcula tudo em memória a partir do array `orders` (já carregado pela query existente, que respeita o filtro de período). Sem novas queries — assim cada métrica reflete exatamente o que está sendo exibido na tabela/kanban.
-
-**Cards exibidos (grid responsivo 2 → 3 → 6 colunas):**
-
-
-| Card                     | O que mostra                               | Detalhe abaixo                                                                                                                                                   |
-| ------------------------ | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Total no período**     | `orders.length`                            | Valor somado: `Σ total_amount`                                                                                                                                   |
-| **Pagos**                | count onde `isPaid(o) === true`            | `Σ total_amount` desses                                                                                                                                          |
-| **Pago online**          | count onde `isPaidOnline(o)`               | indica quanto entrou via gateway                                                                                                                                 |
-| **Pago offline**         | count onde `isPaid(o) && !isPaidOnline(o)` | dinheiro/PIX/cartão na entrega já confirmado                                                                                                                     |
-| **Aguardando pagamento** | `isAwaitingPayment(o)`                     | inclui PIX online não pago e cartão em análise                                                                                                                   |
-| **Cancelados**           | `status === "cancelled"`                   | sub-rótulo: *"X foram pagos antes do cancelamento"* (quando `isPaid(o) && status==='cancelled'`) — atende explicitamente "pode ter sido cancelado, mas foi pago" |
-
-
-**Linha extra: distribuição por tipo (chips compactos abaixo dos cards)**
-
-Pequenos badges horizontais com contagem por `order_type`:
-
-- 🛵 Delivery: N
-- 🛍️ Retirada: N
-- 🪑 Mesa: N
-- 🧾 Balcão: N
-
-**Total histórico do restaurante (chip à direita do `PageHeader`)**
-
-Nova query separada e leve:
-
+### Por que isso aconteceu
+A função `pagarme-link-recipient` (e a `pagarme-create-recipient`) só preenche `1.5%` quando o registro **ainda não existe**:
 ```ts
-useQuery({
-  queryKey: ["orders-lifetime-count", restaurant.id],
-  queryFn: () => supabase
-    .from("orders")
-    .select("*", { count: "exact", head: true })
-    .eq("restaurant_id", restaurant.id),
-  staleTime: 5 * 60 * 1000,
-});
+platform_fee_percentage: existingSettings?.platform_fee_percentage ?? (accepted_fees?.platform_pct ?? 1.5)
+```
+Como já havia uma linha em `restaurant_payment_settings` com `platform_fee_percentage = 0` (default da coluna), o `??` manteve o zero. A vinculação posterior **não sobrescreveu**.
+
+### Como o split funciona (código `buildSplit` em `pagarme-create-pix-payment` e `pagarme-create-card-token-payment`)
+
+```
+total = R$ 5,00 (500 centavos)
+platformFee = round(500 * 1.5/100 + 0*100) = 8 centavos = R$ 0,08
+merchantAmount = 500 - 8 = 492 centavos = R$ 4,92
+
+split enviado pra Pagar.me:
+ ├─ recipient = recebedor do restaurante → R$ 4,92 (liable=true, paga taxa do gateway)
+ └─ recipient = MASTER (Menutize) → R$ 0,08 (liable=false, não paga taxa)
 ```
 
-Renderizado como badge: **"Total histórico: 1.234 pedidos"** ao lado do título — atende ao pedido *"contagem de pedidos que determinado restaurante já recebeu"*.
+Como `pct = 0`, o bloco `platformFeeAmount === 0` cai no early-return e o pagamento foi enviado **sem split** → a Pagar.me creditou os R$ 5,00 inteiros no recebedor master (porque a chave secreta usada é da conta master, e sem split o valor fica todo lá).
 
 ---
 
-## 2. Visão unificada na tabela
+## 💰 Resumo de como vai funcionar quando estiver tudo ok
 
-A query atual (`select("*")`) **já traz** todos os tipos (mesa, balcão, delivery, retirada) e todos os status. O ponto fraco é a apresentação: o ícone de método de pagamento está lá, mas não fica claro se foi **pago** ou só **combinado**.
+### Cenário de uma compra de R$ 100,00 com cartão de crédito
 
-Mudanças em `src/pages/admin/Orders.tsx`:
+1. **Cliente paga R$ 100,00** no checkout do cardápio.
+2. Plataforma envia split à Pagar.me:
+   - Restaurante recebe **R$ 98,50** (R$ 100 − 1,5%)
+   - Menutize (master) recebe **R$ 1,50**
+3. **Taxa do gateway Pagar.me** (~3,99% no crédito à vista, varia por método) é debitada **do restaurante** (`liable: true, charge_processing_fee: true`).
+   - Líquido real do restaurante ≈ R$ 98,50 − R$ 3,99 = **~R$ 94,51**
+   - Líquido da Menutize: **R$ 1,50** (sem desconto de taxa do gateway, pois `liable: false`)
+4. **D+30 (crédito)** ou **D+1 (PIX/débito)**: valores ficam disponíveis para saque.
+5. Restaurante saca via `pagarme-withdraw` para a conta bancária dele cadastrada no onboarding.
 
-**Coluna "Total" → mostrar status de pagamento ao lado do valor:**
+### O que muda quando o status do restaurante NÃO está aprovado
+Em `buildSplit` há quatro guardas; se qualquer uma falhar, o pagamento sai **sem split**:
+- `merchantRecipientId` ausente → não tem recebedor cadastrado
+- `PAGARME_MASTER_RECIPIENT_ID` ausente → secret não configurado
+- `onboarding_status !== 'approved'` → KYC ainda em análise
+- `payment_online_enabled = false` → admin desabilitou cobrança online
 
-- ✅ Verde "Pago" se `isPaid(o)` → diferenciar com sub-tag minúscula "online" / "offline" via `getPaymentChannel(o)`.
-- 🟡 Amarelo "Aguardando" se `isAwaitingPayment(o)`.
-- 🔴 Vermelho "Falhou" se `isPaymentFailed(o)`.
-- ⚪ Cinza "A combinar" caso contrário.
+Quando isso ocorre, **o valor cai 100% na conta master da Menutize** (porque é a chave secreta usada). O restaurante **não recebe automaticamente** — seria preciso fazer transferência manual. Por isso o checkout deveria estar **bloqueado** quando o recebedor não está apto.
 
-Componente novo `PaymentStatusBadge` colocado no mesmo arquivo, alimentado pelos helpers já existentes — zero risco de divergência semântica.
-
-**Coluna "Tipo"**: já existe (`orderTypeLabels`), mas hoje fica escondida em `md:`. Vou trazer para mobile também (badge compacto ao lado do nº do pedido) para reforçar a unificação.
-
-**Caso especial "cancelado, mas foi pago"**: na linha de pedido cancelado, se `isPaid(o)`, exibir badge laranja extra **"Pago antes do cancelamento — verificar reembolso"** (já temos `getRefundStatus` em `src/lib/refund-status.ts`, vou reaproveitar — o badge de refund atual fica escondido/sutil, vou destacá-lo).
-
----
-
-## 3. Numeração sequencial por restaurante (começando em 1)
-
-**Diagnóstico**: a sequência `orders_order_number_seq` é global (default `nextval('orders_order_number_seq'::regclass)` na coluna `order_number`). Hoje no banco:
-
-
-| Restaurante         | min | max | total |
-| ------------------- | --- | --- | ----- |
-| `53be36a9…`         | 1   | 38  | 36    |
-| `89760067…` (atual) | 42  | 51  | 10    |
-
-
-Por isso o restaurante atual começa em **#42**.
-
-**Solução proposta** (compatível com histórico, sem riscos):
-
-1. **Adicionar coluna nova** `display_number int` em `orders` (permite NULL).
-2. **Criar função + trigger** `BEFORE INSERT` que calcula:
-  ```sql
-   NEW.display_number := COALESCE(
-     (SELECT MAX(display_number) + 1 FROM orders WHERE restaurant_id = NEW.restaurant_id),
-     1
-   );
-  ```
-   Trigger usa `pg_advisory_xact_lock(hashtext(restaurant_id::text))` para evitar race condition em inserts concorrentes do mesmo restaurante.
-3. **Backfill** dos pedidos existentes via migration:
-  ```sql
-   WITH ranked AS (
-     SELECT id, ROW_NUMBER() OVER (PARTITION BY restaurant_id ORDER BY created_at, order_number) AS rn
-     FROM orders
-   )
-   UPDATE orders o SET display_number = ranked.rn FROM ranked WHERE o.id = ranked.id;
-  ```
-4. **Frontend**: trocar `o.order_number` por `o.display_number ?? o.order_number` em todos os pontos de exibição (Orders, KDS, Kitchen, OrderTracking, MyOrders, KanbanCard, dialog de detalhes, impressão térmica, mensagens WhatsApp, busca por número).
-  - Manter `order_number` no banco intocado — ele é referência interna/global e algumas integrações de webhook podem depender dele indiretamente.
-5. **Busca por número** no filtro continua funcionando: passo a comparar contra `display_number` também (`String(o.display_number).includes(q) || String(o.order_number).includes(q)`).
-
-**Por que assim e não resetar a sequência**: a sequência é compartilhada — não tem como "começar do 1 por restaurante" usando uma única sequence. Criar uma sequence por restaurante seria custoso e frágil. Coluna derivada + trigger é o padrão usado em multi-tenant para esse caso e mantém compatibilidade total com pedidos antigos.
+### ⚠️ Sobre os R$ 5 que já caíram na conta master
+Como a transação foi processada SEM split (split_snapshot.applied=false), os R$ 5 ficaram na conta master da Menutize. **Não vão "migrar" automaticamente** para a conta do restaurante depois. Para corrigir retroativamente seria necessário:
+- Fazer um `transfer` manual via API Pagar.me da conta master para o recipient do restaurante, OU
+- Tratar como caso pontual e repassar via PIX externo.
 
 ---
 
-## Arquivos afetados
+## 🛠️ Plano de correção
 
-- ✏️ `src/pages/admin/Orders.tsx` — painel de métricas, badge de pagamento na coluna Total, badge de tipo sempre visível, uso de `display_number`.
-- ✏️ `src/pages/admin/KDS.tsx`, `src/pages/admin/KitchenView.tsx`, `src/pages/Kitchen.tsx`, `src/pages/OrderTracking.tsx`, `src/pages/MyOrders.tsx`, `src/components/kitchen/KitchenOrderCard.tsx`, `src/lib/print-receipt.ts`, `src/lib/thermal-printer.ts`, `src/lib/whatsapp-order-messages.ts` — substituir referências a `order_number` por `display_number ?? order_number` na exibição/mensagens (sem mexer em queries).
-- ➕ Migration SQL: coluna `display_number`, função, trigger, backfill, índice `(restaurant_id, display_number)`.
+### 1. Backfill: setar 1,5% nos restaurantes aprovados que estão zerados
+Migration SQL:
+```sql
+UPDATE public.restaurant_payment_settings
+SET platform_fee_percentage = 1.5,
+    updated_at = now()
+WHERE provider = 'pagarme'
+  AND onboarding_status = 'approved'
+  AND COALESCE(platform_fee_percentage, 0) = 0;
+```
+
+### 2. Mudar o default da coluna para 1.5
+```sql
+ALTER TABLE public.restaurant_payment_settings
+  ALTER COLUMN platform_fee_percentage SET DEFAULT 1.5;
+```
+Assim, qualquer novo registro já nasce com 1,5%.
+
+### 3. Forçar 1,5% mínimo na vinculação (defesa em profundidade)
+Em `supabase/functions/pagarme-link-recipient/index.ts` e `pagarme-create-recipient/index.ts`, alterar:
+```ts
+// Antes:
+platform_fee_percentage: existingSettings?.platform_fee_percentage ?? (accepted_fees?.platform_pct ?? 1.5),
+
+// Depois (garante mínimo 1,5%):
+platform_fee_percentage: Math.max(
+  Number(existingSettings?.platform_fee_percentage ?? 0),
+  Number(accepted_fees?.platform_pct ?? 1.5),
+  1.5
+),
+```
+
+### 4. Bloquear checkout quando recebedor não está apto
+Adicionar guarda no início de `pagarme-create-pix-payment` e `pagarme-create-card-token-payment`:
+```ts
+if (settings?.onboarding_status !== 'approved' || !recipient?.external_recipient_id) {
+  return jsonResponse({
+    error: 'Pagamento online indisponível: a conta de recebimento do restaurante ainda não foi aprovada pela Pagar.me.'
+  }, { status: 400 });
+}
+```
+Isso evita que dinheiro continue caindo na conta master enquanto o restaurante não está apto a receber via split.
+
+### 5. Painel UI — alerta visual quando fee está em 0%
+Em `src/components/admin/PaymentSettingsPanel.tsx`, mostrar badge vermelho de aviso quando `platform_fee_percentage === 0` E `onboarding_status === 'approved'`, com botão "Restaurar 1,5% padrão".
+
+### 6. Documentação para o time/clientes
+Criar `src/docs/como-funciona-split-pagamentos.ts` (e `.lovable/memory/funcionalidades/split-pagamentos-pagarme.md`) explicando em linguagem clara:
+- Fluxo do dinheiro (cliente → Pagar.me → split → recebedor + master)
+- Quem paga taxa do gateway (sempre o lojista)
+- Quanto a Menutize cobra (1,5%) e por que
+- Prazo de liquidação (D+1 PIX/débito, D+30 crédito)
+- O que acontece se a conta não estiver aprovada (bloqueio)
+
+### 7. (Opcional) Endpoint admin para "reparar" transação sem split
+Edge function `pagarme-repair-split-transaction` que, dado um `transaction_id`, faz `POST /transfers` na Pagar.me transferindo `merchant_amount` da conta master para o recipient do restaurante e atualiza `payment_transactions.split_snapshot`. Útil para tratar os R$ 5 já cobrados.
 
 ---
 
-## Fora de escopo (proposto deixar como está)
+## 📝 Arquivos que serão alterados
 
-- Não vou mexer no `order_number` da tabela nem na `orders_order_number_seq` (compatibilidade com webhooks/integrações).
-- Não vou alterar a página `SuperOrders` do super admin — lá o `order_number` global pode ser útil para suporte cross-tenant. Posso, se quiser, exibir os dois (ex.: `#3 (global #45)`).
+- ➕ Nova migration SQL (backfill + default)
+- 🔧 `supabase/functions/pagarme-link-recipient/index.ts`
+- 🔧 `supabase/functions/pagarme-create-recipient/index.ts`
+- 🔧 `supabase/functions/pagarme-create-pix-payment/index.ts` (guarda)
+- 🔧 `supabase/functions/pagarme-create-card-token-payment/index.ts` (guarda)
+- 🔧 `src/components/admin/PaymentSettingsPanel.tsx` (alerta visual)
+- ➕ `src/docs/como-funciona-split-pagamentos.ts`
+- ➕ `.lovable/memory/funcionalidades/split-pagamentos-pagarme.md`
+- ⏭️ (opcional) `supabase/functions/pagarme-repair-split-transaction/index.ts`
 
----
-
-Confirma para eu implementar tudo?
+Posso prosseguir com tudo isso? Ou você prefere que eu deixe o item 7 (reparo retroativo) de fora e você trate os R$ 5 manualmente?

@@ -18,10 +18,11 @@ import { AutomationsTab } from "@/components/admin/AutomationsTab";
 import { ConversationsTab } from "@/components/admin/ConversationsTab";
 import { RFVMatrix } from "@/components/admin/RFVMatrix";
 import { WhatsAppQueueMonitor } from "@/components/admin/whatsapp/WhatsAppQueueMonitor";
+import { TemplatesTab } from "@/components/admin/whatsapp/TemplatesTab";
 import { useCRM, CRMCustomer, CustomerSegment } from "@/hooks/useCRM";
 import { useWhatsAppIntegration } from "@/hooks/useWhatsAppIntegration";
 import { exportCustomersCSV } from "@/lib/export-customers";
-import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3, Zap, MessagesSquare } from "lucide-react";
+import { Search, Users, MessageCircle, Send, Filter, Lightbulb, Eye, BarChart3, Megaphone, UserCheck, UserX, Crown, Repeat, Download, Grid3X3, Zap, MessagesSquare, Library } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
@@ -134,7 +135,7 @@ export default function CRM() {
       </Card>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-7">
+        <TabsList className="grid w-full grid-cols-8">
           <TabsTrigger value="customers" className="gap-1.5"><Users className="h-4 w-4" /> Clientes</TabsTrigger>
           <TabsTrigger value="conversations" className="gap-1.5 relative">
             <MessagesSquare className="h-4 w-4" /> Conversas
@@ -148,6 +149,7 @@ export default function CRM() {
           <TabsTrigger value="segments" className="gap-1.5"><Filter className="h-4 w-4" /> Segmentos</TabsTrigger>
           <TabsTrigger value="campaigns" className="gap-1.5"><Megaphone className="h-4 w-4" /> Campanhas</TabsTrigger>
           <TabsTrigger value="automations" className="gap-1.5"><Zap className="h-4 w-4" /> Automações</TabsTrigger>
+          <TabsTrigger value="templates" className="gap-1.5"><Library className="h-4 w-4" /> Templates</TabsTrigger>
           <TabsTrigger value="insights" className="gap-1.5"><BarChart3 className="h-4 w-4" /> Insights</TabsTrigger>
         </TabsList>
 
@@ -394,6 +396,11 @@ export default function CRM() {
           ) : (
             <CRMInsights customers={crm.customers} segments={crm.segments} recurrenceStats={crm.recurrenceStats} />
           )}
+        </TabsContent>
+
+        {/* TAB: Templates */}
+        <TabsContent value="templates">
+          {crm.restaurant && <TemplatesTab restaurantId={crm.restaurant.id} />}
         </TabsContent>
       </Tabs>
 

@@ -2275,6 +2275,54 @@ export type Database = {
           },
         ]
       }
+      whatsapp_message_templates: {
+        Row: {
+          body: string
+          category: string
+          created_at: string
+          description: string | null
+          icon: string
+          id: string
+          is_active: boolean
+          is_favorite: boolean
+          restaurant_id: string | null
+          subcategory: string | null
+          suggested_variables: string[]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          body: string
+          category: string
+          created_at?: string
+          description?: string | null
+          icon?: string
+          id?: string
+          is_active?: boolean
+          is_favorite?: boolean
+          restaurant_id?: string | null
+          subcategory?: string | null
+          suggested_variables?: string[]
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          category?: string
+          created_at?: string
+          description?: string | null
+          icon?: string
+          id?: string
+          is_active?: boolean
+          is_favorite?: boolean
+          restaurant_id?: string | null
+          subcategory?: string | null
+          suggested_variables?: string[]
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       whatsapp_messages_log: {
         Row: {
           caption: string | null

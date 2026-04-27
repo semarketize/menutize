@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { sendWhatsAppInternal, buildPixGeneratedMessage } from "../_shared/whatsapp-internal.ts";
+import { sendWhatsAppInternal, buildPixGeneratedIntro } from "../_shared/whatsapp-internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -368,31 +368,45 @@ Deno.serve(async (req) => {
           ? `https://tasty-tables-now.lovable.app/menu/${restaurant.slug}/pedido/${order.id}`
           : null;
 
-        const message = buildPixGeneratedMessage({
+        // ── Mensagem 1/2: texto explicativo ────────────────────────────────
+        const intro = buildPixGeneratedIntro({
           customerName: order.customer_name,
           orderNumber: order.order_number,
           totalAmount: Number(order.total_amount || 0),
-          qrCode,
           expiresAt,
           restaurantName: restaurant?.name || null,
           trackingLink,
         });
 
-        const result = await sendWhatsAppInternal({
+        const r1 = await sendWhatsAppInternal({
           restaurant_id: order.restaurant_id,
           to_phone: order.customer_phone,
           customer_name: order.customer_name,
-          message,
-          message_type: "pix_generated",
+          message: intro,
+          message_type: "pix_generated_intro",
           order_id: order.id,
-          // Idempotência: 1 PIX gerado por pedido. Reexecuções do webhook
-          // (ex: retry do gateway) não disparam mensagem duplicada.
-          idempotency_key: `pix_generated:${order.id}`,
+          idempotency_key: `pix_generated_intro:${order.id}`,
         });
-        console.info("[pagarme-create-pix-payment] WhatsApp PIX gerado", {
+
+        // Pequeno delay para garantir ordem de chegada das mensagens no WhatsApp.
+        await new Promise((res) => setTimeout(res, 700));
+
+        // ── Mensagem 2/2: código PIX puro (copia-e-cola) ───────────────────
+        // IMPORTANTE: enviar o código sem nada em volta, para o cliente
+        // conseguir copiar com 1 toque na bolha do WhatsApp.
+        const r2 = await sendWhatsAppInternal({
+          restaurant_id: order.restaurant_id,
+          to_phone: order.customer_phone,
+          customer_name: order.customer_name,
+          message: qrCode,
+          message_type: "pix_generated_code",
           order_id: order.id,
-          ok: result.ok,
-          reason: result.reason,
+          idempotency_key: `pix_generated_code:${order.id}`,
+        });
+        console.info("[pagarme-create-pix-payment] WhatsApp PIX gerado (2 partes)", {
+          order_id: order.id,
+          intro_ok: r1.ok,
+          code_ok: r2.ok,
         });
       } catch (e) {
         console.warn("[pagarme-create-pix-payment] falha ao notificar WhatsApp", e);

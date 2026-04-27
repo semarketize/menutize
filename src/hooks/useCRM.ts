@@ -172,8 +172,11 @@ export function useCRM() {
     const hasPickupReminder = existing.some((a: any) => a.trigger_type === "pickup_reminder" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
     const hasReviewRequest = existing.some((a: any) => a.trigger_type === "review_request" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
     const hasBirthday = existing.some((a: any) => a.trigger_type === "birthday" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+    const hasPixPendingReminder = existing.some((a: any) => a.trigger_type === "pix_pending_reminder" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+    const hasPaymentLinkRecovery = existing.some((a: any) => a.trigger_type === "payment_link_recovery" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
+    const hasPaymentFailedRecovery = existing.some((a: any) => a.trigger_type === "payment_failed_recovery" && a.trigger_config && typeof a.trigger_config === "object" && (a.trigger_config as any).is_default);
 
-    if (hasPostOrder && hasStatusUpdate && hasPickupReminder && hasReviewRequest && hasBirthday) return;
+    if (hasPostOrder && hasStatusUpdate && hasPickupReminder && hasReviewRequest && hasBirthday && hasPixPendingReminder && hasPaymentLinkRecovery && hasPaymentFailedRecovery) return;
     seededRef.current = true;
 
     const toInsert: any[] = [];
@@ -232,6 +235,46 @@ export function useCRM() {
         message_template:
           "Olá {nome}! 🎂🎉 Hoje é seu dia e a {nome_restaurante} quer comemorar com você!\n\n" +
           "Preparamos um mimo especial — aproveite e peça aquilo que você mais gosta. 💚",
+        is_active: true,
+      });
+    }
+    if (!hasPixPendingReminder) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Lembrete de PIX pendente",
+        trigger_type: "pix_pending_reminder",
+        trigger_config: { is_default: true, minutes: 5 },
+        message_template:
+          "Oi {nome}! 👋 Vimos que o PIX do seu pedido *#{numero_pedido}* na {nome_restaurante} ainda está aguardando pagamento.\n\n" +
+          "Logo abaixo segue o *código PIX copia-e-cola* para você finalizar. 👇\n\n" +
+          "💰 Valor: {valor_total}",
+        is_active: true,
+      });
+    }
+    if (!hasPaymentLinkRecovery) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Recuperação de carrinho com link",
+        trigger_type: "payment_link_recovery",
+        trigger_config: { is_default: true, minutes: 30 },
+        message_template:
+          "Oi {nome}! 🛒 Você começou um pedido na {nome_restaurante} mas não chegou a finalizar.\n\n" +
+          "👉 Continue de onde parou e finalize em segundos:\n{link_pagamento}\n\n" +
+          "Estamos prontos para preparar! 🍔",
+        is_active: true,
+      });
+    }
+    if (!hasPaymentFailedRecovery) {
+      toInsert.push({
+        restaurant_id: rid,
+        name: "Pagamento recusado — recuperação",
+        trigger_type: "payment_failed_recovery",
+        trigger_config: { is_default: true },
+        message_template:
+          "Olá {nome}. Não conseguimos aprovar o pagamento do pedido *#{numero_pedido}* na {nome_restaurante}.\n\n" +
+          "Mas calma, é rápido resolver! 👇\n\n" +
+          "👉 Você pode:\n• Tentar outro cartão\n• Pagar via PIX (aprovação imediata)\n• Pagar na entrega/retirada\n\n" +
+          "🔁 Refaça o pagamento aqui: {link_pagamento}",
         is_active: true,
       });
     }
@@ -515,6 +558,29 @@ export function useCRM() {
           return diffDays >= 0 && diffDays <= windowDays;
         }
 
+        case "pix_pending_reminder": {
+          // Mostrado apenas como informativo no painel — execução real é via cron.
+          // Considera elegíveis clientes com último pedido aguardando PIX.
+          const orders = getCustomerOrders(c.phone);
+          const lastPix = orders
+            .filter((o: any) => o.payment_status === "awaiting_payment" && o.payment_method === "pix")
+            .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+          return !!lastPix;
+        }
+
+        case "payment_link_recovery":
+          // Execução é via cron olhando `abandoned_carts`. Não mostramos pré-visualização aqui.
+          return false;
+
+        case "payment_failed_recovery": {
+          // Mostrado como informativo: clientes com último pedido com pagamento falho.
+          const orders = getCustomerOrders(c.phone);
+          const lastFailed = orders
+            .filter((o: any) => o.payment_status === "failed" || o.payment_status === "expired")
+            .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+          return !!lastFailed;
+        }
+
         default:
           return false;
       }
@@ -532,6 +598,10 @@ export function useCRM() {
     const trackingLink = orderContext?.slug ? `${window.location.origin}/menu/${orderContext.slug}/pedidos` : "";
     const itemsText = orderContext?.items?.map((item: any) => `• ${item.quantity}x ${item.name} — ${formatCurrency(item.price * item.quantity)}`).join("\n") || "";
 
+    const paymentLink = orderContext?.slug
+      ? `${window.location.origin}/menu/${orderContext.slug}`
+      : "";
+
     return template
       .replace(/\{nome\}/g, customer.name)
       .replace(/\{ultimo_produto\}/g, behavior.lastProduct)
@@ -542,6 +612,7 @@ export function useCRM() {
       .replace(/\{numero_pedido\}/g, orderContext?.orderNumber ? String(orderContext.orderNumber) : "")
       .replace(/\{status_pedido\}/g, orderContext?.status ? (statusLabels[orderContext.status] || orderContext.status) : "")
       .replace(/\{link_rastreamento\}/g, trackingLink)
+      .replace(/\{link_pagamento\}/g, paymentLink)
       .replace(/\{itens_pedido\}/g, itemsText)
       .replace(/\{valor_total\}/g, orderContext?.totalAmount ? formatCurrency(orderContext.totalAmount) : "")
       .replace(/\{endereco_entrega\}/g, orderContext?.address || "")

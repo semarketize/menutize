@@ -1,159 +1,129 @@
-# 🛡️ Plano: Proteção contra banimento de WhatsApp
+## 🎯 Objetivo
 
-## 🎯 Diagnóstico atual
-
-Hoje, os disparos (campanhas e automações) chamam `invokeWhatsAppSend` em **loop síncrono `for...of**`, sem nenhum intervalo entre mensagens, sem limite diário, sem checagem de relacionamento e sem opt-out. Isso é exatamente o que dispara os algoritmos anti-spam da Meta/Z-API. Fluxos afetados:
-
-- `src/components/admin/CampaignDialog.tsx` (linhas 145-157) — campanhas em massa.
-- `src/components/admin/AutomationsTab.tsx` (linhas 128-142) — execução manual de automações.
-- `src/components/admin/CustomerProfile.tsx` — envio individual (mais seguro, mas sem opt-out).
-
-A Z-API e a Meta consideram comportamento "banível":
-
-1. Mensagens para números que **nunca interagiram** com o número remetente.
-2. Disparos **simultâneos / sub-segundo** entre mensagens.
-3. Mesmo template repetido para **muitos contatos em sequência**.
-4. **Sem mecanismo de descadastro** (cliente não consegue parar de receber).
-5. **Volumes diários** muito acima do baseline da conta.
-
-## ✅ Estratégia em 4 camadas
-
-### Camada 1 — **Opt-in por relacionamento** (eligibilidade)
-
-Regra de ouro: **só permitir disparo e mensagens para clientes que já têm pedido registrado** no restaurante. Isso já é majoritariamente o caso (o CRM agrega por `customer_phone` da tabela `orders`), mas precisa virar uma **trava server-side**, não só client-side.
-
-**Mudanças:**
-
-- **Edge Function `whatsapp-send**` ganha verificação obrigatória quando `message_type` é `campaign` ou `automation`:
-  - Consulta se existe pelo menos 1 pedido em `orders` com aquele `customer_phone` para aquele `restaurant_id`.
-  - Se não existir → retorna `403 { error: "no_relationship" }` e **não envia, não loga**.
-  - Exceções: `message_type` em `manual` (atendente respondendo conversa ativa < 24h) e `order_status` (notificação transacional do próprio pedido) ficam liberadas.
-- `**useCRM**` já filtra por `customer_phone IS NOT NULL`, então o universo de campanhas naturalmente respeita isso. A trava no servidor é a **defesa real** contra alguém burlando pelo client.
-
-### Camada 2 — **Fila com throttling, jitter e janela diurna**
-
-Substituir o loop síncrono por uma **fila persistente** processada em background pela Edge Function existente (mas chamada por um cron a cada 1 min em vez de tudo de uma vez).
-
-**Nova tabela `whatsapp_send_queue**` (migration):
-
-```sql
-create table public.whatsapp_send_queue (
-  id uuid primary key default gen_random_uuid(),
-  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
-  to_phone text not null,
-  customer_name text,
-  message text,
-  image_url text,
-  caption text,
-  message_type text not null,
-  source_id uuid,
-  status text not null default 'queued', -- queued | sending | sent | failed | skipped_optout | skipped_no_relationship
-  scheduled_for timestamptz not null default now(),
-  attempts int not null default 0,
-  last_error text,
-  sent_at timestamptz,
-  created_at timestamptz not null default now()
-);
-create index on public.whatsapp_send_queue (status, scheduled_for) where status = 'queued';
-create index on public.whatsapp_send_queue (restaurant_id, created_at desc);
--- RLS: dono do restaurante e super_admin podem ler; insert apenas via edge function (service role)
-```
-
-**Nova Edge Function `whatsapp-process-queue**` (cron a cada 1 min, `verify_jwt = false`, validada por header secreto):
-
-- Pega até **N mensagens "due"** por execução, agrupadas por restaurante.
-- Para cada restaurante, respeita:
-  - **Intervalo mínimo entre mensagens**: 8–15 segundos (com **jitter aleatório** ±30% para não parecer robô).
-  - **Limite por minuto**: máx. 4 mensagens/min por restaurante.
-  - **Limite diário**: configurável (default **80 msg/dia** — ajustável por restaurante em `restaurants.whatsapp_daily_limit`).
-  - **Janela horária permitida**: default 09:00–20:00 (configurável em `restaurants.whatsapp_send_window_start/end`). Fora da janela → reagenda para o próximo início de janela.
-- Atualiza `status` da fila e cria registro normal em `whatsapp_messages_log` quando enviado.
-
-`**CampaignDialog` e `AutomationsTab` mudam para apenas enfileirar** (insert em massa na fila com `scheduled_for` espaçado a partir de `now()` — ex.: `now() + i*10s + jitter`). O usuário vê toast: *"Campanha enfileirada — 142 mensagens serão enviadas ao longo das próximas ~30 min."* Isso elimina o teto rígido de 10 envios e dá visibilidade real do progresso.
-
-**Página de monitoramento** (nova aba dentro de CRM → Campanhas, ou em `/admin/whatsapp-api`):
-
-- Status da fila atual: enfileiradas, enviadas hoje, falhas, opt-outs.
-- Botão **"Pausar fila"** (define `restaurants.whatsapp_queue_paused = true`) para emergências.
-- Botão **"Cancelar campanha X"** (marca todos os `queued` daquela `source_id` como `cancelled`).
-
-### Camada 3 — **Opt-out automático** (descadastro)
-
-**Nova tabela `whatsapp_opt_outs**`:
-
-```sql
-create table public.whatsapp_opt_outs (
-  id uuid primary key default gen_random_uuid(),
-  restaurant_id uuid not null references public.restaurants(id) on delete cascade,
-  customer_phone text not null,
-  reason text, -- 'keyword_stop' | 'manual' | 'meta_block'
-  created_at timestamptz not null default now(),
-  unique (restaurant_id, customer_phone)
-);
-```
-
-**Mudanças:**
-
-- `**zapi-webhook**` e `**whatsapp-webhook**` (mensagens inbound): ao receber mensagem do cliente, normalizar texto e checar palavras-chave `**PARAR`, `SAIR`, `CANCELAR`, `STOP`, `DESCADASTRAR**` → insert em `whatsapp_opt_outs` + responder automaticamente com confirmação *"Você foi descadastrado das nossas comunicações. Para voltar a receber, responda VOLTAR."* (envio é `manual` então não bloqueia). Também detecta `**VOLTAR`/`RECEBER**` → remove o opt-out.
-- **Erro 131026 da Meta** ("recipient is not a valid WhatsApp user") ou bloqueio Z-API no webhook → cria opt-out automático com `reason='meta_block'`.
-- `**whatsapp-process-queue**` consulta opt-outs antes de enviar; se existir, marca como `skipped_optout` na fila e **não envia**.
-- **CRM e perfil do cliente**: badge "Não receber" visível, botão para opt-out manual feito pelo dono.
-- **Footer obrigatório nas campanhas**: o `CampaignDialog` ganha um aviso (não-removível) na composição: *"Adicionando ao final: 'Para parar de receber mensagens, responda PARAR.'"* — texto curto anexado no envio.
-
-### Camada 4 — **Pré-flight de risco no CampaignDialog**
-
-Antes de enfileirar, mostrar um **resumo de segurança** com semáforo:
-
-- ✅ X clientes com pedido confirmado nos últimos 90 dias (baixo risco).
-- ⚠️ Y clientes inativos > 90 dias (médio risco — Meta penaliza taxa de bloqueio).
-- ❌ Z clientes em opt-out (serão pulados).
-- ❌ N clientes que ultrapassam o **limite diário** (serão agendados para amanhã).
-- 📊 Tempo estimado de envio: `ceil(total / 4) min`.
-- 📅 Janela de envio: hoje 09:00–20:00.
-
-Se a campanha contiver > 200 destinatários OU > 50% inativos > 90 dias, exigir **confirmação dupla** ("Entendo o risco e quero prosseguir").
+Criar um pacote robusto de **3 novas automações de pagamento** que cobrem todo o ciclo PIX/cartão até a confirmação, com **mensagens em duas partes** (texto + código copiável) e **link de retry** quando o pagamento falha. Tudo seguindo o padrão das automações já existentes (auto-seed, `is_default: true`, mensagem editável mas tipo travado).
 
 ---
 
-## 📋 Arquivos afetados
+## 📊 O que já existe hoje (não duplicar)
 
-**Migrations (schema)**
+| Já implementado | Onde |
+|---|---|
+| `pix_generated` — envia QR code quando PIX é criado | `pagarme-create-pix-payment` chama `buildPixGeneratedMessage` ✅ |
+| `pix_paid` — confirma PIX pago e segue para preparo | webhook → `buildPixPaidMessage` ✅ |
+| `pix_failed/expired` — avisa com sugestão de retry | webhook → `buildPixFailedMessage` ✅ |
+| `card_refused` — cartão recusado com sugestão de PIX | webhook → `buildCardRefusedMessage` ✅ |
+| `abandoned_cart` — gatilho existe no AutomationDialog | mas **não há captura de tempo nem disparo automático** |
 
-- `supabase/migrations/<ts>_whatsapp_anti_ban.sql`:
-  - cria `whatsapp_send_queue`
-  - cria `whatsapp_opt_outs`
-  - adiciona `whatsapp_daily_limit`, `whatsapp_send_window_start`, `whatsapp_send_window_end`, `whatsapp_queue_paused` em `restaurants`
-  - RLS de ambas as tabelas
-  - `pg_cron` agendando `whatsapp-process-queue` a cada 1 min (insert via tool, não via migration — usa secret específica)
-
-**Edge Functions**
-
-- ✏️ `supabase/functions/whatsapp-send/index.ts` — adiciona checagem de relacionamento e de opt-out para `campaign|automation` (defesa server-side mesmo se chamado direto).
-- ✏️ `supabase/functions/zapi-webhook/index.ts` — detecta keywords PARAR/VOLTAR e cria/remove opt-out.
-- ✏️ `supabase/functions/whatsapp-webhook/index.ts` — idem para a integração Meta.
-- ➕ `supabase/functions/whatsapp-process-queue/index.ts` — worker da fila (throttling, jitter, janela, limite diário, opt-out, pausa).
-- ➕ `supabase/config.toml` — registra `verify_jwt = false` para `whatsapp-process-queue` (usa header secreto `WHATSAPP_QUEUE_CRON_SECRET`).
-
-**Frontend**
-
-- ✏️ `src/components/admin/CampaignDialog.tsx` — substitui loop direto por insert em fila + tela de pré-flight com semáforo.
-- ✏️ `src/components/admin/AutomationsTab.tsx` — mesma troca; toast informa "enfileirado".
-- ✏️ `src/components/admin/CustomerProfile.tsx` — botão de opt-out manual + indicador visual quando o cliente está em opt-out.
-- ➕ `src/components/admin/whatsapp/QueueMonitor.tsx` — nova aba/painel: enfileiradas, enviadas hoje, falhas, pausar fila, cancelar campanha.
-- ✏️ `src/pages/admin/CRM.tsx` ou `/admin/whatsapp-api` — adiciona o `QueueMonitor` como sub-aba.
-- ✏️ `src/lib/whatsapp-send.ts` — exporta nova função `enqueueWhatsAppSends(items[])` que faz insert direto em `whatsapp_send_queue` (com fallback para envio direto em casos transacionais).
-
-**Secrets**
-
-- ➕ `WHATSAPP_QUEUE_CRON_SECRET` — para autenticar a chamada do cron na função `whatsapp-process-queue`.
+**Gap identificado:** as mensagens transacionais existem **no nível dos edge functions** (hardcoded), mas:
+1. Não aparecem na aba Automações do CRM como "padrão" para o dono ver/editar.
+2. Não têm controle de envio das **2 partes separadas** (texto explicativo + código PIX puro para copiar).
+3. Não há automação para **recuperação de carrinho abandonado** com link de pagamento real.
+4. Não há envio de **lembrete de PIX pendente** entre a geração e a expiração.
 
 ---
 
-## 🔒 Garantias finais
+## 🧩 Plano de implementação
 
-- **Notificações transacionais de pedido** (status: confirmado, pronto, saiu para entrega) **continuam diretas** (não passam pela fila), porque são mensagens de "utility/serviço" disparadas por ação do próprio cliente — risco mínimo de banimento e expectativa de entrega imediata.
-- **Conversas 1:1 manuais** do inbox (CRM → Conversas) continuam diretas, pois são respostas dentro da janela de 24h da Meta — categoria "service", grátis e sem risco.
-- **Apenas campanhas e automações** (broadcast) passam pela fila + throttling + opt-out. É exatamente onde o risco existe.
-- O dono do restaurante mantém **controle total**: pode pausar a fila, cancelar uma campanha em andamento, ajustar limites diários e a janela horária na tela de Configurações.
+### **Parte 1 — Refatorar PIX gerado em "duas mensagens"**
 
-Tudo isso preserva a UI/UX atual do cardápio público (não mexemos lá) e a organização recente do painel admin.
+Hoje `buildPixGeneratedMessage` envia **1 mensagem só** com texto + QR + link. O usuário pediu para separar:
+- **Mensagem 1:** explicação amigável ("Recebemos seu pedido, falta confirmar via PIX") + valor + link de acompanhamento.
+- **Mensagem 2:** **só o código PIX copia-e-cola puro**, para o cliente conseguir copiar com 1 toque no WhatsApp (sem texto colado junto).
+
+**Arquivos:**
+- `supabase/functions/_shared/whatsapp-internal.ts` — separar `buildPixGeneratedMessage` em `buildPixGeneratedIntro` (texto) e manter o código PIX como string crua.
+- `supabase/functions/pagarme-create-pix-payment/index.ts` e `mercadopago-create-pix-payment/index.ts` — chamar `sendWhatsAppInternal` 2x sequencialmente (com pequeno delay de 500ms), cada uma com idempotency_key separado: `pix_generated_intro:<order_id>` e `pix_generated_code:<order_id>`.
+
+### **Parte 2 — Nova automação: `pix_pending_reminder`**
+
+**Trigger:** PIX criado há **N minutos** (default 5 min), `payment_status='awaiting_payment'`, ainda não pago e não expirado.
+**Mensagem padrão:** lembrete amigável ("Vimos que seu PIX está aguardando, segue o código de novo") + reenvio do código copia-e-cola.
+
+**Implementação:**
+- Nova edge function `pagarme-pending-pix-reminder-cron` (rodando a cada 5 min via `pg_cron`).
+- Query: `orders` com `payment_status='awaiting_payment'`, `payment_expires_at > now()`, `created_at < now() - 5min`, e `payment_qr_code IS NOT NULL`.
+- Para cada pedido elegível, ler `campaign_automations` do restaurante com `trigger_type='pix_pending_reminder'` e `is_active=true`. Se existir e nunca foi enviado para esse pedido (idempotency `pix_reminder:<order_id>`), envia 2 mensagens (texto + código).
+
+### **Parte 3 — Nova automação: `payment_link_recovery` (carrinho abandonado com link de pagamento)**
+
+Hoje o `abandoned_carts` salva os itens mas **não cria pedido nem link de pagamento** — só envia uma mensagem genérica via `wa.me`. O usuário quer **link real onde o cliente clica e paga direto**.
+
+**Estratégia:**
+- Quando o carrinho fica abandonado por **N minutos** (default 30), o cron cria um **rascunho de pedido** (status `pending`, `payment_status='awaiting_payment'`) com os itens salvos e gera **link de checkout retomado** apontando para `/menu/<slug>/checkout?cart_id=<abandoned_cart_id>`.
+- A página `Checkout.tsx` já tem lógica de dedupe — só precisa aceitar `?cart_id=xxx` para pré-preencher itens/telefone.
+- Envia **1 mensagem** com link único: *"Vimos que faltou só finalizar! Termine seu pedido aqui: [link]"*.
+
+**Arquivos:**
+- Nova edge function `cart-recovery-cron` (a cada 10 min).
+- `src/pages/Checkout.tsx` — aceitar `?cart_id=` para pré-preencher (consulta `abandoned_carts` por id, popula carrinho).
+- Nova função do hook `evaluateAutomation` para `payment_link_recovery` (mostrar elegíveis no painel).
+
+### **Parte 4 — Auto-seed das 3 novas automações como padrão**
+
+Em `src/hooks/useCRM.ts`, expandir o seed para incluir:
+
+| Tipo | Nome | Config | Mensagem padrão |
+|---|---|---|---|
+| `pix_pending_reminder` | "Lembrete de PIX pendente" | `{ minutes: 5, is_default: true }` | "Oi {nome}, vimos que seu PIX do pedido #{numero_pedido} ainda está aguardando. Segue o código abaixo 👇" |
+| `payment_link_recovery` | "Recuperação de carrinho com link" | `{ minutes: 30, is_default: true }` | "Oi {nome}, faltou só pagar! Continue seu pedido na {nome_restaurante}: {link_pagamento}" |
+| `payment_failed_recovery` | "Pagamento recusado — recuperação" | `{ is_default: true }` | (já existe via `buildCardRefusedMessage`, mas vai aparecer no painel para o dono ver/editar) |
+
+Total de **automações padrão da plataforma**: passa de **5 → 8**.
+
+### **Parte 5 — Variável nova `{link_pagamento}`**
+
+Adicionar em `replaceVariables` (useCRM.ts) e nas variáveis disponíveis no `AutomationDialog.tsx`. Resolve para:
+- `https://<dominio>/menu/<slug>/checkout?cart_id=<id>` (carrinho abandonado)
+- `https://<dominio>/menu/<slug>/pedido/<order_id>/pagar` (pedido com PIX pendente — usa página de tracking que já tem o QR exposto)
+
+### **Parte 6 — Configuração do cron (pg_cron + pg_net)**
+
+Migration que agenda 2 jobs:
+- `pix-pending-reminder-cron`: `*/5 * * * *`
+- `cart-recovery-cron`: `*/10 * * * *`
+
+Ambos chamando os edge functions correspondentes via `net.http_post` com `service_role` no header (pois rodam server-side).
+
+### **Parte 7 — UI: badges e cores das novas automações**
+
+Em `AutomationsTab.tsx` adicionar:
+- `pix_pending_reminder` → badge "PIX Pendente" (laranja/amber)
+- `payment_link_recovery` → badge "Link de Pagamento" (azul/blue)
+- `payment_failed_recovery` → badge "Recuperação" (vermelho suave)
+
+E em `triggerTypes` no `AutomationDialog.tsx` adicionar as opções com config inputs apropriados (minutos).
+
+---
+
+## 🛡️ Garantias de qualidade
+
+- **Idempotência total**: cada mensagem usa `idempotency_key` específico, garantindo que o cron pode rodar várias vezes sem duplicar envios.
+- **Respeita fila antibanimento**: tudo passa por `sendWhatsAppInternal` que respeita os limites globais (já restritos a super_admin).
+- **Pagamento concluído cancela tudo**: ao detectar `payment_status='paid'` no webhook, marca o pedido com flag interna que impede reenvios pendentes.
+- **Padrão = não desativável**: as 3 novas automações seguem a mesma regra das outras 5 (switch travado, mensagem editável).
+- **Mensagem em 2 partes**: PIX intro + código separado, com delay de 500ms entre envios para chegar em ordem no WhatsApp.
+
+---
+
+## 📋 Ordem de execução
+
+1. ✅ Refatorar `whatsapp-internal.ts` (split do PIX em intro + código)
+2. ✅ Atualizar `pagarme-create-pix-payment` e `mercadopago-create-pix-payment` para enviar 2 mensagens
+3. ✅ Criar edge function `pix-pending-reminder-cron`
+4. ✅ Criar edge function `cart-recovery-cron`
+5. ✅ Atualizar `Checkout.tsx` para aceitar `?cart_id=`
+6. ✅ Migration: agendar 2 cron jobs com `pg_cron`
+7. ✅ Expandir `useCRM.ts` com 3 novas automações no auto-seed + lógica de `evaluateAutomation`
+8. ✅ Atualizar `AutomationDialog.tsx` (triggerTypes, defaultTemplates, configs, variável `{link_pagamento}`)
+9. ✅ Atualizar `AutomationsTab.tsx` (labels e cores)
+10. ✅ Atualizar memória `mem://funcionalidades/crm-clientes.md` com as 8 automações padrão
+
+---
+
+## ❓ O que **não** vou fazer (a confirmar)
+
+- Não vou expor edição dos **textos hardcoded em edge functions** (ex: `buildPixPaidMessage`) — eles continuam no servidor para garantir consistência. Os templates editáveis ficam **só no nível das automações do CRM**, que já cobrem todos os disparos relevantes.
+- Não vou criar tabela nova: aproveito `abandoned_carts` + `orders` + `campaign_automations` que já existem.
+- Não vou implementar **WhatsApp Cloud API oficial** (existe roadmap em `src/docs/automacoes-whatsapp-api.ts` mas é trabalho fora de escopo) — continuamos no Z-API.
+
+Posso seguir com tudo, ou quer ajustar algo (ex: tempos default de cron, número de tentativas de reenvio, etc.)?

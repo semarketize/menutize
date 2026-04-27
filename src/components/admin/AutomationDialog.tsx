@@ -26,6 +26,9 @@ const triggerTypes = [
   { value: "pickup_reminder", label: "Lembrete de retirada", desc: "Pedido pronto para retirada e ainda não foi buscado", configLabel: "Minutos após ficar pronto" },
   { value: "review_request", label: "Pedir avaliação", desc: "Solicitar avaliação após a entrega para melhorar a reputação", configLabel: "Horas após a entrega" },
   { value: "birthday", label: "Aniversário do cliente", desc: "Mensagem com cupom no aniversário do cliente", configLabel: "Dias de antecedência (0 = no dia)" },
+  { value: "pix_pending_reminder", label: "Lembrete de PIX pendente", desc: "Reenviar código PIX para clientes que geraram mas ainda não pagaram", configLabel: "Minutos após gerar o PIX" },
+  { value: "payment_link_recovery", label: "Recuperação de carrinho com link", desc: "Enviar link de pagamento para clientes que abandonaram o checkout", configLabel: "Minutos após abandonar" },
+  { value: "payment_failed_recovery", label: "Pagamento recusado — recuperação", desc: "Mensagem com link para retry quando o pagamento é recusado/expira", configLabel: "" },
 ];
 
 const defaultTemplates: Record<string, string> = {
@@ -54,6 +57,19 @@ const defaultTemplates: Record<string, string> = {
   birthday:
     "Olá {nome}! 🎂🎉 Hoje é seu dia e a {nome_restaurante} quer comemorar com você!\n\n" +
     "Preparamos um mimo especial — aproveite e peça aquilo que você mais gosta. 💚",
+  pix_pending_reminder:
+    "Oi {nome}! 👋 Vimos que o PIX do seu pedido *#{numero_pedido}* na {nome_restaurante} ainda está aguardando pagamento.\n\n" +
+    "Logo abaixo segue o *código PIX copia-e-cola* para você finalizar. 👇\n\n" +
+    "💰 Valor: {valor_total}",
+  payment_link_recovery:
+    "Oi {nome}! 🛒 Você começou um pedido na {nome_restaurante} mas não chegou a finalizar.\n\n" +
+    "👉 Continue de onde parou e finalize em segundos:\n{link_pagamento}\n\n" +
+    "Estamos prontos para preparar! 🍔",
+  payment_failed_recovery:
+    "Olá {nome}. Não conseguimos aprovar o pagamento do pedido *#{numero_pedido}* na {nome_restaurante}.\n\n" +
+    "Mas calma, é rápido resolver! 👇\n\n" +
+    "👉 Você pode:\n• Tentar outro cartão\n• Pagar via PIX (aprovação imediata)\n• Pagar na entrega/retirada\n\n" +
+    "🔁 Refaça o pagamento aqui: {link_pagamento}",
 };
 
 const messageVariables = [
@@ -69,6 +85,7 @@ const messageVariables = [
   { var: "{status_pedido}", desc: "Status" },
   { var: "{tempo_estimado}", desc: "Tempo estimado" },
   { var: "{link_rastreamento}", desc: "Link rastreamento" },
+  { var: "{link_pagamento}", desc: "Link de pagamento" },
   { var: "{itens_pedido}", desc: "Itens do pedido" },
   { var: "{valor_total}", desc: "Valor total" },
   { var: "{endereco_entrega}", desc: "Endereço" },
@@ -144,6 +161,9 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
       review_request: { hours: 1 },
       birthday: { window_days: 0 },
       abandoned_cart: { minutes: 30 },
+      pix_pending_reminder: { minutes: 5 },
+      payment_link_recovery: { minutes: 30 },
+      payment_failed_recovery: {},
     };
     setTriggerConfig(defaults[v] || {});
   };
@@ -264,11 +284,11 @@ export function AutomationDialog({ open, onClose, restaurantId, activeCoupons, e
                   onChange={e => setTriggerConfig({ ...triggerConfig, months: parseInt(e.target.value) || 12 })}
                 />
               )}
-              {(triggerType === "pickup_reminder" || triggerType === "abandoned_cart") && (
+              {(triggerType === "pickup_reminder" || triggerType === "abandoned_cart" || triggerType === "pix_pending_reminder" || triggerType === "payment_link_recovery") && (
                 <Input
                   type="number"
                   min={1}
-                  value={triggerConfig.minutes || (triggerType === "pickup_reminder" ? 10 : 30)}
+                  value={triggerConfig.minutes || (triggerType === "pickup_reminder" ? 10 : triggerType === "pix_pending_reminder" ? 5 : 30)}
                   onChange={e => setTriggerConfig({ ...triggerConfig, minutes: parseInt(e.target.value) || 10 })}
                 />
               )}

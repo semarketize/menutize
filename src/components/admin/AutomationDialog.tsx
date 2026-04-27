@@ -23,6 +23,9 @@ const triggerTypes = [
   { value: "post_order", label: "Após pedidos", desc: "Mensagem após a confirmação do pedido", configLabel: "" },
   { value: "status_update", label: "Atualização de status", desc: "Quando o status do pedido muda", configLabel: "" },
   { value: "abandoned_cart", label: "Carrinho abandonado", desc: "Cliente adicionou itens mas não finalizou o pedido", configLabel: "Minutos após abandono" },
+  { value: "pickup_reminder", label: "Lembrete de retirada", desc: "Pedido pronto para retirada e ainda não foi buscado", configLabel: "Minutos após ficar pronto" },
+  { value: "review_request", label: "Pedir avaliação", desc: "Solicitar avaliação após a entrega para melhorar a reputação", configLabel: "Horas após a entrega" },
+  { value: "birthday", label: "Aniversário do cliente", desc: "Mensagem com cupom no aniversário do cliente", configLabel: "Dias de antecedência (0 = no dia)" },
 ];
 
 const defaultTemplates: Record<string, string> = {
@@ -40,6 +43,17 @@ const defaultTemplates: Record<string, string> = {
     "Qualquer dúvida é só chamar por aqui. 😊",
   status_update: STATUS_UPDATE_DEFAULT_TEMPLATE,
   abandoned_cart: "Olá {nome}! 🛒 Você deixou itens no carrinho da {nome_restaurante}. Finalize antes que esgote — estamos te esperando! 😊",
+  pickup_reminder:
+    "Oi {nome}! 👋 Seu pedido *#{numero_pedido}* já está *prontinho* na {nome_restaurante} esperando você. 🛍️\n\n" +
+    "Quando puder vir buscar, é só chegar — está quentinho! 🔥",
+  review_request:
+    "Oi {nome}! 🍽️ Esperamos que você tenha curtido seu pedido na {nome_restaurante}.\n\n" +
+    "Se puder, deixe sua avaliação aqui — leva só 10 segundos e nos ajuda muito a melhorar:\n" +
+    "{link_rastreamento}\n\n" +
+    "Obrigado pela preferência! 💚",
+  birthday:
+    "Olá {nome}! 🎂🎉 Hoje é seu dia e a {nome_restaurante} quer comemorar com você!\n\n" +
+    "Preparamos um mimo especial — aproveite e peça aquilo que você mais gosta. 💚",
 };
 
 const messageVariables = [

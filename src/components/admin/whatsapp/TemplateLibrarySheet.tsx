@@ -473,7 +473,8 @@ export function TemplateLibrarySheet({
                           </div>
                         </div>
                         <Button size="sm" variant="outline" onClick={() => goToUsage(selectedUsage)}>
-                          <ExternalLink className="h-3.5 w-3.5 mr-1" /> Editar
+                          <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                          {selectedUsage.source === "automation" ? "Editar automação" : "Abrir campanha"}
                         </Button>
                       </div>
                     </div>
@@ -489,7 +490,7 @@ export function TemplateLibrarySheet({
                         <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                         <span>
                           Os termos destacados serão substituídos pelos dados reais no momento do envio. Para alterar a
-                          mensagem ou o gatilho, clique em <strong>Editar</strong> acima.
+                          mensagem ou o template em uso, abra a {selectedUsage.source === "automation" ? "automação" : "campanha"} acima.
                         </span>
                       </div>
                     </ScrollArea>

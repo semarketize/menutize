@@ -74,6 +74,13 @@ export default function CRM() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
+  // Sincroniza navegação por deep-link (ex.: Biblioteca -> "Editar" em automação em uso)
+  // com a aba visual ativa. Sem isso, a URL muda, mas o conteúdo da aba antiga continua montado.
+  useEffect(() => {
+    const urlTab = searchParams.get("tab") || "customers";
+    if (urlTab !== tab) setTab(urlTab);
+  }, [searchParams, tab]);
+
   // Auto-select customer from query param (e.g. from Orders page) — somente quando
   // a aba ativa NÃO é "conversations". Para conversations, o phone vai como
   // initialPhone para o componente filho.

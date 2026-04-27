@@ -107,10 +107,10 @@ function computeRiskScore(s: QueueSettings): { score: number; reasons: string[] 
 }
 
 function getRiskLevel(score: number) {
-  if (score >= 70) return { label: "Crítico", color: "destructive" as const, tone: "text-destructive", bar: "bg-destructive" };
-  if (score >= 40) return { label: "Alto", color: "destructive" as const, tone: "text-destructive", bar: "bg-destructive/80" };
-  if (score >= 20) return { label: "Moderado", color: "secondary" as const, tone: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500" };
-  return { label: "Seguro", color: "secondary" as const, tone: "text-emerald-600 dark:text-emerald-400", bar: "bg-emerald-500" };
+  if (score >= 70) return { label: "Crítico", color: "destructive" as const, bar: "bg-destructive" };
+  if (score >= 40) return { label: "Alto", color: "destructive" as const, bar: "bg-destructive/80" };
+  if (score >= 20) return { label: "Moderado", color: "secondary" as const, bar: "bg-warning" };
+  return { label: "Seguro", color: "secondary" as const, bar: "bg-success" };
 }
 
 const FIELD_DOCS: Record<keyof QueueSettings, { title: string; what: string; why: string; safeRange: string }> = {
@@ -262,10 +262,10 @@ export default function SuperWhatsAppAntibanQueue() {
           </div>
 
           {risk.reasons.length === 0 ? (
-            <Alert className="border-emerald-500/30 bg-emerald-500/5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <AlertTitle className="text-emerald-700 dark:text-emerald-300">Configuração dentro da faixa segura</AlertTitle>
-              <AlertDescription className="text-emerald-700/80 dark:text-emerald-300/80">
+            <Alert className="border-success/30 bg-success/5">
+              <CheckCircle2 className="h-4 w-4 text-success" />
+              <AlertTitle className="text-success">Configuração dentro da faixa segura</AlertTitle>
+              <AlertDescription className="text-success/80">
                 Esses limites imitam comportamento humano e respeitam as boas práticas do WhatsApp pessoal.
               </AlertDescription>
             </Alert>
@@ -288,27 +288,30 @@ export default function SuperWhatsAppAntibanQueue() {
       {/* Métricas globais */}
       <div className="grid gap-3 sm:grid-cols-3">
         <SuperAdminMetricCard
-          icon={Users}
-          label="Restaurantes afetados"
-          value={restaurantsCountQuery.data ?? "—"}
-          helper="Toda alteração se aplica a todos eles"
+          icon={<Users className="h-4 w-4" />}
+          title="Restaurantes afetados"
+          value={String(restaurantsCountQuery.data ?? "—")}
+          description="Toda alteração se aplica a todos eles"
         />
         <SuperAdminMetricCard
-          icon={ShieldCheck}
-          label="Limite atual / dia"
-          value={draft?.whatsapp_daily_limit ?? "—"}
-          helper="Mensagens automáticas por restaurante"
+          icon={<ShieldCheck className="h-4 w-4" />}
+          title="Limite atual / dia"
+          value={String(draft?.whatsapp_daily_limit ?? "—")}
+          description="Mensagens automáticas por restaurante"
         />
         <SuperAdminMetricCard
-          icon={TimerReset}
-          label="Intervalo mínimo"
+          icon={<TimerReset className="h-4 w-4" />}
+          title="Intervalo mínimo"
           value={draft ? `${draft.whatsapp_min_interval_seconds}s` : "—"}
-          helper="Pausa entre envios consecutivos"
+          description="Pausa entre envios consecutivos"
         />
       </div>
 
       {/* Configuração */}
-      <SuperAdminSurface>
+      <SuperAdminSurface
+        title="Limites globais de envio"
+        description="Ajuste os parâmetros abaixo. O score de risco no topo atualiza em tempo real."
+      >
         {settingsQuery.isLoading || !draft ? (
           <div className="space-y-4">
             <Skeleton className="h-24" />

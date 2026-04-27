@@ -432,14 +432,31 @@ export default function Orders() {
   useEffect(() => { clearNotifications(); }, [clearNotifications]);
 
   const { data: orders = [], isLoading } = useQuery({
-    queryKey: ["admin-orders", restaurant?.id, user?.id, statusFilter, typeFilter],
+    queryKey: [
+      "admin-orders",
+      restaurant?.id,
+      user?.id,
+      statusFilter,
+      typeFilter,
+      datePreset,
+      dateRange?.from?.toISOString() ?? null,
+      dateRange?.to?.toISOString() ?? null,
+    ],
     queryFn: async () => {
       await ensureActiveSession();
 
-      let q = supabase.from("orders").select("*")
+      // Sem filtro de data ("Máximo") usamos um teto maior para não cortar
+      // o histórico; com filtro mantemos um limite alto mas seguro.
+      let q = supabase
+        .from("orders")
+        .select("*")
         .eq("restaurant_id", restaurant!.id)
         .order("created_at", { ascending: false })
-        .limit(200);
+        .limit(dateRange ? 1000 : 2000);
+      if (dateRange) {
+        q = q.gte("created_at", dateRange.from.toISOString())
+             .lte("created_at", dateRange.to.toISOString());
+      }
       if (statusFilter !== "all") q = q.eq("status", statusFilter as any);
       if (typeFilter !== "all") q = q.eq("order_type", typeFilter as any);
       const { data, error } = await q;
@@ -456,10 +473,6 @@ export default function Orders() {
       const matchPhone = o.customer_phone?.includes(q);
       const matchNumber = String(o.order_number).includes(q);
       if (!matchName && !matchPhone && !matchNumber) return false;
-    }
-    if (dateFilter) {
-      const orderDate = format(new Date(o.created_at), "yyyy-MM-dd");
-      if (orderDate !== dateFilter) return false;
     }
     return true;
   });

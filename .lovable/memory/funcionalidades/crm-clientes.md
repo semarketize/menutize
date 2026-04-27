@@ -16,7 +16,6 @@ type: feature
 - **Análise de Cohort**: tabela de retenção mensal com heatmap
 - **Diagnóstico de Recorrência**: intervalo médio entre pedidos, funil de retenção, receita em risco
 - Campanhas via WhatsApp (`wa.me` deep links) com templates personalizáveis
-- **Agendamento de campanhas**: cada campanha pode ser enviada agora ou agendada para uma data/hora específica (`customer_campaigns.scheduled_for`). A fila usa `whatsapp_send_queue.scheduled_for` para segurar o despacho. Status possíveis: `draft` | `scheduled` | `sent` | `failed`. UI mostra badge "Agendada" com data/hora e badge "Falha" quando enfileiramento falha.
 - Tabelas: `customer_campaigns`, `customer_campaign_logs`, `customer_notes` com RLS por restaurant_id
 - Perfil do cliente: histórico, produtos favoritos, fidelidade, avaliações, tags, notas, campanhas recebidas
 - Rota: `/admin/crm` com 5 abas (Clientes, RFV, Segmentos, Campanhas, Insights)

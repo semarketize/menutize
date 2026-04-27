@@ -57,13 +57,21 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 
 const PAGE = 100;
 
+/** Calcula percentual seguro (evita divisão por zero) e arredonda para 1 casa. */
+const pct = (numerator: number, denominator: number): string | null => {
+  if (!denominator || denominator <= 0) return null;
+  const v = (numerator / denominator) * 100;
+  // Para taxas baixas/altas, mostramos sem casa decimal quando inteiro.
+  return Number.isInteger(v) ? `${v}%` : `${v.toFixed(1)}%`;
+};
+
 export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName }: Props) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [retrying, setRetrying] = useState(false);
 
-  // Dados da campanha (para descobrir restaurante, agendamento e limite diário)
+  // Busca metadados da campanha (restaurante, agendamento, limite diário)
   const campaignQuery = useQuery({
     queryKey: ["campaign-meta", campaignId],
     enabled: open && !!campaignId,
@@ -163,7 +171,6 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
   };
 
   // ---- Período da campanha ----
-  // "Início" = primeiro envio realizado, ou data de agendamento, ou data de criação.
   const startDate = progress?.startedAt
     ? new Date(progress.startedAt)
     : meta?.scheduled_for
@@ -172,7 +179,6 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
         ? new Date(meta.created_at)
         : null;
 
-  // "Fim" = último envio realizado, ou ETA estimada (quando ainda há fila).
   const endDate = progress?.etaDate
     ? new Date(progress.etaDate)
     : progress?.lastSentAt
@@ -200,12 +206,59 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
     return "Envio único";
   })();
 
-  const metrics = [
+  // Bases para taxas:
+  // - Entrega/leitura usam "enviadas" como base (não faz sentido medir entrega
+  //   sobre quem nem foi enviado por estar na fila ainda).
+  // - Resposta usa "entregues" se houver, senão cai para "enviadas".
+  const sentBase = progress?.sent ?? 0;
+  const deliveredBase = progress?.delivered ?? 0;
+  const replyBase = deliveredBase > 0 ? deliveredBase : sentBase;
+
+  const deliveredPct = pct(progress?.delivered ?? 0, sentBase);
+  const readPct = pct(progress?.read ?? 0, sentBase);
+  const repliedPct = pct(progress?.replied ?? 0, replyBase);
+
+  const metrics: Array<{
+    key: string;
+    label: string;
+    value: number;
+    Icon: typeof Send;
+    cls: string;
+    rate?: string | null;
+    rateTitle?: string;
+  }> = [
     { key: "total", label: "Destinatários", value: progress?.total ?? 0, Icon: Users, cls: "text-foreground" },
     { key: "sent", label: "Enviadas", value: progress?.sent ?? 0, Icon: Send, cls: "text-blue-600" },
-    { key: "delivered", label: "Entregues", value: progress?.delivered ?? 0, Icon: CheckCheck, cls: "text-emerald-600" },
-    { key: "read", label: "Lidas", value: progress?.read ?? 0, Icon: Eye, cls: "text-violet-600" },
-    { key: "replied", label: "Com resposta", value: progress?.replied ?? 0, Icon: MessageCircleReply, cls: "text-primary" },
+    {
+      key: "delivered",
+      label: "Entregues",
+      value: progress?.delivered ?? 0,
+      Icon: CheckCheck,
+      cls: "text-emerald-600",
+      rate: deliveredPct,
+      rateTitle: "Percentual sobre o total de mensagens enviadas",
+    },
+    {
+      key: "read",
+      label: "Lidas",
+      value: progress?.read ?? 0,
+      Icon: Eye,
+      cls: "text-violet-600",
+      rate: readPct,
+      rateTitle: "Percentual sobre o total de mensagens enviadas",
+    },
+    {
+      key: "replied",
+      label: "Com resposta",
+      value: progress?.replied ?? 0,
+      Icon: MessageCircleReply,
+      cls: "text-primary",
+      rate: repliedPct,
+      rateTitle:
+        deliveredBase > 0
+          ? "Percentual sobre o total de mensagens entregues"
+          : "Percentual sobre o total de mensagens enviadas",
+    },
     { key: "failed", label: "Falhas", value: progress?.failed ?? 0, Icon: XCircle, cls: "text-destructive" },
   ];
 
@@ -231,15 +284,25 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
             </div>
           </div>
 
-          {/* Métricas */}
+          {/* Métricas com taxas % */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {metrics.map(({ key, label, value, Icon, cls }) => (
+            {metrics.map(({ key, label, value, Icon, cls, rate, rateTitle }) => (
               <div key={key} className="rounded-lg border p-2.5 bg-background">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <Icon className={`h-3.5 w-3.5 ${cls}`} />
                   {label}
                 </div>
-                <p className={`text-xl font-semibold tabular-nums mt-0.5 ${cls}`}>{value}</p>
+                <div className="flex items-baseline gap-1.5 mt-0.5">
+                  <p className={`text-xl font-semibold tabular-nums ${cls}`}>{value}</p>
+                  {rate && (
+                    <span
+                      className="text-[11px] font-medium text-muted-foreground tabular-nums"
+                      title={rateTitle}
+                    >
+                      {rate}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -247,87 +310,87 @@ export function CampaignDetailsDrawer({ open, onClose, campaignId, campaignName 
           <div className="border-t pt-3">
             <p className="text-xs font-medium mb-2">Destinatários</p>
 
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por nome ou telefone…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar por nome ou telefone…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full sm:w-[200px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-[200px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
+
+            <div className="flex items-center justify-between gap-2 mt-2">
+              <p className="text-[11px] text-muted-foreground">
+                Mostrando até {PAGE} resultados — use os filtros para refinar.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={exportCsv} disabled={rows.length === 0}>
+                  <Download className="h-3.5 w-3.5 mr-1" /> CSV
+                </Button>
+                <Button size="sm" variant="outline" onClick={retryFailed} disabled={retrying}>
+                  {retrying ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
+                  Retentar falhadas
+                </Button>
+              </div>
+            </div>
+
+            {listQuery.isLoading ? (
+              <div className="space-y-2 mt-2">
+                {[...Array(6)].map((_, i) => (
+                  <Skeleton key={i} className="h-12 w-full" />
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 mt-2">
-            <p className="text-[11px] text-muted-foreground">
-              Mostrando até {PAGE} resultados — use os filtros para refinar.
-            </p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={exportCsv} disabled={rows.length === 0}>
-                <Download className="h-3.5 w-3.5 mr-1" /> CSV
-              </Button>
-              <Button size="sm" variant="outline" onClick={retryFailed} disabled={retrying}>
-                {retrying ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
-                Retentar falhadas
-              </Button>
-            </div>
-          </div>
-
-          {listQuery.isLoading ? (
-            <div className="space-y-2 mt-2">
-              {[...Array(6)].map((_, i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              Nenhum destinatário encontrado para os filtros selecionados.
-            </p>
-          ) : (
-            <div className="rounded-md border divide-y mt-2">
-              {rows.map((r) => {
-                const statusMeta = STATUS_LABEL[r.status] || { label: r.status, cls: "" };
-                return (
-                  <div key={r.id} className="px-3 py-2.5 text-sm flex flex-col gap-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium truncate">{r.customer_name || "(sem nome)"}</p>
-                        <p className="text-[11px] text-muted-foreground">{r.to_phone}</p>
+              </div>
+            ) : rows.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                Nenhum destinatário encontrado para os filtros selecionados.
+              </p>
+            ) : (
+              <div className="rounded-md border divide-y mt-2">
+                {rows.map((r) => {
+                  const statusMeta = STATUS_LABEL[r.status] || { label: r.status, cls: "" };
+                  return (
+                    <div key={r.id} className="px-3 py-2.5 text-sm flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{r.customer_name || "(sem nome)"}</p>
+                          <p className="text-[11px] text-muted-foreground">{r.to_phone}</p>
+                        </div>
+                        <Badge variant="outline" className={`text-[10px] shrink-0 ${statusMeta.cls}`}>
+                          {statusMeta.label}
+                        </Badge>
                       </div>
-                      <Badge variant="outline" className={`text-[10px] shrink-0 ${statusMeta.cls}`}>
-                        {statusMeta.label}
-                      </Badge>
+                      <div className="text-[11px] text-muted-foreground flex flex-wrap gap-x-3">
+                        {r.sent_at && (
+                          <span>✅ Enviada {format(new Date(r.sent_at), "dd/MM HH:mm", { locale: ptBR })}</span>
+                        )}
+                        {!r.sent_at && r.scheduled_for && (
+                          <span>⏱ Agendada {format(new Date(r.scheduled_for), "dd/MM HH:mm", { locale: ptBR })}</span>
+                        )}
+                        {(r.attempts ?? 0) > 0 && <span>{r.attempts} tentativa(s)</span>}
+                        {r.last_error && r.status === "failed" && (
+                          <span className="text-destructive truncate">⚠ {r.last_error}</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-muted-foreground flex flex-wrap gap-x-3">
-                      {r.sent_at && (
-                        <span>✅ Enviada {format(new Date(r.sent_at), "dd/MM HH:mm", { locale: ptBR })}</span>
-                      )}
-                      {!r.sent_at && r.scheduled_for && (
-                        <span>⏱ Agendada {format(new Date(r.scheduled_for), "dd/MM HH:mm", { locale: ptBR })}</span>
-                      )}
-                      {(r.attempts ?? 0) > 0 && <span>{r.attempts} tentativa(s)</span>}
-                      {r.last_error && r.status === "failed" && (
-                        <span className="text-destructive truncate">⚠ {r.last_error}</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </SheetContent>

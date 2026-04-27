@@ -20,7 +20,6 @@ interface Props {
     status: string;
     sent_count: number;
     created_at: string;
-    scheduled_for?: string | null;
   };
   dailyLimit: number;
 }
@@ -100,9 +99,6 @@ export function CampaignProgressCard({ campaign, dailyLimit }: Props) {
   const total = progress?.total ?? campaign.sent_count;
   const pct = progress?.pctDone ?? (campaign.status === "sent" && total > 0 ? 100 : 0);
 
-  const isScheduled = campaign.status === "scheduled" && !!campaign.scheduled_for && new Date(campaign.scheduled_for).getTime() > Date.now();
-  const isFailed = campaign.status === "failed";
-
   return (
     <>
       <Card className="border-border/40">
@@ -112,33 +108,15 @@ export function CampaignProgressCard({ campaign, dailyLimit }: Props) {
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="font-semibold text-sm">{campaign.name}</p>
                 <Badge variant="outline" className="text-[10px]">{campaign.type}</Badge>
-                {isScheduled && (
-                  <Badge className="text-[10px] bg-violet-500/15 text-violet-700 border-violet-200" variant="outline">
-                    Agendada
-                  </Badge>
-                )}
-                {isFailed && (
-                  <Badge className="text-[10px]" variant="destructive">Falha</Badge>
-                )}
-                {isActive && !isScheduled && (
-                  <Badge className="text-[10px] bg-blue-500/15 text-blue-700 border-blue-200" variant="outline">Em andamento</Badge>
-                )}
+                {isActive && <Badge className="text-[10px] bg-blue-500/15 text-blue-700 border-blue-200" variant="outline">Em andamento</Badge>}
                 {isPausedAll && <Badge className="text-[10px]" variant="secondary">Pausada</Badge>}
-                {!isActive && !isPausedAll && !isScheduled && !isFailed && total > 0 && (
+                {!isActive && !isPausedAll && total > 0 && (
                   <Badge className="text-[10px] bg-emerald-500/10 text-emerald-700 border-emerald-200" variant="outline">Concluída</Badge>
                 )}
               </div>
               <p className="text-[11px] text-muted-foreground mt-0.5">
                 Criada em {format(new Date(campaign.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR })}
               </p>
-              {isScheduled && campaign.scheduled_for && (
-                <p className="text-[11px] text-violet-700 mt-0.5 flex items-center gap-1">
-                  <CalendarClock className="h-3 w-3" />
-                  Início programado: <strong>
-                    {format(new Date(campaign.scheduled_for), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
-                  </strong>
-                </p>
-              )}
             </div>
             <div className="flex gap-1.5 flex-wrap">
               {isActive && (

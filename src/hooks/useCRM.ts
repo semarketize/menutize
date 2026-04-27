@@ -605,21 +605,7 @@ export function useCRM() {
     });
   };
 
-  const replaceVariables = (
-    template: string,
-    customer: CRMCustomer,
-    orderContext?: {
-      orderNumber?: number;
-      status?: string;
-      slug?: string;
-      items?: any[];
-      totalAmount?: number;
-      address?: string;
-      locationLink?: string;
-      // Quando passado, ativa as variáveis {cupom_codigo} e {cupom_desconto}
-      coupon?: { code: string; discount_type: string; discount_value: number } | null;
-    },
-  ): string => {
+  const replaceVariables = (template: string, customer: CRMCustomer, orderContext?: { orderNumber?: number; status?: string; slug?: string; items?: any[]; totalAmount?: number; address?: string; locationLink?: string }): string => {
     const behavior = getCustomerBehavior(customer.phone);
     const formatCurrency = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
@@ -632,14 +618,6 @@ export function useCRM() {
 
     const paymentLink = orderContext?.slug
       ? `${window.location.origin}/menu/${orderContext.slug}`
-      : "";
-
-    const coupon = orderContext?.coupon ?? null;
-    const couponCode = coupon?.code ?? "";
-    const couponDiscount = coupon
-      ? coupon.discount_type === "percentage"
-        ? `${coupon.discount_value}%`
-        : formatCurrency(coupon.discount_value)
       : "";
 
     return template
@@ -656,9 +634,7 @@ export function useCRM() {
       .replace(/\{itens_pedido\}/g, itemsText)
       .replace(/\{valor_total\}/g, orderContext?.totalAmount ? formatCurrency(orderContext.totalAmount) : "")
       .replace(/\{endereco_entrega\}/g, orderContext?.address || "")
-      .replace(/\{link_localizacao\}/g, orderContext?.locationLink || "")
-      .replace(/\{cupom_codigo\}/g, couponCode)
-      .replace(/\{cupom_desconto\}/g, couponDiscount);
+      .replace(/\{link_localizacao\}/g, orderContext?.locationLink || "");
   };
 
   // Recurrence diagnostics

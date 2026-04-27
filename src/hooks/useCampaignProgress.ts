@@ -12,17 +12,17 @@ export interface CampaignProgress {
   skippedOptout: number;
   skippedNoRel: number;
   skippedDailyLimit: number;
-  /** Entregues (status >= delivered em customer_messages) */
+  /** Mensagens entregues no aparelho (status delivered ou read em customer_messages) */
   delivered: number;
-  /** Lidas (status='read' ou read_at != null) */
+  /** Mensagens lidas pelo cliente (status read em customer_messages) */
   read: number;
   /** Telefones únicos que responderam após o início da campanha */
   replied: number;
-  /** Início efetivo: primeira mensagem enviada (ou agendamento, quando ainda não rodou) */
+  /** Início efetivo: primeira mensagem enviada (created_at em customer_messages) */
   startedAt: string | null;
-  /** Última mensagem enviada (define o "fim" do período já realizado) */
+  /** Última mensagem enviada — define o "fim" da janela já realizada */
   lastSentAt: string | null;
-  /** Duração em dias entre primeira e última mensagem (mín. 1) */
+  /** Duração em dias entre primeira e última mensagem (mín. 1 quando há envios) */
   durationDays: number;
   /** Estimativa: dias úteis restantes para terminar com base no limite diário */
   etaDays: number;
@@ -105,8 +105,8 @@ export function useCampaignProgress(
       const pctDone = t > 0 ? Math.min(100, Math.round((done / t) * 100)) : 0;
 
       // ----- Métricas de entrega/leitura/resposta -----
-      // customer_messages guarda status real do WhatsApp (sent/delivered/read)
-      // e mensagens inbound = respostas. Cruzamos pelo source_id da campanha.
+      // customer_messages guarda o status real do WhatsApp (sent/delivered/read).
+      // Cruzamos pelo source_id (id da campanha) para isolar os envios dela.
       const msgBase = () =>
         supabase
           .from("customer_messages" as any)
@@ -120,7 +120,6 @@ export function useCampaignProgress(
         firstSentRes,
         lastSentRes,
       ] = await Promise.all([
-        // delivered ou read contam como entregues
         msgBase().in("status", ["delivered", "read"]),
         msgBase().eq("status", "read"),
         supabase
@@ -145,10 +144,10 @@ export function useCampaignProgress(
       const lastSentAt = (lastSentRes.data as any)?.created_at ?? null;
 
       // Respostas: telefones únicos que mandaram inbound depois do startedAt.
-      // Sem source_id em inbound, filtramos por restaurante + janela.
+      // Como inbound não carrega source_id, restringimos por restaurante + janela
+      // de tempo + lista de telefones que receberam essa campanha.
       let replied = 0;
       if (startedAt && restaurantId) {
-        // Lista de telefones que receberam essa campanha (limit alto p/ caber)
         const recipients = await supabase
           .from("customer_messages" as any)
           .select("customer_phone")
@@ -171,7 +170,6 @@ export function useCampaignProgress(
         }
       }
 
-      // Duração em dias (do primeiro ao último envio). Se ainda não rodou: 0.
       let durationDays = 0;
       if (startedAt && lastSentAt) {
         const ms = new Date(lastSentAt).getTime() - new Date(startedAt).getTime();

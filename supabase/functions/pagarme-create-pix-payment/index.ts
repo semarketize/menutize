@@ -166,7 +166,9 @@ function buildSplit(amountCents: number, settings: any, recipient: any): SplitCo
       amount: platformFeeAmount,
       recipient_id: PAGARME_MASTER_RECIPIENT_ID,
       type: "flat",
-      options: { charge_processing_fee: false, charge_remainder_fee: false, liable: false },
+      // liable: true segue a recomendação oficial Pagar.me — em chargeback,
+      // a perda é proporcional ao split (Menutize devolve sua taxa de 1,5%).
+      options: { charge_processing_fee: false, charge_remainder_fee: false, liable: true },
     },
   ];
   return {

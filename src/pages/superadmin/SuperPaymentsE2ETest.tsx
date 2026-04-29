@@ -95,6 +95,24 @@ export default function SuperPaymentsE2ETest() {
         </AlertDescription>
       </Alert>
 
+      <Alert>
+        <FlaskConical className="h-4 w-4" />
+        <AlertDescription>
+          <strong>Validação de split:</strong> apenas <strong>cartão de crédito</strong> sandbox aciona o
+          simulador PSP da Pagar.me e valida o array <code>split</code> de ponta a ponta. O <strong>PIX
+          sandbox</strong> não simula liquidação com split — para validar PIX com split é preciso uma
+          transação real (mínimo R$ 0,01) em produção. Veja{" "}
+          <a
+            href="https://docs.pagar.me/docs/simulador-psp"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            docs.pagar.me/docs/simulador-psp
+          </a>.
+        </AlertDescription>
+      </Alert>
+
       <Card>
         <CardHeader>
           <CardTitle>Disparar teste</CardTitle>

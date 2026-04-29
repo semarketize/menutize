@@ -10,8 +10,8 @@ type: feature
 Cliente paga R$ 100,00
    ↓
 Pagar.me (master account configurada via PAGARME_SECRET_KEY)
-   ├─ Split → recipient do restaurante: R$ 98,50  (liable=true, paga taxa do gateway)
-   └─ Split → MASTER (Menutize): R$ 1,50           (liable=false)
+   ├─ Split → recipient do restaurante: R$ 98,50  (liable=true, paga taxa do gateway, recebe sobra)
+   └─ Split → MASTER (Menutize): R$ 1,50           (liable=true — chargeback rateado proporcionalmente)
 
 Taxa do gateway (~3,99% no crédito) é debitada do restaurante:
    Líquido real do restaurante ≈ R$ 94,51
@@ -19,6 +19,24 @@ Taxa do gateway (~3,99% no crédito) é debitada do restaurante:
 
 Liquidação: D+1 (PIX/débito) ou D+30 (crédito)
 ```
+
+## Estrutura do array `split` enviado à Pagar.me
+
+Usamos `type: "flat"` (centavos) — equivalente matematicamente a `type: "percentage"` do exemplo oficial, com a vantagem de eliminar arredondamento.
+
+```
+split: [
+  { amount: merchant, type: "flat", recipient_id: <lojista>, options: { charge_processing_fee: true,  charge_remainder_fee: true,  liable: true } },
+  { amount: platform, type: "flat", recipient_id: <master>,  options: { charge_processing_fee: false, charge_remainder_fee: false, liable: true } },
+]
+```
+
+Decisão (abr/2026): `liable=true` no master segue a recomendação oficial Pagar.me — em chargeback a perda é proporcional ao split. Decisão tomada em conjunto com o time financeiro.
+
+## Testes em sandbox
+
+- **Cartão de crédito**: split é validado pelo simulador PSP (https://docs.pagar.me/docs/simulador-psp). Use os cartões de teste oficiais.
+- **PIX**: o sandbox da Pagar.me NÃO simula liquidação completa de PIX com split. Para validar PIX com split, é necessário transação real (mínimo R$ 0,01) em produção.
 
 ## Configuração canônica
 

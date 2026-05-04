@@ -2,8 +2,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -245,6 +245,7 @@ async function buildPayload(restaurantId: string) {
   const recent_activity = events.slice(0, 1000);
 
   return {
+    app: "menutize",
     summary: {
       active_menus: categories.length,
       orders_last_7d: ordersLast7.length,
@@ -260,8 +261,10 @@ async function buildPayload(restaurantId: string) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (req.method !== "GET" && req.method !== "POST") {
+    return json({ error: "method_not_allowed" }, 405);
+  }
 
   try {
     const auth = req.headers.get("Authorization") || req.headers.get("authorization") || "";

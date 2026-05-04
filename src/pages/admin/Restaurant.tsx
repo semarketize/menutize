@@ -15,7 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images, Plug } from "lucide-react";
 import { QrCode as QrCodeIcon } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
 import { lazy, Suspense } from "react";
 import { KitchenAccessSettings } from "@/components/admin/KitchenAccessSettings";
+import { IntegrationsMarketizeCard } from "@/components/admin/IntegrationsMarketizeCard";
 
 // Carregamento sob demanda para não pesar o bundle de Configurações
 const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));

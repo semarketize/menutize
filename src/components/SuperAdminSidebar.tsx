@@ -62,6 +62,7 @@ const menuGroups: Array<{ label: string; items: SuperMenuItem[] }> = [
       { title: "Pedidos globais", url: "/superadmin/orders", icon: ClipboardList },
       { title: "Usuários e acessos", url: "/superadmin/users", icon: Users },
       { title: "Ativações de pagamento", url: "/superadmin/payment-activations", icon: BadgeCheck, superOnly: true },
+      { title: "Atendimento", url: "/superadmin/atendimento", icon: LifeBuoy },
       { title: "WhatsApp API", url: "/superadmin/whatsapp-strategy", icon: WhatsAppIcon, superOnly: true },
       { title: "Fila antibanimento", url: "/superadmin/whatsapp-antiban", icon: Gauge, superOnly: true },
     ],

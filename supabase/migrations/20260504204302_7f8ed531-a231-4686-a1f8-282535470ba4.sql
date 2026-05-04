@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.app_context_product_stats(uuid, timestamptz, int) FROM anon, PUBLIC;

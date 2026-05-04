@@ -47,21 +47,22 @@ export function useExternalApiKeys(restaurantId: string | undefined) {
     },
   });
 
-  const create = useMutation({
-    mutationFn: async (name = "Marketize") => {
+  const create = useMutation<{ row: ExternalApiKey; plain: string }, Error, string | undefined>({
+    mutationFn: async (name) => {
+      const label = name ?? "Marketize";
       if (!user || !restaurantId) throw new Error("Sessão inválida.");
       const plain = generatePlainKey();
       const key_hash = await sha256Hex(plain);
       const key_prefix = plain.slice(0, 10);
       const { data, error } = await supabase
         .from("external_api_keys")
-        .insert({
+        .insert([{
           restaurant_id: restaurantId,
           owner_id: user.id,
-          name,
+          name: label,
           key_hash,
           key_prefix,
-        })
+        }])
         .select()
         .maybeSingle();
       if (error) throw error;

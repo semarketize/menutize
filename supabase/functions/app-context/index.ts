@@ -257,85 +257,33 @@ async function buildPayload(restaurantId: string, opts: BuildOptions) {
   events.sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
   const recent_activity = events.slice(0, opts.maxActivities);
 
-  // ===== products =====
-  type ProdAgg = {
-    external_id: string;
-    name: string;
-    orders_count: number;
-    revenue: number;
-    buyers: Set<string>;
-    last_order_at: string;
-  };
-  const productMap = new Map<string, ProdAgg>();
-  for (const o of ordersWindow) {
-    const items = Array.isArray(o.items) ? o.items : [];
-    const buyer = o.customer_phone
-      ? customerExternalId(restaurantId, o.customer_phone)
-      : `anon_${o.id}`;
-    const seenInOrder = new Set<string>();
-    for (const it of items) {
-      const rawId = (it?.product_id || it?.id || "").toString().trim();
-      const name = (it?.name || it?.product_name || "").toString().trim();
-      if (!rawId && !name) continue;
-      const key = rawId || `name:${name}`;
-      const externalId = rawId ? `p_${shortHash(rawId)}` : `p_${shortHash(`name:${name}`)}`;
-      const qty = Number(it?.quantity || 1);
-      const unitPrice = Number(it?.price || it?.unit_price || 0);
-      const lineRevenue = unitPrice * qty;
-      let agg = productMap.get(key);
-      if (!agg) {
-        agg = {
-          external_id: externalId,
-          name: name || "Produto",
-          orders_count: 0,
-          revenue: 0,
-          buyers: new Set<string>(),
-          last_order_at: o.created_at,
+  // ===== products (offloaded to Postgres via RPC) =====
+  let products: any[] = [];
+  if (opts.include.has("products")) {
+    const { data: prodRows, error: prodErr } = await supabase.rpc(
+      "app_context_product_stats",
+      {
+        p_restaurant_id: restaurantId,
+        p_since: sinceWindow,
+        p_top_n: opts.topProducts,
+      },
+    );
+    if (prodErr) {
+      console.error("[app-context] product_stats rpc error", prodErr);
+    } else {
+      products = (prodRows ?? []).map((r: any) => {
+        const base: any = {
+          external_id: r.external_id,
+          name: r.name,
+          orders_count: Number(r.orders_count ?? 0),
+          revenue: Number(r.revenue ?? 0),
+          unique_buyers: Number(r.unique_buyers ?? 0),
+          last_order_at: r.last_order_at,
         };
-        productMap.set(key, agg);
-      }
-      if (!seenInOrder.has(key)) {
-        agg.orders_count += 1;
-        seenInOrder.add(key);
-      }
-      agg.revenue += lineRevenue;
-      agg.buyers.add(buyer);
-      if (o.created_at > agg.last_order_at) agg.last_order_at = o.created_at;
+        if (r.is_other) base.is_other = true;
+        return base;
+      });
     }
-  }
-  const allProducts = Array.from(productMap.values()).sort(
-    (a, b) => b.revenue - a.revenue,
-  );
-  const topN = allProducts.slice(0, opts.topProducts);
-  const rest = allProducts.slice(opts.topProducts);
-  const products = topN.map((p) => ({
-    external_id: p.external_id,
-    name: p.name,
-    orders_count: p.orders_count,
-    revenue: Number(p.revenue.toFixed(2)),
-    unique_buyers: p.buyers.size,
-    last_order_at: p.last_order_at,
-  }));
-  if (rest.length > 0) {
-    const otherBuyers = new Set<string>();
-    let otherOrders = 0;
-    let otherRevenue = 0;
-    let otherLast = rest[0].last_order_at;
-    for (const p of rest) {
-      otherOrders += p.orders_count;
-      otherRevenue += p.revenue;
-      for (const b of p.buyers) otherBuyers.add(b);
-      if (p.last_order_at > otherLast) otherLast = p.last_order_at;
-    }
-    products.push({
-      external_id: "__other__",
-      name: `Outros (${rest.length} produtos)`,
-      is_other: true,
-      orders_count: otherOrders,
-      revenue: Number(otherRevenue.toFixed(2)),
-      unique_buyers: otherBuyers.size,
-      last_order_at: otherLast,
-    } as any);
   }
 
   const out: Record<string, unknown> = { app: "menutize" };

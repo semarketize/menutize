@@ -2356,6 +2356,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "support_chat_sessions_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "support_chat_sessions_ticket_id_fkey"
             columns: ["ticket_id"]
             isOneToOne: false

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useRestaurant } from "@/hooks/useRestaurant";
 import LoadingScreen from "@/components/LoadingScreen";
 import { Onboarding } from "@/components/admin/Onboarding";
+import { SupportFAB } from "@/components/admin/SupportFAB";
 import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
 import RouteContentFallback from "@/components/RouteContentFallback";
 import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
@@ -165,6 +166,8 @@ function AdminHeaderContent() {
           <Outlet />
         </Suspense>
       </main>
+
+      <SupportFAB />
 
       {/* Mobile bottom nav */}
       {isMobile && (

@@ -39,6 +39,21 @@ export default function SuperSupport() {
   const { isSuperAdmin, loading: authLoading } = useAuth();
   const ready = !authLoading && isSuperAdmin;
 
+  const liveQueueQuery = useQuery({
+    queryKey: ["super-live-queue-count"],
+    enabled: ready,
+    refetchInterval: 10_000,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("support_chat_sessions")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "waiting");
+      if (error) throw error;
+      return count || 0;
+    },
+  });
+  const liveQueueCount = liveQueueQuery.data || 0;
+
   const ticketsQuery = useQuery({
     queryKey: ["super-support-tickets"],
     enabled: ready,
@@ -90,9 +105,9 @@ export default function SuperSupport() {
         <p className="text-sm text-muted-foreground">Chamados de suporte, sugestões e NPS dos restaurantes.</p>
       </div>
 
-      <Tabs defaultValue="tickets">
+      <Tabs defaultValue="live">
         <TabsList>
-          <TabsTrigger value="live">Chat ao vivo</TabsTrigger>
+          <TabsTrigger value="live">Chat ao vivo {liveQueueCount > 0 && <Badge variant="destructive" className="ml-1.5 h-5 min-w-5 px-1.5">{liveQueueCount}</Badge>}</TabsTrigger>
           <TabsTrigger value="tickets">Tickets ({ticketsQuery.data?.filter((t: any) => t.status === "open").length || 0})</TabsTrigger>
           <TabsTrigger value="feedback">Feedback ({feedbackQuery.data?.filter((f: any) => f.status === "new" && f.type !== "nps").length || 0})</TabsTrigger>
           <TabsTrigger value="nps">NPS</TabsTrigger>

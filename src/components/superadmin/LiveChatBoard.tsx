@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Loader2, Send, Users, Clock, X, MessageCircle } from "lucide-react";
+import { Loader2, Send, Users, Clock, X, MessageCircle, Star } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +31,10 @@ export function LiveChatBoard() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [tick, setTick] = useState(0);
+  const [endDialogOpen, setEndDialogOpen] = useState(false);
+  const [endRating, setEndRating] = useState<number | null>(null);
+  const [endComment, setEndComment] = useState("");
+  const [endingChat, setEndingChat] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // tick to refresh elapsed timers
@@ -63,13 +69,23 @@ export function LiveChatBoard() {
     }
   };
 
-  const handleEnd = async () => {
+  const openEndDialog = () => {
+    setEndRating(null);
+    setEndComment("");
+    setEndDialogOpen(true);
+  };
+
+  const confirmEnd = async () => {
+    setEndingChat(true);
     try {
-      await endChat();
+      await endChat(endRating ?? undefined, endComment.trim() || undefined);
       setActiveId(null);
+      setEndDialogOpen(false);
       toast({ title: "Atendimento encerrado" });
     } catch (e: any) {
       toast({ title: "Erro", description: e.message, variant: "destructive" });
+    } finally {
+      setEndingChat(false);
     }
   };
 
@@ -145,7 +161,7 @@ export function LiveChatBoard() {
                     <CardTitle className="text-sm">{session.restaurants?.name || "—"}</CardTitle>
                     <CardDescription className="text-xs">{session.subject || "Sem assunto"} · status {session.status}</CardDescription>
                   </div>
-                  <Button size="sm" variant="outline" onClick={handleEnd}>
+                  <Button size="sm" variant="outline" onClick={openEndDialog}>
                     <X className="h-3 w-3 mr-1" /> Encerrar
                   </Button>
                 </div>
@@ -210,6 +226,61 @@ export function LiveChatBoard() {
         </Card>
       </div>
       <div className="hidden">{tick}</div>
+
+      <Dialog open={endDialogOpen} onOpenChange={(o) => !endingChat && setEndDialogOpen(o)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Encerrar atendimento</DialogTitle>
+            <DialogDescription>
+              Avalie internamente este atendimento (visível apenas no painel Super Admin).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <p className="text-xs text-muted-foreground mb-2">Qualidade do atendimento</p>
+              <div className="flex justify-center gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setEndRating(n)}
+                    className="p-1"
+                    aria-label={`${n} estrelas`}
+                  >
+                    <Star
+                      className={cn(
+                        "h-7 w-7 transition-colors",
+                        endRating && n <= endRating
+                          ? "fill-warning text-warning"
+                          : "text-muted-foreground"
+                      )}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="text-xs text-muted-foreground">Observação interna (opcional)</label>
+              <Textarea
+                value={endComment}
+                onChange={(e) => setEndComment(e.target.value)}
+                rows={3}
+                placeholder="O que aconteceu, próximos passos, etc."
+                maxLength={500}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEndDialogOpen(false)} disabled={endingChat}>
+              Cancelar
+            </Button>
+            <Button onClick={confirmEnd} disabled={endingChat}>
+              {endingChat && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              Encerrar atendimento
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -833,6 +833,15 @@ export default function Restaurant() {
               <MenuBannersTab />
             </TabsContent>
 
+            {/* INTEGRAÇÕES (apps externos: Marketize) */}
+            <TabsContent value="apps" className="space-y-6 mt-6">
+              {restaurant?.id ? (
+                <IntegrationsMarketizeCard restaurantId={restaurant.id} />
+              ) : (
+                <Skeleton className="h-72 w-full" />
+              )}
+            </TabsContent>
+
             {/* MESAS & QR CODES TAB — antes era /admin/qrcodes */}
             <TabsContent value="tables" className="space-y-6 mt-6">
               <Suspense fallback={<Skeleton className="h-96 w-full" />}>

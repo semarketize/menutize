@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Loader2, Send, Users, Clock, X, MessageCircle, Star } from "lucide-react";
+import { Loader2, Send, Users, Clock, X, MessageCircle, Star, Paperclip } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { uploadSupportAttachment, validateSupportAttachment } from "@/lib/support-chat-uploads";
+import { SupportAttachmentBubble } from "@/components/admin/SupportAttachmentBubble";
 
 function formatElapsed(iso: string) {
   const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -36,6 +38,8 @@ export function LiveChatBoard() {
   const [endComment, setEndComment] = useState("");
   const [endingChat, setEndingChat] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // tick to refresh elapsed timers
@@ -84,6 +88,25 @@ export function LiveChatBoard() {
       toast({ title: "Erro ao enviar", description: e.message, variant: "destructive" });
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file || !activeId) return;
+    const err = validateSupportAttachment(file);
+    if (err) {
+      toast({ title: "Arquivo inválido", description: err, variant: "destructive" });
+      return;
+    }
+    setUploading(true);
+    try {
+      const att = await uploadSupportAttachment(activeId, file);
+      await sendAgent("", att);
+    } catch (e: any) {
+      toast({ title: "Erro no upload", description: e.message, variant: "destructive" });
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -210,7 +233,19 @@ export function LiveChatBoard() {
                           m.author_role === "agent" ? "bg-primary text-primary-foreground" : "bg-card border"
                         )}
                       >
-                        <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                        {m.attachment_url ? (
+                          <div className="mb-1">
+                            <SupportAttachmentBubble
+                              url={m.attachment_url}
+                              type={m.attachment_type}
+                              name={m.attachment_name}
+                              size={m.attachment_size}
+                            />
+                          </div>
+                        ) : null}
+                        {m.message && !m.message.startsWith("📎 ") ? (
+                          <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                        ) : null}
                         <p className={cn("text-[10px] mt-1 opacity-70")}>{formatTime(m.created_at)}</p>
                       </div>
                     )}
@@ -219,6 +254,23 @@ export function LiveChatBoard() {
               </div>
               {session.status === "active" && session.assigned_agent_id && (
                 <div className="border-t p-3 flex gap-2">
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*,application/pdf"
+                    className="hidden"
+                    onChange={(e) => handleFile(e.target.files?.[0])}
+                  />
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading || sending}
+                    aria-label="Anexar arquivo"
+                  >
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
+                  </Button>
                   <Input
                     value={input}
                     onChange={(e) => setInput(e.target.value)}

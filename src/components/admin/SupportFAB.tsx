@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { LifeBuoy, MessageSquareHeart, HelpCircle, X } from "lucide-react";
+import { LifeBuoy, MessageSquareHeart, HelpCircle, MessageCircle, X } from "lucide-react";
 import { SupportTicketDialog } from "./SupportTicketDialog";
+import { SupportChatWidget } from "./SupportChatWidget";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { cn } from "@/lib/utils";
 
 export function SupportFAB() {
   const [open, setOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
@@ -16,13 +18,23 @@ export function SupportFAB() {
           <div className="flex flex-col gap-2 animate-in fade-in zoom-in-95">
             <button
               onClick={() => {
+                setChatOpen(true);
+                setOpen(false);
+              }}
+              className="flex items-center gap-2 rounded-full bg-card border border-border shadow-lg px-4 py-2.5 text-sm font-medium hover:bg-accent transition-colors"
+            >
+              <MessageCircle className="h-4 w-4 text-primary" />
+              Chat ao vivo
+            </button>
+            <button
+              onClick={() => {
                 setTicketOpen(true);
                 setOpen(false);
               }}
               className="flex items-center gap-2 rounded-full bg-card border border-border shadow-lg px-4 py-2.5 text-sm font-medium hover:bg-accent transition-colors"
             >
               <HelpCircle className="h-4 w-4 text-primary" />
-              Falar com o suporte
+              Abrir ticket
             </button>
             <button
               onClick={() => {
@@ -48,6 +60,7 @@ export function SupportFAB() {
         </button>
       </div>
 
+      <SupportChatWidget open={chatOpen} onOpenChange={setChatOpen} />
       <SupportTicketDialog open={ticketOpen} onOpenChange={setTicketOpen} />
       <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </>

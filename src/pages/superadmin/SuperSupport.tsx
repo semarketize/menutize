@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, MessageSquare } from "lucide-react";
+import { LiveChatBoard } from "@/components/superadmin/LiveChatBoard";
 
 function statusBadge(status: string) {
   const map: Record<string, string> = {
@@ -91,10 +92,15 @@ export default function SuperSupport() {
 
       <Tabs defaultValue="tickets">
         <TabsList>
+          <TabsTrigger value="live">Chat ao vivo</TabsTrigger>
           <TabsTrigger value="tickets">Tickets ({ticketsQuery.data?.filter((t: any) => t.status === "open").length || 0})</TabsTrigger>
           <TabsTrigger value="feedback">Feedback ({feedbackQuery.data?.filter((f: any) => f.status === "new" && f.type !== "nps").length || 0})</TabsTrigger>
           <TabsTrigger value="nps">NPS</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="live" className="pt-4">
+          <LiveChatBoard />
+        </TabsContent>
 
         <TabsContent value="tickets" className="space-y-3 pt-4">
           <Card>

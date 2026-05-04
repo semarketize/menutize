@@ -2228,6 +2228,171 @@ export type Database = {
           },
         ]
       }
+      support_agent_presence: {
+        Row: {
+          active_chats_count: number
+          agent_id: string
+          avatar_url: string | null
+          display_name: string | null
+          last_heartbeat_at: string
+          max_concurrent_chats: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          active_chats_count?: number
+          agent_id: string
+          avatar_url?: string | null
+          display_name?: string | null
+          last_heartbeat_at?: string
+          max_concurrent_chats?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          active_chats_count?: number
+          agent_id?: string
+          avatar_url?: string | null
+          display_name?: string | null
+          last_heartbeat_at?: string
+          max_concurrent_chats?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      support_chat_messages: {
+        Row: {
+          author_id: string | null
+          author_role: string
+          created_at: string
+          id: string
+          message: string
+          read_at: string | null
+          session_id: string
+        }
+        Insert: {
+          author_id?: string | null
+          author_role: string
+          created_at?: string
+          id?: string
+          message: string
+          read_at?: string | null
+          session_id: string
+        }
+        Update: {
+          author_id?: string | null
+          author_role?: string
+          created_at?: string
+          id?: string
+          message?: string
+          read_at?: string | null
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_chat_messages_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "support_chat_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_chat_sessions: {
+        Row: {
+          assigned_agent_id: string | null
+          assigned_at: string | null
+          created_at: string
+          created_by: string
+          ended_at: string | null
+          id: string
+          last_message_at: string
+          rating: number | null
+          rating_comment: string | null
+          restaurant_id: string
+          started_at: string
+          status: string
+          subject: string | null
+          ticket_id: string | null
+          updated_at: string
+          wait_seconds: number | null
+        }
+        Insert: {
+          assigned_agent_id?: string | null
+          assigned_at?: string | null
+          created_at?: string
+          created_by: string
+          ended_at?: string | null
+          id?: string
+          last_message_at?: string
+          rating?: number | null
+          rating_comment?: string | null
+          restaurant_id: string
+          started_at?: string
+          status?: string
+          subject?: string | null
+          ticket_id?: string | null
+          updated_at?: string
+          wait_seconds?: number | null
+        }
+        Update: {
+          assigned_agent_id?: string | null
+          assigned_at?: string | null
+          created_at?: string
+          created_by?: string
+          ended_at?: string | null
+          id?: string
+          last_message_at?: string
+          rating?: number | null
+          rating_comment?: string | null
+          restaurant_id?: string
+          started_at?: string
+          status?: string
+          subject?: string | null
+          ticket_id?: string | null
+          updated_at?: string
+          wait_seconds?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_chat_sessions_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_chat_typing: {
+        Row: {
+          session_id: string
+          updated_at: string
+          user_id: string
+          user_role: string
+        }
+        Insert: {
+          session_id: string
+          updated_at?: string
+          user_id: string
+          user_role: string
+        }
+        Update: {
+          session_id?: string
+          updated_at?: string
+          user_id?: string
+          user_role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_chat_typing_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "support_chat_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_ticket_messages: {
         Row: {
           author_id: string
@@ -2959,7 +3124,66 @@ export type Database = {
         Args: { _customer_phone: string; _restaurant_id: string }
         Returns: Json
       }
+      claim_next_support_chat: {
+        Args: never
+        Returns: {
+          assigned_agent_id: string | null
+          assigned_at: string | null
+          created_at: string
+          created_by: string
+          ended_at: string | null
+          id: string
+          last_message_at: string
+          rating: number | null
+          rating_comment: string | null
+          restaurant_id: string
+          started_at: string
+          status: string
+          subject: string | null
+          ticket_id: string | null
+          updated_at: string
+          wait_seconds: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_chat_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      end_support_chat: {
+        Args: { _comment?: string; _rating?: number; _session_id: string }
+        Returns: {
+          assigned_agent_id: string | null
+          assigned_at: string | null
+          created_at: string
+          created_by: string
+          ended_at: string | null
+          id: string
+          last_message_at: string
+          rating: number | null
+          rating_comment: string | null
+          restaurant_id: string
+          started_at: string
+          status: string
+          subject: string | null
+          ticket_id: string | null
+          updated_at: string
+          wait_seconds: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_chat_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       expire_pending_payments: { Args: never; Returns: number }
+      get_support_agents_online: { Args: never; Returns: Json }
+      get_support_queue_status: {
+        Args: { _session_id?: string }
+        Returns: Json
+      }
       get_user_restaurant_ids: { Args: { _user_id: string }; Returns: string[] }
       has_role: {
         Args: {
@@ -2986,6 +3210,52 @@ export type Database = {
           status: Database["public"]["Enums"]["order_status"]
           total_amount: number
         }[]
+      }
+      start_support_chat: {
+        Args: { _restaurant_id: string; _subject?: string }
+        Returns: {
+          assigned_agent_id: string | null
+          assigned_at: string | null
+          created_at: string
+          created_by: string
+          ended_at: string | null
+          id: string
+          last_message_at: string
+          rating: number | null
+          rating_comment: string | null
+          restaurant_id: string
+          started_at: string
+          status: string
+          subject: string | null
+          ticket_id: string | null
+          updated_at: string
+          wait_seconds: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_chat_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      support_agent_heartbeat: {
+        Args: { _display_name?: string; _status?: string }
+        Returns: {
+          active_chats_count: number
+          agent_id: string
+          avatar_url: string | null
+          display_name: string | null
+          last_heartbeat_at: string
+          max_concurrent_chats: number
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_agent_presence"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       use_coupon: { Args: { _coupon_id: string }; Returns: undefined }
       validate_coupon: {

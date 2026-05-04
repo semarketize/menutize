@@ -1,138 +1,104 @@
-## Objetivo
 
-Adicionar dois canais de comunicação flutuantes no painel admin (donos de restaurante) que se conectam ao painel Super Admin:
+# Suporte estilo "chat ao vivo" (Hostinger/HostGator)
 
-1. **Suporte** — abrir um chamado para o time
-2. **Feedback / NPS** — enviar sugestões, ideias e nota NPS (0–10)
+Hoje o suporte funciona como tickets assíncronos (`support_tickets` + `support_ticket_messages`). Vamos evoluir para uma experiência de chat ao vivo, mantendo a base que já existe e adicionando: presença de atendentes, fila com posição/tempo de espera, atribuição em tempo real e digitação ao vivo.
 
-Tudo entregue na nova seção **"Atendimento"** do painel Super Admin.
+## O que o dono do restaurante verá
 
----
+- Botão flutuante de Suporte no painel admin abre um **widget de chat lateral** (em vez do form de ticket atual).
+- Ao iniciar o atendimento:
+  - Se houver atendente online: cai direto em "Conectando…" → "Você está conversando com **Ana**".
+  - Se a fila estiver cheia: mostra **posição na fila** ("3º na fila") e **tempo médio de espera estimado** ("~4 min").
+  - Indicação clara de status: `Aguardando`, `Em atendimento`, `Encerrado`.
+  - Indicador de "atendente está digitando…", avatar/nome do atendente, horário das mensagens.
+- Histórico de conversas anteriores acessível dentro do widget.
+- Se nenhum atendente estiver online: mensagem clara ("Nosso time está offline. Deixe sua mensagem que respondemos por aqui assim que voltarmos") e o chat vira ticket assíncrono (igual hoje).
 
-## 1. Backend (Lovable Cloud)
+## O que o Super Admin verá em `/superadmin/atendimento`
 
-### Novas tabelas
+- Nova aba **Chat ao vivo** com 3 colunas:
+  1. **Fila** (clientes esperando, em ordem de chegada, com tempo de espera correndo).
+  2. **Minhas conversas** (conversas atribuídas ao atendente logado).
+  3. **Painel da conversa** selecionada (mensagens em tempo real, dados do restaurante, ações: encerrar, transferir, marcar resolvido).
+- Toggle **"Estou online / ausente"** no topo (controla presença e disponibilidade para receber novos chats).
+- Lista lateral de **atendentes online** com status (online, ausente, em atendimento — quantas conversas ativas).
+- Indicadores no topo: chats na fila, tempo médio de espera nas últimas 24h, conversas ativas.
+- Notificação sonora + badge pulsante quando um novo chat entra na fila.
 
-**`support_tickets`**
-- `id` uuid PK
-- `restaurant_id` uuid (FK lógica)
-- `created_by` uuid (auth.uid)
-- `subject` text
-- `message` text
-- `category` text — `bug` | `duvida` | `financeiro` | `outro`
-- `priority` text — `baixa` | `normal` | `alta` (default `normal`)
-- `status` text — `open` | `in_progress` | `resolved` | `closed` (default `open`)
-- `assigned_to` uuid null (super admin)
-- `created_at`, `updated_at`
+## Modelo de dados (novo)
 
-**`support_ticket_messages`** (thread de respostas)
-- `id`, `ticket_id`, `author_id`, `author_role` (`admin`|`super_admin`), `message`, `created_at`
+Mantemos `support_tickets` como o "ticket pai" e adicionamos camada de chat:
 
-**`platform_feedback`**
-- `id`, `restaurant_id`, `created_by`
-- `type` text — `feature_request` | `suggestion` | `nps` | `outro`
-- `message` text
-- `nps_score` int null (0–10, validado por trigger)
-- `nps_category` text null (computado: detrator/neutro/promotor)
-- `status` text — `new` | `reviewed` | `planned` | `done` | `dismissed`
-- `super_admin_notes` text null
-- `created_at`, `updated_at`
+- **`support_chat_sessions`** — uma sessão de chat por atendimento.
+  - `id`, `ticket_id` (FK ticket, nullable até o ticket ser criado), `restaurant_id`, `created_by` (admin), `assigned_agent_id` (super_admin), `status` (`waiting`, `active`, `ended`), `queue_position` (calculado), `started_at`, `assigned_at`, `ended_at`, `wait_seconds`, `rating`, `rating_comment`.
+- **`support_chat_messages`** — substitui o uso do `support_ticket_messages` para o fluxo de chat (mantemos a tabela antiga para tickets já criados).
+  - `session_id`, `author_id`, `author_role` (`admin` | `agent` | `system`), `message`, `read_at`, `created_at`.
+- **`support_agent_presence`** — uma linha por super_admin que pode atender.
+  - `agent_id` PK, `status` (`online`, `away`, `offline`), `last_heartbeat_at`, `active_chats_count`, `display_name`, `avatar_url`.
+- **`support_chat_typing`** — estado efêmero para "está digitando" (`session_id`, `user_id`, `updated_at`).
 
-### RLS (padrão multi-tenant do projeto)
+Funções SQL (security definer):
+- `start_support_chat(restaurant_id, subject)` → cria sessão `waiting`, retorna posição na fila.
+- `claim_next_chat(agent_id)` → pega próximo da fila, marca `active`, atualiza `assigned_agent_id`, calcula `wait_seconds`.
+- `end_support_chat(session_id, rating?, comment?)` → fecha, atualiza `active_chats_count` do agente.
+- `agent_heartbeat(status)` → upsert em `support_agent_presence`, marca offline automaticamente quem não bateu heartbeat há > 60s.
+- View `support_queue_view` retornando sessões `waiting` ordenadas + tempo médio de espera (últimas 24h).
 
-- **Admins**: SELECT/INSERT nos próprios registros (filtrados por `restaurant_id IN get_user_restaurant_ids(auth.uid())`); podem responder mensagens nos próprios tickets.
-- **Super admins**: ALL (`has_role(auth.uid(),'super_admin')`).
-- Validação de `nps_score` via trigger (não CHECK), conforme regra do projeto.
+RLS (resumo):
+- Admin do restaurante: lê/escreve apenas suas próprias sessões e mensagens.
+- Super admin: full access.
+- Presença: super_admin lê/escreve a sua; admins leem só `count(online)` via RPC pública (`get_support_agents_online_count`).
 
-### Realtime
-Habilitar `supabase_realtime` em `support_tickets`, `support_ticket_messages` e `platform_feedback` para o painel super admin atualizar ao vivo.
+## Realtime
 
----
+Ativar `supabase_realtime` para: `support_chat_sessions`, `support_chat_messages`, `support_agent_presence`, `support_chat_typing`.
 
-## 2. UI — Painel do Restaurante (Admin)
+- Widget do admin assina sua própria sessão (mensagens, status, agente atribuído) + canal global `support:agents-online` para mostrar se há atendente.
+- Painel super admin assina toda a fila (`status=waiting`) e cada conversa ativa do agente.
+- Heartbeat de presença a cada 25s enquanto o painel super admin estiver aberto.
 
-### Componente flutuante `SupportFAB`
-- Posição: canto inferior direito (acima do bottom nav mobile, alinhado com padrão dos FABs existentes — ver `WhatsAppFAB`).
-- Botão único com ícone `LifeBuoy`/`MessageCircleQuestion` que abre um **popover/menu** com 2 opções:
-  - "Falar com o suporte"
-  - "Enviar feedback / sugestão"
-- Esconder em rotas públicas, `/auth`, `/superadmin/*` (só aparece dentro de `/admin/*`).
-- Adicionar dentro de `AdminLayout.tsx`.
+## UI — arquivos novos/alterados
 
-### Dialogs
+Restaurante (admin):
+- `src/components/support/SupportChatWidget.tsx` — widget flutuante (header com status, lista de mensagens, input, indicador de digitação, posição na fila).
+- `src/components/support/SupportChatHistory.tsx` — lista de conversas passadas.
+- `src/hooks/useSupportChatSession.ts` — orquestra criar/recuperar sessão, mensagens e realtime.
+- `src/hooks/useAgentsAvailability.ts` — retorna `agentsOnline`, `avgWaitSeconds`.
+- Atualizar `SupportFAB` para abrir o widget novo (mantendo opção "Enviar feedback").
 
-**`SupportTicketDialog`**
-- Campos: assunto, categoria (select), prioridade, mensagem (textarea), validação Zod.
-- Ao salvar: insert em `support_tickets`, toast de sucesso, fecha dialog.
+Super Admin:
+- `src/pages/superadmin/SuperSupport.tsx` — adicionar aba **Chat ao vivo**.
+- `src/components/superadmin/support/LiveChatBoard.tsx` — layout 3 colunas (fila / minhas / conversa).
+- `src/components/superadmin/support/AgentPresenceToggle.tsx` — online/ausente + heartbeat.
+- `src/components/superadmin/support/ChatConversationPanel.tsx` — thread + ações.
+- `src/hooks/useSupportQueue.ts`, `src/hooks/useAgentPresence.ts`, `src/hooks/useLiveChatConversation.ts`.
+- Som + badge pulsante em `SuperAdminLayout` quando entra novo chat (reaproveitar padrão de notificações de pedido).
 
-**`FeedbackDialog`** com tabs:
-- **Sugestão / Funcionalidade**: tipo + texto.
-- **NPS**: escala 0–10 (botões), comentário opcional. Calcula categoria localmente para exibir mensagem ("Obrigado!"), mas backend confirma via trigger.
-- Insert em `platform_feedback`.
+## Fluxo resumido
 
-Ambos usam Zod, mostram loading state e tratam erros com toast.
+```text
+Admin clica Suporte
+  → start_support_chat() → session waiting, posição N
+  → widget mostra "N na fila, ~X min"
+Super admin online clica "Atender"
+  → claim_next_chat() → status=active, assigned_at=now()
+  → ambos veem mensagens em realtime
+Encerramento
+  → end_support_chat() → pede nota (1-5) ao admin
+  → ticket_id é preenchido (cria support_ticket vinculado para histórico)
+```
 
----
+## Detalhes técnicos importantes
 
-## 3. UI — Painel Super Admin
+- Limite de chats simultâneos por agente (config): `max_concurrent_chats=3`. `claim_next_chat` respeita isso.
+- Auto-offline: trigger/cron marca agentes com `last_heartbeat_at < now()-60s` como `offline` e libera seus chats ativos para `waiting` com aviso "atendente desconectou, reatribuindo…".
+- Tempo de espera estimado = média de `wait_seconds` das últimas 50 sessões finalizadas nas últimas 24h, fallback 5 min.
+- `support_chat_typing` limpo via TTL (delete linhas com `updated_at < now()-10s` em cada leitura).
+- Manter compatibilidade: o `SupportTicketDialog` atual vira "Abrir ticket assíncrono" (fallback quando ninguém online), reutilizando `support_tickets`.
+- Reaproveitar `validate_support_ticket` e padrões de RLS já existentes (`has_role`, `get_user_restaurant_ids`).
 
-### Nova rota `/superadmin/atendimento` (página `SuperSupport.tsx`)
+## Fora do escopo desta etapa
 
-Tabs:
-1. **Tickets de Suporte** — tabela (restaurante, assunto, categoria, prioridade, status, criado em). Click abre `SuperAdminTicketSheet` com thread de mensagens, mudança de status/prioridade, atribuição e resposta (insere em `support_ticket_messages`).
-2. **Feedback & Sugestões** — tabela com tipo, restaurante, mensagem, status. Drill abre detalhes para mudar status e adicionar `super_admin_notes`.
-3. **NPS** — cards de métricas (score NPS médio, % promotores/neutros/detratores), lista de respostas com filtro por período.
-
-### Sidebar Super Admin
-Adicionar item em `SuperAdminSidebar.tsx` no grupo "Operação":
-- "Atendimento" (`LifeBuoy` ou `MessageSquare`) → `/superadmin/atendimento`
-- Badge dinâmico com nº de tickets `open` + feedback `new` (via hook simples com Realtime).
-
-### Central de Alertas
-Incluir tickets `open` com prioridade `alta` na `SuperAlerts` existente (consulta adicional).
-
----
-
-## 4. Hooks
-
-- `useSupportTickets()` — para o admin (lista próprios tickets) e super admin (todos, com filtros).
-- `usePlatformFeedback()` — análogo.
-- `useNpsMetrics(period)` — agrega scores via SQL (somente super admin).
-- Padrão do projeto: `enabled: !!user && !loading`, `staleTime: 60_000`, keys com escopo correto.
-
----
-
-## 5. Detalhes técnicos
-
-- Tela posicionamento FAB: `fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50` (igual aos FABs atuais), empilhar acima de WhatsAppFAB quando ambos visíveis (offset bottom).
-- Validação Zod em ambos dialogs (mensagem 10–2000 chars, NPS 0–10).
-- Trigger SQL para validar `nps_score` e setar `nps_category`.
-- Sem necessidade de Edge Functions (operações simples client-side com RLS).
-- Sem necessidade de novos secrets.
-
----
-
-## Arquivos a criar
-
-- `src/components/admin/SupportFAB.tsx`
-- `src/components/admin/SupportTicketDialog.tsx`
-- `src/components/admin/FeedbackDialog.tsx`
-- `src/hooks/useSupportTickets.ts`
-- `src/hooks/usePlatformFeedback.ts`
-- `src/hooks/useNpsMetrics.ts`
-- `src/pages/superadmin/SuperSupport.tsx`
-- `src/components/superadmin/SuperAdminTicketSheet.tsx`
-- `src/components/superadmin/SuperAdminFeedbackSheet.tsx`
-
-## Arquivos a editar
-
-- `src/components/AdminLayout.tsx` — montar `<SupportFAB />`.
-- `src/components/SuperAdminSidebar.tsx` — novo item "Atendimento".
-- `src/App.tsx` — nova rota `/superadmin/atendimento`.
-- `src/pages/superadmin/SuperAlerts.tsx` — incluir tickets de alta prioridade.
-
----
-
-## Memória do projeto
-
-Adicionar `mem://funcionalidades/suporte-e-feedback.md` documentando: tabelas, RLS multi-tenant, FAB único, dialogs, painel super admin com tabs, NPS via trigger.
+- Anexos no chat (imagem/arquivo) — fica para uma próxima.
+- Transferência de chat entre agentes — adicionar depois (placeholder de UI já preparado).
+- Chatbot/IA respondendo antes do humano.

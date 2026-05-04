@@ -27,6 +27,10 @@ export interface ChatMessage {
   message: string;
   read_at: string | null;
   created_at: string;
+  attachment_url?: string | null;
+  attachment_type?: string | null;
+  attachment_name?: string | null;
+  attachment_size?: number | null;
 }
 
 export interface QueueStatus {
@@ -151,14 +155,20 @@ export function useSupportChat(enabled: boolean) {
     refreshQueue((data as any)?.id);
   }, [restaurant?.id, refreshQueue]);
 
-  const sendMessage = useCallback(async (text: string) => {
-    if (!session || !user || !text.trim()) return;
+  const sendMessage = useCallback(async (text: string, attachment?: { url: string; type: string; name: string; size: number } | null) => {
+    if (!session || !user) return;
+    const trimmed = text.trim();
+    if (!trimmed && !attachment) return;
     const { error } = await supabase.from("support_chat_messages").insert({
       session_id: session.id,
       author_id: user.id,
       author_role: "admin",
-      message: text.trim(),
-    });
+      message: trimmed || (attachment ? `📎 ${attachment.name}` : ""),
+      attachment_url: attachment?.url ?? null,
+      attachment_type: attachment?.type ?? null,
+      attachment_name: attachment?.name ?? null,
+      attachment_size: attachment?.size ?? null,
+    } as any);
     if (error) throw error;
   }, [session, user]);
 

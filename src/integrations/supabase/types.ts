@@ -2263,6 +2263,10 @@ export type Database = {
       }
       support_chat_messages: {
         Row: {
+          attachment_name: string | null
+          attachment_size: number | null
+          attachment_type: string | null
+          attachment_url: string | null
           author_id: string | null
           author_role: string
           created_at: string
@@ -2272,6 +2276,10 @@ export type Database = {
           session_id: string
         }
         Insert: {
+          attachment_name?: string | null
+          attachment_size?: number | null
+          attachment_type?: string | null
+          attachment_url?: string | null
           author_id?: string | null
           author_role: string
           created_at?: string
@@ -2281,6 +2289,10 @@ export type Database = {
           session_id: string
         }
         Update: {
+          attachment_name?: string | null
+          attachment_size?: number | null
+          attachment_type?: string | null
+          attachment_url?: string | null
           author_id?: string | null
           author_role?: string
           created_at?: string
@@ -3121,6 +3133,10 @@ export type Database = {
           _order_id: string
         }
         Returns: undefined
+      }
+      can_access_support_chat_session: {
+        Args: { _session_id: string; _user_id: string }
+        Returns: boolean
       }
       can_manage_restaurant_asset: { Args: { _path: string }; Returns: boolean }
       can_manage_restaurant_asset_for_user: {

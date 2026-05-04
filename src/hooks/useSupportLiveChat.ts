@@ -201,14 +201,20 @@ export function useLiveChatConversation(sessionId: string | null) {
     };
   }, [sessionId]);
 
-  const sendAgent = useCallback(async (text: string) => {
-    if (!sessionId || !user || !text.trim()) return;
+  const sendAgent = useCallback(async (text: string, attachment?: { url: string; type: string; name: string; size: number } | null) => {
+    if (!sessionId || !user) return;
+    const trimmed = text.trim();
+    if (!trimmed && !attachment) return;
     const { error } = await supabase.from("support_chat_messages").insert({
       session_id: sessionId,
       author_id: user.id,
       author_role: "agent",
-      message: text.trim(),
-    });
+      message: trimmed || (attachment ? `📎 ${attachment.name}` : ""),
+      attachment_url: attachment?.url ?? null,
+      attachment_type: attachment?.type ?? null,
+      attachment_name: attachment?.name ?? null,
+      attachment_size: attachment?.size ?? null,
+    } as any);
     if (error) throw error;
   }, [sessionId, user]);
 

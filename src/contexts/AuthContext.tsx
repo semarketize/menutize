@@ -200,8 +200,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncModeRef.current = "blocking";
     setAccessState("resolving");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } catch (err) {
+      // Falha de credenciais não dispara onAuthStateChange — liberar UI manualmente.
+      setAccessState("anonymous");
+      setLoading(false);
+      syncModeRef.current = "background";
+      throw err;
+    }
   };
 
   const signUp = async (email: string, password: string, fullName: string) => {
@@ -217,7 +225,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncModeRef.current = "blocking";
     setAccessState("resolving");
     setLoading(true);
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      setAccessState("anonymous");
+      setLoading(false);
+      syncModeRef.current = "background";
+      throw err;
+    }
   };
 
   return (

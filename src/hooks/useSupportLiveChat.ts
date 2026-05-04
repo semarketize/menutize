@@ -95,12 +95,31 @@ export function useLiveChatBoard(active: boolean) {
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("support_chat_sessions")
       .select("*, restaurants(name)")
       .in("status", ["waiting", "active"])
       .order("started_at", { ascending: true });
-    setSessions((data as any) || []);
+    if (error) {
+      console.error("[useLiveChatBoard] embed failed, fallback:", error);
+      const { data: plain } = await supabase
+        .from("support_chat_sessions")
+        .select("*")
+        .in("status", ["waiting", "active"])
+        .order("started_at", { ascending: true });
+      const ids = Array.from(new Set((plain || []).map((s: any) => s.restaurant_id))).filter(Boolean);
+      let nameMap = new Map<string, string>();
+      if (ids.length) {
+        const { data: rests } = await supabase
+          .from("restaurants")
+          .select("id, name")
+          .in("id", ids as string[]);
+        nameMap = new Map((rests || []).map((r: any) => [r.id, r.name]));
+      }
+      setSessions(((plain || []) as any[]).map((s) => ({ ...s, restaurants: { name: nameMap.get(s.restaurant_id) || "—" } })));
+    } else {
+      setSessions((data as any) || []);
+    }
     setLoading(false);
   }, []);
 

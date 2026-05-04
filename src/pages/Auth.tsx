@@ -69,8 +69,12 @@ export default function Auth() {
     }
   };
 
-  // Avoid the "Carregando..." flash on first visit — AuthContext handles redirect.
-  if (loading || !isResolvedAccessState(accessState)) return <LoadingScreen message="Verificando acesso..." />;
+  // Só mostra a tela de "verificando acesso" quando já existe um usuário autenticado
+  // e estamos resolvendo o tipo de acesso. Em tentativas de login (sem usuário ainda)
+  // mantemos o formulário visível para que erros de credenciais apareçam imediatamente.
+  if (user && (loading || !isResolvedAccessState(accessState))) {
+    return <LoadingScreen message="Verificando acesso..." />;
+  }
 
   return (
     <div className="min-h-screen flex bg-background">

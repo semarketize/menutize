@@ -3158,6 +3158,33 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      claim_support_chat: {
+        Args: { _session_id: string }
+        Returns: {
+          assigned_agent_id: string | null
+          assigned_at: string | null
+          created_at: string
+          created_by: string
+          ended_at: string | null
+          id: string
+          last_message_at: string
+          rating: number | null
+          rating_comment: string | null
+          restaurant_id: string
+          started_at: string
+          status: string
+          subject: string | null
+          ticket_id: string | null
+          updated_at: string
+          wait_seconds: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_chat_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       end_support_chat: {
         Args: { _comment?: string; _rating?: number; _session_id: string }
         Returns: {

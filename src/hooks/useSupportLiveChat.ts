@@ -141,10 +141,19 @@ export function useLiveChatBoard(active: boolean) {
     return data;
   }, []);
 
+  const claimSession = useCallback(async (sessionId: string) => {
+    const { data, error } = await supabase.rpc("claim_support_chat" as any, {
+      _session_id: sessionId,
+    });
+    if (error) throw error;
+    await refresh();
+    return data;
+  }, [refresh]);
+
   const queue = sessions.filter((s) => s.status === "waiting");
   const mine = sessions.filter((s) => s.status === "active" && s.assigned_agent_id === user?.id);
 
-  return { queue, mine, loading, refresh, claimNext };
+  return { queue, mine, loading, refresh, claimNext, claimSession };
 }
 
 export function useLiveChatConversation(sessionId: string | null) {

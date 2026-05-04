@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Send, Users, Clock, X, Star, Minus } from "lucide-react";
+import { Loader2, Send, Users, Clock, X, Star, Minus, Paperclip } from "lucide-react";
 import { useSupportChat, useSupportAgentsAvailability } from "@/hooks/useSupportChat";
 import { cn } from "@/lib/utils";
+import { uploadSupportAttachment, validateSupportAttachment } from "@/lib/support-chat-uploads";
+import { SupportAttachmentBubble } from "@/components/admin/SupportAttachmentBubble";
+import { useToast } from "@/hooks/use-toast";
 
 function formatWait(seconds: number) {
   if (!seconds || seconds < 60) return "menos de 1 min";
@@ -24,12 +27,15 @@ export function SupportChatWidget({ open, onOpenChange }: Props) {
   const { session, messages, queueStatus, agentName, loading, startChat, sendMessage, endChat } =
     useSupportChat(open);
   const availability = useSupportAgentsAvailability(open);
+  const { toast } = useToast();
   const [input, setInput] = useState("");
   const [subject, setSubject] = useState("");
   const [showRating, setShowRating] = useState(false);
   const [rating, setRating] = useState<number | null>(null);
   const [ratingComment, setRatingComment] = useState("");
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,6 +50,25 @@ export function SupportChatWidget({ open, onOpenChange }: Props) {
       setInput("");
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file || !session) return;
+    const err = validateSupportAttachment(file);
+    if (err) {
+      toast({ title: "Arquivo inválido", description: err, variant: "destructive" });
+      return;
+    }
+    setUploading(true);
+    try {
+      const att = await uploadSupportAttachment(session.id, file);
+      await sendMessage("", att);
+    } catch (e: any) {
+      toast({ title: "Erro no upload", description: e.message, variant: "destructive" });
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -150,7 +175,19 @@ export function SupportChatWidget({ open, onOpenChange }: Props) {
                         : "bg-card border rounded-bl-sm"
                     )}
                   >
-                    <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                    {m.attachment_url ? (
+                      <div className="mb-1">
+                        <SupportAttachmentBubble
+                          url={m.attachment_url}
+                          type={m.attachment_type}
+                          name={m.attachment_name}
+                          size={m.attachment_size}
+                        />
+                      </div>
+                    ) : null}
+                    {m.message && !m.message.startsWith("📎 ") ? (
+                      <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                    ) : null}
                     <p className={cn("text-[10px] mt-1 opacity-70", m.author_role === "admin" ? "text-primary-foreground" : "text-muted-foreground")}>
                       {formatTime(m.created_at)}
                     </p>
@@ -179,6 +216,23 @@ export function SupportChatWidget({ open, onOpenChange }: Props) {
           ) : (
             <div className="border-t p-3 bg-card space-y-2">
               <div className="flex gap-2">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  className="hidden"
+                  onChange={(e) => handleFile(e.target.files?.[0])}
+                />
+                <Button
+                  size="icon"
+                  variant="outline"
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading || sending}
+                  aria-label="Anexar arquivo"
+                >
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
+                </Button>
                 <Input
                   placeholder="Digite sua mensagem…"
                   value={input}

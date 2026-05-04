@@ -74,3 +74,4 @@ Updated: now
 - [Sincronização Caixa × Pagamentos](mem://funcionalidades/sincronizacao-caixa-pagamentos) — Webhook Pagar.me lança cash_movement automático ao pagar; receita filtrada via helper isRevenueOrder em relatórios/CRM/dashboard
 - [Talheres no Checkout](mem://funcionalidades/talheres-no-checkout) — Pergunta sim/não + quantidade no checkout (delivery/pickup), configurável em 2 níveis, exibida em comprovante/KDS/tracking/WhatsApp
 - [Split Pagamentos Pagar.me](mem://funcionalidades/split-pagamentos-pagarme) — Taxa padrão 1,5% no split. Guardas em buildSplit + bloqueio de checkout se onboarding != approved. Backfill aplicado em registros zerados; default da coluna agora é 1.5
+- [Suporte e Feedback](mem://funcionalidades/suporte-e-feedback) — FAB admin abre tickets/NPS; painel /superadmin/atendimento com tabs

@@ -46,6 +46,7 @@ const SuperWhatsAppAnalysis = lazy(() => import("./pages/superadmin/SuperWhatsAp
 const SuperWhatsAppAntibanQueue = lazy(() => import("./pages/superadmin/SuperWhatsAppAntibanQueue"));
 const SuperPaymentsE2ETest = lazy(() => import("./pages/superadmin/SuperPaymentsE2ETest"));
 const SuperPaymentActivations = lazy(() => import("./pages/superadmin/SuperPaymentActivations"));
+const SuperSupport = lazy(() => import("./pages/superadmin/SuperSupport"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const PixPayment = lazy(() => import("./pages/PixPayment"));
 const CardPayment = lazy(() => import("./pages/CardPayment"));
@@ -232,6 +233,7 @@ const App = () => (
               <Route path="docs" element={<SuperDocs />} />
               <Route path="payments-e2e-test" element={<SuperPaymentsE2ETest />} />
               <Route path="payment-activations" element={<SuperPaymentActivations />} />
+              <Route path="atendimento" element={<SuperSupport />} />
               <Route path="profile" element={<Profile />} />
             </Route>
             <Route path="*" element={withRouteSuspense(<NotFound />)} />

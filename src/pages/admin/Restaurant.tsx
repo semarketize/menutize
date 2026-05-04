@@ -15,7 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useRestaurant } from "@/hooks/useRestaurant";
-import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images } from "lucide-react";
+import { Loader2, Save, Store, MapPin, CreditCard, Settings, Megaphone, CalendarClock, Palette, Gift, Printer, Sparkles, Globe, Images, Plug } from "lucide-react";
 import { QrCode as QrCodeIcon } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import type { WorkingHourSlot } from "@/lib/restaurant-hours";
 import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
 import { lazy, Suspense } from "react";
 import { KitchenAccessSettings } from "@/components/admin/KitchenAccessSettings";
+import { IntegrationsMarketizeCard } from "@/components/admin/IntegrationsMarketizeCard";
 
 // Carregamento sob demanda para não pesar o bundle de Configurações
 const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));
@@ -311,6 +312,7 @@ export default function Restaurant() {
               <TabsTrigger value="loyalty" className="gap-1.5 shrink-0"><Gift className="h-4 w-4" /> Fidelidade</TabsTrigger>
               <TabsTrigger value="printer" className="gap-1.5 shrink-0"><Printer className="h-4 w-4" /> Impressora</TabsTrigger>
               <TabsTrigger value="integrations" className="gap-1.5 shrink-0"><Megaphone className="h-4 w-4" /> Marketing</TabsTrigger>
+              <TabsTrigger value="apps" className="gap-1.5 shrink-0"><Plug className="h-4 w-4" /> Integrações</TabsTrigger>
               <TabsTrigger value="banners" className="gap-1.5 shrink-0"><Images className="h-4 w-4" /> Banners</TabsTrigger>
               <TabsTrigger value="tables" className="gap-1.5 shrink-0"><QrCodeIcon className="h-4 w-4" /> Mesas & QR</TabsTrigger>
               <TabsTrigger value="whatsapp" className="gap-1.5 shrink-0"><WhatsAppIcon className="h-4 w-4" /> WhatsApp</TabsTrigger>
@@ -829,6 +831,15 @@ export default function Restaurant() {
             {/* BANNERS TAB */}
             <TabsContent value="banners" className="space-y-6 mt-6">
               <MenuBannersTab />
+            </TabsContent>
+
+            {/* INTEGRAÇÕES (apps externos: Marketize) */}
+            <TabsContent value="apps" className="space-y-6 mt-6">
+              {restaurant?.id ? (
+                <IntegrationsMarketizeCard restaurantId={restaurant.id} />
+              ) : (
+                <Skeleton className="h-72 w-full" />
+              )}
             </TabsContent>
 
             {/* MESAS & QR CODES TAB — antes era /admin/qrcodes */}

@@ -50,3 +50,6 @@ verify_jwt = false
 
 [functions.whatsapp-process-queue]
 verify_jwt = false
+
+[functions.app-context]
+verify_jwt = false

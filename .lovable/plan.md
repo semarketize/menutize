@@ -1,97 +1,79 @@
-# Integração Marketize (API de contexto)
+# Atualização do endpoint `app-context` para Marketize
 
-Expor um endpoint público autenticado por API key que devolve um resumo agregado (últimos 30 dias) do restaurante para a IA da Marketize consumir.
+## Contexto importante
 
-## 1. Migration — `external_api_keys`
+O endpoint `app-context` já existe e está funcional, junto com:
+- Tabela `external_api_keys` (id, restaurant_id, owner_id, key_hash, key_prefix, last_used_at, revoked_at) — vou **reusá-la** em vez de criar `integration_api_keys` paralela. "Ativa" = `revoked_at IS NULL`.
+- UI de gerar/revogar key em **Configurações do Restaurante → Integrações** (`IntegrationsMarketizeCard`), já mostra a key em texto plano uma única vez.
+- Edge function pública (`verify_jwt = false`) com CORS, validação SHA-256 e atualização de `last_used_at`.
 
-Cria a tabela exatamente como solicitado:
+Não existe tabela `customers` no schema — clientes são derivados de `orders` agrupando por `customer_phone`. O payload anonimiza o telefone para um `external_id` estável (`cust_<sha256(restaurant_id+phone)[:16]>`), sem expor o telefone bruto.
 
-- Colunas: `id`, `restaurant_id` (FK → `restaurants` ON DELETE CASCADE), `owner_id`, `name` (default `'Marketize'`), `key_hash` (UNIQUE), `key_prefix`, `scopes` (default `ARRAY['read:summary']`), `last_used_at`, `revoked_at`, `created_at`.
-- RLS habilitado com policy `owners manage own keys` (`auth.uid() = owner_id`, FOR ALL).
-- Índice `idx_external_api_keys_hash` em `key_hash`.
+## Mudanças
 
-Observação: a edge function usará service role e ignora RLS para o lookup da key.
+### 1. Edge function `supabase/functions/app-context/index.ts` (reescrita do payload)
 
-## 2. Edge Function pública `app-context`
+Manter autenticação/CORS/cache atuais e trocar o `buildSummary` para devolver **exatamente** o contrato pedido:
 
-Arquivo: `supabase/functions/app-context/index.ts` + bloco `[functions.app-context] verify_jwt = false` em `supabase/config.toml`.
+```json
+{
+  "summary": { "active_menus", "orders_last_7d", "orders_last_30d",
+               "revenue_last_7d", "revenue_last_30d", "average_ticket",
+               "top_items": [{ "name", "qty" }] },
+  "customers": [ { "external_id", "display_name", "status",
+                   "lifetime_value", "first_seen_at", "last_seen_at", "tags" } ],
+  "recent_activity": [ { "external_id", "customer_external_id", "type",
+                         "occurred_at", "value", "metadata": { "items", "channel" } } ]
+}
+```
 
-Fluxo:
-1. CORS + handle OPTIONS.
-2. Lê `Authorization: Bearer <key>`. Faz `SHA-256(key)` (Web Crypto, hex).
-3. Busca em `external_api_keys` por `key_hash`. Se não achar ou `revoked_at IS NOT NULL` → `401`.
-4. `update last_used_at = now()` (fire-and-forget).
-5. Carrega `restaurant_id` e roda `buildSummary(restaurantId)`.
-6. Retorna `{ app: "menutize", generated_at, summary }`.
+Regras de cálculo:
+- `active_menus`: count de `categories` ativas do restaurante (proxy de "menus ativos").
+- `orders_last_7d/30d`: count de orders nos períodos.
+- `revenue_last_7d/30d`: soma de `total_amount` de orders pagas/concluídas (`payment_status='paid'` ou status em `delivered/completed/ready/out_for_delivery`).
+- `average_ticket`: revenue_30d / orders_pagas_30d.
+- `top_items`: top 5 por quantidade somando o array `items` (jsonb) dos pedidos dos últimos 30 dias.
+- `customers`: agrupa orders por `customer_phone` (filtra null), considera apenas quem tem alguma order nos últimos 180 dias, ordena por `last_seen_at` DESC, limita a 500.
+  - `external_id`: `cust_` + sha256(`restaurant_id + ':' + phone`)[:16] — estável, irreversível.
+  - `display_name`: a partir de `customer_name` mais recente → primeiro nome + inicial do sobrenome (ex: "João S."). Se não houver nome, `Cliente #<últimos 4 do external_id>`.
+  - `lifetime_value`: soma de `total_amount` de orders concluídas do telefone.
+  - `first_seen_at` / `last_seen_at`: min/max `created_at`.
+  - `status`: `vip` se LTV está no top 10% do restaurante; senão `active` (compra ≤30d), `inactive` (30–90d), `churned` (>90d).
+  - `tags`: heurísticas leves — `["delivery"]`, `["pickup"]`, `["dine_in"]` conforme `order_type` predominante; `["loyalty"]` se restaurant.loyalty_enabled e telefone tem progresso.
+- `recent_activity`: últimos 30 dias, máx 1000, ordenado por `occurred_at` DESC. Une dois feeds:
+  - orders → `type: "order"`, `external_id: "ord_<order.id>"`, `value: total_amount`, `metadata.items = items.length`, `metadata.channel = order_type`.
+  - abandoned_carts → `type: "cart_abandoned"`, `external_id: "cart_<id>"`, `value: subtotal`, `metadata.channel = order_type`.
+  - `customer_external_id` derivado do mesmo hash (ou `cust_anon` se sem telefone).
 
-### `buildSummary(restaurantId)` — agregados (últimos 30 dias)
+Privacidade: nenhum CPF/email/telefone/endereço/payload de pagamento sai no JSON. Apenas `display_name` parcial e identificadores hashed.
 
-Janela: `created_at >= now() - interval '30 days'`. "Concluído/pago" considera `status IN ('delivered','completed','ready')` E/OU `payment_status = 'paid'` (faremos receita por `paid_at` quando disponível, fallback `payment_status='paid'` ou status concluído — adaptado aos enums existentes).
+### 2. Rate limit + erros
+- Adicionar Map em memória `rateLimitByKey: { keyId → number[] }` com janela de 5 min.
+- Se >20 chamadas em 5 min para a mesma key → `429 { error: "rate_limited" }`.
+- Mantém `401` para auth inválida; `200` com arrays vazios quando não há dados.
 
-Saída (apenas agregados — sem PII):
+### 3. Cache
+- Map em memória `cacheByKey: { keyId → { at, payload } }` com TTL 5 min, antes de rodar `buildSummary`.
 
-- **restaurant**: `name, slug, description, working_hours, delivery_mode, minimum_order_value, loyalty_enabled, payment_methods`.
-- **orders_30d**:
-  - `total_orders`
-  - `revenue_total` (soma `total_amount` dos pagos/concluídos)
-  - `average_ticket`
-  - `orders_by_type` (`delivery|pickup|dine_in`)
-  - `orders_by_payment` (group by `payment_method`)
-  - `peak_hours` (top 3 — `extract(hour from created_at)`)
-  - `peak_weekdays` (top 3 — `extract(dow ...)`)
-  - `new_vs_returning`: distinct `customer_phone` cujo primeiro pedido caiu na janela vs anteriores. **Apenas contagens** — telefone nunca sai do servidor.
-- **menu**:
-  - `total_products`, `active_categories` (distinct `category_id` em produtos `is_active=true`)
-  - `top_5_selling`: percorre `items` JSONB dos pedidos da janela e soma quantidades por `product_id` → devolve `{name, quantity}`
-  - `products_on_sale` (count `is_on_sale=true`)
-  - `featured_count` (count `is_featured=true`)
-- **abandoned_carts_30d**:
-  - `abandoned_count`, `abandoned_value_total` (soma `subtotal`), `recovery_rate` (`recovered=true / total`)
-- **coupons**:
-  - `active_coupons_count` (`is_active=true` e não expirados)
-  - `total_redemptions_30d` (soma `used_count` em cupons criados na janela)
-- **loyalty** (se `loyalty_enabled`): `loyalty_orders_required`, `loyalty_discount_type`, `loyalty_discount_value`.
+### 4. Migração de índices (`supabase/migrations/<ts>_app_context_indexes.sql`)
+- `CREATE INDEX IF NOT EXISTS idx_orders_restaurant_created ON public.orders (restaurant_id, created_at DESC);`
+- `CREATE INDEX IF NOT EXISTS idx_orders_restaurant_phone_created ON public.orders (restaurant_id, customer_phone, created_at DESC) WHERE customer_phone IS NOT NULL;`
+- `CREATE INDEX IF NOT EXISTS idx_abandoned_carts_restaurant_created ON public.abandoned_carts (restaurant_id, created_at DESC);`
 
-**Sem PII**: nunca retorna nome, telefone, CPF, email ou endereço de cliente.
+(Não há tabela `customers`; o índice equivalente pedido fica representado pelo composto em `orders`.)
 
-## 3. UI — "Integrações Marketize"
+### 5. Sem mudanças necessárias em
+- `external_api_keys` (já cobre os campos pedidos; `revoked_at IS NULL` = "active").
+- UI `IntegrationsMarketizeCard` (já gera/revoga e mostra a key uma única vez).
+- `supabase/config.toml` (função já com `verify_jwt = false`).
 
-Adicionar **aba "Integrações"** em `src/pages/admin/Restaurant.tsx` (Configurações), além de criar:
+## Após implementar — entrego no chat
+1. **URL pública:** `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/app-context`
+   (formato `<project>.functions.supabase.co/app-context` não é o padrão deste projeto; o domínio canônico das edge functions aqui é `…/functions/v1/<name>`.)
+2. **Chave de teste:** gerada por você na tela **Configurações do Restaurante → Integrações → "Gerar API key para Marketize"** (a key só pode ser exibida no momento da criação; nem o backend nem eu temos como recuperá-la depois). Eu te indico o caminho exato e, se quiser, deixo o card já aberto.
+3. **Curl de validação:** após você colar a key aqui, eu rodo via `supabase--curl_edge_functions` e te mostro o JSON real para validar o contrato antes de conectar no Marketize.
 
-- `src/hooks/useExternalApiKeys.ts` — list/create/revoke via Supabase client.
-- `src/components/admin/IntegrationsMarketizeCard.tsx` — card com:
-  - Botão **"Gerar API key para Marketize"**:
-    1. Gera `mktz_` + `crypto.randomUUID().replace(/-/g,'')`.
-    2. Calcula SHA-256 hex no browser (Web Crypto).
-    3. `insert` em `external_api_keys` com `key_hash`, `key_prefix = key.slice(0,10)`, `owner_id = auth.uid()`, `restaurant_id`.
-    4. Abre modal mostrando a key uma única vez, com botão **Copiar** e aviso destacado: *"Anote agora — a chave não será exibida novamente."*
-  - **Lista de keys**: `key_prefix•••••`, `created_at`, `last_used_at`, status (Ativa/Revogada) e botão **Revogar** (`update revoked_at = now()`).
-  - **Bloco de instruções** com:
-    - Texto: *"Cole essa chave em Marketize → Configurações → Meus apps → Conectar Menutize."*
-    - **URL base**: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1`
-    - **Endpoint**: `GET /app-context` com header `Authorization: Bearer <sua_key>`
-    - Snippet `curl` pronto para copiar.
-
-Permissões: a tabela tem RLS por `owner_id`, então só o dono enxerga/cria/revoga as próprias keys. A aba só aparece quando há `restaurant?.id` e o usuário é admin (padrão das outras abas).
-
-## Detalhes técnicos
-
-- **Hash**: SHA-256 hex (Web Crypto no client e no edge — `crypto.subtle.digest`). Mesmo algoritmo dos dois lados garante o lookup determinístico.
-- **Service role na função**: necessário para ler a key (bypass RLS) e para agregar dados de qualquer restaurant_id sem sessão de usuário. Apenas leitura + update de `last_used_at`.
-- **Performance**: uma query por bloco (orders, products, abandoned, coupons, restaurant). Top-selling calculado em memória sobre os pedidos da janela (suficiente para 30 dias).
-- **CORS**: `Access-Control-Allow-Origin: *` para permitir chamadas do app Marketize.
-
-## Entregáveis finais (ao concluir)
-
-- **URL base das functions**: `https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1`
-- **Endpoint**: `GET https://srywjcuhdbgcsgzdwpzt.supabase.co/functions/v1/app-context`
-- **Tela para gerar a key**: `/admin/restaurant?tab=integracoes` (aba "Integrações" dentro de Configurações).
-
-## Arquivos
-
-- `supabase/migrations/<timestamp>_external_api_keys.sql` (novo)
-- `supabase/functions/app-context/index.ts` (novo)
-- `supabase/config.toml` (adicionar bloco `[functions.app-context] verify_jwt = false`)
-- `src/hooks/useExternalApiKeys.ts` (novo)
-- `src/components/admin/IntegrationsMarketizeCard.tsx` (novo)
-- `src/pages/admin/Restaurant.tsx` (adicionar aba "Integrações")
+## Observação sobre o contrato
+Confirmando as duas decisões implícitas (sigo assim salvo objeção):
+- "menus ativos" = categorias ativas do restaurante (não existe tabela `menus`).
+- `external_id` de cliente vem de hash determinístico do telefone, já que não há tabela `customers` com id próprio — mantém estabilidade entre chamadas sem expor PII.

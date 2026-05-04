@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -26,175 +26,242 @@ const supabase = createClient(
 );
 
 const COMPLETED_STATUS = ["delivered", "completed", "ready", "out_for_delivery"];
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const RATE_WINDOW_MS = 5 * 60 * 1000;
+const RATE_MAX = 20;
 
-function topN<T extends string | number>(counts: Record<string, number>, n: number) {
-  return Object.entries(counts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, n)
-    .map(([key, count]) => ({ key, count }));
+const cacheByKey = new Map<string, { at: number; payload: unknown }>();
+const rateByKey = new Map<string, number[]>();
+
+function checkRate(keyId: string): boolean {
+  const now = Date.now();
+  const arr = (rateByKey.get(keyId) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (arr.length >= RATE_MAX) {
+    rateByKey.set(keyId, arr);
+    return false;
+  }
+  arr.push(now);
+  rateByKey.set(keyId, arr);
+  return true;
 }
 
-const WEEKDAY_LABELS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+function isCompleted(o: any): boolean {
+  return o.payment_status === "paid" || COMPLETED_STATUS.includes(o.status);
+}
 
-async function buildSummary(restaurantId: string) {
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+function shortHash(s: string): string {
+  // sync 16-char hex via simple FNV-1a (deterministic, non-crypto OK for opaque id)
+  let h = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const bytes = new TextEncoder().encode(s);
+  for (const b of bytes) {
+    h ^= BigInt(b);
+    h = (h * prime) & 0xffffffffffffffffn;
+  }
+  return h.toString(16).padStart(16, "0");
+}
 
-  const [restaurantRes, ordersRes, productsRes, abandonedRes, couponsRes, priorPhonesRes] = await Promise.all([
+function customerExternalId(restaurantId: string, phone: string): string {
+  return `cust_${shortHash(`${restaurantId}:${phone}`)}`;
+}
+
+function makeDisplayName(name: string | null | undefined, externalId: string): string {
+  const trimmed = (name ?? "").trim();
+  if (!trimmed) return `Cliente #${externalId.slice(-4)}`;
+  const parts = trimmed.split(/\s+/);
+  const first = parts[0];
+  const last = parts.length > 1 ? parts[parts.length - 1] : "";
+  if (!last) return first;
+  return `${first} ${last[0].toUpperCase()}.`;
+}
+
+async function buildPayload(restaurantId: string) {
+  const now = Date.now();
+  const since30 = new Date(now - 30 * 86400000).toISOString();
+  const since7 = new Date(now - 7 * 86400000).toISOString();
+  const since180 = new Date(now - 180 * 86400000).toISOString();
+
+  const [catRes, ordersRes, abandonedRes, restRes, loyaltyRes] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("id, is_active")
+      .eq("restaurant_id", restaurantId)
+      .eq("is_active", true),
+    supabase
+      .from("orders")
+      .select("id, total_amount, order_type, payment_status, status, created_at, customer_phone, customer_name, items")
+      .eq("restaurant_id", restaurantId)
+      .gte("created_at", since180)
+      .order("created_at", { ascending: false })
+      .limit(5000),
+    supabase
+      .from("abandoned_carts")
+      .select("id, subtotal, order_type, customer_phone, created_at")
+      .eq("restaurant_id", restaurantId)
+      .gte("created_at", since30)
+      .order("created_at", { ascending: false })
+      .limit(1000),
     supabase
       .from("restaurants")
-      .select(
-        "name, slug, description, working_hours, delivery_mode, minimum_order_value, loyalty_enabled, loyalty_orders_required, loyalty_discount_type, loyalty_discount_value, payment_methods",
-      )
+      .select("loyalty_enabled")
       .eq("id", restaurantId)
       .maybeSingle(),
     supabase
-      .from("orders")
-      .select("total_amount, order_type, payment_method, payment_status, status, created_at, customer_phone, items")
-      .eq("restaurant_id", restaurantId)
-      .gte("created_at", since),
-    supabase
-      .from("products")
-      .select("id, category_id, is_on_sale, is_featured, is_active")
+      .from("loyalty_progress")
+      .select("customer_phone, orders_count")
       .eq("restaurant_id", restaurantId),
-    supabase
-      .from("abandoned_carts")
-      .select("subtotal, recovered, created_at")
-      .eq("restaurant_id", restaurantId)
-      .gte("created_at", since),
-    supabase
-      .from("coupons")
-      .select("is_active, expires_at, used_count, created_at")
-      .eq("restaurant_id", restaurantId),
-    supabase
-      .from("orders")
-      .select("customer_phone")
-      .eq("restaurant_id", restaurantId)
-      .lt("created_at", since)
-      .not("customer_phone", "is", null),
   ]);
 
-  const restaurant = restaurantRes.data ?? {};
-  const orders = ordersRes.data ?? [];
-  const products = productsRes.data ?? [];
-  const abandoned = abandonedRes.data ?? [];
-  const coupons = couponsRes.data ?? [];
-  const priorPhones = new Set((priorPhonesRes.data ?? []).map((r: any) => r.customer_phone).filter(Boolean));
-
-  // Orders aggregates
-  const completed = orders.filter(
-    (o: any) => o.payment_status === "paid" || COMPLETED_STATUS.includes(o.status),
+  const categories = catRes.data ?? [];
+  const orders = (ordersRes.data ?? []) as any[];
+  const abandoned = (abandonedRes.data ?? []) as any[];
+  const loyaltyEnabled = !!restRes.data?.loyalty_enabled;
+  const loyaltyPhones = new Set(
+    (loyaltyRes.data ?? [])
+      .filter((l: any) => (l.orders_count ?? 0) > 0)
+      .map((l: any) => l.customer_phone),
   );
-  const revenueTotal = completed.reduce((s: number, o: any) => s + Number(o.total_amount || 0), 0);
-  const totalOrders = orders.length;
-  const ordersByType: Record<string, number> = {};
-  const ordersByPayment: Record<string, number> = {};
-  const hourCounts: Record<string, number> = {};
-  const dowCounts: Record<string, number> = {};
-  const productSales: Record<string, { name: string; quantity: number }> = {};
-  const phonesIn30d = new Set<string>();
-  const phonesNew = new Set<string>();
 
-  for (const o of orders as any[]) {
-    if (o.order_type) ordersByType[o.order_type] = (ordersByType[o.order_type] || 0) + 1;
-    if (o.payment_method) ordersByPayment[o.payment_method] = (ordersByPayment[o.payment_method] || 0) + 1;
-    const d = new Date(o.created_at);
-    hourCounts[d.getUTCHours()] = (hourCounts[d.getUTCHours()] || 0) + 1;
-    dowCounts[d.getUTCDay()] = (dowCounts[d.getUTCDay()] || 0) + 1;
-    if (o.customer_phone) {
-      phonesIn30d.add(o.customer_phone);
-      if (!priorPhones.has(o.customer_phone)) phonesNew.add(o.customer_phone);
-    }
+  // ===== summary =====
+  const ordersLast30 = orders.filter((o) => o.created_at >= since30);
+  const ordersLast7 = orders.filter((o) => o.created_at >= since7);
+  const completed30 = ordersLast30.filter(isCompleted);
+  const completed7 = ordersLast7.filter(isCompleted);
+  const revenue30 = completed30.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  const revenue7 = completed7.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  const avgTicket = completed30.length > 0 ? revenue30 / completed30.length : 0;
+
+  const itemCounts: Record<string, number> = {};
+  for (const o of ordersLast30) {
     const items = Array.isArray(o.items) ? o.items : [];
     for (const it of items) {
-      const pid = it.product_id || it.id;
-      if (!pid) continue;
-      const name = it.name || it.product_name || "Produto";
-      const qty = Number(it.quantity || 1);
-      const cur = productSales[pid] || { name, quantity: 0 };
-      cur.quantity += qty;
-      cur.name = name;
-      productSales[pid] = cur;
+      const name = (it?.name || it?.product_name || "").toString().trim();
+      if (!name) continue;
+      const qty = Number(it?.quantity || 1);
+      itemCounts[name] = (itemCounts[name] || 0) + qty;
     }
   }
+  const topItems = Object.entries(itemCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, qty]) => ({ name, qty }));
 
-  const top5 = Object.values(productSales)
-    .sort((a, b) => b.quantity - a.quantity)
-    .slice(0, 5);
+  // ===== customers =====
+  type Agg = {
+    phone: string;
+    nameLatest: string | null;
+    nameLatestAt: string;
+    firstSeen: string;
+    lastSeen: string;
+    ltv: number;
+    typeCounts: Record<string, number>;
+  };
+  const byPhone = new Map<string, Agg>();
+  for (const o of orders) {
+    const phone = o.customer_phone;
+    if (!phone) continue;
+    const cur = byPhone.get(phone) ?? {
+      phone,
+      nameLatest: null,
+      nameLatestAt: "",
+      firstSeen: o.created_at,
+      lastSeen: o.created_at,
+      ltv: 0,
+      typeCounts: {},
+    };
+    if (o.created_at > cur.lastSeen) cur.lastSeen = o.created_at;
+    if (o.created_at < cur.firstSeen) cur.firstSeen = o.created_at;
+    if (o.customer_name && o.created_at >= cur.nameLatestAt) {
+      cur.nameLatest = o.customer_name;
+      cur.nameLatestAt = o.created_at;
+    }
+    if (isCompleted(o)) cur.ltv += Number(o.total_amount || 0);
+    if (o.order_type) cur.typeCounts[o.order_type] = (cur.typeCounts[o.order_type] || 0) + 1;
+    byPhone.set(phone, cur);
+  }
 
-  const activeProducts = products.filter((p: any) => p.is_active);
-  const activeCategories = new Set(activeProducts.map((p: any) => p.category_id).filter(Boolean)).size;
+  const aggs = Array.from(byPhone.values()).filter((a) => a.lastSeen >= since180);
+  const sortedLtv = aggs.map((a) => a.ltv).sort((a, b) => b - a);
+  const vipThreshold =
+    sortedLtv.length > 0
+      ? sortedLtv[Math.max(0, Math.floor(sortedLtv.length * 0.1) - 1)] || sortedLtv[0]
+      : Infinity;
 
-  const now = Date.now();
-  const activeCoupons = coupons.filter(
-    (c: any) => c.is_active && (!c.expires_at || new Date(c.expires_at).getTime() > now),
-  ).length;
-  const couponsCreatedIn30d = coupons.filter((c: any) => new Date(c.created_at).getTime() >= now - 30 * 86400000);
-  const totalRedemptions30d = couponsCreatedIn30d.reduce((s: number, c: any) => s + (c.used_count || 0), 0);
+  const customers = aggs
+    .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1))
+    .slice(0, 500)
+    .map((a) => {
+      const externalId = customerExternalId(restaurantId, a.phone);
+      const lastSeenMs = new Date(a.lastSeen).getTime();
+      const ageDays = (now - lastSeenMs) / 86400000;
+      let status: "vip" | "active" | "inactive" | "churned";
+      if (a.ltv > 0 && a.ltv >= vipThreshold && sortedLtv.length >= 5) status = "vip";
+      else if (ageDays <= 30) status = "active";
+      else if (ageDays <= 90) status = "inactive";
+      else status = "churned";
 
-  const abandonedCount = abandoned.length;
-  const abandonedValueTotal = abandoned.reduce((s: number, a: any) => s + Number(a.subtotal || 0), 0);
-  const recovered = abandoned.filter((a: any) => a.recovered).length;
-  const recoveryRate = abandonedCount > 0 ? recovered / abandonedCount : 0;
+      const tags: string[] = [];
+      const topType = Object.entries(a.typeCounts).sort((x, y) => y[1] - x[1])[0]?.[0];
+      if (topType) tags.push(String(topType));
+      if (loyaltyEnabled && loyaltyPhones.has(a.phone)) tags.push("loyalty");
 
-  const peakHours = topN(hourCounts, 3).map((h) => ({ hour_utc: Number(h.key), orders: h.count }));
-  const peakWeekdays = topN(dowCounts, 3).map((d) => ({
-    weekday: WEEKDAY_LABELS[Number(d.key)] ?? String(d.key),
-    orders: d.count,
-  }));
+      return {
+        external_id: externalId,
+        display_name: makeDisplayName(a.nameLatest, externalId),
+        status,
+        lifetime_value: Number(a.ltv.toFixed(2)),
+        first_seen_at: a.firstSeen,
+        last_seen_at: a.lastSeen,
+        tags,
+      };
+    });
+
+  // ===== recent_activity =====
+  const events: any[] = [];
+  for (const o of ordersLast30) {
+    const itemsArr = Array.isArray(o.items) ? o.items : [];
+    const cxId = o.customer_phone ? customerExternalId(restaurantId, o.customer_phone) : "cust_anon";
+    events.push({
+      external_id: `ord_${o.id}`,
+      customer_external_id: cxId,
+      type: "order",
+      occurred_at: o.created_at,
+      value: Number(Number(o.total_amount || 0).toFixed(2)),
+      metadata: { items: itemsArr.length, channel: o.order_type ?? "unknown" },
+    });
+  }
+  for (const c of abandoned) {
+    const cxId = c.customer_phone ? customerExternalId(restaurantId, c.customer_phone) : "cust_anon";
+    events.push({
+      external_id: `cart_${c.id}`,
+      customer_external_id: cxId,
+      type: "cart_abandoned",
+      occurred_at: c.created_at,
+      value: Number(Number(c.subtotal || 0).toFixed(2)),
+      metadata: { items: 0, channel: c.order_type ?? "unknown" },
+    });
+  }
+  events.sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
+  const recent_activity = events.slice(0, 1000);
 
   return {
-    restaurant: {
-      name: restaurant.name ?? null,
-      slug: restaurant.slug ?? null,
-      description: restaurant.description ?? null,
-      working_hours: restaurant.working_hours ?? null,
-      delivery_mode: restaurant.delivery_mode ?? null,
-      minimum_order_value: restaurant.minimum_order_value ?? null,
-      loyalty_enabled: !!restaurant.loyalty_enabled,
-      payment_methods: restaurant.payment_methods ?? [],
+    summary: {
+      active_menus: categories.length,
+      orders_last_7d: ordersLast7.length,
+      orders_last_30d: ordersLast30.length,
+      revenue_last_7d: Number(revenue7.toFixed(2)),
+      revenue_last_30d: Number(revenue30.toFixed(2)),
+      average_ticket: Number(avgTicket.toFixed(2)),
+      top_items: topItems,
     },
-    orders_30d: {
-      total_orders: totalOrders,
-      revenue_total: Number(revenueTotal.toFixed(2)),
-      average_ticket: completed.length > 0 ? Number((revenueTotal / completed.length).toFixed(2)) : 0,
-      orders_by_type: ordersByType,
-      orders_by_payment: ordersByPayment,
-      peak_hours: peakHours,
-      peak_weekdays: peakWeekdays,
-      new_vs_returning: {
-        new_customers: phonesNew.size,
-        returning_customers: phonesIn30d.size - phonesNew.size,
-        unique_customers: phonesIn30d.size,
-      },
-    },
-    menu: {
-      total_products: products.length,
-      active_categories: activeCategories,
-      top_5_selling: top5,
-      products_on_sale: products.filter((p: any) => p.is_on_sale).length,
-      featured_count: products.filter((p: any) => p.is_featured).length,
-    },
-    abandoned_carts_30d: {
-      abandoned_count: abandonedCount,
-      abandoned_value_total: Number(abandonedValueTotal.toFixed(2)),
-      recovery_rate: Number(recoveryRate.toFixed(4)),
-    },
-    coupons: {
-      active_coupons_count: activeCoupons,
-      total_redemptions_30d: totalRedemptions30d,
-    },
-    loyalty: restaurant.loyalty_enabled
-      ? {
-          loyalty_orders_required: restaurant.loyalty_orders_required,
-          loyalty_discount_type: restaurant.loyalty_discount_type,
-          loyalty_discount_value: restaurant.loyalty_discount_value,
-        }
-      : null,
+    customers,
+    recent_activity,
   };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
 
   try {
     const auth = req.headers.get("Authorization") || req.headers.get("authorization") || "";
@@ -215,20 +282,24 @@ Deno.serve(async (req) => {
       return json({ error: "invalid_or_revoked_key" }, 401);
     }
 
-    // fire-and-forget last_used_at
+    if (!checkRate(keyRow.id)) {
+      return json({ error: "rate_limited" }, 429);
+    }
+
     supabase
       .from("external_api_keys")
       .update({ last_used_at: new Date().toISOString() })
       .eq("id", keyRow.id)
       .then(() => {});
 
-    const summary = await buildSummary(keyRow.restaurant_id);
+    const cached = cacheByKey.get(keyRow.id);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+      return json(cached.payload);
+    }
 
-    return json({
-      app: "menutize",
-      generated_at: new Date().toISOString(),
-      summary,
-    });
+    const payload = await buildPayload(keyRow.restaurant_id);
+    cacheByKey.set(keyRow.id, { at: Date.now(), payload });
+    return json(payload);
   } catch (err) {
     console.error("[app-context] error", err);
     return json({ error: "internal_error", message: (err as Error).message }, 500);

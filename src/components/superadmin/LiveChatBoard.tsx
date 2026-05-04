@@ -25,7 +25,7 @@ function formatTime(iso: string) {
 export function LiveChatBoard() {
   const { toast } = useToast();
   const { me, agents, status, setStatus } = useAgentPresence(true);
-  const { queue, mine, claimNext } = useLiveChatBoard(true);
+  const { queue, mine, claimNext, claimSession } = useLiveChatBoard(true);
   const [activeId, setActiveId] = useState<string | null>(null);
   const { messages, session, sendAgent, endChat } = useLiveChatConversation(activeId);
   const [input, setInput] = useState("");
@@ -35,6 +35,7 @@ export function LiveChatBoard() {
   const [endRating, setEndRating] = useState<number | null>(null);
   const [endComment, setEndComment] = useState("");
   const [endingChat, setEndingChat] = useState(false);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // tick to refresh elapsed timers
@@ -53,6 +54,23 @@ export function LiveChatBoard() {
       if (s?.id) setActiveId(s.id);
     } catch (e: any) {
       toast({ title: "Não foi possível atender", description: e.message, variant: "destructive" });
+    }
+  };
+
+  const handleClaimSpecific = async (sessionId: string) => {
+    if (status !== "online") {
+      toast({ title: "Fique online para atender", variant: "destructive" });
+      return;
+    }
+    setClaimingId(sessionId);
+    try {
+      const s: any = await claimSession(sessionId);
+      if (s?.id) setActiveId(s.id);
+      toast({ title: "Atendimento iniciado" });
+    } catch (e: any) {
+      toast({ title: "Não foi possível atender", description: e.message, variant: "destructive" });
+    } finally {
+      setClaimingId(null);
     }
   };
 
@@ -123,15 +141,27 @@ export function LiveChatBoard() {
           <CardContent className="space-y-2 overflow-y-auto flex-1">
             {queue.length === 0 && <p className="text-xs text-muted-foreground">Nenhum chat aguardando.</p>}
             {queue.map((s) => (
-              <button
+              <div
                 key={s.id}
-                onClick={() => setActiveId(s.id)}
-                className={cn("w-full text-left rounded-md border p-2 hover:bg-accent transition-colors", activeId === s.id && "bg-accent")}
+                className={cn(
+                  "w-full rounded-md border p-2 transition-colors",
+                  activeId === s.id ? "bg-accent" : "hover:bg-accent"
+                )}
               >
-                <p className="text-sm font-medium truncate">{s.restaurants?.name || "—"}</p>
-                <p className="text-xs text-muted-foreground truncate">{s.subject || "Sem assunto"}</p>
-                <p className="text-[10px] text-warning mt-1">esperando há {formatElapsed(s.started_at)}</p>
-              </button>
+                <button onClick={() => setActiveId(s.id)} className="w-full text-left">
+                  <p className="text-sm font-medium truncate">{s.restaurants?.name || "—"}</p>
+                  <p className="text-xs text-muted-foreground truncate">{s.subject || "Sem assunto"}</p>
+                  <p className="text-[10px] text-warning mt-1">esperando há {formatElapsed(s.started_at)}</p>
+                </button>
+                <Button
+                  size="sm"
+                  className="w-full mt-2 h-7 text-xs"
+                  disabled={claimingId === s.id || status !== "online"}
+                  onClick={() => handleClaimSpecific(s.id)}
+                >
+                  {claimingId === s.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Atender agora"}
+                </Button>
+              </div>
             ))}
 
             <div className="border-t pt-3 mt-3">
@@ -187,7 +217,7 @@ export function LiveChatBoard() {
                   </div>
                 ))}
               </div>
-              {session.status === "active" && (
+              {session.status === "active" && session.assigned_agent_id && (
                 <div className="border-t p-3 flex gap-2">
                   <Input
                     value={input}
@@ -197,6 +227,21 @@ export function LiveChatBoard() {
                   />
                   <Button size="icon" onClick={send} disabled={sending || !input.trim()}>
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  </Button>
+                </div>
+              )}
+              {session.status === "waiting" && (
+                <div className="border-t p-3 flex flex-col items-center gap-2 bg-muted/40">
+                  <p className="text-xs text-muted-foreground text-center">
+                    Esta conversa ainda está na fila. Assuma para começar a responder.
+                  </p>
+                  <Button
+                    size="sm"
+                    onClick={() => handleClaimSpecific(session.id)}
+                    disabled={claimingId === session.id || status !== "online"}
+                  >
+                    {claimingId === session.id ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+                    Atender agora
                   </Button>
                 </div>
               )}

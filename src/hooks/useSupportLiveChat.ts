@@ -184,9 +184,13 @@ export function useLiveChatConversation(sessionId: string | null) {
     if (error) throw error;
   }, [sessionId, user]);
 
-  const endChat = useCallback(async () => {
+  const endChat = useCallback(async (rating?: number, comment?: string) => {
     if (!sessionId) return;
-    const { error } = await supabase.rpc("end_support_chat", { _session_id: sessionId });
+    const { error } = await supabase.rpc("end_support_chat", {
+      _session_id: sessionId,
+      _rating: rating ?? null,
+      _comment: comment ?? null,
+    });
     if (error) throw error;
   }, [sessionId]);
 

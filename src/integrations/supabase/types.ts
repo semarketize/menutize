@@ -3181,6 +3181,19 @@ export type Database = {
         }
         Returns: undefined
       }
+      app_context_product_stats: {
+        Args: { p_restaurant_id: string; p_since: string; p_top_n: number }
+        Returns: {
+          external_id: string
+          is_other: boolean
+          last_order_at: string
+          name: string
+          orders_count: number
+          other_products_count: number
+          revenue: number
+          unique_buyers: number
+        }[]
+      }
       can_access_support_chat_session: {
         Args: { _session_id: string; _user_id: string }
         Returns: boolean

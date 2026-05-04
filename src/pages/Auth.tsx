@@ -34,15 +34,37 @@ export default function Auth() {
     }
   }, [accessState, isAdmin, isSuperAdmin, loading, navigate, user]);
 
+  const translateAuthError = (message?: string): string => {
+    if (!message) return "Não foi possível entrar. Tente novamente.";
+    const msg = message.toLowerCase();
+    if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
+      return "Email ou senha incorretos. Verifique seus dados e tente novamente.";
+    }
+    if (msg.includes("email not confirmed")) {
+      return "Confirme seu email antes de entrar.";
+    }
+    if (msg.includes("too many")) {
+      return "Muitas tentativas. Aguarde alguns instantes e tente novamente.";
+    }
+    if (msg.includes("network") || msg.includes("failed to fetch")) {
+      return "Falha de conexão. Verifique sua internet e tente novamente.";
+    }
+    return message;
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     try {
       await signIn(email, password);
     } catch (error: any) {
-      toast({ title: "Erro ao entrar", description: error.message, variant: "destructive" });
+      toast({
+        title: "Erro ao entrar",
+        description: translateAuthError(error?.message),
+        variant: "destructive",
+      });
     } finally {
-      window.setTimeout(() => setSubmitting(false), 150);
+      setSubmitting(false);
     }
   };
 

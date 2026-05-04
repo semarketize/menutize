@@ -75,11 +75,23 @@ function makeDisplayName(name: string | null | undefined, externalId: string): s
   return `${first} ${last[0].toUpperCase()}.`;
 }
 
-async function buildPayload(restaurantId: string) {
+type BuildOptions = {
+  windowDays: number;
+  maxCustomers: number;
+  maxActivities: number;
+  topProducts: number;
+  include: Set<string>;
+};
+
+async function buildPayload(restaurantId: string, opts: BuildOptions) {
   const now = Date.now();
+  const windowMs = opts.windowDays * 86400000;
+  const sinceWindow = new Date(now - windowMs).toISOString();
   const since30 = new Date(now - 30 * 86400000).toISOString();
   const since7 = new Date(now - 7 * 86400000).toISOString();
-  const since180 = new Date(now - 180 * 86400000).toISOString();
+  // For customer aggregation use the larger of 180d or window
+  const customersWindowMs = Math.max(windowMs, 180 * 86400000);
+  const sinceCustomers = new Date(now - customersWindowMs).toISOString();
 
   const [catRes, ordersRes, abandonedRes, restRes, loyaltyRes] = await Promise.all([
     supabase
@@ -91,16 +103,16 @@ async function buildPayload(restaurantId: string) {
       .from("orders")
       .select("id, total_amount, order_type, payment_status, status, created_at, customer_phone, customer_name, items")
       .eq("restaurant_id", restaurantId)
-      .gte("created_at", since180)
+      .gte("created_at", sinceCustomers)
       .order("created_at", { ascending: false })
-      .limit(5000),
+      .limit(20000),
     supabase
       .from("abandoned_carts")
       .select("id, subtotal, order_type, customer_phone, created_at")
       .eq("restaurant_id", restaurantId)
-      .gte("created_at", since30)
+      .gte("created_at", sinceWindow)
       .order("created_at", { ascending: false })
-      .limit(1000),
+      .limit(opts.maxActivities),
     supabase
       .from("restaurants")
       .select("loyalty_enabled")
@@ -123,6 +135,7 @@ async function buildPayload(restaurantId: string) {
   );
 
   // ===== summary =====
+  const ordersWindow = orders.filter((o) => o.created_at >= sinceWindow);
   const ordersLast30 = orders.filter((o) => o.created_at >= since30);
   const ordersLast7 = orders.filter((o) => o.created_at >= since7);
   const completed30 = ordersLast30.filter(isCompleted);
@@ -132,7 +145,7 @@ async function buildPayload(restaurantId: string) {
   const avgTicket = completed30.length > 0 ? revenue30 / completed30.length : 0;
 
   const itemCounts: Record<string, number> = {};
-  for (const o of ordersLast30) {
+  for (const o of ordersWindow) {
     const items = Array.isArray(o.items) ? o.items : [];
     for (const it of items) {
       const name = (it?.name || it?.product_name || "").toString().trim();
@@ -180,7 +193,7 @@ async function buildPayload(restaurantId: string) {
     byPhone.set(phone, cur);
   }
 
-  const aggs = Array.from(byPhone.values()).filter((a) => a.lastSeen >= since180);
+  const aggs = Array.from(byPhone.values()).filter((a) => a.lastSeen >= sinceCustomers);
   const sortedLtv = aggs.map((a) => a.ltv).sort((a, b) => b - a);
   const vipThreshold =
     sortedLtv.length > 0
@@ -189,7 +202,7 @@ async function buildPayload(restaurantId: string) {
 
   const customers = aggs
     .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1))
-    .slice(0, 500)
+    .slice(0, opts.maxCustomers)
     .map((a) => {
       const externalId = customerExternalId(restaurantId, a.phone);
       const lastSeenMs = new Date(a.lastSeen).getTime();
@@ -218,7 +231,7 @@ async function buildPayload(restaurantId: string) {
 
   // ===== recent_activity =====
   const events: any[] = [];
-  for (const o of ordersLast30) {
+  for (const o of ordersWindow) {
     const itemsArr = Array.isArray(o.items) ? o.items : [];
     const cxId = o.customer_phone ? customerExternalId(restaurantId, o.customer_phone) : "cust_anon";
     events.push({
@@ -242,11 +255,92 @@ async function buildPayload(restaurantId: string) {
     });
   }
   events.sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
-  const recent_activity = events.slice(0, 1000);
+  const recent_activity = events.slice(0, opts.maxActivities);
 
-  return {
-    app: "menutize",
-    summary: {
+  // ===== products =====
+  type ProdAgg = {
+    external_id: string;
+    name: string;
+    orders_count: number;
+    revenue: number;
+    buyers: Set<string>;
+    last_order_at: string;
+  };
+  const productMap = new Map<string, ProdAgg>();
+  for (const o of ordersWindow) {
+    const items = Array.isArray(o.items) ? o.items : [];
+    const buyer = o.customer_phone
+      ? customerExternalId(restaurantId, o.customer_phone)
+      : `anon_${o.id}`;
+    const seenInOrder = new Set<string>();
+    for (const it of items) {
+      const rawId = (it?.product_id || it?.id || "").toString().trim();
+      const name = (it?.name || it?.product_name || "").toString().trim();
+      if (!rawId && !name) continue;
+      const key = rawId || `name:${name}`;
+      const externalId = rawId ? `p_${shortHash(rawId)}` : `p_${shortHash(`name:${name}`)}`;
+      const qty = Number(it?.quantity || 1);
+      const unitPrice = Number(it?.price || it?.unit_price || 0);
+      const lineRevenue = unitPrice * qty;
+      let agg = productMap.get(key);
+      if (!agg) {
+        agg = {
+          external_id: externalId,
+          name: name || "Produto",
+          orders_count: 0,
+          revenue: 0,
+          buyers: new Set<string>(),
+          last_order_at: o.created_at,
+        };
+        productMap.set(key, agg);
+      }
+      if (!seenInOrder.has(key)) {
+        agg.orders_count += 1;
+        seenInOrder.add(key);
+      }
+      agg.revenue += lineRevenue;
+      agg.buyers.add(buyer);
+      if (o.created_at > agg.last_order_at) agg.last_order_at = o.created_at;
+    }
+  }
+  const allProducts = Array.from(productMap.values()).sort(
+    (a, b) => b.revenue - a.revenue,
+  );
+  const topN = allProducts.slice(0, opts.topProducts);
+  const rest = allProducts.slice(opts.topProducts);
+  const products = topN.map((p) => ({
+    external_id: p.external_id,
+    name: p.name,
+    orders_count: p.orders_count,
+    revenue: Number(p.revenue.toFixed(2)),
+    unique_buyers: p.buyers.size,
+    last_order_at: p.last_order_at,
+  }));
+  if (rest.length > 0) {
+    const otherBuyers = new Set<string>();
+    let otherOrders = 0;
+    let otherRevenue = 0;
+    let otherLast = rest[0].last_order_at;
+    for (const p of rest) {
+      otherOrders += p.orders_count;
+      otherRevenue += p.revenue;
+      for (const b of p.buyers) otherBuyers.add(b);
+      if (p.last_order_at > otherLast) otherLast = p.last_order_at;
+    }
+    products.push({
+      external_id: "__other__",
+      name: `Outros (${rest.length} produtos)`,
+      is_other: true,
+      orders_count: otherOrders,
+      revenue: Number(otherRevenue.toFixed(2)),
+      unique_buyers: otherBuyers.size,
+      last_order_at: otherLast,
+    } as any);
+  }
+
+  const out: Record<string, unknown> = { app: "menutize" };
+  if (opts.include.has("summary")) {
+    out.summary = {
       active_menus: categories.length,
       orders_last_7d: ordersLast7.length,
       orders_last_30d: ordersLast30.length,
@@ -254,9 +348,50 @@ async function buildPayload(restaurantId: string) {
       revenue_last_30d: Number(revenue30.toFixed(2)),
       average_ticket: Number(avgTicket.toFixed(2)),
       top_items: topItems,
-    },
-    customers,
-    recent_activity,
+      window_days: opts.windowDays,
+    };
+  }
+  if (opts.include.has("customers")) out.customers = customers;
+  if (opts.include.has("recent_activity")) out.recent_activity = recent_activity;
+  if (opts.include.has("products")) out.products = products;
+  return out;
+}
+
+const DEFAULT_INCLUDE = ["summary", "customers", "recent_activity", "products"];
+
+function clampInt(v: unknown, def: number, min: number, max: number): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return def;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+function parseInclude(v: unknown): Set<string> {
+  if (Array.isArray(v)) return new Set(v.map((x) => String(x)));
+  if (typeof v === "string" && v.trim()) {
+    return new Set(v.split(",").map((s) => s.trim()).filter(Boolean));
+  }
+  return new Set(DEFAULT_INCLUDE);
+}
+
+async function parseOptions(req: Request): Promise<BuildOptions> {
+  let raw: Record<string, unknown> = {};
+  if (req.method === "POST") {
+    try {
+      const body = await req.json();
+      if (body && typeof body === "object") raw = body as Record<string, unknown>;
+    } catch (_) {
+      // ignore invalid JSON; fall back to defaults
+    }
+  } else {
+    const url = new URL(req.url);
+    raw = Object.fromEntries(url.searchParams.entries());
+  }
+  return {
+    windowDays: clampInt(raw.window_days, 30, 1, 365),
+    maxCustomers: clampInt(raw.max_customers, 200, 1, 5000),
+    maxActivities: clampInt(raw.max_activities, 500, 1, 20000),
+    topProducts: clampInt(raw.top_products, 5, 1, 50),
+    include: parseInclude(raw.include),
   };
 }
 
@@ -289,19 +424,22 @@ Deno.serve(async (req) => {
       return json({ error: "rate_limited" }, 429);
     }
 
+    const opts = await parseOptions(req);
+
     supabase
       .from("external_api_keys")
       .update({ last_used_at: new Date().toISOString() })
       .eq("id", keyRow.id)
       .then(() => {});
 
-    const cached = cacheByKey.get(keyRow.id);
+    const cacheKey = `${keyRow.id}|${opts.windowDays}|${opts.maxCustomers}|${opts.maxActivities}|${opts.topProducts}|${[...opts.include].sort().join(",")}`;
+    const cached = cacheByKey.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return json(cached.payload);
     }
 
-    const payload = await buildPayload(keyRow.restaurant_id);
-    cacheByKey.set(keyRow.id, { at: Date.now(), payload });
+    const payload = await buildPayload(keyRow.restaurant_id, opts);
+    cacheByKey.set(cacheKey, { at: Date.now(), payload });
     return json(payload);
   } catch (err) {
     console.error("[app-context] error", err);

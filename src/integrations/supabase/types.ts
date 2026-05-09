@@ -3261,6 +3261,26 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_public_order: {
+        Args: {
+          p_client_total?: number
+          p_coupon_code?: string
+          p_customer?: Json
+          p_cutlery?: Json
+          p_delivery?: Json
+          p_items: Json
+          p_notes?: string
+          p_order_type: Database["public"]["Enums"]["order_type"]
+          p_payment_details?: Json
+          p_payment_method?: Database["public"]["Enums"]["payment_method"]
+          p_restaurant_id: string
+          p_scheduled_date?: string
+          p_scheduled_time?: string
+          p_table_number?: string
+          p_wants_online?: boolean
+        }
+        Returns: Json
+      }
       end_support_chat: {
         Args: { _comment?: string; _rating?: number; _session_id: string }
         Returns: {

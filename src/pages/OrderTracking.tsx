@@ -265,7 +265,7 @@ export default function OrderTracking() {
     const paymentStatus = current?.payment_status;
     if (status === "delivered" || status === "cancelled") return 30_000;
     if (status === "ready" || status === "out_for_delivery") return 8_000;
-    if (paymentStatus === "awaiting_payment" || paymentStatus === "processing") return 4_000;
+    if (paymentStatus === "awaiting_payment" || (paymentStatus as string) === "processing") return 4_000;
     return 4_000;
   }, []);
 

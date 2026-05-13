@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useDeferredValue } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useOutletContext, useLocation } from "react-router-dom";
 import { useCart } from "@/contexts/CartContext";
 import type { PublicMenuData } from "@/hooks/usePublicMenuData";
 import { MenuSkeleton } from "@/components/menu/MenuSkeleton";
@@ -21,7 +21,6 @@ import { isSaleActiveToday } from "@/lib/sale-utils";
 import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import type { Tables } from "@/integrations/supabase/types";
 import { SEO } from "@/components/SEO";
-import { useLocation } from "react-router-dom";
 
 type Product = Tables<"products">;
 type Category = Tables<"categories">;

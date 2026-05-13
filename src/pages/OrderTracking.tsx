@@ -246,11 +246,9 @@ export default function OrderTracking() {
     if (!orderId) return;
 
     const fetchOrder = async () => {
-      const { data, error } = await (supabase as any)
-        .from("order_tracking")
-        .select("*")
-        .eq("id", orderId)
-        .maybeSingle();
+      const { data, error } = await (supabase as any).rpc("get_order_tracking", {
+        _order_id: orderId,
+      });
       if (!error && data) {
         const row = data as any;
         prevStatusRef.current = row.status;
@@ -262,33 +260,28 @@ export default function OrderTracking() {
 
     fetchOrder();
 
-    const channel = supabase
-      .channel(`order-${orderId}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` },
-        (payload) => {
-          const updated = payload.new as Order;
-          if (prevStatusRef.current && updated.status !== prevStatusRef.current) {
-            playStatusSound();
-            const cfg = statusConfig[updated.status];
-            if (cfg) {
-              toast.info(`Pedido atualizado: ${cfg.label}`, { duration: 4000 });
-            }
-          }
+    // Anon clients can't subscribe to base orders realtime (RLS blocks it),
+    // so we poll the SECURITY DEFINER lookup function every few seconds.
+    const interval = window.setInterval(async () => {
+      const { data } = await (supabase as any).rpc("get_order_tracking", {
+        _order_id: orderId,
+      });
+      if (!data) return;
+      const updated = data as any;
+      if (prevStatusRef.current && updated.status !== prevStatusRef.current) {
+        playStatusSound();
+        const cfg = statusConfig[updated.status as keyof typeof statusConfig];
+        if (cfg) toast.info(`Pedido atualizado: ${cfg.label}`, { duration: 4000 });
+      }
+      if (prevPaymentStatusRef.current !== "paid" && updated.payment_status === "paid") {
+        toast.success("Pagamento confirmado!", { duration: 4000 });
+      }
+      prevStatusRef.current = updated.status;
+      prevPaymentStatusRef.current = updated.payment_status;
+      setOrder(updated);
+    }, 6000);
 
-          if (prevPaymentStatusRef.current !== "paid" && updated.payment_status === "paid") {
-            toast.success("Pagamento confirmado!", { duration: 4000 });
-          }
-
-          prevStatusRef.current = updated.status;
-          prevPaymentStatusRef.current = updated.payment_status;
-          setOrder(updated);
-        }
-      )
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
+    return () => { window.clearInterval(interval); };
   }, [orderId, playStatusSound]);
 
   useEffect(() => {

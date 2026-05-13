@@ -87,11 +87,9 @@ export default function CardPayment() {
   const { data: order, refetch } = useQuery({
     queryKey: ["card_order", orderId],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("order_tracking")
-        .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, customer_email, customer_birthdate, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
-        .eq("id", orderId!)
-        .maybeSingle();
+      const { data, error } = await (supabase as any).rpc("get_order_tracking", {
+        _order_id: orderId!,
+      });
       if (error) throw error;
       return data as any;
     },

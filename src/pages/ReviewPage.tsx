@@ -21,17 +21,15 @@ export default function ReviewPage() {
   useEffect(() => {
     if (!orderId) return;
     (async () => {
-      const { data } = await supabase
-        .from("orders")
-        .select("restaurant_id")
-        .eq("id", orderId)
-        .maybeSingle();
+      const { data } = await (supabase as any).rpc("get_order_tracking", {
+        _order_id: orderId,
+      });
       if (data) {
-        setRestaurantId(data.restaurant_id);
+        setRestaurantId((data as any).restaurant_id);
         const { data: rest } = await supabase
           .from("restaurants")
           .select("theme_primary_color")
-          .eq("id", data.restaurant_id)
+          .eq("id", (data as any).restaurant_id)
           .maybeSingle();
         if (rest?.theme_primary_color) setPrimaryColor(rest.theme_primary_color);
       }

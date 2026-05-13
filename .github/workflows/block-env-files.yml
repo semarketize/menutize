@@ -1,0 +1,32 @@
+name: Block .env files
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  block-env-files:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect committed .env / secret files
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATTERN='(^|/)\.env($|\..+$)|(^|/)[^/]+\.env$'
+          tracked="$(git ls-files | grep -E "$PATTERN" || true)"
+          if [ -n "$tracked" ]; then
+            echo "::group::Ficheiros de ambiente detetados no repositório"
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              echo "::error file=$f::Ficheiro de ambiente/segredo commitado. Remova com: git rm --cached \"$f\" && git commit -m 'chore: untrack env file'"
+              echo " - $f"
+            done <<< "$tracked"
+            echo "::endgroup::"
+            exit 1
+          fi
+          echo "✅ Nenhum ficheiro .env tracked."

@@ -466,8 +466,8 @@ export function exportReportsPDF(d: ExportData) {
   doc.save(`relatorio-financeiro-${format(new Date(), "yyyy-MM-dd")}.pdf`);
 }
 
-export function exportReportsExcel(d: ExportData) {
-  const wb = XLSX.utils.book_new();
+export async function exportReportsExcel(d: ExportData) {
+  const sheets: SheetSpec[] = [];
 
   // Summary sheet
   const summaryData = [
@@ -485,9 +485,7 @@ export function exportReportsExcel(d: ExportData) {
     ["Taxa de Conversão (%)", d.summary.conversionRate],
     ["Pedidos/Dia", d.summary.ordersPerDay],
   ];
-  const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
-  wsSummary["!cols"] = [{ wch: 25 }, { wch: 20 }];
-  XLSX.utils.book_append_sheet(wb, wsSummary, "Resumo");
+  sheets.push({ name: "Resumo", rows: summaryData, cols: [{ wch: 25 }, { wch: 20 }] });
 
   // DRE sheet
   if (d.dre) {
@@ -525,9 +523,7 @@ export function exportReportsExcel(d: ExportData) {
       ["= RESULTADO OPERACIONAL", d.dre.resultadoOperacional],
       ["Margem Operacional (%)", d.dre.margemOperacional],
     );
-    const wsDRE = XLSX.utils.aoa_to_sheet(dreRows);
-    wsDRE["!cols"] = [{ wch: 35 }, { wch: 18 }];
-    XLSX.utils.book_append_sheet(wb, wsDRE, "DRE");
+    sheets.push({ name: "DRE", rows: dreRows, cols: [{ wch: 35 }, { wch: 18 }] });
   }
 
   // Cash Flow Statement sheet
@@ -562,57 +558,43 @@ export function exportReportsExcel(d: ExportData) {
       });
     }
     cfRows.push([], ["= SALDO FINAL", d.cashFlowStatement.saldoFinal]);
-    const wsCF = XLSX.utils.aoa_to_sheet(cfRows);
-    wsCF["!cols"] = [{ wch: 35 }, { wch: 18 }];
-    XLSX.utils.book_append_sheet(wb, wsCF, "Fluxo Caixa");
+    sheets.push({ name: "Fluxo Caixa", rows: cfRows, cols: [{ wch: 35 }, { wch: 18 }] });
   }
 
   // Daily sales
   if (d.dailySales.length > 0) {
     const dailyData = [["Data", "Vendas (R$)", "Pedidos"], ...d.dailySales.map((s) => [s.date, s.total, s.count])];
-    const wsDaily = XLSX.utils.aoa_to_sheet(dailyData);
-    wsDaily["!cols"] = [{ wch: 12 }, { wch: 15 }, { wch: 10 }];
-    XLSX.utils.book_append_sheet(wb, wsDaily, "Vendas Diárias");
+    sheets.push({ name: "Vendas Diárias", rows: dailyData, cols: [{ wch: 12 }, { wch: 15 }, { wch: 10 }] });
   }
 
   // By channel
   if (d.orderTypeBreakdown.length > 0) {
     const chData = [["Canal", "Pedidos", "Total (R$)", "%"], ...d.orderTypeBreakdown.map((o) => [o.label, o.count, o.total, o.percentage])];
-    const wsCh = XLSX.utils.aoa_to_sheet(chData);
-    wsCh["!cols"] = [{ wch: 15 }, { wch: 10 }, { wch: 15 }, { wch: 8 }];
-    XLSX.utils.book_append_sheet(wb, wsCh, "Por Canal");
+    sheets.push({ name: "Por Canal", rows: chData, cols: [{ wch: 15 }, { wch: 10 }, { wch: 15 }, { wch: 8 }] });
   }
 
   // Payment
   if (d.paymentBreakdown.length > 0) {
     const payData = [["Método", "Pedidos", "Total (R$)", "%"], ...d.paymentBreakdown.map((p) => [p.label, p.count, p.total, p.percentage])];
-    const wsPay = XLSX.utils.aoa_to_sheet(payData);
-    wsPay["!cols"] = [{ wch: 18 }, { wch: 10 }, { wch: 15 }, { wch: 8 }];
-    XLSX.utils.book_append_sheet(wb, wsPay, "Pagamentos");
+    sheets.push({ name: "Pagamentos", rows: payData, cols: [{ wch: 18 }, { wch: 10 }, { wch: 15 }, { wch: 8 }] });
   }
 
   // Products
   if (d.productRanking.length > 0) {
     const prodData = [["#", "Produto", "Qtd", "Receita (R$)", "%"], ...d.productRanking.map((p, i) => [i + 1, p.name, p.quantity, p.revenue, p.revenueShare])];
-    const wsProd = XLSX.utils.aoa_to_sheet(prodData);
-    wsProd["!cols"] = [{ wch: 4 }, { wch: 30 }, { wch: 8 }, { wch: 15 }, { wch: 8 }];
-    XLSX.utils.book_append_sheet(wb, wsProd, "Produtos");
+    sheets.push({ name: "Produtos", rows: prodData, cols: [{ wch: 4 }, { wch: 30 }, { wch: 8 }, { wch: 15 }, { wch: 8 }] });
   }
 
   // Weekday
   if (d.weekdayData.some((w) => w.count > 0)) {
     const wdData = [["Dia", "Pedidos", "Receita (R$)", "Ticket Médio (R$)"], ...d.weekdayData.map((w) => [w.day, w.count, w.total, w.avgTicket])];
-    const wsWd = XLSX.utils.aoa_to_sheet(wdData);
-    wsWd["!cols"] = [{ wch: 8 }, { wch: 10 }, { wch: 15 }, { wch: 18 }];
-    XLSX.utils.book_append_sheet(wb, wsWd, "Dia da Semana");
+    sheets.push({ name: "Dia da Semana", rows: wdData, cols: [{ wch: 8 }, { wch: 10 }, { wch: 15 }, { wch: 18 }] });
   }
 
   // Hourly
   if (d.hourlyData.some((h) => h.count > 0)) {
     const hrData = [["Faixa", "Pedidos", "Receita (R$)"], ...d.hourlyData.map((h) => [h.label, h.count, h.total])];
-    const wsHr = XLSX.utils.aoa_to_sheet(hrData);
-    wsHr["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 15 }];
-    XLSX.utils.book_append_sheet(wb, wsHr, "Por Horário");
+    sheets.push({ name: "Por Horário", rows: hrData, cols: [{ wch: 12 }, { wch: 10 }, { wch: 15 }] });
   }
 
   // Cash summary + shifts
@@ -628,16 +610,20 @@ export function exportReportsExcel(d: ExportData) {
     ["Operador", "Abertura", "Fechamento", "Abertura (R$)", "Esperado (R$)", "Fechamento (R$)", "Diferença", "Status"],
     ...d.shifts.map((s) => [s.operator, s.openedAt, s.closedAt || "—", s.opening, s.expected, s.closing ?? "—", s.diff ?? "—", s.status]),
   ];
-  const wsCash = XLSX.utils.aoa_to_sheet(cashData);
-  wsCash["!cols"] = [{ wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 10 }];
-  XLSX.utils.book_append_sheet(wb, wsCash, "Caixa");
+  sheets.push({
+    name: "Caixa",
+    rows: cashData,
+    cols: [{ wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 10 }],
+  });
 
   // Cash flow detail
   if (d.cashFlow.length > 0) {
     const flowData = [["Data", "Tipo", "Categoria", "Valor (R$)", "Descrição"], ...d.cashFlow.map((f) => [f.date, f.type, f.category, f.amount, f.description])];
-    const wsFlow = XLSX.utils.aoa_to_sheet(flowData);
-    wsFlow["!cols"] = [{ wch: 18 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 40 }];
-    XLSX.utils.book_append_sheet(wb, wsFlow, "Fluxo Detalhado");
+    sheets.push({
+      name: "Fluxo Detalhado",
+      rows: flowData,
+      cols: [{ wch: 18 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 40 }],
+    });
   }
 
   // Online payments
@@ -678,13 +664,15 @@ export function exportReportsExcel(d: ExportData) {
         t.gross, t.gatewayFee, t.platformFee, t.net,
       ]));
     }
-    const wsOnline = XLSX.utils.aoa_to_sheet(rows);
-    wsOnline["!cols"] = [
-      { wch: 18 }, { wch: 12 }, { wch: 24 }, { wch: 14 }, { wch: 12 },
-      { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 },
-    ];
-    XLSX.utils.book_append_sheet(wb, wsOnline, "Pagamentos online");
+    sheets.push({
+      name: "Pagamentos online",
+      rows,
+      cols: [
+        { wch: 18 }, { wch: 12 }, { wch: 24 }, { wch: 14 }, { wch: 12 },
+        { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 },
+      ],
+    });
   }
 
-  XLSX.writeFile(wb, `relatorio-financeiro-${format(new Date(), "yyyy-MM-dd")}.xlsx`);
+  await downloadWorkbook(sheets, `relatorio-financeiro-${format(new Date(), "yyyy-MM-dd")}.xlsx`);
 }

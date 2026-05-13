@@ -52,6 +52,19 @@ npm run dev
 
 ## What technologies are used for this project?
 
+## Git hooks (segurança local)
+
+Para impedir commits acidentais de `.env` ou ficheiros de segredos,
+execute uma vez após cada `git clone`:
+
+```sh
+bash scripts/install-git-hooks.sh
+```
+
+Isto instala um pre-commit que bloqueia `.env`, `.env.*` e `*.env`
+antes de chegarem ao GitHub. O CI (`.github/workflows/block-env-files.yml`)
+aplica a mesma regra como segunda camada.
+
 This project is built with:
 
 - Vite

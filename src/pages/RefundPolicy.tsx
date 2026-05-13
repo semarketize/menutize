@@ -19,7 +19,8 @@ export default function RefundPolicy() {
           </Link>
         </Button>
 
-        <header className="mb-8 space-y-3">
+        <main>
+          <header className="mb-8 space-y-3">
           <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <ShieldCheck className="h-3.5 w-3.5" />
             Política do consumidor
@@ -30,7 +31,7 @@ export default function RefundPolicy() {
           <p className="text-sm text-muted-foreground">
             Última atualização: {new Date().toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
           </p>
-        </header>
+          </header>
 
         <article className="prose prose-sm max-w-none space-y-6 text-sm leading-relaxed text-foreground/90">
           <section className="space-y-2">
@@ -142,6 +143,7 @@ export default function RefundPolicy() {
             e as regras das bandeiras de cartão e do Banco Central do Brasil para meios de pagamento eletrônicos.
           </p>
         </article>
+        </main>
       </div>
     </div>
   );

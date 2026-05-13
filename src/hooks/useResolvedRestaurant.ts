@@ -12,8 +12,8 @@ export function useResolvedRestaurant(slugOrId: string | undefined) {
     queryFn: async () => {
       const isUUID = UUID_RE.test(slugOrId!);
       const query = isUUID
-        ? supabase.from("restaurants").select("*").eq("id", slugOrId!).eq("is_active", true).maybeSingle()
-        : supabase.from("restaurants").select("*").eq("slug", slugOrId!).eq("is_active", true).maybeSingle();
+        ? supabase.from("restaurants_public" as any).select("*").eq("id", slugOrId!).maybeSingle()
+        : supabase.from("restaurants_public" as any).select("*").eq("slug", slugOrId!).maybeSingle();
       const { data, error } = await query;
       if (error) throw error;
       return data as unknown as Restaurant;

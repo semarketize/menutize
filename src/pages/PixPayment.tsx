@@ -63,7 +63,7 @@ export default function PixPayment() {
     queryKey: ["pix_order", orderId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("orders")
+        .from("order_tracking" as any)
         .select("id, order_number, total_amount, payment_status, status, payment_qr_code, payment_qr_code_image, payment_expires_at, restaurant_id, order_type, customer_cpf, customer_name, customer_phone, payment_gateway_provider, payment_details")
         .eq("id", orderId!)
         .maybeSingle();

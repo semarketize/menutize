@@ -247,7 +247,7 @@ export default function OrderTracking() {
 
     const fetchOrder = async () => {
       const { data, error } = await supabase
-        .from("orders")
+        .from("order_tracking" as any)
         .select("*")
         .eq("id", orderId)
         .maybeSingle();

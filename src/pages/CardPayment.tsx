@@ -88,7 +88,7 @@ export default function CardPayment() {
     queryKey: ["card_order", orderId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("orders")
+        .from("order_tracking" as any)
         .select("id, order_number, total_amount, payment_status, status, customer_name, customer_phone, customer_cpf, customer_email, customer_birthdate, order_type, items, delivery_cep, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_address, payment_details")
         .eq("id", orderId!)
         .maybeSingle();

@@ -31,8 +31,8 @@ export function usePublicMenuData(slugOrId: string | undefined) {
 
       // Step 1: resolve restaurant (must come first to get its id)
       const restaurantQuery = isUUID
-        ? supabase.from("restaurants").select("*").eq("id", slugOrId).eq("is_active", true).maybeSingle()
-        : supabase.from("restaurants").select("*").eq("slug", slugOrId).eq("is_active", true).maybeSingle();
+        ? supabase.from("restaurants_public" as any).select("*").eq("id", slugOrId).maybeSingle()
+        : supabase.from("restaurants_public" as any).select("*").eq("slug", slugOrId).maybeSingle();
 
       const { data: restaurant, error: rErr } = await restaurantQuery;
       if (rErr) throw rErr;

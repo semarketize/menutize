@@ -3785,6 +3785,10 @@ export type Database = {
         Args: { _phone: string; _restaurant_id: string }
         Returns: number
       }
+      realtime_user_can_subscribe: {
+        Args: { _topic: string }
+        Returns: boolean
+      }
       search_orders_by_phone_digits: {
         Args: { _digits: string; _restaurant_id: string }
         Returns: {

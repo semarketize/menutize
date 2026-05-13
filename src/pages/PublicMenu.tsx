@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useDeferredValue } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useOutletContext, useLocation } from "react-router-dom";
 import { useCart } from "@/contexts/CartContext";
 import type { PublicMenuData } from "@/hooks/usePublicMenuData";
 import { MenuSkeleton } from "@/components/menu/MenuSkeleton";
@@ -20,6 +20,7 @@ import { isRestaurantOpen } from "@/lib/restaurant-hours";
 import { isSaleActiveToday } from "@/lib/sale-utils";
 import { MenuThemeProvider } from "@/contexts/MenuThemeContext";
 import type { Tables } from "@/integrations/supabase/types";
+import { SEO } from "@/components/SEO";
 
 type Product = Tables<"products">;
 type Category = Tables<"categories">;
@@ -46,6 +47,7 @@ function MenuContent() {
   const products = ctx?.menuData?.products ?? [];
   const banners = ctx?.menuData?.banners ?? [];
   const loadingRestaurant = !restaurant;
+  const location = useLocation();
 
   const [activeCategory, setActiveCategory] = useState<string | null>("__all__");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -184,6 +186,48 @@ function MenuContent() {
 
   return (
     <MenuThemeProvider value={themeValue}>
+    {restaurant && (
+      <SEO
+        title={`${restaurant.name} — Cardápio Digital`}
+        description={
+          restaurant.description?.trim()
+            ? restaurant.description.slice(0, 155)
+            : `Veja o cardápio de ${restaurant.name} e faça seu pedido online com entrega ou retirada.`
+        }
+        path={location.pathname}
+        ogImage={restaurant.banner_url || restaurant.logo_url || undefined}
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "FoodEstablishment",
+          name: restaurant.name,
+          ...(restaurant.description ? { description: restaurant.description } : {}),
+          ...(restaurant.logo_url ? { image: restaurant.logo_url } : {}),
+          ...(restaurant.phone ? { telephone: restaurant.phone } : {}),
+          url: `https://tasty-tables-now.lovable.app${location.pathname}`,
+          hasMenu: {
+            "@type": "Menu",
+            name: `Cardápio ${restaurant.name}`,
+            hasMenuSection: categories.map((c) => ({
+              "@type": "MenuSection",
+              name: c.name,
+              hasMenuItem: products
+                .filter((p) => p.category_id === c.id)
+                .slice(0, 30)
+                .map((p) => ({
+                  "@type": "MenuItem",
+                  name: p.name,
+                  ...(p.description ? { description: p.description } : {}),
+                  offers: {
+                    "@type": "Offer",
+                    price: Number(p.price ?? 0).toFixed(2),
+                    priceCurrency: "BRL",
+                  },
+                })),
+            })),
+          },
+        }}
+      />
+    )}
     <div className="min-h-screen pb-32 md:pb-24" style={{ backgroundColor: "#fafafa" }}>
       {/* Banner */}
       <div className="relative max-w-4xl mx-auto">

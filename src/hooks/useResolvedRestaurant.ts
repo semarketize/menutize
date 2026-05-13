@@ -10,10 +10,11 @@ export function useResolvedRestaurant(slugOrId: string | undefined) {
   return useQuery({
     queryKey: ["resolved-restaurant", slugOrId],
     queryFn: async () => {
+      const client = supabase as any;
       const isUUID = UUID_RE.test(slugOrId!);
       const query = isUUID
-        ? supabase.from("restaurants_public" as any).select("*").eq("id", slugOrId!).maybeSingle()
-        : supabase.from("restaurants_public" as any).select("*").eq("slug", slugOrId!).maybeSingle();
+        ? client.from("restaurants_public").select("*").eq("id", slugOrId!).maybeSingle()
+        : client.from("restaurants_public").select("*").eq("slug", slugOrId!).maybeSingle();
       const { data, error } = await query;
       if (error) throw error;
       return data as unknown as Restaurant;

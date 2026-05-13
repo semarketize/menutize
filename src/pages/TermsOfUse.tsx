@@ -1,10 +1,16 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SEO } from "@/components/SEO";
 
 export default function TermsOfUse() {
   return (
     <div className="min-h-screen bg-background">
+      <SEO
+        title="Termos de Uso — Menutize"
+        description="Conheça os Termos de Uso da Menutize: regras para clientes e estabelecimentos que utilizam nossa plataforma de cardápio digital."
+        path="/termos"
+      />
       <div className="max-w-3xl mx-auto px-4 py-8">
         <Button variant="ghost" size="sm" asChild className="mb-6">
           <Link to="/">
@@ -12,9 +18,9 @@ export default function TermsOfUse() {
           </Link>
         </Button>
 
-        <h1 className="text-2xl font-bold text-foreground mb-6">Termos de Uso</h1>
-
-        <div className="prose prose-sm max-w-none text-muted-foreground space-y-4">
+        <main>
+          <h1 className="text-2xl font-bold text-foreground mb-6">Termos de Uso</h1>
+          <div className="prose prose-sm max-w-none text-foreground/80 space-y-4">
           <p><strong>Última atualização:</strong> {new Date().toLocaleDateString("pt-BR")}</p>
 
           <h2 className="text-lg font-semibold text-foreground">1. Aceitação dos Termos</h2>

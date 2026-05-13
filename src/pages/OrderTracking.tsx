@@ -246,15 +246,16 @@ export default function OrderTracking() {
     if (!orderId) return;
 
     const fetchOrder = async () => {
-      const { data, error } = await supabase
-        .from("orders")
+      const { data, error } = await (supabase as any)
+        .from("order_tracking")
         .select("*")
         .eq("id", orderId)
         .maybeSingle();
       if (!error && data) {
-        prevStatusRef.current = data.status;
-        prevPaymentStatusRef.current = data.payment_status;
-        setOrder(data);
+        const row = data as any;
+        prevStatusRef.current = row.status;
+        prevPaymentStatusRef.current = row.payment_status;
+        setOrder(row);
       }
       setLoading(false);
     };

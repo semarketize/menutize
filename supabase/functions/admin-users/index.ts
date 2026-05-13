@@ -404,6 +404,10 @@ Deno.serve(async (req) => {
           invited_by_super_admin: true,
           requires_password_setup: true,
         },
+        app_metadata: {
+          // app_metadata só é gravável via service role — fonte da verdade para sync_access.
+          invited_by_super_admin: true,
+        },
       });
 
       if (createError) {
@@ -435,7 +439,23 @@ Deno.serve(async (req) => {
     }
 
     if (action === "sync_access") {
-      if (!authenticated.user.user_metadata?.invited_by_super_admin) {
+      // Verificação autoritativa: app_metadata só pode ser definido pela service role.
+      // user_metadata é editável pelo próprio usuário e NÃO pode ser usado como guard.
+      const { data: trustedUser, error: trustedUserError } =
+        await serviceClient.auth.admin.getUserById(authenticated.user.id);
+
+      if (trustedUserError || !trustedUser?.user) {
+        return json(req, 403, {
+          success: false,
+          error: "forbidden",
+          message: "Não foi possível validar a conta.",
+        });
+      }
+
+      const invitedFlag =
+        (trustedUser.user.app_metadata as Record<string, unknown> | null)?.invited_by_super_admin === true;
+
+      if (!invitedFlag) {
         return json(req, 403, {
           success: false,
           error: "forbidden",
@@ -444,8 +464,8 @@ Deno.serve(async (req) => {
       }
 
       const currentUserId = authenticated.user.id;
-      const fullName = typeof authenticated.user.user_metadata?.full_name === "string"
-        ? authenticated.user.user_metadata.full_name
+      const fullName = typeof trustedUser.user.user_metadata?.full_name === "string"
+        ? (trustedUser.user.user_metadata.full_name as string)
         : "";
 
       try {

@@ -39,3 +39,16 @@ secrets.json
 service-account*.json
 gcp-key*.json
 firebase-adminsdk*.json
+
+# Environment & secrets — NEVER commit (extended)
+.env.example
+*.env
+*.cert
+secrets/
+.secrets
+credentials.json
+*.private.json
+.aws/
+.gcp/
+.azure/
+*-credentials.json

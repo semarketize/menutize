@@ -447,6 +447,19 @@ export default function OrderTracking() {
   const paymentConfig = order.payment_status ? paymentStatusConfig[order.payment_status] : null;
   const refundInfo = getRefundStatus(order);
 
+  // Texto "atualizado há X" — depende de `tick` para re-render periódico.
+  void tick;
+  const secondsSinceSync = lastSyncAt ? Math.floor((Date.now() - lastSyncAt) / 1000) : null;
+  const lastSyncLabel =
+    secondsSinceSync == null
+      ? "—"
+      : secondsSinceSync < 5
+      ? "agora"
+      : secondsSinceSync < 60
+      ? `há ${secondsSinceSync}s`
+      : `há ${Math.floor(secondsSinceSync / 60)} min`;
+  const isTerminal = order.status === "delivered" || order.status === "cancelled";
+
   return (
     <div className="min-h-screen bg-[#fafafa] p-4">
       <div className="max-w-lg mx-auto space-y-4">
@@ -463,6 +476,51 @@ export default function OrderTracking() {
             <Badge variant="outline" className="text-base px-4 py-1">{config.label}</Badge>
             <Badge variant="secondary" className="text-xs">{orderTypeLabels[order.order_type] || order.order_type}</Badge>
           </div>
+
+          {/* Indicador de sincronização ao vivo */}
+          {!isTerminal && (
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                  syncState === "error"
+                    ? "bg-amber-50 text-amber-800 border border-amber-200"
+                    : syncState === "syncing"
+                    ? "bg-muted text-muted-foreground"
+                    : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                }`}
+                aria-live="polite"
+              >
+                {syncState === "syncing" ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : syncState === "error" ? (
+                  <AlertTriangle className="h-3 w-3" />
+                ) : (
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-60 animate-ping" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                )}
+                <span>
+                  {syncState === "syncing"
+                    ? "Atualizando…"
+                    : syncState === "error"
+                    ? "Sem conexão — tentando novamente"
+                    : `Ao vivo • atualizado ${lastSyncLabel}`}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-[11px]"
+                onClick={handleManualRefresh}
+                disabled={syncState === "syncing"}
+              >
+                <RefreshCw className={`h-3 w-3 ${syncState === "syncing" ? "animate-spin" : ""}`} />
+                Atualizar
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Banner amarelo de "pagar na entrega" — só para pedidos OFFLINE

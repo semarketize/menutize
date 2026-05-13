@@ -171,6 +171,9 @@ export default function OrderTracking() {
   const { slugOrId, orderId } = useParams<{ slugOrId: string; orderId: string }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [syncState, setSyncState] = useState<"idle" | "syncing" | "error">("idle");
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
+  const [tick, setTick] = useState(0); // re-render para "há X segundos"
 
   const { data: restaurant } = useQuery({
     queryKey: ["tracking-restaurant", order?.restaurant_id],
@@ -206,6 +209,9 @@ export default function OrderTracking() {
   const prevPaymentStatusRef = useRef<string | null>(null);
   const paymentPollRef = useRef<number | null>(null);
   const [manualRefreshingPayment, setManualRefreshingPayment] = useState(false);
+  const errorCountRef = useRef(0);
+  const pollTimeoutRef = useRef<number | null>(null);
+  const inFlightRef = useRef(false);
 
   const handleManualPaymentRefresh = async () => {
     if (!orderId || manualRefreshingPayment) return;
@@ -242,47 +248,132 @@ export default function OrderTracking() {
     } catch {}
   }, []);
 
-  useEffect(() => {
-    if (!orderId) return;
+  // ---- Polling adaptativo com backoff em erro e pausa em background ----
+  // Anon clients não podem assinar realtime na tabela `orders` (RLS bloqueia),
+  // então usamos polling. O intervalo se adapta ao estado do pedido:
+  //  - pedido ativo (pending/confirmed/preparing): 4s — atualizações rápidas
+  //  - aguardando pagamento online: 4s
+  //  - pronto / saiu p/ entrega: 8s
+  //  - entregue / cancelado: 30s (apenas para refletir reembolso/avaliação)
+  //  - aba oculta: pausa total
+  //  - erro: backoff exponencial até 30s
+  const computeNextDelay = useCallback((current: Order | null): number => {
+    if (errorCountRef.current > 0) {
+      return Math.min(30_000, 2_000 * 2 ** Math.min(errorCountRef.current, 4));
+    }
+    const status = current?.status;
+    const paymentStatus = current?.payment_status;
+    if (status === "delivered" || status === "cancelled") return 30_000;
+    if (status === "ready" || status === "out_for_delivery") return 8_000;
+    if (paymentStatus === "awaiting_payment" || paymentStatus === "processing") return 4_000;
+    return 4_000;
+  }, []);
 
-    const fetchOrder = async () => {
+  const fetchOrderOnce = useCallback(async (silent = false) => {
+    if (!orderId || inFlightRef.current) return;
+    inFlightRef.current = true;
+    if (!silent) setSyncState("syncing");
+    try {
       const { data, error } = await (supabase as any).rpc("get_order_tracking", {
         _order_id: orderId,
       });
-      if (!error && data) {
-        const row = data as any;
-        prevStatusRef.current = row.status;
-        prevPaymentStatusRef.current = row.payment_status;
-        setOrder(row);
+      if (error) throw error;
+      if (!data) {
+        // Pedido não encontrado — não é erro de rede; encerra loading mas mantém estado.
+        errorCountRef.current = 0;
+        setSyncState("idle");
+        setLastSyncAt(Date.now());
+        return;
       }
-      setLoading(false);
-    };
-
-    fetchOrder();
-
-    // Anon clients can't subscribe to base orders realtime (RLS blocks it),
-    // so we poll the SECURITY DEFINER lookup function every few seconds.
-    const interval = window.setInterval(async () => {
-      const { data } = await (supabase as any).rpc("get_order_tracking", {
-        _order_id: orderId,
-      });
-      if (!data) return;
       const updated = data as any;
-      if (prevStatusRef.current && updated.status !== prevStatusRef.current) {
+      const prevStatus = prevStatusRef.current;
+      const prevPayment = prevPaymentStatusRef.current;
+      if (prevStatus && updated.status !== prevStatus) {
         playStatusSound();
         const cfg = statusConfig[updated.status as keyof typeof statusConfig];
         if (cfg) toast.info(`Pedido atualizado: ${cfg.label}`, { duration: 4000 });
       }
-      if (prevPaymentStatusRef.current !== "paid" && updated.payment_status === "paid") {
+      if (prevPayment !== "paid" && updated.payment_status === "paid") {
         toast.success("Pagamento confirmado!", { duration: 4000 });
       }
       prevStatusRef.current = updated.status;
       prevPaymentStatusRef.current = updated.payment_status;
       setOrder(updated);
-    }, 6000);
-
-    return () => { window.clearInterval(interval); };
+      errorCountRef.current = 0;
+      setSyncState("idle");
+      setLastSyncAt(Date.now());
+    } catch {
+      errorCountRef.current += 1;
+      setSyncState("error");
+    } finally {
+      inFlightRef.current = false;
+      setLoading(false);
+    }
   }, [orderId, playStatusSound]);
+
+  useEffect(() => {
+    if (!orderId) return;
+
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      if (document.visibilityState === "hidden") return; // pausa em background
+      const delay = computeNextDelay(order);
+      pollTimeoutRef.current = window.setTimeout(async () => {
+        await fetchOrderOnce(true);
+        scheduleNext();
+      }, delay);
+    };
+
+    const clearTimer = () => {
+      if (pollTimeoutRef.current != null) {
+        window.clearTimeout(pollTimeoutRef.current);
+        pollTimeoutRef.current = null;
+      }
+    };
+
+    // Fetch inicial + agenda próximo
+    (async () => {
+      await fetchOrderOnce(false);
+      scheduleNext();
+    })();
+
+    // Retoma imediatamente quando a aba volta a ficar visível
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        clearTimer();
+        void fetchOrderOnce(true).then(scheduleNext);
+      } else {
+        clearTimer();
+      }
+    };
+    // Refetch ao recuperar conexão
+    const onOnline = () => {
+      clearTimer();
+      void fetchOrderOnce(true).then(scheduleNext);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+
+    return () => {
+      cancelled = true;
+      clearTimer();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+    };
+    // Reage a mudanças de estado para recalcular o próximo delay.
+  }, [orderId, fetchOrderOnce, computeNextDelay, order?.status, order?.payment_status]);
+
+  // Tick a cada 10s só pra atualizar o "atualizado há X" sem refetch.
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 10_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const handleManualRefresh = useCallback(async () => {
+    await fetchOrderOnce(false);
+  }, [fetchOrderOnce]);
 
   useEffect(() => {
     if (!orderId || !order) return;

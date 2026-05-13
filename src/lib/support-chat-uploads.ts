@@ -34,10 +34,17 @@ export async function uploadSupportAttachment(
     .upload(path, file, { contentType: file.type, upsert: false });
   if (upErr) throw upErr;
 
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
+  // Bucket é privado: gerar signed URL de longa duração para participantes
+  // do chat (RLS no bucket exige que o usuário seja parte da sessão).
+  const { data, error: signedErr } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(path, 60 * 60 * 24 * 365);
+  if (signedErr || !data?.signedUrl) {
+    throw signedErr || new Error("Não foi possível gerar link do anexo.");
+  }
 
   return {
-    url: data.publicUrl,
+    url: data.signedUrl,
     type: file.type,
     name: file.name,
     size: file.size,

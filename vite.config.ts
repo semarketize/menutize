@@ -4,7 +4,7 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 
 const SUPABASE_URL_FALLBACK = "https://srywjcuhdbgcsgzdwpzt.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY_FALLBACK = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzcnl3amN1aGRiZ2NzZ3pkd3B6dCIsInJlZiI6InNyeXdqY3VoZGJnY3NnemR3cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIxMzc4MDAsImV4cCI6MjA4NzcxMzgwMH0.7epGIRoqVAUZ6vqLhOuyzEKcPx4Hx9rgy7L2MZbq55E";
+const SUPABASE_PUBLISHABLE_KEY_FALLBACK = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNyeXdqY3VoZGJnY3NnemR3cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIxMzc4MDAsImV4cCI6MjA4NzcxMzgwMH0.7epGIRoqVAUZ6vqLhOuyzEKcPx4Hx9rgy7L2MZbq55E";
 const SUPABASE_PROJECT_ID_FALLBACK = "srywjcuhdbgcsgzdwpzt";
 
 // https://vitejs.dev/config/

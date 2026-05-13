@@ -3,6 +3,14 @@ import { format } from "date-fns";
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
+const esc = (v: unknown): string =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 const orderTypeLabels: Record<string, string> = {
   delivery: "Delivery",
   pickup: "Retirada",
@@ -45,9 +53,9 @@ export function printReceipt(order: OrderData, restaurantName?: string) {
     .map(
       (i: any) =>
         `<tr>
-          <td style="text-align:left">${i.quantity}x ${i.name}${
+          <td style="text-align:left">${esc(i.quantity)}x ${esc(i.name)}${
           i.options?.length
-            ? `<br><small style="color:#666">${i.options.map((o: any) => o.name).join(", ")}</small>`
+            ? `<br><small style="color:#666">${esc(i.options.map((o: any) => o.name).join(", "))}</small>`
             : ""
         }</td>
           <td style="text-align:right;white-space:nowrap">${fmt(
@@ -58,7 +66,7 @@ export function printReceipt(order: OrderData, restaurantName?: string) {
     .join("");
 
   w.document.write(`<!DOCTYPE html>
-<html><head><title>Comanda #${order.display_number ?? order.order_number}</title>
+<html><head><title>Comanda #${esc(order.display_number ?? order.order_number)}</title>
 <style>
   @page { margin: 0; size: 80mm auto; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -77,22 +85,22 @@ export function printReceipt(order: OrderData, restaurantName?: string) {
 </style>
 </head><body>
   <div class="center">
-    ${restaurantName ? `<div class="title">${restaurantName}</div>` : ""}
-    <div class="order-num">#${order.display_number ?? order.order_number}</div>
+    ${restaurantName ? `<div class="title">${esc(restaurantName)}</div>` : ""}
+    <div class="order-num">#${esc(order.display_number ?? order.order_number)}</div>
     <div style="font-size:11px;margin:2px 0">${format(new Date(order.created_at), "dd/MM/yyyy HH:mm")}</div>
     <div style="font-size:13px;font-weight:bold;margin:4px 0;padding:2px 8px;border:1px solid #000;display:inline-block">
-      ${orderTypeLabels[order.order_type] || order.order_type}
-      ${order.table_number ? ` · Mesa ${order.table_number}` : ""}
+      ${esc(orderTypeLabels[order.order_type] || order.order_type)}
+      ${order.table_number ? ` · Mesa ${esc(order.table_number)}` : ""}
     </div>
   </div>
   
   <div class="divider"></div>
   
   <div class="info">
-    ${order.customer_name ? `<span><b>Cliente:</b> ${order.customer_name}</span>` : ""}
-    ${order.customer_phone ? `<span><b>Tel:</b> ${order.customer_phone}</span>` : ""}
-    ${order.delivery_address ? `<span><b>Endereço:</b> ${order.delivery_address}</span>` : ""}
-    ${order.payment_method ? `<span><b>Pagamento:</b> ${paymentLabels[order.payment_method] || order.payment_method}</span>` : ""}
+    ${order.customer_name ? `<span><b>Cliente:</b> ${esc(order.customer_name)}</span>` : ""}
+    ${order.customer_phone ? `<span><b>Tel:</b> ${esc(order.customer_phone)}</span>` : ""}
+    ${order.delivery_address ? `<span><b>Endereço:</b> ${esc(order.delivery_address)}</span>` : ""}
+    ${order.payment_method ? `<span><b>Pagamento:</b> ${esc(paymentLabels[order.payment_method] || order.payment_method)}</span>` : ""}
   </div>
   
   ${order.customer_name || order.customer_phone || order.delivery_address ? '<div class="divider"></div>' : ""}
@@ -109,7 +117,7 @@ export function printReceipt(order: OrderData, restaurantName?: string) {
     <tr class="total-row"><td>TOTAL</td><td style="text-align:right">${fmt(Number(order.total_amount))}</td></tr>
   </table>
   
-  ${order.notes ? `<div class="divider"></div><div class="info"><b>Obs:</b> ${order.notes}</div>` : ""}
+  ${order.notes ? `<div class="divider"></div><div class="info"><b>Obs:</b> ${esc(order.notes)}</div>` : ""}
   ${
     typeof order.cutlery_requested === "boolean"
       ? `<div class="divider"></div><div class="info"><b>Talheres:</b> ${

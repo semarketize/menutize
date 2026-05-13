@@ -179,7 +179,9 @@ export default function OrderTracking() {
     queryKey: ["tracking-restaurant", order?.restaurant_id],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("restaurants")
+        // 🔒 SEGURANÇA [VULN-1]: usa view pública (restaurants_public) — nunca a tabela base,
+        // que contém colunas sensíveis (kitchen_access_code, waiter_access_code, cnpj). CWE-200.
+        .from("restaurants_public")
         .select("delivery_time_min, delivery_time_max, pickup_time_min, pickup_time_max, name, phone, theme_primary_color, theme_secondary_color")
         .eq("id", order!.restaurant_id)
         .maybeSingle();

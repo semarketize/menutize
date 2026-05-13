@@ -1,10 +1,16 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SEO } from "@/components/SEO";
 
 export default function RefundPolicy() {
   return (
     <div className="min-h-screen bg-background">
+      <SEO
+        title="Trocas e Reembolsos — Menutize"
+        description="Política de trocas e reembolsos da Menutize: prazos, regras e como solicitar o estorno de pedidos."
+        path="/reembolso"
+      />
       <div className="max-w-3xl mx-auto px-4 py-8 sm:py-12">
         <Button variant="ghost" size="sm" asChild className="mb-6 -ml-2">
           <Link to="/">

@@ -65,7 +65,8 @@ export default function PrivacyPolicy() {
 
           <h2 className="text-lg font-semibold text-foreground">9. Contato</h2>
           <p>Para exercer seus direitos ou tirar dúvidas sobre privacidade, entre em contato através dos canais disponíveis na plataforma.</p>
-        </div>
+          </div>
+        </main>
       </div>
     </div>
   );

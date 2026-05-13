@@ -12,3 +12,11 @@ Allow: /
 
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /superadmin
+Disallow: /auth
+Disallow: /reset-password
+Disallow: /kitchen
+Disallow: /waiter
+
+Sitemap: https://tasty-tables-now.lovable.app/sitemap.xml

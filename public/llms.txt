@@ -1,0 +1,12 @@
+# Menutize
+
+> Plataforma de cardápio digital para restaurantes — gestão completa de pedidos (delivery, retirada e mesa), pagamentos, KDS e CRM.
+
+Menutize ajuda restaurantes a venderem mais com um cardápio digital próprio, integração com WhatsApp, controle de caixa, fidelidade e relatórios.
+
+## Pages
+
+- [Início](/): Visão geral da plataforma Menutize e principais funcionalidades.
+- [Termos de Uso](/termos): Regras de uso da plataforma para clientes e estabelecimentos.
+- [Política de Privacidade](/privacidade): Como coletamos, usamos e protegemos dados pessoais (LGPD).
+- [Trocas e Reembolsos](/reembolso): Política de cancelamento, estorno e reembolso de pedidos.

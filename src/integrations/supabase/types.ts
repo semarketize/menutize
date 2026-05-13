@@ -95,6 +95,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "admin_notifications_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       campaign_automations: {
@@ -327,6 +334,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "categories_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       chargeback_evidences: {
@@ -374,6 +388,13 @@ export type Database = {
             foreignKeyName: "chargeback_evidences_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_tracking"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chargeback_evidences_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -382,6 +403,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chargeback_evidences_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -736,6 +764,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "external_api_keys_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -1140,6 +1175,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "orders_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       pagarme_auto_withdraw_runs: {
@@ -1200,6 +1242,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "pagarme_auto_withdraw_runs_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "pagarme_auto_withdraw_runs_withdrawal_id_fkey"
             columns: ["withdrawal_id"]
             isOneToOne: false
@@ -1251,6 +1300,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: true
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagarme_auto_withdraw_settings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -1364,6 +1420,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagarme_withdrawals_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -1509,6 +1572,13 @@ export type Database = {
             foreignKeyName: "payment_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_tracking"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_transactions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -1517,6 +1587,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_transactions_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -1746,6 +1823,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "products_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       profiles: {
@@ -1868,6 +1952,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "restaurant_payment_documents_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       restaurant_payment_recipients: {
@@ -1937,6 +2028,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: true
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "restaurant_payment_recipients_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -2029,6 +2127,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: true
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "restaurant_payment_settings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -2422,6 +2527,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "support_chat_sessions_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "support_chat_sessions_ticket_id_fkey"
             columns: ["ticket_id"]
             isOneToOne: false
@@ -2653,6 +2765,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_integrations_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       whatsapp_message_templates: {
@@ -2781,6 +2900,13 @@ export type Database = {
             foreignKeyName: "whatsapp_messages_log_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "order_tracking"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_log_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -2789,6 +2915,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_log_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -2824,6 +2957,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_opt_outs_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
         ]
@@ -2891,6 +3031,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_send_queue_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       whatsapp_status_config: {
@@ -2942,6 +3089,13 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_status_config_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
             referencedColumns: ["id"]
           },
           {
@@ -3061,6 +3215,13 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_templates_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       whatsapp_webhook_events: {
@@ -3107,6 +3268,160 @@ export type Database = {
       }
     }
     Views: {
+      order_tracking: {
+        Row: {
+          created_at: string | null
+          customer_cpf: string | null
+          customer_email: string | null
+          customer_name: string | null
+          customer_phone: string | null
+          cutlery_quantity: number | null
+          cutlery_requested: boolean | null
+          delivery_address: string | null
+          delivery_cep: string | null
+          delivery_city: string | null
+          delivery_complement: string | null
+          delivery_fee: number | null
+          delivery_neighborhood: string | null
+          delivery_number: string | null
+          delivery_state: string | null
+          delivery_street: string | null
+          display_number: number | null
+          driver_id: string | null
+          id: string | null
+          items: Json | null
+          notes: string | null
+          order_number: number | null
+          order_type: Database["public"]["Enums"]["order_type"] | null
+          paid_at: string | null
+          payment_details: Json | null
+          payment_expires_at: string | null
+          payment_gateway_provider:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          payment_method: Database["public"]["Enums"]["payment_method"] | null
+          payment_qr_code: string | null
+          payment_qr_code_image: string | null
+          payment_status: Database["public"]["Enums"]["payment_status"] | null
+          restaurant_id: string | null
+          scheduled_date: string | null
+          scheduled_time: string | null
+          status: Database["public"]["Enums"]["order_status"] | null
+          subtotal: number | null
+          table_number: string | null
+          total_amount: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          customer_cpf?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          cutlery_quantity?: number | null
+          cutlery_requested?: boolean | null
+          delivery_address?: string | null
+          delivery_cep?: string | null
+          delivery_city?: string | null
+          delivery_complement?: string | null
+          delivery_fee?: number | null
+          delivery_neighborhood?: string | null
+          delivery_number?: string | null
+          delivery_state?: string | null
+          delivery_street?: string | null
+          display_number?: number | null
+          driver_id?: string | null
+          id?: string | null
+          items?: Json | null
+          notes?: string | null
+          order_number?: number | null
+          order_type?: Database["public"]["Enums"]["order_type"] | null
+          paid_at?: string | null
+          payment_details?: Json | null
+          payment_expires_at?: string | null
+          payment_gateway_provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
+          payment_qr_code?: string | null
+          payment_qr_code_image?: string | null
+          payment_status?: Database["public"]["Enums"]["payment_status"] | null
+          restaurant_id?: string | null
+          scheduled_date?: string | null
+          scheduled_time?: string | null
+          status?: Database["public"]["Enums"]["order_status"] | null
+          subtotal?: number | null
+          table_number?: string | null
+          total_amount?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          customer_cpf?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          cutlery_quantity?: number | null
+          cutlery_requested?: boolean | null
+          delivery_address?: string | null
+          delivery_cep?: string | null
+          delivery_city?: string | null
+          delivery_complement?: string | null
+          delivery_fee?: number | null
+          delivery_neighborhood?: string | null
+          delivery_number?: string | null
+          delivery_state?: string | null
+          delivery_street?: string | null
+          display_number?: number | null
+          driver_id?: string | null
+          id?: string | null
+          items?: Json | null
+          notes?: string | null
+          order_number?: number | null
+          order_type?: Database["public"]["Enums"]["order_type"] | null
+          paid_at?: string | null
+          payment_details?: Json | null
+          payment_expires_at?: string | null
+          payment_gateway_provider?:
+            | Database["public"]["Enums"]["payment_gateway_provider"]
+            | null
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
+          payment_qr_code?: string | null
+          payment_qr_code_image?: string | null
+          payment_status?: Database["public"]["Enums"]["payment_status"] | null
+          restaurant_id?: string | null
+          scheduled_date?: string | null
+          scheduled_time?: string | null
+          status?: Database["public"]["Enums"]["order_status"] | null
+          subtotal?: number | null
+          table_number?: string | null
+          total_amount?: number | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orders_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       restaurant_payment_public: {
         Row: {
           approved_at: string | null
@@ -3167,7 +3482,146 @@ export type Database = {
             referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "restaurant_payment_settings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      restaurants_public: {
+        Row: {
+          address: string | null
+          banner_url: string | null
+          created_at: string | null
+          custom_payment_method: string | null
+          cutlery_ask_quantity: boolean | null
+          cutlery_enabled: boolean | null
+          delivery_mode: Database["public"]["Enums"]["delivery_mode"] | null
+          delivery_time_max: number | null
+          delivery_time_min: number | null
+          delivery_zones: Json | null
+          description: string | null
+          facebook_pixel_id: string | null
+          gtm_id: string | null
+          id: string | null
+          is_active: boolean | null
+          kitchen_access_enabled: boolean | null
+          logo_url: string | null
+          loyalty_discount_type: string | null
+          loyalty_discount_value: number | null
+          loyalty_enabled: boolean | null
+          loyalty_orders_required: number | null
+          manually_closed: boolean | null
+          manually_opened: boolean | null
+          minimum_order_value: number | null
+          name: string | null
+          payment_methods:
+            | Database["public"]["Enums"]["payment_method"][]
+            | null
+          phone: string | null
+          pickup_time_max: number | null
+          pickup_time_min: number | null
+          sale_badge_use_secondary_color: boolean | null
+          scheduling_config: Json | null
+          slug: string | null
+          theme_bg_color: string | null
+          theme_primary_color: string | null
+          theme_secondary_color: string | null
+          total_tables: number | null
+          updated_at: string | null
+          waiter_access_enabled: boolean | null
+          working_hours: Json | null
+        }
+        Insert: {
+          address?: string | null
+          banner_url?: string | null
+          created_at?: string | null
+          custom_payment_method?: string | null
+          cutlery_ask_quantity?: boolean | null
+          cutlery_enabled?: boolean | null
+          delivery_mode?: Database["public"]["Enums"]["delivery_mode"] | null
+          delivery_time_max?: number | null
+          delivery_time_min?: number | null
+          delivery_zones?: Json | null
+          description?: string | null
+          facebook_pixel_id?: string | null
+          gtm_id?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          kitchen_access_enabled?: boolean | null
+          logo_url?: string | null
+          loyalty_discount_type?: string | null
+          loyalty_discount_value?: number | null
+          loyalty_enabled?: boolean | null
+          loyalty_orders_required?: number | null
+          manually_closed?: boolean | null
+          manually_opened?: boolean | null
+          minimum_order_value?: number | null
+          name?: string | null
+          payment_methods?:
+            | Database["public"]["Enums"]["payment_method"][]
+            | null
+          phone?: string | null
+          pickup_time_max?: number | null
+          pickup_time_min?: number | null
+          sale_badge_use_secondary_color?: boolean | null
+          scheduling_config?: Json | null
+          slug?: string | null
+          theme_bg_color?: string | null
+          theme_primary_color?: string | null
+          theme_secondary_color?: string | null
+          total_tables?: number | null
+          updated_at?: string | null
+          waiter_access_enabled?: boolean | null
+          working_hours?: Json | null
+        }
+        Update: {
+          address?: string | null
+          banner_url?: string | null
+          created_at?: string | null
+          custom_payment_method?: string | null
+          cutlery_ask_quantity?: boolean | null
+          cutlery_enabled?: boolean | null
+          delivery_mode?: Database["public"]["Enums"]["delivery_mode"] | null
+          delivery_time_max?: number | null
+          delivery_time_min?: number | null
+          delivery_zones?: Json | null
+          description?: string | null
+          facebook_pixel_id?: string | null
+          gtm_id?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          kitchen_access_enabled?: boolean | null
+          logo_url?: string | null
+          loyalty_discount_type?: string | null
+          loyalty_discount_value?: number | null
+          loyalty_enabled?: boolean | null
+          loyalty_orders_required?: number | null
+          manually_closed?: boolean | null
+          manually_opened?: boolean | null
+          minimum_order_value?: number | null
+          name?: string | null
+          payment_methods?:
+            | Database["public"]["Enums"]["payment_method"][]
+            | null
+          phone?: string | null
+          pickup_time_max?: number | null
+          pickup_time_min?: number | null
+          sale_badge_use_secondary_color?: boolean | null
+          scheduling_config?: Json | null
+          slug?: string | null
+          theme_bg_color?: string | null
+          theme_primary_color?: string | null
+          theme_secondary_color?: string | null
+          total_tables?: number | null
+          updated_at?: string | null
+          waiter_access_enabled?: boolean | null
+          working_hours?: Json | null
+        }
+        Relationships: []
       }
     }
     Functions: {

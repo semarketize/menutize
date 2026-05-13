@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
 import { format } from "date-fns";
+import { downloadWorkbook, type SheetSpec } from "./xlsx-helper";
 
 interface ExportData {
   restaurantName: string;

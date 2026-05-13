@@ -27,7 +27,9 @@ export default function ReviewPage() {
       if (data) {
         setRestaurantId((data as any).restaurant_id);
         const { data: rest } = await supabase
-          .from("restaurants")
+          // 🔒 SEGURANÇA [VULN-1]: leitura anônima deve passar pela view pública,
+          // nunca pela tabela base (que contém PII e códigos de acesso). CWE-200.
+          .from("restaurants_public")
           .select("theme_primary_color")
           .eq("id", (data as any).restaurant_id)
           .maybeSingle();

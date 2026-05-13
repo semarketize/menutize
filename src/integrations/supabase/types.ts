@@ -3763,6 +3763,7 @@ export type Database = {
         }
       }
       expire_pending_payments: { Args: never; Returns: number }
+      get_order_tracking: { Args: { _order_id: string }; Returns: Json }
       get_support_agents_online: { Args: never; Returns: Json }
       get_support_queue_status: {
         Args: { _session_id?: string }

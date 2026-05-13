@@ -57,7 +57,8 @@ export default function TermsOfUse() {
 
           <h2 className="text-lg font-semibold text-foreground">9. Contato</h2>
           <p>Para dúvidas sobre estes termos, entre em contato através dos canais disponíveis na plataforma.</p>
-        </div>
+          </div>
+        </main>
       </div>
     </div>
   );

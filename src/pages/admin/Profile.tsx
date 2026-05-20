@@ -7,16 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Save, KeyRound } from "lucide-react";
+import { Loader2, Save, KeyRound, LogOut } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, signOutEverywhere } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [signingOutEverywhere, setSigningOutEverywhere] = useState(false);
   const [fullName, setFullName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -72,6 +73,26 @@ export default function Profile() {
       toast({ title: "Senha alterada com sucesso!" });
       setNewPassword("");
       setConfirmPassword("");
+    }
+  };
+
+  const handleSignOutEverywhere = async () => {
+    const confirmed = window.confirm(
+      "Isso encerrará sua sessão neste e em todos os outros dispositivos. Continuar?",
+    );
+    if (!confirmed) return;
+    setSigningOutEverywhere(true);
+    try {
+      await signOutEverywhere();
+      toast({ title: "Sessões encerradas em todos os dispositivos." });
+    } catch (err) {
+      toast({
+        title: "Não foi possível encerrar todas as sessões",
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setSigningOutEverywhere(false);
     }
   };
 
@@ -177,6 +198,32 @@ export default function Profile() {
           <Button onClick={handleChangePassword} disabled={savingPassword} variant="secondary">
             {savingPassword ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <KeyRound className="mr-2 h-4 w-4" />}
             Alterar Senha
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <LogOut className="h-5 w-5" /> Segurança da Conta
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Encerre a sessão em todos os dispositivos conectados a esta conta. Útil se você perdeu
+            acesso a um aparelho ou suspeita que alguém usou seu login.
+          </p>
+          <Button
+            onClick={handleSignOutEverywhere}
+            disabled={signingOutEverywhere}
+            variant="destructive"
+          >
+            {signingOutEverywhere ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <LogOut className="mr-2 h-4 w-4" />
+            )}
+            Sair de todos os dispositivos
           </Button>
         </CardContent>
       </Card>

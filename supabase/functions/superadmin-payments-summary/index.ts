@@ -284,7 +284,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("[superadmin-payments-summary] error", err);
     return jsonResponse(
-      { error: (err as Error).message || "Internal error" },
+      { error: "internal_error" },
       { status: 500 },
     );
   }

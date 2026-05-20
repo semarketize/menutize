@@ -108,9 +108,10 @@ Deno.serve(async (req) => {
     try {
       recipient = await pagarmeFetch(`/recipients/${cleanRecipientId}`);
     } catch (e: any) {
+      console.error("[pagarme-link-recipient] recipient lookup", e);
       return new Response(
         JSON.stringify({
-          error: `Não foi possível consultar este recipient na Pagar.me: ${e?.message || "erro desconhecido"}`,
+          error: "Não foi possível consultar este recipient na Pagar.me.",
         }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
@@ -248,7 +249,8 @@ Deno.serve(async (req) => {
     );
   } catch (e: any) {
     console.error("[pagarme-link-recipient] error", e);
-    return new Response(JSON.stringify({ success: false, error: e?.message || "Erro inesperado" }), {
+    console.error("[pagarme-link-recipient] error", e);
+    return new Response(JSON.stringify({ success: false, error: "internal_error" }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

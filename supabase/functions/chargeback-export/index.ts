@@ -218,7 +218,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("[chargeback-export] error", err);
     return new Response(
-      JSON.stringify({ error: (err as Error).message || "Erro interno" }),
+      JSON.stringify({ error: "internal_error" }),
       {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -469,9 +469,7 @@ async function refreshRecipientBalance(
 
 /** Determina se o caller é autorizado: cron secret OU super_admin. */
 async function authorize(req: Request) {
-  const url = new URL(req.url);
-  const cronSecret =
-    req.headers.get("x-cron-secret") || url.searchParams.get("secret");
+  const cronSecret = req.headers.get("x-cron-secret");
   if (cronSecret && CRON_SECRET && cronSecret === CRON_SECRET) {
     return { ok: true, source: "cron" as const, userId: null as string | null };
   }

@@ -308,6 +308,6 @@ Deno.serve(async (req) => {
     });
   } catch (e) {
     console.error("[whatsapp-direct-connect] internal", e);
-    return jsonResponse({ error: "internal", message: String(e) }, 500);
+    return jsonResponse({ error: "internal_error" }, 500);
   }
 });

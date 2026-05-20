@@ -61,6 +61,16 @@ Deno.serve(async (req) => {
 
     if (error || !order) throw new Error("Pedido não encontrado");
 
+    // Idempotência: só consulta MP enquanto o pedido ainda aguarda pagamento.
+    // Evita reabrir/atualizar pedidos já pagos, expirados ou cancelados via UUID adivinhada.
+    if (order.payment_status && order.payment_status !== "awaiting_payment") {
+      return new Response(JSON.stringify({
+        success: true,
+        payment_status: order.payment_status,
+        order_status: order.status,
+      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     if (!order.mp_payment_id && !order.mp_preference_id) {
       return new Response(JSON.stringify({
         success: true,

@@ -111,11 +111,18 @@ Deno.serve(async (req) => {
       return new Response("ok", { status: 200, headers: corsHeaders });
     }
 
-    // Validação: header Client-Token deve bater com o configurado para a instância
+    // Validação: header Client-Token deve bater com o configurado para a instância.
+    // Se a integração tiver token configurado, exige o header — não pode ser omitido.
     const headerToken = req.headers.get("client-token") || req.headers.get("Client-Token");
-    if (integration.provider_client_token && headerToken && headerToken !== integration.provider_client_token) {
-      console.warn("[zapi-webhook] invalid_client_token", { instanceId, restaurantId: integration.restaurant_id });
-      return new Response("forbidden", { status: 403, headers: corsHeaders });
+    if (integration.provider_client_token) {
+      if (!headerToken || headerToken !== integration.provider_client_token) {
+        console.warn("[zapi-webhook] invalid_or_missing_client_token", {
+          instanceId,
+          restaurantId: integration.restaurant_id,
+          hadHeader: Boolean(headerToken),
+        });
+        return new Response("forbidden", { status: 403, headers: corsHeaders });
+      }
     }
 
     const restaurantId = integration.restaurant_id;

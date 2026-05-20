@@ -3872,6 +3872,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      submit_public_review: {
+        Args: {
+          _comment?: string
+          _customer_name?: string
+          _order_id: string
+          _rating: number
+        }
+        Returns: Json
+      }
       support_agent_heartbeat: {
         Args: { _display_name?: string; _status?: string }
         Returns: {

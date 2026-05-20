@@ -27,6 +27,15 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const expected = Deno.env.get("PAGARME_AUTO_WITHDRAW_CRON_SECRET");
+  const provided = req.headers.get("x-cron-secret") || req.headers.get("X-Cron-Secret");
+  if (!expected || provided !== expected) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   try {
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
 

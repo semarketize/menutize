@@ -14,8 +14,8 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { getCorsHeaders } from "../_shared/cors.ts";
 import {
-import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
   sendWhatsAppInternal,
   buildPixPendingReminderIntro,
 } from "../_shared/whatsapp-internal.ts";
@@ -30,6 +30,16 @@ Deno.serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+
+  // Cron-secret obrigatório: bloqueia disparos não autorizados.
+  const expected = Deno.env.get("WHATSAPP_QUEUE_CRON_SECRET");
+  const provided = req.headers.get("x-cron-secret") || req.headers.get("X-Cron-Secret");
+  if (!expected || provided !== expected) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 
   const startedAt = Date.now();

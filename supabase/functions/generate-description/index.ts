@@ -1,5 +1,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { z } from "npm:zod@3.23.8";
+
+const BodySchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  price: z.number().nonnegative().max(100000).optional().nullable(),
+  category: z.string().max(120).optional().nullable(),
+  briefing: z.string().max(2000).optional().nullable(),
+}).strict();
 
 serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
@@ -9,14 +17,14 @@ serve(async (req) => {
   }
 
   try {
-    const { name, price, category, briefing } = await req.json();
-
-    if (!name || typeof name !== "string" || name.trim().length === 0) {
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
       return new Response(
-        JSON.stringify({ error: "Nome do produto é obrigatório" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({ error: "invalid_payload", details: parsed.error.flatten() }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+    const { name, price, category, briefing } = parsed.data;
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {

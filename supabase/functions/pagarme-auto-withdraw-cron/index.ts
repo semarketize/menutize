@@ -320,7 +320,7 @@ Deno.serve(async (req) => {
   try {
     const admin = createClient(SUPABASE_URL, SERVICE_KEY) as AdminClient;
     const url = new URL(req.url);
-    const headerSecret = req.headers.get("x-cron-secret") || url.searchParams.get("secret");
+    const headerSecret = req.headers.get("x-cron-secret");
     const body = await req.json().catch(() => ({}));
     const targetRestaurant: string | undefined = body?.restaurant_id;
 

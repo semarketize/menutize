@@ -3,6 +3,7 @@ import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const PAGARME_SECRET_KEY = Deno.env.get("PAGARME_SECRET_KEY")!;
 
 function authHeader() {
@@ -39,6 +40,24 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return new Response(JSON.stringify({ error: "unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: userData } = await userClient.auth.getUser();
+    if (!userData?.user) {
+      return new Response(JSON.stringify({ error: "unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { order_id } = await req.json();
     if (!order_id) throw new Error("order_id obrigatório");
 
@@ -50,6 +69,35 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (error || !order) throw new Error("Pedido não encontrado");
+
+    // Authorization: super_admin or restaurant owner
+    const { data: isSuper } = await supabase.rpc("has_role", {
+      _user_id: userData.user.id,
+      _role: "super_admin",
+    });
+    if (!isSuper) {
+      const { data: rest } = await supabase
+        .from("restaurants")
+        .select("owner_id")
+        .eq("id", order.restaurant_id)
+        .maybeSingle();
+      if (!rest || rest.owner_id !== userData.user.id) {
+        return new Response(JSON.stringify({ error: "forbidden" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    // Idempotência: só consulta o gateway enquanto o pedido ainda aguarda pagamento.
+    if (order.payment_status && order.payment_status !== "awaiting_payment") {
+      return new Response(JSON.stringify({
+        success: true,
+        payment_status: order.payment_status,
+        order_status: order.status,
+      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     if (!order.payment_external_checkout_id) {
       return new Response(JSON.stringify({ success: true, payment_status: order.payment_status }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

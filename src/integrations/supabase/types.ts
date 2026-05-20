@@ -2216,6 +2216,7 @@ export type Database = {
           phone: string
           pickup_time_max: number | null
           pickup_time_min: number | null
+          public_base_url: string | null
           sale_badge_use_secondary_color: boolean
           scheduling_config: Json | null
           slug: string
@@ -2269,6 +2270,7 @@ export type Database = {
           phone: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          public_base_url?: string | null
           sale_badge_use_secondary_color?: boolean
           scheduling_config?: Json | null
           slug: string
@@ -2322,6 +2324,7 @@ export type Database = {
           phone?: string
           pickup_time_max?: number | null
           pickup_time_min?: number | null
+          public_base_url?: string | null
           sale_badge_use_secondary_color?: boolean
           scheduling_config?: Json | null
           slug?: string

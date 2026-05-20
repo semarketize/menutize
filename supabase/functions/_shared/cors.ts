@@ -53,6 +53,29 @@ export function corsPreflight(req: Request): Response {
   return new Response(null, { status: 204, headers: getCorsHeaders(req) });
 }
 
+/**
+ * Headers de CORS abertos (`*`) para endpoints públicos server-to-server
+ * (webhooks de gateways de pagamento, WhatsApp Cloud API, Z-API, etc.).
+ * Esses endpoints não são chamados por browsers, então CORS não é um vetor
+ * de proteção — manter `*` evita falsos negativos caso o provedor faça
+ * algum probe HEAD/OPTIONS de um host inesperado.
+ */
+const WEBHOOK_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-hub-signature-256, x-signature, x-request-id",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+};
+
+export function getWebhookCorsHeaders(): Record<string, string> {
+  return { ...WEBHOOK_HEADERS };
+}
+
+export function webhookCorsPreflight(): Response {
+  return new Response(null, { status: 204, headers: getWebhookCorsHeaders() });
+}
+
 /** Backwards-compat: alguns chamadores ainda esperam um objeto estático. */
 export const corsHeaders: Record<string, string> = {
   ...BASE_HEADERS,

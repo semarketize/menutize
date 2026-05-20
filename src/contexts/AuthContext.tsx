@@ -19,6 +19,7 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName: string) => Promise<void>;
   signOut: () => Promise<void>;
+  signOutEverywhere: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
@@ -235,8 +236,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Encerra a sessão em TODOS os dispositivos (revoga refresh tokens globais).
+  const signOutEverywhere = async () => {
+    syncModeRef.current = "blocking";
+    setAccessState("resolving");
+    setLoading(true);
+    try {
+      await supabase.auth.signOut({ scope: "global" });
+    } catch (err) {
+      setAccessState("anonymous");
+      setLoading(false);
+      syncModeRef.current = "background";
+      throw err;
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ session, user, accessState, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading: loading && !isAccessRefreshing, refreshAccessState, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, user, accessState, isAdmin, isSuperAdmin, hasRestaurant, needsOnboarding, requiresPasswordSetup, loading: loading && !isAccessRefreshing, refreshAccessState, signIn, signUp, signOut, signOutEverywhere }}>
       {children}
     </AuthContext.Provider>
   );

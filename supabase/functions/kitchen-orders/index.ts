@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
 
 /**
  * Public endpoint that powers the "Modo Cozinha" TV view.
@@ -11,12 +12,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
  * here with the kitchen access code stored on the restaurant record.
  */
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
 const SAFE_STATUSES = ["pending", "confirmed", "preparing", "ready"] as const;
 
 function json(status: number, body: unknown) {
@@ -27,6 +22,7 @@ function json(status: number, body: unknown) {
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

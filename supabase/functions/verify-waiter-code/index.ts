@@ -1,12 +1,14 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { z } from "npm:zod@3.23.8";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+const BodySchema = z.object({
+  restaurant_id: z.string().uuid(),
+  code: z.string().min(1).max(64),
+}).strict();
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -19,15 +21,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const body = await req.json();
-    const { restaurant_id, code } = body;
-
-    if (!restaurant_id || !code) {
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
       return new Response(
-        JSON.stringify({ valid: false, error: "restaurant_id and code are required" }),
+        JSON.stringify({ valid: false, error: "invalid_payload", details: parsed.error.flatten() }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+    const { restaurant_id, code } = parsed.data;
 
     const serviceClient = createClient(
       Deno.env.get("SUPABASE_URL")!,

@@ -1,4 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { writeAudit } from "../_shared/audit.ts";
 
 const ALLOWED_EXACT_ORIGINS = new Set([
   "https://tasty-tables-now.lovable.app",
@@ -33,18 +35,6 @@ function getAllowedOrigin(origin: string | null) {
   if (!origin) return null;
   if (ALLOWED_EXACT_ORIGINS.has(origin)) return origin;
   return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin)) ? origin : null;
-}
-
-function getCorsHeaders(req: Request) {
-  const allowedOrigin = getAllowedOrigin(req.headers.get("Origin"));
-
-  return {
-    ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
-    "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Vary": "Origin",
-  };
 }
 
 function json(req: Request, status: number, payload: ApiResponse) {
@@ -216,6 +206,7 @@ async function rollbackProvisionedUser(
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: getCorsHeaders(req) });
   }
@@ -426,6 +417,15 @@ Deno.serve(async (req) => {
         throw error;
       }
 
+      await writeAudit(req, {
+        actor_user_id: callerId,
+        actor_role: "super_admin",
+        action: "admin_user.create",
+        target_type: "auth.user",
+        target_id: newUser.user.id,
+        metadata: { email, full_name: fullName },
+      });
+
       return json(req, 200, {
         success: true,
         message: "Usuário criado com acesso admin. No primeiro login, ele deverá definir a senha definitiva e concluir a configuração inicial.",
@@ -573,6 +573,14 @@ Deno.serve(async (req) => {
         });
       }
 
+      await writeAudit(req, {
+        actor_user_id: callerId,
+        actor_role: "super_admin",
+        action: "admin_user.ban",
+        target_type: "auth.user",
+        target_id: userId,
+      });
+
       return json(req, 200, {
         success: true,
         message: "Usuário bloqueado com sucesso.",
@@ -592,6 +600,14 @@ Deno.serve(async (req) => {
         });
       }
 
+      await writeAudit(req, {
+        actor_user_id: callerId,
+        actor_role: "super_admin",
+        action: "admin_user.unban",
+        target_type: "auth.user",
+        target_id: userId,
+      });
+
       return json(req, 200, {
         success: true,
         message: "Usuário desbloqueado com sucesso.",
@@ -608,6 +624,14 @@ Deno.serve(async (req) => {
           message: "Não foi possível excluir o usuário.",
         });
       }
+
+      await writeAudit(req, {
+        actor_user_id: callerId,
+        actor_role: "super_admin",
+        action: "admin_user.delete",
+        target_type: "auth.user",
+        target_id: userId,
+      });
 
       return json(req, 200, {
         success: true,

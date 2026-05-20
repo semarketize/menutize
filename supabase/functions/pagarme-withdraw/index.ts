@@ -1,9 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { writeAudit } from "../_shared/audit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -23,6 +20,7 @@ function jsonResponse(body: unknown, init: ResponseInit = {}) {
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
@@ -130,6 +128,16 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (insertErr) console.error("[pagarme-withdraw] insert error", insertErr);
+
+    await writeAudit(req, {
+      actor_user_id: userData.user.id,
+      actor_role: "admin",
+      restaurant_id: restaurantId,
+      action: "pagarme.withdraw",
+      target_type: "pagarme.withdrawal",
+      target_id: inserted?.external_withdrawal_id || inserted?.id || null,
+      metadata: { amount_brl: amountBRL },
+    });
 
     return jsonResponse({ ok: true, withdrawal: inserted, pagarme: json });
   } catch (err) {

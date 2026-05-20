@@ -1,9 +1,21 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { z } from "npm:zod@3.23.8";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const PayloadSchema = z.object({
+  restaurant_id: z.string().uuid(),
+  to_phone: z.string().min(8).max(20),
+  template_name: z.string().max(100).optional().nullable(),
+  variables: z.array(z.string().max(500)).max(20).optional(),
+  order_id: z.string().uuid().nullable().optional(),
+  message: z.string().max(4096).optional(),
+  image_url: z.string().url().max(2048).nullable().optional(),
+  caption: z.string().max(1024).nullable().optional(),
+  message_type: z.string().max(40).optional(),
+  log_only: z.boolean().optional(),
+  source_id: z.string().max(120).nullable().optional(),
+  customer_name: z.string().max(120).nullable().optional(),
+}).strict();
 
 const DEFAULT_COUNTRY_CODE = "55";
 
@@ -49,6 +61,7 @@ async function sendViaZApi(integration: any, body: { to_phone: string; message?:
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -64,15 +77,29 @@ Deno.serve(async (req) => {
       });
     }
 
-    const body = await req.json();
-    const { restaurant_id, to_phone, template_name, variables = [], order_id = null, message, image_url = null, caption = null, message_type = "text", log_only = false, source_id = null, customer_name = null } = body;
-
-    if (!restaurant_id || !to_phone) {
-      return new Response(JSON.stringify({ error: "missing fields" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const raw = await req.json().catch(() => null);
+    const parsed = PayloadSchema.safeParse(raw);
+    if (!parsed.success) {
+      return new Response(
+        JSON.stringify({ error: "invalid_payload", details: parsed.error.flatten() }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
+    const body = parsed.data;
+    const {
+      restaurant_id,
+      to_phone,
+      template_name,
+      variables = [],
+      order_id = null,
+      message,
+      image_url = null,
+      caption = null,
+      message_type = "text",
+      log_only = false,
+      source_id = null,
+      customer_name = null,
+    } = body;
 
     const [{ data: rest }, { data: isSuperAdmin }] = await Promise.all([
       admin.from("restaurants").select("id,owner_id").eq("id", restaurant_id).maybeSingle(),

@@ -145,10 +145,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const orderId = String(body.order_id || "");
-    if (!orderId) {
-      return new Response(JSON.stringify({ error: "order_id é obrigatório" }), {
+    const raw = await req.json().catch(() => ({}));
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const orderId = typeof raw?.order_id === "string" ? raw.order_id.trim() : "";
+    if (!orderId || !UUID_RE.test(orderId)) {
+      return new Response(JSON.stringify({ error: "order_id inválido" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

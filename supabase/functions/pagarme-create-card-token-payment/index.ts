@@ -424,7 +424,7 @@ Deno.serve(async (req) => {
     const [{ data: settings }, { data: recipient }, { data: restaurant }] = await Promise.all([
       supabase.from("restaurant_payment_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
       supabase.from("restaurant_payment_recipients").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle(),
-      supabase.from("restaurants").select("id, name, address, slug").eq("id", order.restaurant_id).maybeSingle(),
+      supabase.from("restaurants").select("id, name, address, slug, public_base_url").eq("id", order.restaurant_id).maybeSingle(),
     ]);
 
     // Bloqueia cobrança online se o restaurante ainda não pode receber via split.
@@ -774,8 +774,12 @@ Deno.serve(async (req) => {
             ? "bank"
             : "generic";
 
+        const baseUrl = (restaurant?.public_base_url || "https://tasty-tables-now.lovable.app")
+          .toString()
+          .trim()
+          .replace(/\/+$/, "") || "https://tasty-tables-now.lovable.app";
         const retryLink = restaurant?.slug
-          ? `https://tasty-tables-now.lovable.app/menu/${restaurant.slug}/pedido/${order.id}`
+          ? `${baseUrl}/menu/${restaurant.slug}/pedido/${order.id}`
           : null;
 
         const message = buildCardRefusedMessage({

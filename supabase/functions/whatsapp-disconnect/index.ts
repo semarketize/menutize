@@ -240,6 +240,6 @@ Deno.serve(async (req) => {
     }, 200);
   } catch (e) {
     console.error("[whatsapp-disconnect] internal", e);
-    return jsonResponse({ error: "internal", message: String(e) }, 500);
+    return jsonResponse({ error: "internal_error" }, 500);
   }
 });

@@ -102,12 +102,19 @@ Deno.serve(async (req) => {
     // 3) Carrega slugs/nomes dos restaurantes.
     const { data: restaurants } = await supabase
       .from("restaurants")
-      .select("id, name, slug")
+      .select("id, name, slug, public_base_url")
       .in("id", restaurantIds);
-    const restMap = new Map<string, { name: string | null; slug: string | null }>(
+    const restMap = new Map<
+      string,
+      { name: string | null; slug: string | null; baseUrl: string }
+    >(
       (restaurants || []).map((r) => [
         r.id as string,
-        { name: (r.name as string | null) ?? null, slug: (r.slug as string | null) ?? null },
+        {
+          name: (r.name as string | null) ?? null,
+          slug: (r.slug as string | null) ?? null,
+          baseUrl: normalizeBaseUrl(r.public_base_url as string | null),
+        },
       ]),
     );
 
@@ -132,7 +139,7 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const recoveryLink = `${PUBLIC_BASE_URL}/menu/${restInfo.slug}?recover=${cart.id}`;
+      const recoveryLink = `${restInfo.baseUrl}/menu/${restInfo.slug}?recover=${cart.id}`;
 
       try {
         const message = buildCartRecoveryMessage({

@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error(e);
-    return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: corsHeaders });
+    console.error("[whatsapp-sync-templates] error", e);
+    return new Response(JSON.stringify({ error: "internal_error" }), { status: 500, headers: corsHeaders });
   }
 });

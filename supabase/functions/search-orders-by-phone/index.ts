@@ -1,5 +1,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { z } from "npm:zod@3.23.8";
+
+const BodySchema = z.object({
+  restaurant_id: z.string().uuid(),
+  mode: z.enum(["by_phone", "by_ids", "autofill"]).optional(),
+  phone: z.string().max(40).optional().nullable(),
+  ids: z.array(z.string().uuid()).max(50).optional(),
+}).strict();
 
 // Public function: cardápio é acessado de múltiplos domínios (Lovable preview,
 // publicado, domínios customizados de restaurantes), então CORS aberto.
@@ -17,8 +25,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const body = await req.json();
-    const { restaurant_id, phone, mode, ids } = body;
+    const parsedBody = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsedBody.success) {
+      return new Response(
+        JSON.stringify({ error: "invalid_payload", details: parsedBody.error.flatten() }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const { restaurant_id, phone, mode, ids } = parsedBody.data;
     console.log("[search-orders-by-phone] request:", {
       restaurant_id,
       mode: mode || "by_phone",

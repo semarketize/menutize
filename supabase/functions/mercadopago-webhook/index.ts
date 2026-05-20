@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { getWebhookCorsHeaders, webhookCorsPreflight } from "../_shared/cors.ts";
 
 const MP_ACCESS_TOKEN = Deno.env.get("MERCADOPAGO_ACCESS_TOKEN")!;
 const MP_WEBHOOK_SECRET = Deno.env.get("MERCADOPAGO_WEBHOOK_SECRET") || "";
@@ -188,7 +188,7 @@ async function processWebhook(params: {
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = getCorsHeaders(req);
+  const corsHeaders = getWebhookCorsHeaders();
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   let payload: any = {};

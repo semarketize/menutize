@@ -1,7 +1,7 @@
 // Webhook público da Meta. GET = verificação. POST = eventos (delivery, read, replies).
 // Valida assinatura HMAC SHA256 com META_APP_SECRET.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { getWebhookCorsHeaders, webhookCorsPreflight } from "../_shared/cors.ts";
 
 async function hmacSha256(secret: string, body: string): Promise<string> {
   const enc = new TextEncoder();
@@ -68,7 +68,7 @@ async function logWebhookEvent(admin: any, params: {
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = getCorsHeaders(req);
+  const corsHeaders = getWebhookCorsHeaders();
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;

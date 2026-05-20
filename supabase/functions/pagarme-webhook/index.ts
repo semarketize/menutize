@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {
-import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
+import { getWebhookCorsHeaders, webhookCorsPreflight } from "../_shared/cors.ts";
   sendWhatsAppInternal,
   buildPixPaidMessage,
   buildPixFailedMessage,
@@ -1092,7 +1092,7 @@ async function processWebhook(rawBody: string, req: Request) {
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = getCorsHeaders(req);
+  const corsHeaders = getWebhookCorsHeaders();
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

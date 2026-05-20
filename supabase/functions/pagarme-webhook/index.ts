@@ -863,12 +863,16 @@ async function processWebhook(rawBody: string, req: Request) {
     ) {
       const { data: restaurant } = await supabase
         .from("restaurants")
-        .select("id, name, slug, payment_methods")
+        .select("id, name, slug, payment_methods, public_base_url")
         .eq("id", order.restaurant_id)
         .maybeSingle();
 
+      const baseUrl = (restaurant?.public_base_url || "https://tasty-tables-now.lovable.app")
+        .toString()
+        .trim()
+        .replace(/\/+$/, "") || "https://tasty-tables-now.lovable.app";
       const trackingLink = restaurant?.slug
-        ? `https://tasty-tables-now.lovable.app/menu/${restaurant.slug}/pedido/${order.id}`
+        ? `${baseUrl}/menu/${restaurant.slug}/pedido/${order.id}`
         : null;
 
       if (newStatus === "paid") {

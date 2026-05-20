@@ -206,7 +206,7 @@ Deno.serve(async (req) => {
     // (evita que o cliente veja o nome da empresa master no app do banco).
     const { data: restaurant } = await supabase
       .from("restaurants")
-      .select("name, slug")
+      .select("name, slug, public_base_url")
       .eq("id", order.restaurant_id)
       .maybeSingle();
     const restaurantName = String(restaurant?.name || "Pedido").trim();
@@ -424,8 +424,12 @@ Deno.serve(async (req) => {
         // Origin do tracking link: como esta função roda no servidor, usamos o
         // domínio publicado padrão. Se o restaurante tiver outro app URL custom,
         // troque aqui. Por ora deixamos relativo (cliente abre via WhatsApp).
+        const baseUrl = (restaurant?.public_base_url || "https://tasty-tables-now.lovable.app")
+          .toString()
+          .trim()
+          .replace(/\/+$/, "") || "https://tasty-tables-now.lovable.app";
         const trackingLink = restaurant?.slug
-          ? `https://tasty-tables-now.lovable.app/menu/${restaurant.slug}/pedido/${order.id}`
+          ? `${baseUrl}/menu/${restaurant.slug}/pedido/${order.id}`
           : null;
 
         // ── Mensagem 1/2: texto explicativo ────────────────────────────────

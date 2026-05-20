@@ -1,56 +1,69 @@
-## Objetivo
-Garantir que nenhum arquivo `.env` ou material sensível (chaves, tokens, certificados) seja versionado no GitHub.
+# Endurecer segurança: CORS, validação e auditoria
 
-## Diagnóstico
-- `.gitignore` atual **não** ignora `.env` nem variantes (`.env.local`, `.env.production`, etc.).
-- Existe um `.env` no projeto contendo **apenas** variáveis públicas geradas automaticamente pelo Lovable Cloud:
-  - `VITE_SUPABASE_PROJECT_ID`
-  - `VITE_SUPABASE_PUBLISHABLE_KEY` (chave pública/anon — segura por design)
-  - `VITE_SUPABASE_URL`
-- Nenhum segredo real (service role, Pagar.me secret, Mercado Pago access token, etc.) foi encontrado em arquivos versionados — todos vivem em **Lovable Cloud → Secrets** e só são lidos por Edge Functions no servidor.
-- Conclusão: o risco hoje é **baixo**, mas adicionar as regras é boa higiene para impedir que um futuro `.env.local` com segredo real vaze.
+Aplicar as 4 frentes pendentes do audit em ondas pequenas.
 
-## Mudanças propostas (apenas em `.gitignore`)
-Acrescentar, ao final do arquivo, um bloco dedicado:
+## Onda 1 — CORS restrito (crítico)
 
-```gitignore
-# Environment & secrets
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-*.pfx
-*.p12
-*.cer
-*.crt
-secrets.json
-.secrets/
-.credentials
-service-account*.json
-gcp-key*.json
-firebase-adminsdk*.json
-```
+- Criar `supabase/functions/_shared/cors.ts` com:
+  - `ALLOWED_ORIGINS` (published + custom domain + preview + localhost + regex `*.lovable.app` para previews dinâmicas)
+  - `getCorsHeaders(req)` — devolve origin se permitida, caso contrário omite o header (browsers bloqueiam)
+  - `corsPreflight(req)` — atalho para responder OPTIONS
+- Substituir em **todas** as ~40 edge functions o bloco fixo `"Access-Control-Allow-Origin": "*"` por `getCorsHeaders(req)`, incluindo respostas de erro.
+- Webhooks (`*-webhook`, `zapi-webhook`) também passam a usar o helper — chamadas server-to-server não dependem de CORS, então nada quebra; ganho é bloquear browsers maliciosos.
 
-Notas:
-- A exceção `!.env.example` permite manter um arquivo de template (caso seja criado no futuro) versionado.
-- Padrões de chaves cobrem os formatos mais comuns (PEM, PFX/PKCS12, certificados, JSONs de service account).
-- O `.env` que existe hoje continuará no working tree, **não será removido**, apenas deixará de ser rastreado em commits futuros se ainda não estiver indexado. Caso o GitHub já tenha o arquivo versionado, será necessário um `git rm --cached .env` posterior — comando que **não é executado por mim**, e que sinalizo abaixo.
+## Onda 2 — Validação Zod nas funções com input livre
 
-## O que eu NÃO vou alterar
-- `.env` em si (gerado automaticamente pelo Lovable; nunca deve ser editado manualmente).
-- Qualquer arquivo de código ou configuração de build.
-- Nenhum segredo no Lovable Cloud.
+Adicionar `zod` (via `npm:zod@3`) e schemas em:
+- `admin-users` (create/update/delete user payload)
+- `whatsapp-send` (`to_phone`, `message`, `image_url`, `caption`, ids)
+- `generate-description` (`name`, `price`, `category`, `briefing`)
+- `verify-waiter-code` (`code`, `restaurant_id`)
+- `search-orders-by-phone` (`restaurant_id`, `digits`)
+- `chargeback-export` (filtros e ids)
 
-## Ação manual recomendada (você executa)
-Se ao olhar seu repositório no GitHub o arquivo `.env` aparecer lá:
-1. Clone o repo localmente.
-2. Rode: `git rm --cached .env` e dê commit.
-3. Faça push. Isso remove o arquivo do histórico futuro mantendo-o local.
-4. (Opcional, mais agressivo) Use `git filter-repo` para limpar o histórico antigo se quiser apagar versões anteriores do `.env` já versionadas.
+Resposta 400 com `error: parsed.error.flatten()` quando inválido.
 
-Como o `.env` atual só contém a chave **publicável** (anon key), mesmo que ela tenha sido exposta, **não é um incidente de segurança**. Mas se quiser zerar dúvidas, posso te orientar a rodar `rotate_api_keys` depois.
+## Onda 3 — Audit log de ações sensíveis
 
-## Verificação pós-mudança
-- Reabrir `.gitignore` e conferir o bloco adicionado.
-- Confirmar que `git status` (executado por você localmente) deixa de mostrar `.env` como rastreável após `git rm --cached`.
+Nova tabela `public.audit_log`:
+
+| coluna | tipo |
+| --- | --- |
+| actor_user_id | uuid |
+| actor_role | text |
+| restaurant_id | uuid (nullable) |
+| action | text |
+| target_type | text |
+| target_id | text |
+| metadata | jsonb |
+| ip | text |
+| user_agent | text |
+| created_at | timestamptz default now() |
+
+RLS: leitura apenas `super_admin` e dono do restaurante (quando `restaurant_id` for do owner). Insert apenas via service role (edge functions).
+
+Funções que escrevem no audit log:
+- `admin-users` (create/disable/delete user, role change)
+- `pagarme-replay-webhooks`
+- `pagarme-withdraw`
+- `whatsapp-disconnect` / `whatsapp-direct-connect`
+- `chargeback-export`
+- `superadmin-payments-summary` (somente quando exporta)
+
+## Onda 4 — Sessão / "sair de todos os dispositivos"
+
+- Em `src/contexts/AuthContext.tsx`, expor `signOutEverywhere()` que chama `supabase.auth.signOut({ scope: 'global' })`.
+- Adicionar botão "Sair de todos os dispositivos" no `src/pages/admin/Profile.tsx`.
+- Manter `autoRefreshToken: true` e `persistSession: true` (necessários para a UX atual).
+
+## Fora de escopo (memo)
+
+- Rate limiting: o ambiente Lovable não tem primitiva confiável; será tratado quando houver infra dedicada. Apenas as funções que falam com gateways externos continuam repassando 429 do upstream.
+- Mascaramento de PII em views públicas: já feito em iterações anteriores; nada novo aqui.
+
+## Notas técnicas
+
+- Não alterar `src/integrations/supabase/client.ts`, `types.ts` ou `.env`.
+- `supabase/config.toml` não muda — `verify_jwt` permanece como hoje.
+- Migration única para criar `audit_log` + policies + índice em `(restaurant_id, created_at desc)`.
+- Após Onda 1, rodar `tsc` é desnecessário (apenas Deno), mas garantir que `corsHeaders` antigos sejam removidos para não causar `duplicate identifier`.

@@ -1,14 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
   sendWhatsAppInternal,
   buildPixPaidMessage,
   buildPixFailedMessage,
 } from "../_shared/whatsapp-internal.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-signature, x-hub-signature, x-hub-signature-256",
-};
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -1092,6 +1088,7 @@ async function processWebhook(rawBody: string, req: Request) {
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

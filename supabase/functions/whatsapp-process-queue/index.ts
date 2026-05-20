@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
 
 /**
  * Worker da fila de WhatsApp.
@@ -12,11 +13,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
  *
  * NÃO é endpoint público para o app. Exige header X-Cron-Secret.
  */
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
-};
 
 const DEFAULT_COUNTRY_CODE = "55";
 const MAX_PER_RUN_PER_RESTAURANT = 5; // Quanto cada restaurante envia por execução do cron (1 min)
@@ -74,6 +70,7 @@ async function sendViaZApi(integration: any, body: { to_phone: string; message?:
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   // Auth: header secreto compartilhado com pg_cron.

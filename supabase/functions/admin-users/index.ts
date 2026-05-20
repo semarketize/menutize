@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
 
 const ALLOWED_EXACT_ORIGINS = new Set([
   "https://tasty-tables-now.lovable.app",
@@ -33,18 +34,6 @@ function getAllowedOrigin(origin: string | null) {
   if (!origin) return null;
   if (ALLOWED_EXACT_ORIGINS.has(origin)) return origin;
   return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin)) ? origin : null;
-}
-
-function getCorsHeaders(req: Request) {
-  const allowedOrigin = getAllowedOrigin(req.headers.get("Origin"));
-
-  return {
-    ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
-    "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Vary": "Origin",
-  };
 }
 
 function json(req: Request, status: number, payload: ApiResponse) {
@@ -216,6 +205,7 @@ async function rollbackProvisionedUser(
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: getCorsHeaders(req) });
   }

@@ -387,6 +387,6 @@ Deno.serve(async (req) => {
     return json(payload);
   } catch (err) {
     console.error("[app-context] error", err);
-    return json({ error: "internal_error", message: (err as Error).message }, 500);
+    return json({ error: "internal_error" }, 500);
   }
 });

@@ -13,15 +13,21 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { getCorsHeaders } from "../_shared/cors.ts";
 import {
-import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
   sendWhatsAppInternal,
   buildCartRecoveryMessage,
 } from "../_shared/whatsapp-internal.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const PUBLIC_BASE_URL = "https://tasty-tables-now.lovable.app";
+const DEFAULT_PUBLIC_BASE_URL = "https://tasty-tables-now.lovable.app";
+
+function normalizeBaseUrl(value: string | null | undefined): string {
+  const raw = (value ?? "").trim();
+  if (!raw) return DEFAULT_PUBLIC_BASE_URL;
+  return raw.replace(/\/+$/, "");
+}
 
 const DEFAULT_MIN_MINUTES = 30;
 const MAX_AGE_HOURS = 24; // só envia para carrinhos com até 24h de vida

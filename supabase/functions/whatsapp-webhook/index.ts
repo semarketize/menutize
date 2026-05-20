@@ -93,7 +93,11 @@ Deno.serve(async (req) => {
   try {
     const raw = await req.text();
     const sig = req.headers.get("x-hub-signature-256") || "";
-    if (APP_SECRET && sig.startsWith("sha256=")) {
+    if (APP_SECRET) {
+      if (!sig.startsWith("sha256=")) {
+        console.warn("Missing x-hub-signature-256 header");
+        return new Response("forbidden", { status: 403 });
+      }
       const expected = await hmacSha256(APP_SECRET, raw);
       if (expected !== sig.replace("sha256=", "")) {
         console.warn("Bad signature");

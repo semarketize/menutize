@@ -45,13 +45,21 @@ export default function ReviewPage() {
     }
     setSubmitting(true);
     try {
-      const { error } = await supabase.from("reviews").insert({
-        restaurant_id: restaurantId!,
-        order_id: orderId!,
-        rating,
-        comment: comment.trim() || null,
+      const { data, error } = await supabase.rpc("submit_public_review", {
+        _order_id: orderId!,
+        _rating: rating,
+        _comment: comment.trim() || null,
+        _customer_name: null,
       });
       if (error) throw error;
+      const res = data as { ok?: boolean; error?: string } | null;
+      if (!res?.ok) {
+        throw new Error(
+          res?.error === "already_reviewed"
+            ? "Este pedido já foi avaliado."
+            : "Não foi possível enviar a avaliação.",
+        );
+      }
       setSubmitted(true);
     } catch (err: any) {
       toast({ title: "Erro ao enviar avaliação", description: err.message, variant: "destructive" });

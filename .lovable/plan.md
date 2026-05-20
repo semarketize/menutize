@@ -1,69 +1,29 @@
-# Endurecer segurança: CORS, validação e auditoria
+# Liberar o domínio `menutize.minhavitrinedigital.com.br`
 
-Aplicar as 4 frentes pendentes do audit em ondas pequenas.
+O domínio já está na allowlist principal de CORS (`supabase/functions/_shared/cors.ts`), então a maioria das edge functions já responde corretamente quando chamada a partir dele. A varredura mostra três pontos restantes que precisam de ajuste para que o uso pelo domínio próprio fique 100% equivalente ao `tasty-tables-now.lovable.app`, mantendo o nível de segurança atual.
 
-## Onda 1 — CORS restrito (crítico)
+## O que será feito
 
-- Criar `supabase/functions/_shared/cors.ts` com:
-  - `ALLOWED_ORIGINS` (published + custom domain + preview + localhost + regex `*.lovable.app` para previews dinâmicas)
-  - `getCorsHeaders(req)` — devolve origin se permitida, caso contrário omite o header (browsers bloqueiam)
-  - `corsPreflight(req)` — atalho para responder OPTIONS
-- Substituir em **todas** as ~40 edge functions o bloco fixo `"Access-Control-Allow-Origin": "*"` por `getCorsHeaders(req)`, incluindo respostas de erro.
-- Webhooks (`*-webhook`, `zapi-webhook`) também passam a usar o helper — chamadas server-to-server não dependem de CORS, então nada quebra; ganho é bloquear browsers maliciosos.
+1. **Auth (login, signup, recuperação de senha, Google OAuth)**
+   - Adicionar `https://menutize.minhavitrinedigital.com.br` e `https://menutize.minhavitrinedigital.com.br/**` à lista de Redirect URLs do backend, para que e-mails de confirmação, reset de senha e callback do Google funcionem quando o usuário acessa pelo domínio próprio.
+   - Site URL principal continua o domínio publicado da Lovable; o domínio próprio entra como Additional Redirect URL.
 
-## Onda 2 — Validação Zod nas funções com input livre
+2. **Edge function `admin-users` (super admin)**
+   - Existe uma allowlist local antiga (`ALLOWED_EXACT_ORIGINS` / `ALLOWED_ORIGIN_PATTERNS`) que não inclui o domínio próprio. Hoje ela está definida mas não é mais usada para bloquear chamadas — o CORS real vem do helper compartilhado. Remover esse código morto para evitar que alguém reintroduza um filtro inconsistente no futuro.
 
-Adicionar `zod` (via `npm:zod@3`) e schemas em:
-- `admin-users` (create/update/delete user payload)
-- `whatsapp-send` (`to_phone`, `message`, `image_url`, `caption`, ids)
-- `generate-description` (`name`, `price`, `category`, `briefing`)
-- `verify-waiter-code` (`code`, `restaurant_id`)
-- `search-orders-by-phone` (`restaurant_id`, `digits`)
-- `chargeback-export` (filtros e ids)
+3. **Links públicos em e-mails e notificações de pagamento**
+   - `cart-recovery-cron`, `pagarme-create-pix-payment`, `pagarme-create-card-token-payment` e `pagarme-webhook` geram URLs fixas para `https://tasty-tables-now.lovable.app/...`. Quando o restaurante usa o domínio próprio, esses links levam o cliente de volta ao domínio errado.
+   - Solução: usar o domínio público preferido do restaurante quando configurado e, na falta dele, cair para o domínio Lovable atual. Sem mudança de comportamento para quem não tem domínio próprio.
 
-Resposta 400 com `error: parsed.error.flatten()` quando inválido.
+## Fora de escopo
 
-## Onda 3 — Audit log de ações sensíveis
+- RLS, validações zod, audit log e CORS principal — já estão corretos.
+- Webhooks de gateway (não dependem de CORS de browser).
+- Trocar o Site URL principal do projeto.
 
-Nova tabela `public.audit_log`:
+## Como validar depois
 
-| coluna | tipo |
-| --- | --- |
-| actor_user_id | uuid |
-| actor_role | text |
-| restaurant_id | uuid (nullable) |
-| action | text |
-| target_type | text |
-| target_id | text |
-| metadata | jsonb |
-| ip | text |
-| user_agent | text |
-| created_at | timestamptz default now() |
-
-RLS: leitura apenas `super_admin` e dono do restaurante (quando `restaurant_id` for do owner). Insert apenas via service role (edge functions).
-
-Funções que escrevem no audit log:
-- `admin-users` (create/disable/delete user, role change)
-- `pagarme-replay-webhooks`
-- `pagarme-withdraw`
-- `whatsapp-disconnect` / `whatsapp-direct-connect`
-- `chargeback-export`
-- `superadmin-payments-summary` (somente quando exporta)
-
-## Onda 4 — Sessão / "sair de todos os dispositivos"
-
-- Em `src/contexts/AuthContext.tsx`, expor `signOutEverywhere()` que chama `supabase.auth.signOut({ scope: 'global' })`.
-- Adicionar botão "Sair de todos os dispositivos" no `src/pages/admin/Profile.tsx`.
-- Manter `autoRefreshToken: true` e `persistSession: true` (necessários para a UX atual).
-
-## Fora de escopo (memo)
-
-- Rate limiting: o ambiente Lovable não tem primitiva confiável; será tratado quando houver infra dedicada. Apenas as funções que falam com gateways externos continuam repassando 429 do upstream.
-- Mascaramento de PII em views públicas: já feito em iterações anteriores; nada novo aqui.
-
-## Notas técnicas
-
-- Não alterar `src/integrations/supabase/client.ts`, `types.ts` ou `.env`.
-- `supabase/config.toml` não muda — `verify_jwt` permanece como hoje.
-- Migration única para criar `audit_log` + policies + índice em `(restaurant_id, created_at desc)`.
-- Após Onda 1, rodar `tsc` é desnecessário (apenas Deno), mas garantir que `corsHeaders` antigos sejam removidos para não causar `duplicate identifier`.
+- Login e Google OAuth a partir de `menutize.minhavitrinedigital.com.br` redirecionam de volta ao próprio domínio.
+- Super admin consegue chamar `admin-users` (criar, banir, excluir) pelo domínio próprio sem erro de CORS.
+- Geração de descrição com IA, upload de imagens, cardápio público, modo garçom, checkout, painel admin e superadmin operam normalmente pelo domínio próprio.
+- E-mail de carrinho abandonado e link de acompanhamento de pedido Pagar.me chegam apontando para o domínio do restaurante.

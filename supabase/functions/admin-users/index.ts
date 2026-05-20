@@ -2,21 +2,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, corsPreflight } from "../_shared/cors.ts";
 import { writeAudit } from "../_shared/audit.ts";
 
-const ALLOWED_EXACT_ORIGINS = new Set([
-  "https://tasty-tables-now.lovable.app",
-  "https://id-preview--eab559af-5ddf-4543-8a8b-a71efa7ffff0.lovable.app",
-  "http://localhost:8080",
-  "http://localhost:3000",
-  "http://127.0.0.1:8080",
-  "http://127.0.0.1:3000",
-]);
-
-const ALLOWED_ORIGIN_PATTERNS = [
-  /^https:\/\/[a-z0-9-]+\.lovable\.app$/i,
-  /^https:\/\/[a-z0-9-]+\.lovableproject\.com$/i,
-  /^https:\/\/[a-z0-9-]+--[a-f0-9-]+\.lovable\.app$/i,
-];
-
 type ApiResponse = {
   success: boolean;
   error?: string;
@@ -30,12 +15,6 @@ type ApiResponse = {
     invited_by_super_admin?: boolean;
   };
 };
-
-function getAllowedOrigin(origin: string | null) {
-  if (!origin) return null;
-  if (ALLOWED_EXACT_ORIGINS.has(origin)) return origin;
-  return ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin)) ? origin : null;
-}
 
 function json(req: Request, status: number, payload: ApiResponse) {
   return new Response(JSON.stringify(payload), {

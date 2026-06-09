@@ -205,9 +205,9 @@ Deno.serve(async (req) => {
 
     const sigResult = await verifySignature(req, url);
 
-    // HMAC obrigatório quando secret está configurada — bloqueia com 401.
-    // MP recomenda rejeitar requests sem assinatura válida pra garantir autenticidade.
-    if (MP_WEBHOOK_SECRET && !sigResult.valid) {
+    // HMAC obrigatório — bloqueia com 401 se a assinatura for inválida ou se
+    // o secret não estiver configurado (fail closed contra forjamento).
+    if (!sigResult.valid) {
       console.warn("[mp-webhook] 401 invalid signature:", sigResult.reason);
       // Loga a tentativa rejeitada
       try {

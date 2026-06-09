@@ -24,10 +24,17 @@ export default function ResetPassword() {
   const { user, refreshAccessState } = useAuth();
   const { toast } = useToast();
   const isSetupFlow = searchParams.get("setup") === "1";
+  const isExpired = searchParams.get("expired") === "1";
 
   useEffect(() => {
     if (isSetupFlow) {
       setIsRecovery(!!user);
+      setChecking(false);
+      return;
+    }
+
+    if (isExpired) {
+      setIsRecovery(false);
       setChecking(false);
       return;
     }
@@ -54,7 +61,7 @@ export default function ResetPassword() {
       subscription.unsubscribe();
       clearTimeout(timer);
     };
-  }, [isSetupFlow, user]);
+  }, [isSetupFlow, isExpired, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,8 +71,17 @@ export default function ResetPassword() {
       return;
     }
 
-    if (password.length < 6) {
-      toast({ title: "Erro", description: "A senha deve ter pelo menos 6 caracteres.", variant: "destructive" });
+    if (password.length < 8) {
+      toast({ title: "Erro", description: "A senha deve ter pelo menos 8 caracteres.", variant: "destructive" });
+      return;
+    }
+
+    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      toast({
+        title: "Senha fraca",
+        description: "Use ao menos uma letra e um número.",
+        variant: "destructive",
+      });
       return;
     }
 
@@ -81,13 +97,23 @@ export default function ResetPassword() {
           : undefined,
       });
       if (error) throw error;
-      await supabase.auth.refreshSession();
-      refreshAccessState();
-      setSuccess(true);
-      toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
-      window.setTimeout(() => {
-        navigate(isSetupFlow ? "/admin" : getAccessDestination("anonymous"), { replace: true });
-      }, 300);
+      if (isSetupFlow) {
+        await supabase.auth.refreshSession();
+        refreshAccessState();
+        setSuccess(true);
+        toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
+        window.setTimeout(() => navigate("/admin", { replace: true }), 300);
+      } else {
+        // Boa prática: invalida sessões em todos os dispositivos após redefinição
+        try {
+          await supabase.auth.signOut({ scope: "global" });
+        } catch {
+          // best-effort
+        }
+        setSuccess(true);
+        toast({ title: "Senha atualizada!", description: "Faça login com sua nova senha." });
+        window.setTimeout(() => navigate("/auth", { replace: true }), 600);
+      }
     } catch (error: any) {
       toast({ title: "Erro ao redefinir senha", description: error.message, variant: "destructive" });
     } finally {

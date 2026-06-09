@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import RouteContentFallback from "@/components/RouteContentFallback";
+import AuthCallbackGuard from "@/components/AuthCallbackGuard";
 import { canPrefetchOnCurrentConnection } from "@/lib/network-prefetch";
 
 // Eager-loaded (critical path)
@@ -150,9 +151,10 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <AuthProvider>
-          <RoutePrefetcher />
-          <Routes>
+        <AuthCallbackGuard>
+          <AuthProvider>
+            <RoutePrefetcher />
+            <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={withRouteSuspense(<Auth />)} />
 
@@ -236,9 +238,10 @@ const App = () => (
               <Route path="atendimento" element={<SuperSupport />} />
               <Route path="profile" element={<Profile />} />
             </Route>
-            <Route path="*" element={withRouteSuspense(<NotFound />)} />
-          </Routes>
-        </AuthProvider>
+              <Route path="*" element={withRouteSuspense(<NotFound />)} />
+            </Routes>
+          </AuthProvider>
+        </AuthCallbackGuard>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

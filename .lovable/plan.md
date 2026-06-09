@@ -1,29 +1,51 @@
-# Liberar o domínio `menutize.minhavitrinedigital.com.br`
+Plano para corrigir o fluxo de recuperação de senha e padronizar o domínio principal, com foco em segurança
 
-O domínio já está na allowlist principal de CORS (`supabase/functions/_shared/cors.ts`), então a maioria das edge functions já responde corretamente quando chamada a partir dele. A varredura mostra três pontos restantes que precisam de ajuste para que o uso pelo domínio próprio fique 100% equivalente ao `tasty-tables-now.lovable.app`, mantendo o nível de segurança atual.
+1. Interceptar callbacks de autenticação antes de qualquer rota
+- Criar um componente "AuthCallbackGuard" montado dentro do `BrowserRouter` que roda antes das rotas decidirem para onde ir.
+- Verifica `window.location.hash` e `search` logo no carregamento:
+  - Se houver `type=recovery`, `access_token` ou `code` de recuperação: força navegação para `/reset-password` mantendo o hash/token e impede redirecionamento automático para `/admin`, `/superadmin` ou `/auth`.
+  - Se houver `error=access_denied` com `error_code=otp_expired` ou `error_description=Email+link+is+invalid+or+has+expired`: força navegação para `/reset-password?expired=1`, sem autenticar e sem cair em "acesso negado".
+- Isso resolve os dois sintomas: link expirado caindo em `/auth` e link válido auto-logando o usuário sem mostrar tela de redefinição.
 
-## O que será feito
+2. Endurecer a página `/reset-password`
+- Ler parâmetros tanto do `hash` quanto da query string.
+- Estados explícitos:
+  - link válido de recuperação: mostra formulário de nova senha;
+  - link expirado/inválido (`expired=1` ou erro detectado): mostra mensagem clara com botão para solicitar novo link;
+  - sessão de recuperação ativa mas usuário tenta sair sem trocar senha: encerrar a sessão de recuperação automaticamente em `signOut` silencioso para não deixar token de recuperação ativo.
+- Após sucesso: forçar `supabase.auth.signOut({ scope: 'global' })` opcional e redirecionar para `/auth` pedindo novo login com a senha nova (boa prática anti-sequestro de sessão).
+- Validações de senha mais fortes no cliente: mínimo 8 caracteres, exigir letra e número, bloquear senhas óbvias; o servidor já valida via HIBP se habilitado.
 
-1. **Auth (login, signup, recuperação de senha, Google OAuth)**
-   - Adicionar `https://menutize.minhavitrinedigital.com.br` e `https://menutize.minhavitrinedigital.com.br/**` à lista de Redirect URLs do backend, para que e-mails de confirmação, reset de senha e callback do Google funcionem quando o usuário acessa pelo domínio próprio.
-   - Site URL principal continua o domínio publicado da Lovable; o domínio próprio entra como Additional Redirect URL.
+3. Ativar proteção de senhas vazadas (HIBP) no backend de autenticação
+- Habilitar verificação contra a base "Have I Been Pwned" para signup e troca de senha, evitando que usuários definam senhas comprometidas durante a recuperação.
 
-2. **Edge function `admin-users` (super admin)**
-   - Existe uma allowlist local antiga (`ALLOWED_EXACT_ORIGINS` / `ALLOWED_ORIGIN_PATTERNS`) que não inclui o domínio próprio. Hoje ela está definida mas não é mais usada para bloquear chamadas — o CORS real vem do helper compartilhado. Remover esse código morto para evitar que alguém reintroduza um filtro inconsistente no futuro.
+4. Padronizar a URL canônica
+- Manter `https://menutize.minhavitrinedigital.com.br` como URL única para links de recuperação, confirmação de email e qualquer link que saia para fora do navegador atual (QR Code, WhatsApp, garçom, cozinha, compartilhamento de cardápio).
+- Atualizar metadados/JSON-LD do `index.html` para apontar para o domínio oficial e não mais para `tasty-tables-now.lovable.app`.
 
-3. **Links públicos em e-mails e notificações de pagamento**
-   - `cart-recovery-cron`, `pagarme-create-pix-payment`, `pagarme-create-card-token-payment` e `pagarme-webhook` geram URLs fixas para `https://tasty-tables-now.lovable.app/...`. Quando o restaurante usa o domínio próprio, esses links levam o cliente de volta ao domínio errado.
-   - Solução: usar o domínio público preferido do restaurante quando configurado e, na falta dele, cair para o domínio Lovable atual. Sem mudança de comportamento para quem não tem domínio próprio.
+5. Configuração de Auth no backend
+- Garantir que a "Site URL" do serviço de autenticação seja `https://menutize.minhavitrinedigital.com.br`.
+- Garantir Redirect URLs permitidas:
+  - `https://menutize.minhavitrinedigital.com.br/reset-password`
+  - `https://menutize.minhavitrinedigital.com.br/auth`
+  - `https://menutize.minhavitrinedigital.com.br/*`
+- Sem isso, o serviço sobrescreve o `redirectTo` enviado pelo app e o link cai em URL interna do projeto, exatamente o que você está vendo.
+- Não adicionar wildcards de preview/sandbox em produção para reduzir superfície de ataque.
 
-## Fora de escopo
+6. Boas práticas de segurança aplicadas ao fluxo
+- Não fazer login automático em callback de recuperação: usuário precisa obrigatoriamente passar pela tela de nova senha.
+- Limitar tempo de validade do link (padrão do provedor, sem aumentar).
+- Após trocar a senha: revogar refresh tokens existentes (`signOut global`) para invalidar sessões antigas em outros dispositivos.
+- Rate limit no botão "Esqueci minha senha" no cliente (debounce + bloqueio temporário após N envios) para reduzir enumeração de emails, mantendo a mensagem genérica "se existir, enviaremos um link".
+- Headers já existentes no `vercel.json` (HSTS, X-Frame-Options DENY, Referrer-Policy) cobrem clickjacking e leak de referer; manter.
+- Considerar adicionar `Content-Security-Policy` básico em etapa futura (fora deste plano para não quebrar o app agora).
 
-- RLS, validações zod, audit log e CORS principal — já estão corretos.
-- Webhooks de gateway (não dependem de CORS de browser).
-- Trocar o Site URL principal do projeto.
+7. Validação final
+- Pedir recuperação a partir do app no domínio oficial.
+- Confirmar que o request sai com `redirect_to=https://menutize.minhavitrinedigital.com.br/reset-password`.
+- Abrir o link válido: deve cair direto em `/reset-password` com o formulário, sem nunca passar por `/admin` ou `/auth`.
+- Abrir um link expirado: deve cair em `/reset-password?expired=1` com a mensagem certa, sem "acesso negado".
+- Após salvar a nova senha: sessões antigas invalidadas, usuário precisa logar de novo.
 
-## Como validar depois
-
-- Login e Google OAuth a partir de `menutize.minhavitrinedigital.com.br` redirecionam de volta ao próprio domínio.
-- Super admin consegue chamar `admin-users` (criar, banir, excluir) pelo domínio próprio sem erro de CORS.
-- Geração de descrição com IA, upload de imagens, cardápio público, modo garçom, checkout, painel admin e superadmin operam normalmente pelo domínio próprio.
-- E-mail de carrinho abandonado e link de acompanhamento de pedido Pagar.me chegam apontando para o domínio do restaurante.
+Observação sobre o domínio Vercel
+- Hoje o backend de autenticação aparenta estar configurado para uma URL interna do Lovable, por isso o link cai em `eab559af-...lovableproject.com`. A mudança no código já passa o `redirectTo` correto, mas o passo 5 (Site URL e Redirect URLs no backend) é obrigatório, senão o servidor de Auth continua reescrevendo a URL e voltando para a interna.

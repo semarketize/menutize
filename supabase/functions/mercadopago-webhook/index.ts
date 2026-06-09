@@ -42,7 +42,9 @@ function mapStatus(mpStatus: string): { payment_status: string; order_status?: s
 // Validação HMAC do webhook conforme docs do Mercado Pago.
 // Manifest oficial: id:<DATA_ID_FROM_QUERY>;request-id:<X_REQUEST_ID>;ts:<TS>;
 async function verifySignature(req: Request, url: URL): Promise<{ valid: boolean; reason?: string }> {
-  if (!MP_WEBHOOK_SECRET) return { valid: true, reason: "no secret configured" };
+  // Fail closed: missing secret must reject the request, otherwise attackers
+  // can forge payment events.
+  if (!MP_WEBHOOK_SECRET) return { valid: false, reason: "no secret configured" };
   const xSignature = req.headers.get("x-signature") || "";
   const xRequestId = req.headers.get("x-request-id") || "";
   if (!xSignature) return { valid: false, reason: "missing x-signature header" };
@@ -203,9 +205,9 @@ Deno.serve(async (req) => {
 
     const sigResult = await verifySignature(req, url);
 
-    // HMAC obrigatório quando secret está configurada — bloqueia com 401.
-    // MP recomenda rejeitar requests sem assinatura válida pra garantir autenticidade.
-    if (MP_WEBHOOK_SECRET && !sigResult.valid) {
+    // HMAC obrigatório — bloqueia com 401 se a assinatura for inválida ou se
+    // o secret não estiver configurado (fail closed contra forjamento).
+    if (!sigResult.valid) {
       console.warn("[mp-webhook] 401 invalid signature:", sigResult.reason);
       // Loga a tentativa rejeitada
       try {

@@ -9,6 +9,23 @@ const BodySchema = z.object({
   ids: z.array(z.string().uuid()).max(50).optional(),
 }).strict();
 
+// In-memory rate limiter for the `autofill` mode to slow PII enumeration.
+// Key: ip|restaurant_id — up to 10 attempts per 5 minutes.
+const AUTOFILL_WINDOW_MS = 5 * 60 * 1000;
+const AUTOFILL_MAX = 10;
+const autofillHits = new Map<string, { count: number; resetAt: number }>();
+function checkAutofillRate(key: string): boolean {
+  const now = Date.now();
+  const cur = autofillHits.get(key);
+  if (!cur || cur.resetAt < now) {
+    autofillHits.set(key, { count: 1, resetAt: now + AUTOFILL_WINDOW_MS });
+    return true;
+  }
+  if (cur.count >= AUTOFILL_MAX) return false;
+  cur.count += 1;
+  return true;
+}
+
 // Public function: cardápio é acessado de múltiplos domínios (Lovable preview,
 // publicado, domínios customizados de restaurantes), então CORS aberto.
 Deno.serve(async (req) => {
@@ -18,6 +35,10 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("cf-connecting-ip") ||
+      "unknown";
     if (req.method !== "POST") {
       return new Response(JSON.stringify({ error: "Method not allowed" }), {
         status: 405,
@@ -113,6 +134,16 @@ Deno.serve(async (req) => {
     // mode === "autofill" → return only the most recent order's customer/address
     // fields for the checkout autofill flow (no order list leaks).
     if (mode === "autofill") {
+      // Rate-limit to slow phone-number enumeration. Returns empty profile on
+      // exhaustion so the UX gracefully falls back to manual entry.
+      const rateKey = `${clientIp}|${restaurant_id}`;
+      if (!checkAutofillRate(rateKey)) {
+        console.warn("[search-orders-by-phone] autofill rate-limited", { rateKey });
+        return new Response(JSON.stringify({ profile: null }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
       const { data, error } = await serviceClient
         .from("orders")
         .select(

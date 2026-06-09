@@ -100,14 +100,23 @@ export default function TableQRCodes() {
     const printWindow = window.open("", "_blank");
     if (!printWindow || !restaurant) return;
 
+    const esc = (v: unknown) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    const safeName = esc(restaurant.name);
+
     const cards = tables.map((t) => {
       const canvas = canvasRefs.current[String(t)];
       const dataUrl = canvas?.toDataURL("image/png") || "";
       return `
         <div style="display:inline-block;width:45%;margin:2%;text-align:center;page-break-inside:avoid;border:1px solid #ddd;border-radius:12px;padding:16px;">
-          <img src="${dataUrl}" style="width:180px;height:180px;" />
-          <div style="font-size:20px;font-weight:bold;margin-top:8px;">Mesa ${t}</div>
-          <div style="font-size:12px;color:#888;">${restaurant.name}</div>
+          <img src="${esc(dataUrl)}" style="width:180px;height:180px;" />
+          <div style="font-size:20px;font-weight:bold;margin-top:8px;">Mesa ${esc(t)}</div>
+          <div style="font-size:12px;color:#888;">${safeName}</div>
           <div style="font-size:10px;color:#aaa;margin-top:4px;">Escaneie para fazer seu pedido</div>
         </div>
       `;
@@ -115,7 +124,7 @@ export default function TableQRCodes() {
 
     printWindow.document.write(`
       <html>
-        <head><title>QR Codes - ${restaurant.name}</title></head>
+        <head><title>QR Codes - ${safeName}</title></head>
         <body style="font-family:sans-serif;padding:20px;">
           <h1 style="text-align:center;margin-bottom:20px;">QR Codes das Mesas</h1>
           <div style="text-align:center;">${cards}</div>

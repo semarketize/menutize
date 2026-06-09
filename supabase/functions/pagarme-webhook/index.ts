@@ -14,8 +14,10 @@ const PAGARME_WEBHOOK_SECRET = Deno.env.get("PAGARME_WEBHOOK_SECRET") || "";
  * Útil em sandbox / até reconfigurar o secret no painel da Pagar.me.
  * Em produção, deixar default `false` por segurança.
  */
-const ALLOW_UNSIGNED =
-  String(Deno.env.get("PAGARME_WEBHOOK_ALLOW_UNSIGNED") || "").toLowerCase() === "true";
+// Hardcoded false: previously this allowed an environment-toggle bypass of
+// HMAC validation, which an attacker could exploit to forge `paid` events.
+// HMAC is now always required.
+const ALLOW_UNSIGNED = false;
 
 type InternalPaymentStatus = "awaiting_payment" | "paid" | "failed" | "expired" | "refunded";
 type TransactionStatus =
@@ -59,7 +61,8 @@ async function signPayload(payload: string, secret: string) {
 
 async function verifySignature(req: Request, rawBody: string) {
   if (!PAGARME_WEBHOOK_SECRET) {
-    return { valid: true, reason: "secret not configured" };
+    // Fail closed: if no secret is configured we cannot trust the webhook.
+    return { valid: false, reason: "secret not configured" };
   }
 
   const received = normalizeSignature(

@@ -59,7 +59,8 @@ async function signPayload(payload: string, secret: string) {
 
 async function verifySignature(req: Request, rawBody: string) {
   if (!PAGARME_WEBHOOK_SECRET) {
-    return { valid: true, reason: "secret not configured" };
+    // Fail closed: if no secret is configured we cannot trust the webhook.
+    return { valid: false, reason: "secret not configured" };
   }
 
   const received = normalizeSignature(

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback, useRef, Re
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { AccessState } from "@/lib/access-state";
+import { getAuthRedirectOrigin } from "@/lib/site-url";
 
 type AuthSyncMode = "blocking" | "background";
 

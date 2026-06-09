@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Mail, Lock, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
 import { getAccessDestination, isResolvedAccessState } from "@/lib/access-state";
+import { getAuthRedirectOrigin } from "@/lib/site-url";
 
 type AuthView = "login" | "forgot";
 
@@ -76,7 +77,7 @@ export default function Auth() {
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: `${getAuthRedirectOrigin()}/reset-password`,
       });
       if (error) throw error;
       toast({

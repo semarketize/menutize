@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback, useRef, Re
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { AccessState } from "@/lib/access-state";
+import { getAuthRedirectOrigin } from "@/lib/site-url";
 
 type AuthSyncMode = "blocking" | "background";
 
@@ -217,7 +218,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName }, emailRedirectTo: window.location.origin },
+      options: { data: { full_name: fullName }, emailRedirectTo: getAuthRedirectOrigin() },
     });
     if (error) throw error;
   };

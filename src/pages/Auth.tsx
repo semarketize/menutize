@@ -30,6 +30,18 @@ export default function Auth() {
 
   useEffect(() => {
     if (loading || !isResolvedAccessState(accessState)) return;
+    // Safety net: if we ever land on /auth with a recovery callback in the URL
+    // (token in hash, type=recovery, or expired error), DO NOT redirect to the
+    // panel even if a temporary session exists. AuthCallbackGuard normally
+    // catches this earlier, but this prevents any race condition.
+    const hash = typeof window !== "undefined" ? window.location.hash : "";
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    const isRecoveryCallback =
+      hash.includes("type=recovery") ||
+      hash.includes("access_token") ||
+      hash.includes("error_code=otp_expired") ||
+      search.includes("error_code=otp_expired");
+    if (isRecoveryCallback) return;
     if (user && accessState !== "anonymous") {
       navigate(getAccessDestination(accessState, { isAdmin, isSuperAdmin }), { replace: true });
     }

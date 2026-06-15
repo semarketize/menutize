@@ -10,19 +10,31 @@ const BodySchema = z.object({
 }).strict();
 
 // In-memory rate limiter for the `autofill` mode to slow PII enumeration.
-// Key: ip|restaurant_id — up to 10 attempts per 5 minutes.
-const AUTOFILL_WINDOW_MS = 5 * 60 * 1000;
-const AUTOFILL_MAX = 10;
-const autofillHits = new Map<string, { count: number; resetAt: number }>();
-function checkAutofillRate(key: string): boolean {
+// Three layers run in parallel — the first to trip blocks the request:
+//   1. per IP+phone — 3 attempts / 10 min (stops "did this number order?" probes)
+//   2. per IP+restaurant — 8 attempts / 10 min (stops sweeping many phones from one IP)
+//   3. per restaurant — 200 attempts / day (caps a botnet sweep with many IPs)
+type Bucket = { count: number; resetAt: number };
+const autofillByPhone = new Map<string, Bucket>();
+const autofillByIp = new Map<string, Bucket>();
+const autofillByRestaurantDay = new Map<string, Bucket>();
+function bump(map: Map<string, Bucket>, key: string, windowMs: number, max: number): boolean {
   const now = Date.now();
-  const cur = autofillHits.get(key);
+  const cur = map.get(key);
   if (!cur || cur.resetAt < now) {
-    autofillHits.set(key, { count: 1, resetAt: now + AUTOFILL_WINDOW_MS });
+    map.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
-  if (cur.count >= AUTOFILL_MAX) return false;
+  if (cur.count >= max) return false;
   cur.count += 1;
+  return true;
+}
+function checkAutofillRate(ip: string, restaurantId: string, digits: string): boolean {
+  const TEN_MIN = 10 * 60 * 1000;
+  const ONE_DAY = 24 * 60 * 60 * 1000;
+  if (!bump(autofillByPhone, `${ip}|${digits}`, TEN_MIN, 3)) return false;
+  if (!bump(autofillByIp, `${ip}|${restaurantId}`, TEN_MIN, 8)) return false;
+  if (!bump(autofillByRestaurantDay, `${restaurantId}`, ONE_DAY, 200)) return false;
   return true;
 }
 
@@ -136,9 +148,12 @@ Deno.serve(async (req) => {
     if (mode === "autofill") {
       // Rate-limit to slow phone-number enumeration. Returns empty profile on
       // exhaustion so the UX gracefully falls back to manual entry.
-      const rateKey = `${clientIp}|${restaurant_id}`;
-      if (!checkAutofillRate(rateKey)) {
-        console.warn("[search-orders-by-phone] autofill rate-limited", { rateKey });
+      if (!checkAutofillRate(clientIp, restaurant_id, digits)) {
+        console.warn("[search-orders-by-phone] autofill rate-limited", {
+          ip: clientIp,
+          restaurant_id,
+          digits_len: digits.length,
+        });
         return new Response(JSON.stringify({ profile: null }), {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });

@@ -77,6 +77,13 @@ Deno.serve(async (req) => {
   const APP_SECRET = Deno.env.get("META_APP_SECRET") || "";
   const admin = createClient(SUPABASE_URL, SERVICE_KEY);
 
+  // Fail closed: without APP_SECRET we cannot validate Meta HMAC signatures,
+  // so accepting POSTs would let any caller forge inbound events.
+  if (req.method === "POST" && !APP_SECRET) {
+    console.error("[whatsapp-webhook] META_APP_SECRET not configured — rejecting POST");
+    return new Response("service misconfigured", { status: 503, headers: corsHeaders });
+  }
+
   // GET: verificação Meta
   if (req.method === "GET") {
     const url = new URL(req.url);
@@ -93,16 +100,14 @@ Deno.serve(async (req) => {
   try {
     const raw = await req.text();
     const sig = req.headers.get("x-hub-signature-256") || "";
-    if (APP_SECRET) {
-      if (!sig.startsWith("sha256=")) {
-        console.warn("Missing x-hub-signature-256 header");
-        return new Response("forbidden", { status: 403 });
-      }
-      const expected = await hmacSha256(APP_SECRET, raw);
-      if (expected !== sig.replace("sha256=", "")) {
-        console.warn("Bad signature");
-        return new Response("forbidden", { status: 403 });
-      }
+    if (!sig.startsWith("sha256=")) {
+      console.warn("Missing x-hub-signature-256 header");
+      return new Response("forbidden", { status: 403 });
+    }
+    const expected = await hmacSha256(APP_SECRET, raw);
+    if (expected !== sig.replace("sha256=", "")) {
+      console.warn("Bad signature");
+      return new Response("forbidden", { status: 403 });
     }
 
     const data = JSON.parse(raw);

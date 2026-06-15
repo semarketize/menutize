@@ -30,6 +30,18 @@ export default function Auth() {
 
   useEffect(() => {
     if (loading || !isResolvedAccessState(accessState)) return;
+    // Safety net: if we ever land on /auth with a recovery callback in the URL
+    // (token in hash, type=recovery, or expired error), DO NOT redirect to the
+    // panel even if a temporary session exists. AuthCallbackGuard normally
+    // catches this earlier, but this prevents any race condition.
+    const hash = typeof window !== "undefined" ? window.location.hash : "";
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    const isRecoveryCallback =
+      hash.includes("type=recovery") ||
+      hash.includes("access_token") ||
+      hash.includes("error_code=otp_expired") ||
+      search.includes("error_code=otp_expired");
+    if (isRecoveryCallback) return;
     if (user && accessState !== "anonymous") {
       navigate(getAccessDestination(accessState, { isAdmin, isSuperAdmin }), { replace: true });
     }
@@ -74,31 +86,6 @@ export default function Auth() {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Rate limit no cliente para reduzir enumeração de emails
-    try {
-      const key = "menutize_pwreset_attempts";
-      const now = Date.now();
-      const raw = localStorage.getItem(key);
-      const data = raw ? JSON.parse(raw) as { count: number; firstAt: number } : { count: 0, firstAt: now };
-      const windowMs = 10 * 60 * 1000; // 10 min
-      const maxAttempts = 5;
-      if (now - data.firstAt > windowMs) {
-        data.count = 0;
-        data.firstAt = now;
-      }
-      if (data.count >= maxAttempts) {
-        toast({
-          title: "Muitas tentativas",
-          description: "Aguarde alguns minutos antes de pedir outro link de recuperação.",
-          variant: "destructive",
-        });
-        return;
-      }
-      data.count += 1;
-      localStorage.setItem(key, JSON.stringify(data));
-    } catch {
-      // ignore storage errors
-    }
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -106,17 +93,12 @@ export default function Auth() {
       });
       if (error) throw error;
       toast({
-        title: "Verifique seu email",
-        description: "Se houver uma conta com esse endereço, enviaremos um link para redefinir a senha.",
+        title: "Email enviado!",
+        description: "Verifique sua caixa de entrada para redefinir sua senha.",
       });
       setView("login");
     } catch (error: any) {
-      // Mensagem genérica para não vazar existência da conta
-      toast({
-        title: "Verifique seu email",
-        description: "Se houver uma conta com esse endereço, enviaremos um link para redefinir a senha.",
-      });
-      setView("login");
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
     } finally {
       setSubmitting(false);
     }

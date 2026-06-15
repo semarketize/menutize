@@ -8,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/hooks/use-toast";
 import { Lock, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import logo from "@/assets/logo-menutize.png";
-import { getAccessDestination } from "@/lib/access-state";
 import LoadingScreen from "@/components/LoadingScreen";
 
 export default function ResetPassword() {
@@ -19,22 +18,24 @@ export default function ResetPassword() {
   const [success, setSuccess] = useState(false);
   const [isRecovery, setIsRecovery] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [isExpired, setIsExpired] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, refreshAccessState } = useAuth();
   const { toast } = useToast();
   const isSetupFlow = searchParams.get("setup") === "1";
-  const isExpired = searchParams.get("expired") === "1";
 
   useEffect(() => {
-    if (isSetupFlow) {
-      setIsRecovery(!!user);
+    // Expired link: short-circuit, do not authenticate, no auto-login.
+    if (searchParams.get("expired") === "1") {
+      setIsExpired(true);
+      setIsRecovery(false);
       setChecking(false);
       return;
     }
 
-    if (isExpired) {
-      setIsRecovery(false);
+    if (isSetupFlow) {
+      setIsRecovery(!!user);
       setChecking(false);
       return;
     }
@@ -61,7 +62,7 @@ export default function ResetPassword() {
       subscription.unsubscribe();
       clearTimeout(timer);
     };
-  }, [isSetupFlow, isExpired, user]);
+  }, [isSetupFlow, user, searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,15 +72,10 @@ export default function ResetPassword() {
       return;
     }
 
-    if (password.length < 8) {
-      toast({ title: "Erro", description: "A senha deve ter pelo menos 8 caracteres.", variant: "destructive" });
-      return;
-    }
-
-    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
       toast({
         title: "Senha fraca",
-        description: "Use ao menos uma letra e um número.",
+        description: "Use no mínimo 8 caracteres, com letras e números.",
         variant: "destructive",
       });
       return;
@@ -97,22 +93,30 @@ export default function ResetPassword() {
           : undefined,
       });
       if (error) throw error;
+      setSuccess(true);
+
       if (isSetupFlow) {
         await supabase.auth.refreshSession();
         refreshAccessState();
-        setSuccess(true);
-        toast({ title: "Senha atualizada!", description: "Sua senha foi redefinida com sucesso." });
-        window.setTimeout(() => navigate("/admin", { replace: true }), 300);
+        toast({ title: "Senha definida!", description: "Você será levado para o painel." });
+        window.setTimeout(() => {
+          navigate("/admin", { replace: true });
+        }, 400);
       } else {
-        // Boa prática: invalida sessões em todos os dispositivos após redefinição
+        // Revoga a sessão temporária criada pelo link de recuperação em
+        // todos os dispositivos. Obriga login normal com a nova senha.
         try {
           await supabase.auth.signOut({ scope: "global" });
         } catch {
-          // best-effort
+          // ignore — mesmo sem global, fluxo segue para /auth
         }
-        setSuccess(true);
-        toast({ title: "Senha atualizada!", description: "Faça login com sua nova senha." });
-        window.setTimeout(() => navigate("/auth", { replace: true }), 600);
+        toast({
+          title: "Senha atualizada!",
+          description: "Faça login novamente com sua nova senha.",
+        });
+        window.setTimeout(() => {
+          navigate("/auth", { replace: true });
+        }, 600);
       }
     } catch (error: any) {
       toast({ title: "Erro ao redefinir senha", description: error.message, variant: "destructive" });
@@ -131,11 +135,13 @@ export default function ResetPassword() {
         <Card className="w-full max-w-md border-border/50 shadow-lg">
           <CardHeader className="text-center">
             <img src={logo} alt="Menutize" className="h-12 mx-auto mb-4" />
-            <CardTitle className="text-xl text-foreground">Link inválido ou expirado</CardTitle>
+            <CardTitle className="text-xl text-foreground">
+              {isExpired ? "Link de recuperação expirado" : "Link inválido ou expirado"}
+            </CardTitle>
             <CardDescription>
                {isSetupFlow
                  ? "Faça login novamente para concluir a definição da sua senha inicial."
-                 : "O link de recuperação pode ter expirado. Solicite um novo link na página de login."}
+                 : "Solicite um novo link de recuperação na página de login. Por segurança, links antigos não funcionam mais."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -181,11 +187,11 @@ export default function ResetPassword() {
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   type={showPassword ? "text" : "password"}
-                  placeholder="Nova senha (mín. 6 caracteres)"
+                  placeholder="Nova senha (mín. 8, letras e números)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={8}
                   className="pl-10 pr-10"
                 />
                 <button
@@ -204,7 +210,7 @@ export default function ResetPassword() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={8}
                   className="pl-10"
                 />
               </div>

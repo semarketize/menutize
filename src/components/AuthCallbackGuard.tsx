@@ -1,54 +1,63 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 /**
- * Intercepta callbacks de autenticação (recovery / OTP expirado) ANTES de qualquer
- * outra rota decidir redirecionar. Garante que:
- *  - Link válido de recuperação => /reset-password (sem auto-login no painel).
- *  - Link expirado/inválido    => /reset-password?expired=1 (sem "acesso negado").
+ * Intercepts Supabase auth callbacks (password recovery + expired/invalid OTP)
+ * BEFORE any route renders. Prevents:
+ *  - auto-login through a recovery link
+ *  - landing on /auth?denied=1 after an expired link
+ *  - tokens being kept in the URL history/referrer
+ *
+ * Valid recovery → /reset-password (keeps hash so Supabase can establish recovery session)
+ * Expired/invalid → /reset-password?expired=1 (URL cleaned, no token leakage)
  */
-export default function AuthCallbackGuard({ children }: { children: React.ReactNode }) {
+export default function AuthCallbackGuard({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
-  const [ready, setReady] = useState(false);
+  const location = useLocation();
+  const handledRef = useRef(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      setReady(true);
-      return;
-    }
+    if (handledRef.current) return;
 
-    const { hash, search, pathname } = window.location;
+    const hash = window.location.hash || "";
+    const search = window.location.search || "";
+    const path = window.location.pathname || "/";
+
+    // Parse both hash (#a=b&c=d) and query (?a=b)
     const hashParams = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
     const queryParams = new URLSearchParams(search);
 
-    const type = hashParams.get("type") || queryParams.get("type");
-    const hasAccessToken = hashParams.has("access_token");
-    const errorCode = hashParams.get("error_code") || queryParams.get("error_code");
-    const error = hashParams.get("error") || queryParams.get("error");
+    const get = (key: string) => hashParams.get(key) ?? queryParams.get(key);
 
-    const isRecoveryCallback = type === "recovery" || (hasAccessToken && type === "recovery");
-    const isExpiredLink =
-      error === "access_denied" &&
-      (errorCode === "otp_expired" || errorCode === "invalid_request" || errorCode === "unauthorized_client");
+    const type = get("type");
+    const errorCode = get("error_code");
+    const error = get("error");
+    const hasAccessToken = !!hashParams.get("access_token");
+    const hasRecoveryHint = type === "recovery" || hasAccessToken;
+    const isExpired =
+      errorCode === "otp_expired" ||
+      error === "access_denied" ||
+      (get("error_description") || "").toLowerCase().includes("expired");
 
-    if (isRecoveryCallback && pathname !== "/reset-password") {
-      navigate(`/reset-password${hash}`, { replace: true });
-      setReady(true);
+    if (!hasRecoveryHint && !isExpired) return;
+
+    handledRef.current = true;
+
+    if (isExpired) {
+      // Strip tokens/errors from URL to avoid leaking via history/referrer.
+      window.history.replaceState(null, "", "/reset-password?expired=1");
+      if (path !== "/reset-password") {
+        navigate("/reset-password?expired=1", { replace: true });
+      }
       return;
     }
 
-    if (isExpiredLink) {
-      // Limpa hash de erro para não vazar info via Referer / histórico
-      window.history.replaceState({}, "", "/reset-password?expired=1");
-      navigate("/reset-password?expired=1", { replace: true });
-      setReady(true);
-      return;
+    // Valid recovery callback. Keep hash so supabase-js can pick up tokens
+    // and emit PASSWORD_RECOVERY; just force the route to reset-password.
+    if (path !== "/reset-password") {
+      navigate({ pathname: "/reset-password", hash: window.location.hash, search: "" }, { replace: true });
     }
+  }, [navigate, location.pathname]);
 
-    setReady(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  if (!ready) return null;
   return <>{children}</>;
 }

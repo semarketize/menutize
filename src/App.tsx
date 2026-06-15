@@ -238,8 +238,8 @@ const App = () => (
               <Route path="atendimento" element={<SuperSupport />} />
               <Route path="profile" element={<Profile />} />
             </Route>
-              <Route path="*" element={withRouteSuspense(<NotFound />)} />
-            </Routes>
+            <Route path="*" element={withRouteSuspense(<NotFound />)} />
+          </Routes>
           </AuthProvider>
         </AuthCallbackGuard>
       </BrowserRouter>

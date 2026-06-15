@@ -240,7 +240,8 @@ const App = () => (
             </Route>
             <Route path="*" element={withRouteSuspense(<NotFound />)} />
           </Routes>
-        </AuthProvider>
+          </AuthProvider>
+        </AuthCallbackGuard>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

@@ -1,29 +1,46 @@
-# Liberar o domínio `menutize.minhavitrinedigital.com.br`
+Plano de correção segura para recuperação de senha
 
-O domínio já está na allowlist principal de CORS (`supabase/functions/_shared/cors.ts`), então a maioria das edge functions já responde corretamente quando chamada a partir dele. A varredura mostra três pontos restantes que precisam de ajuste para que o uso pelo domínio próprio fique 100% equivalente ao `tasty-tables-now.lovable.app`, mantendo o nível de segurança atual.
+1. Bloquear auto-login durante recuperação
+- Criar um guard global de callback de autenticação antes das rotas protegidas.
+- Se a URL tiver `type=recovery`, `access_token`, `refresh_token`, `code` ou erro de OTP expirado, o app vai interceptar antes de qualquer redirecionamento para `/admin`.
+- Links válidos serão enviados somente para `/reset-password`, mantendo os parâmetros necessários para trocar a senha.
+- Links expirados/inválidos serão enviados para `/reset-password?expired=1`, limpando tokens/erros da URL para evitar vazamento em histórico/referrer.
 
-## O que será feito
+2. Endurecer a página `/reset-password`
+- A página só permitirá troca de senha quando estiver em fluxo real de recuperação ou configuração inicial autorizada.
+- Não vai redirecionar para o painel após clicar no link do email.
+- Depois de salvar a nova senha, fará logout global para revogar a sessão temporária criada pelo link de recuperação e obrigará login normal com a nova senha.
+- Mensagens serão separadas para link expirado, link inválido e senha atualizada.
+- A senha exigirá no mínimo 8 caracteres com letra e número.
 
-1. **Auth (login, signup, recuperação de senha, Google OAuth)**
-   - Adicionar `https://menutize.minhavitrinedigital.com.br` e `https://menutize.minhavitrinedigital.com.br/**` à lista de Redirect URLs do backend, para que e-mails de confirmação, reset de senha e callback do Google funcionem quando o usuário acessa pelo domínio próprio.
-   - Site URL principal continua o domínio publicado da Lovable; o domínio próprio entra como Additional Redirect URL.
+3. Impedir redirecionamento indevido na tela `/auth`
+- Ajustar a regra que hoje manda qualquer usuário autenticado para o painel.
+- Durante callback de recuperação, `/auth` não poderá tratar a sessão temporária como login administrativo válido.
+- Isso evita exatamente o caso reportado: alguém pedir recuperação, clicar no email e entrar direto no sistema sem trocar senha.
 
-2. **Edge function `admin-users` (super admin)**
-   - Existe uma allowlist local antiga (`ALLOWED_EXACT_ORIGINS` / `ALLOWED_ORIGIN_PATTERNS`) que não inclui o domínio próprio. Hoje ela está definida mas não é mais usada para bloquear chamadas — o CORS real vem do helper compartilhado. Remover esse código morto para evitar que alguém reintroduza um filtro inconsistente no futuro.
+4. Fixar domínio correto dos emails
+- Manter o domínio canônico de recuperação como:
+  `https://menutize.minhavitrinedigital.com.br`
+- Todos os `redirectTo` de recuperação de senha apontarão para:
+  `https://menutize.minhavitrinedigital.com.br/reset-password`
+- Atualizar metadados/canonical antigos que ainda apontam para `https://tasty-tables-now.lovable.app`.
 
-3. **Links públicos em e-mails e notificações de pagamento**
-   - `cart-recovery-cron`, `pagarme-create-pix-payment`, `pagarme-create-card-token-payment` e `pagarme-webhook` geram URLs fixas para `https://tasty-tables-now.lovable.app/...`. Quando o restaurante usa o domínio próprio, esses links levam o cliente de volta ao domínio errado.
-   - Solução: usar o domínio público preferido do restaurante quando configurado e, na falta dele, cair para o domínio Lovable atual. Sem mudança de comportamento para quem não tem domínio próprio.
+5. Configurar o backend de autenticação
+- Ajustar a configuração de autenticação para usar `https://menutize.minhavitrinedigital.com.br` como URL principal.
+- Adicionar URLs permitidas de redirecionamento para:
+  - `https://menutize.minhavitrinedigital.com.br/reset-password`
+  - `https://menutize.minhavitrinedigital.com.br/auth`
+  - `https://menutize.minhavitrinedigital.com.br/*`
+- Habilitar verificação de senhas vazadas, para bloquear senhas comprometidas em recuperação/troca de senha.
 
-## Fora de escopo
+6. Validação de segurança
+- Verificar que o scanner atual não tem achados abertos antes da alteração final.
+- Testar os cenários principais no código:
+  - link válido não entra no painel; abre formulário de nova senha;
+  - link expirado não autentica; mostra aviso de link expirado;
+  - após trocar senha, sessão temporária é encerrada;
+  - próximo acesso exige login normal com a senha nova;
+  - emails deixam de apontar para `tasty-tables-now.lovable.app`.
 
-- RLS, validações zod, audit log e CORS principal — já estão corretos.
-- Webhooks de gateway (não dependem de CORS de browser).
-- Trocar o Site URL principal do projeto.
-
-## Como validar depois
-
-- Login e Google OAuth a partir de `menutize.minhavitrinedigital.com.br` redirecionam de volta ao próprio domínio.
-- Super admin consegue chamar `admin-users` (criar, banir, excluir) pelo domínio próprio sem erro de CORS.
-- Geração de descrição com IA, upload de imagens, cardápio público, modo garçom, checkout, painel admin e superadmin operam normalmente pelo domínio próprio.
-- E-mail de carrinho abandonado e link de acompanhamento de pedido Pagar.me chegam apontando para o domínio do restaurante.
+Observação importante
+- O projeto ainda não tem domínio customizado configurado no Lovable; o domínio informado parece ser externo/Vercel. Mesmo assim, a autenticação pode e deve aceitar esse domínio como destino dos emails. Se a grafia correta for diferente de `menutize.minhavitrinedigital.com.br`, preciso ajustar exatamente para o domínio correto antes de aplicar.

@@ -1,58 +1,43 @@
 project_id = "srywjcuhdbgcsgzdwpzt"
 
-[functions.mercadopago-create-pix-payment]
-verify_jwt = false
-
-[functions.mercadopago-create-card-payment]
-verify_jwt = false
-
-[functions.mercadopago-create-card-token-payment]
-verify_jwt = false
-
-[functions.mercadopago-check-payment]
-verify_jwt = false
-
-[functions.mercadopago-webhook]
-verify_jwt = false
-
-[functions.mercadopago-public-key]
-verify_jwt = false
-
-[functions.whatsapp-webhook]
-verify_jwt = false
-
-[functions.whatsapp-config]
-verify_jwt = false
-
-[functions.pagarme-e2e-test]
-verify_jwt = false
-
-[functions.pagarme-webhook]
-verify_jwt = false
-
-[functions.pagarme-sync-recipient]
-verify_jwt = false
-
-[functions.pagarme-sync-all-recipients]
-verify_jwt = false
-
-[functions.pagarme-auto-withdraw-cron]
-verify_jwt = false
-
-[functions.pagarme-reconcile]
-verify_jwt = false
-
-[functions.zapi-webhook]
-verify_jwt = false
-
-[functions.kitchen-orders]
-verify_jwt = false
-
-[functions.whatsapp-process-queue]
-verify_jwt = false
-
-[functions.app-context]
-verify_jwt = false
-
-[functions.process-email-queue]
-verify_jwt = true
+[functions]
+  [functions.app-context]
+    verify_jwt = false
+  [functions.auth-email-hook]
+    verify_jwt = false
+  [functions.kitchen-orders]
+    verify_jwt = false
+  [functions.mercadopago-check-payment]
+    verify_jwt = false
+  [functions.mercadopago-create-card-payment]
+    verify_jwt = false
+  [functions.mercadopago-create-card-token-payment]
+    verify_jwt = false
+  [functions.mercadopago-create-pix-payment]
+    verify_jwt = false
+  [functions.mercadopago-public-key]
+    verify_jwt = false
+  [functions.mercadopago-webhook]
+    verify_jwt = false
+  [functions.pagarme-auto-withdraw-cron]
+    verify_jwt = false
+  [functions.pagarme-e2e-test]
+    verify_jwt = false
+  [functions.pagarme-reconcile]
+    verify_jwt = false
+  [functions.pagarme-sync-all-recipients]
+    verify_jwt = false
+  [functions.pagarme-sync-recipient]
+    verify_jwt = false
+  [functions.pagarme-webhook]
+    verify_jwt = false
+  [functions.process-email-queue]
+    verify_jwt = true
+  [functions.whatsapp-config]
+    verify_jwt = false
+  [functions.whatsapp-process-queue]
+    verify_jwt = false
+  [functions.whatsapp-webhook]
+    verify_jwt = false
+  [functions.zapi-webhook]
+    verify_jwt = false

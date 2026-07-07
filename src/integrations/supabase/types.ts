@@ -3895,6 +3895,7 @@ export type Database = {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
       }
+      email_queue_dispatch: { Args: never; Returns: undefined }
       end_support_chat: {
         Args: { _comment?: string; _rating?: number; _session_id: string }
         Returns: {

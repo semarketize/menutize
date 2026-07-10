@@ -32,6 +32,7 @@ import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
 import { lazy, Suspense } from "react";
 import { KitchenAccessSettings } from "@/components/admin/KitchenAccessSettings";
 import { IntegrationsMarketizeCard } from "@/components/admin/IntegrationsMarketizeCard";
+import CustomDomainSettings from "@/components/admin/CustomDomainSettings";
 
 // Carregamento sob demanda para não pesar o bundle de Configurações
 const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));
@@ -877,54 +878,7 @@ export default function Restaurant() {
 
             {/* DOMAIN TAB */}
             <TabsContent value="domain" className="space-y-6 mt-6">
-              <Card className="border-dashed border-primary/30 bg-primary/5">
-                <CardHeader>
-                  <div className="flex items-start gap-3">
-                    <div className="rounded-xl bg-primary/10 p-2.5 text-primary ring-1 ring-primary/20">
-                      <Sparkles className="h-5 w-5" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <CardTitle className="text-base">Domínio personalizado</CardTitle>
-                        <Badge variant="secondary" className="text-[10px] h-5">Em breve</Badge>
-                      </div>
-                      <CardDescription>
-                        Conecte seu próprio domínio (ex: cardapio.seurestaurante.com.br) ao seu cardápio.
-                        Recurso em desenvolvimento — em breve disponível para todos os planos.
-                      </CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-              </Card>
-
-              <Card className="opacity-70 pointer-events-none">
-                <CardHeader>
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <Globe className="h-4 w-4" />
-                    Conectar domínio
-                  </CardTitle>
-                  <CardDescription>Prévia de como ficará o gerenciamento.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>Seu domínio</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        placeholder="cardapio.seurestaurante.com.br"
-                        disabled
-                        className="flex-1"
-                      />
-                      <Button type="button" disabled variant="outline">
-                        Verificar
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Após adicionar, mostraremos os registros DNS para você configurar no seu provedor.
-                      O SSL é emitido automaticamente.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
+              <CustomDomainSettings />
             </TabsContent>
           </Tabs>
         </form>

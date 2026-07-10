@@ -78,7 +78,7 @@ export default function CustomDomainSettings() {
         .eq("restaurant_id", restaurant.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as Domain[];
+      return ((data ?? []) as unknown) as Domain[];
     },
     enabled: !!restaurant?.id,
   });

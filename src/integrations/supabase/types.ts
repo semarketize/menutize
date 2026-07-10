@@ -1988,6 +1988,75 @@ export type Database = {
         }
         Relationships: []
       }
+      restaurant_domains: {
+        Row: {
+          cloudflare_hostname_id: string | null
+          created_at: string
+          created_by: string | null
+          hostname: string
+          id: string
+          is_primary: boolean
+          last_error: string | null
+          last_verified_at: string | null
+          restaurant_id: string
+          ssl_issued_at: string | null
+          ssl_status: string | null
+          status: Database["public"]["Enums"]["custom_domain_status"]
+          updated_at: string
+          verification_record_name: string | null
+          verification_token: string | null
+        }
+        Insert: {
+          cloudflare_hostname_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          hostname: string
+          id?: string
+          is_primary?: boolean
+          last_error?: string | null
+          last_verified_at?: string | null
+          restaurant_id: string
+          ssl_issued_at?: string | null
+          ssl_status?: string | null
+          status?: Database["public"]["Enums"]["custom_domain_status"]
+          updated_at?: string
+          verification_record_name?: string | null
+          verification_token?: string | null
+        }
+        Update: {
+          cloudflare_hostname_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          hostname?: string
+          id?: string
+          is_primary?: boolean
+          last_error?: string | null
+          last_verified_at?: string | null
+          restaurant_id?: string
+          ssl_issued_at?: string | null
+          ssl_status?: string | null
+          status?: Database["public"]["Enums"]["custom_domain_status"]
+          updated_at?: string
+          verification_record_name?: string | null
+          verification_token?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_domains_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "restaurant_domains_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       restaurant_operators: {
         Row: {
           created_at: string
@@ -3578,6 +3647,30 @@ export type Database = {
           },
         ]
       }
+      restaurant_domains_public: {
+        Row: {
+          hostname: string | null
+          is_primary: boolean | null
+          restaurant_id: string | null
+          restaurant_slug: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_domains_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "restaurant_domains_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       restaurant_payment_public: {
         Row: {
           approved_at: string | null
@@ -4051,6 +4144,12 @@ export type Database = {
       app_role: "admin" | "user" | "super_admin"
       cash_movement_type: "withdrawal" | "deposit"
       cash_register_status: "open" | "closed"
+      custom_domain_status:
+        | "pending"
+        | "verifying"
+        | "active"
+        | "failed"
+        | "offline"
       delivery_mode:
         | "delivery"
         | "pickup"
@@ -4246,6 +4345,13 @@ export const Constants = {
       app_role: ["admin", "user", "super_admin"],
       cash_movement_type: ["withdrawal", "deposit"],
       cash_register_status: ["open", "closed"],
+      custom_domain_status: [
+        "pending",
+        "verifying",
+        "active",
+        "failed",
+        "offline",
+      ],
       delivery_mode: [
         "delivery",
         "pickup",

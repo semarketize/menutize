@@ -32,6 +32,7 @@ import { PaymentSettingsPanel } from "@/components/admin/PaymentSettingsPanel";
 import { lazy, Suspense } from "react";
 import { KitchenAccessSettings } from "@/components/admin/KitchenAccessSettings";
 import { IntegrationsMarketizeCard } from "@/components/admin/IntegrationsMarketizeCard";
+import CustomDomainSettings from "@/components/admin/CustomDomainSettings";
 
 // Carregamento sob demanda para não pesar o bundle de Configurações
 const TableQRCodesPanel = lazy(() => import("./TableQRCodes"));
